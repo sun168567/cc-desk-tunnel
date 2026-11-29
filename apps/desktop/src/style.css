@@ -1774,7 +1774,8 @@ dialog:has(.picture-view) {
 }
 .picture-view img {
   max-width: 100%;
-  max-height: calc(100vh - 150px);
+  /* What a dialog clear of the title bar holds under its heading. */
+  max-height: calc(100dvh - 210px);
   object-fit: contain;
 }
 .message-content .katex-display {
@@ -3144,7 +3145,9 @@ div.message-input:not([aria-disabled]) .path-chip:hover .path-chip-remove {
   min-height: 0;
   flex: 1;
 }
+/* The heading keeps its height above a body that scrolls; squeezed, its title would run over the body. */
 .account-heading {
+  flex-shrink: 0;
   min-height: 82px;
   padding: 17px 28px;
   display: flex;
@@ -3841,6 +3844,11 @@ dialog {
 dialog::backdrop {
   background: var(--backdrop);
 }
+/* A dialog stays clear of the title bar: on the desktop the system's window buttons are drawn over it there,
+   and the bar moves the window. A dialog as tall as the window lets its content scroll in the room left. */
+dialog:modal {
+  max-height: calc(100dvh - 2 * var(--bar) - 16px);
+}
 .dialog-heading {
   display: flex;
   align-items: center;
@@ -3853,6 +3861,9 @@ dialog::backdrop {
   align-items: center;
   gap: 6px;
   margin: 0;
+  /* A long title, such as a file's name, wraps rather than pushing the close button out. */
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .dialog-form {
   display: flex;
@@ -4460,7 +4471,7 @@ dialog:has(.plan-reader) .dialog-heading h2 {
   overflow-wrap: anywhere;
 }
 .plan-reader {
-  max-height: calc(100vh - 170px);
+  max-height: calc(100dvh - 210px);
   overflow: auto;
   padding: 0 4px;
 }

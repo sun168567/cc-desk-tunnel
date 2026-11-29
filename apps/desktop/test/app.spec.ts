@@ -694,6 +694,12 @@ test('usage log: period-independent totals, chart hover, model filter and table'
   await expect(pager).toContainText('/ 3 页');
   await expect(pager).toContainText('共 123 条');
   await expect(page.locator('.usage-log tbody tr')).toHaveCount(50);
+  // A long page scrolls under its heading, which keeps its height rather than letting its title run over the rows.
+  expect(
+    await page
+      .locator('.account-heading')
+      .evaluate((heading) => heading.scrollHeight <= heading.clientHeight),
+  ).toBe(true);
   await expect(pager.getByRole('button', { name: '上一页' })).toBeDisabled();
   await pager.getByRole('button', { name: '下一页' }).click();
   await expect(pager.getByLabel('页码')).toHaveValue('2');
