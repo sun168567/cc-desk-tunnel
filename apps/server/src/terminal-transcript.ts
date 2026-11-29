@@ -197,27 +197,12 @@ export function terminalEvents(
 // it goes, part by part, without reading the whole record anew each time; what the record holds is read whole again
 // as the turn ends, which also tells a rewind (see `importTerminal`).
 export function terminalRecord(path: string, offset: number) {
-  let size: number;
-  try {
-    size = statSync(path).size;
-  } catch {
-    return { messages: [], offset };
-  }
   // The record was written anew, as by a rewind: what it holds now is read as the turn ends.
-  if (size < offset) return { messages: [], offset: size };
-  if (size === offset) return { messages: [], offset };
-  const buffer = Buffer.alloc(size - offset);
-  const file = openSync(path, 'r');
-  try {
-    readSync(file, buffer, 0, buffer.length, offset);
-  } finally {
-    closeSync(file);
-  }
-  const end = buffer.lastIndexOf(10) + 1;
+  const { lines, next } = appended(path, offset);
   const boundaries = new Map<string, Entry['compact']>();
   const messages: SessionMessage[] = [];
   const handed = new Set<string>();
-  for (const line of buffer.subarray(0, end).toString('utf8').split('\n')) {
+  for (const line of lines) {
     let raw: Record<string, unknown>;
     try {
       raw = JSON.parse(line);
@@ -247,7 +232,29 @@ export function terminalRecord(path: string, offset: number) {
       ...(raw.origin ? { origin: raw.origin } : {}),
     } as unknown as SessionMessage);
   }
-  return { messages, offset: offset + end };
+  return { messages, offset: next };
+}
+
+// The whole lines a file gained since `offset`, and where the next read starts. Only what was added is read: a file
+// a terminal keeps adding to grows as long as it is open, and is read each time it does. A file shorter than
+// `offset` was written anew; the next read starts from its end.
+function appended(path: string, offset: number) {
+  let size: number;
+  try {
+    size = statSync(path).size;
+  } catch {
+    return { lines: [], next: offset };
+  }
+  if (size <= offset) return { lines: [], next: size };
+  const buffer = Buffer.alloc(size - offset);
+  const file = openSync(path, 'r');
+  try {
+    readSync(file, buffer, 0, buffer.length, offset);
+  } finally {
+    closeSync(file);
+  }
+  const end = buffer.lastIndexOf(10) + 1;
+  return { lines: buffer.subarray(0, end).toString('utf8').split('\n'), next: offset + end };
 }
 
 // A prompt typed while the CLI is working, which it hands to the model within the turn, between a tool's result and
@@ -383,29 +390,19 @@ export type TerminalHook = {
   transcript_path?: unknown;
   notification_type?: unknown;
 };
-// The hooks written since `offset`, up to the last whole line, and where the next read starts.
+// The hooks written since `offset`, up to the last whole line, and where the next read starts. A tool's hook carries
+// what the tool was given and what it returned, so the file grows with every command the terminal runs.
 export function terminalHooks(hooksPath: string, offset = 0) {
-  let buffer: Buffer;
-  try {
-    buffer = readFileSync(hooksPath);
-  } catch {
-    return { hooks: [], offset };
-  }
-  const end = buffer.lastIndexOf(10) + 1;
-  if (end <= offset) return { hooks: [], offset };
-  const hooks = buffer
-    .subarray(offset, end)
-    .toString('utf8')
-    .split('\n')
-    .flatMap((line): TerminalHook[] => {
-      try {
-        const hook: unknown = JSON.parse(line);
-        return hook && typeof hook === 'object' ? [hook] : [];
-      } catch {
-        return [];
-      }
-    });
-  return { hooks, offset: end };
+  const { lines, next } = appended(hooksPath, offset);
+  const hooks = lines.flatMap((line): TerminalHook[] => {
+    try {
+      const hook: unknown = JSON.parse(line);
+      return hook && typeof hook === 'object' ? [hook] : [];
+    } catch {
+      return [];
+    }
+  });
+  return { hooks, offset: next };
 }
 
 // What a hook says the CLI is doing: working on a prompt, waiting for the user to allow a tool or answer it, or done
