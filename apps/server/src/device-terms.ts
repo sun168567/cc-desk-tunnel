@@ -9,7 +9,7 @@ export const systemShell = (platform: DevicePlatform): DeviceShell =>
   platform === 'win32' ? 'pwsh' : platform === 'darwin' ? 'zsh' : 'bash';
 
 // A Windows path as Git Bash writes it: C:\x is /c/x, \\server\share is //server/share.
-const msysPath = (path: string) =>
+export const msysPath = (path: string) =>
   path
     .replace(/^([A-Za-z]):/, (_, drive: string) => `/${drive.toLowerCase()}`)
     .replaceAll('\\', '/');

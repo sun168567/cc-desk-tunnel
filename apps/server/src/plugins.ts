@@ -16,6 +16,8 @@ import { hooksFileSchema, matches } from './plugin-hooks.ts';
 import type { Hook } from './plugin-hooks.ts';
 import { masked, PluginLog } from './plugin-log.ts';
 import { launch, stop } from './plugin-process.ts';
+import { confined, located } from './confinement.ts';
+import type { Confinement } from './confinement.ts';
 import { matcherFields } from './service-events.ts';
 import type { ServiceEvent } from './service-events.ts';
 
@@ -103,9 +105,12 @@ export class Plugins {
   private watcher?: FSWatcher;
   private settle?: NodeJS.Timeout;
   private closed = false;
-  constructor(directory: string, changed: () => void = () => {}) {
+  // A plugin's commands run as Claude Code does, confined where it is (see confinement.ts): Claude may have written it.
+  private confinement?: Confinement;
+  constructor(directory: string, changed: () => void = () => {}, confinement?: Confinement) {
     this.directory = directory;
     this.changed = changed;
+    this.confinement = confinement;
     this.log = new PluginLog(directory);
   }
   private get root() {
@@ -387,10 +392,18 @@ export class Plugins {
         resolve(run);
       };
       try {
-        child = spawn(filled(hook.command), hook.args?.map(argument) ?? [], {
+        const command = filled(hook.command);
+        const args = hook.args?.map(argument) ?? [];
+        const [file, ...rest] = this.confinement
+          ? confined(
+              this.confinement,
+              hook.args ? [located(command, env.PATH), ...args] : ['/bin/sh', '-c', command],
+            )
+          : [command, ...args];
+        child = spawn(file!, rest, {
           cwd: root,
           env,
-          shell: !hook.args,
+          shell: !this.confinement && !hook.args,
           // A group of its own, so that what the command started ends with it.
           detached: process.platform !== 'win32',
           windowsHide: true,

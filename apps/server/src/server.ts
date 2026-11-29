@@ -64,6 +64,7 @@ import {
   readNativeStatus,
 } from './claude.ts';
 import type { ClaudeOptions, PlanDecision, Unanswered } from './claude.ts';
+import { autoModeRules } from './auto-mode.ts';
 import { ClientReleases } from './client-release.ts';
 import { phrase, type Words } from '@cc-desk-tunnel/i18n';
 import { DomainError, said, textOf, wordsOf } from './errors.ts';
@@ -306,9 +307,13 @@ export function createProxyServer(options: ServerOptions) {
   // The file panel's connections of each control connection, which end with it.
   const fileConnections = new Map<string, Set<WebSocket>>();
   // The service's events, made from what its sessions record and handed to the plugins (see docs/plugins.md).
-  const plugins = new Plugins(store.directory, () => {
-    if (!closing) broadcast({ type: 'plugins', plugins: plugins.list() });
-  });
+  const plugins = new Plugins(
+    store.directory,
+    () => {
+      if (!closing) broadcast({ type: 'plugins', plugins: plugins.list() });
+    },
+    options.claude?.confinement,
+  );
   const events = new ServiceEvents(
     (sessionId) => ({
       session: store.get(sessionId).session,
@@ -1060,6 +1065,10 @@ export function createProxyServer(options: ServerOptions) {
       current.continued.known = new Set(messages.map((message) => message.uuid));
       current.continued.last = messages.at(-1)?.uuid;
       mkdirSync(directory, { recursive: true, mode: 0o700 });
+      const execution =
+        device !== serverDevice.id
+          ? store.execution(session.device?.id, platformOf(session.device))
+          : undefined;
       terminalSettings(
         current.continued.settingsPath,
         current.continued.hooksPath,
@@ -1067,6 +1076,7 @@ export function createProxyServer(options: ServerOptions) {
         current.continued.statusPath,
         undefined,
         compactions.settings,
+        autoModeRules(session.projectPath, execution),
       );
       if (closing || peer.socket.readyState !== WebSocket.OPEN)
         throw new Error('Connection closed');
@@ -1077,9 +1087,7 @@ export function createProxyServer(options: ServerOptions) {
         terminalArguments(options.claude, session, {
           resume,
           settingsPath: current.continued.settingsPath,
-          ...(device !== serverDevice.id
-            ? { execution: store.execution(session.device?.id, platformOf(session.device)) }
-            : {}),
+          ...(execution ? { execution } : {}),
         }),
         {
           cwd,
