@@ -292,6 +292,8 @@ export function App({
   // Opening a session in ccdt found it not installed (`{}`), or of another release (`installed`).
   const [ccdtNeeded, setCcdtNeeded] = useState<{ installed?: string } | null>(null);
   const [menu, setMenu] = useState<OpenMenu | null>(null);
+  // For each session, the sessions of other connections that the note about them was closed on.
+  const [besideClosed, setBesideClosed] = useState<Record<string, string[]>>({});
   const closeMenu = useCallback(() => setMenu(null), []);
   const [createOpen, setCreateOpen] = useState(false);
   const [deleteSession, setDeleteSession] = useState<Session | null>(null);
@@ -442,7 +444,8 @@ export function App({
   }
   // Two connections may have Claude working in one folder at once, each unaware of the other. A window tells
   // the others what it has running, and says so when another's session works where the shown one does. A
-  // session this window lists too is the same service's and no other.
+  // session this window lists too is the same service's and no other. Closed, the note stays closed for the
+  // shown session until a session it did not name works there too.
   const running = JSON.stringify(
     connected
       ? sessions
@@ -455,18 +458,22 @@ export function App({
   }, [running]);
   const overlaps = (one: string, other: string) =>
     pathKey(one) === pathKey(other) || isInside(one, [other]) || isInside(other, [one]);
-  const beside =
+  const besideRuns =
     selected && !away
-      ? othersBusy
-          .filter((entry) =>
-            entry.runs.some(
+      ? othersBusy.flatMap((entry) =>
+          entry.runs
+            .filter(
               (run) =>
                 !state.sessions.some((session) => session.id === run.id) &&
                 overlaps(run.folder, selected.projectPath),
-            ),
-          )
-          .map((entry) => `“${entry.name}”`)
+            )
+            .map((run) => ({ id: run.id, name: entry.name })),
+        )
       : [];
+  const besideNew = besideRuns.filter(
+    (run) => !(selected && besideClosed[selected.id]?.includes(run.id)),
+  );
+  const beside = besideNew.length ? [...new Set(besideRuns.map((run) => `“${run.name}”`))] : [];
   const recorded = selected ? state.events[selected.id] : undefined;
   const unfinished = selected ? state.live[selected.id] : undefined;
   const events = useMemo(
@@ -2193,6 +2200,21 @@ export function App({
               <div className="elsewhere-bar" role="status">
                 <Laptop />
                 <p>{t('session:elsewhere.beside', { names: beside })}</p>
+                <IconButton
+                  title={t('session:elsewhere.close')}
+                  onClick={() =>
+                    selected &&
+                    setBesideClosed((closed) => ({
+                      ...closed,
+                      [selected.id]: [
+                        ...(closed[selected.id] ?? []),
+                        ...besideNew.map((run) => run.id),
+                      ],
+                    }))
+                  }
+                >
+                  <X />
+                </IconButton>
               </div>
             )}
             {selected && away && host.localProjects && (

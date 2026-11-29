@@ -449,6 +449,7 @@
   },
   "elsewhere": {
     "beside": "Sessions in this folder are also running in the connections {{names, series}}; changing files from both sides at once may overwrite each other’s changes.",
+    "close": "Dismiss",
     "remote": "This session is on the device “{{device}}”, in the project folder <code>{{path}}</code>. The conversation, approvals and stopping here act on that computer, and commands run there.",
     "offline": "This session is on the device “{{device}}”, in the project folder <code>{{path}}</code>. That computer is offline, so it can only be read here; once it is online it can be worked on directly.",
     "notConnected": "The device “{{device}}” isn’t connected; the session can only be read for now.",
