@@ -89,3 +89,70 @@ test(
     }
   },
 );
+
+// A removal Claude sends to one of the user's computers, which the CLI's own check never sees: the service has the CLI
+// ask about it in any mode, bypassing permissions too, as that check would, and passes on that it stands for the
+// check. A removal of the project's build output there is asked about as the mode has it, and is no safety check.
+for (const permissionMode of ['default', 'bypassPermissions'] as const)
+  test(
+    `a removal of the home folder on one of the user's computers is asked about as a safety check (${permissionMode})`,
+    { skip },
+    async () => {
+      const home = mkdtempSync(join(tmpdir(), 'safety-cli-'));
+      const sessionId = randomUUID();
+      // Bypassing permissions, a command the hook passes runs, so there is none.
+      const commands = [
+        "ssh device-bash <<'SH'\nrm -rf ~\nSH",
+        ...(permissionMode === 'default'
+          ? ["ssh device-bash <<'SH'\ncd /home/alex/app && rm -rf dist\nSH"]
+          : []),
+      ];
+      const model = await scriptedModel((request) => {
+        const command = commands[turns(request)];
+        return command ? [{ tool: 'Bash', input: { command } }] : [{ text: '好了。' }];
+      });
+      const events: EventPayload[] = [];
+      const asked: { kind: string; reason?: string; safetyCheck?: boolean }[] = [];
+      const input = new NativeInput(sessionId, (event) => events.push(event));
+      input.submit(randomUUID(), '清理一下。');
+      try {
+        await runClaude(
+          {
+            executable: cli!,
+            model: 'claude-sonnet-5-5',
+            environment: scriptedEnvironment(model.url, home),
+          },
+          {
+            sessionId,
+            nativeRoot: sessionId,
+            projectPath: '/home/alex/app',
+            execution: { platform: 'linux', shells: ['bash'] },
+            permissionMode,
+            input,
+            dataDir: join(home, 'data'),
+            resume: false,
+            signal: new AbortController().signal,
+            emit: (event) => events.push(event),
+            approve: async (_toolId, kind, why) => {
+              asked.push({ kind, ...why });
+              return { allowed: false };
+            },
+            waiting: () => {},
+            turnEnded: () => {},
+            controls: {},
+          },
+        );
+        assert.equal(asked.length, commands.length, JSON.stringify(asked));
+        assert.equal(asked[0]!.safetyCheck, true);
+        assert.equal(
+          asked[0]!.reason,
+          'Dangerous rm operation on critical path: ~ (on device-bash)',
+        );
+        if (permissionMode === 'default')
+          assert.equal(asked[1]!.safetyCheck, undefined, JSON.stringify(asked[1]));
+      } finally {
+        await model.close();
+        rmSync(home, { recursive: true, force: true });
+      }
+    },
+  );

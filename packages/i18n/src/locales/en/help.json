@@ -310,7 +310,7 @@
         "approval": "The approval card: allow it once, or deny it and say why.",
         "note1": {
           "title": "A “Claude Code safety check” asks in every mode",
-          "text": "Some actions always need your confirmation by Claude Code’s own safety checks, in Auto approval and Bypass permissions too. Such cards say “Claude Code safety check”."
+          "text": "Some actions always need your confirmation by Claude Code’s own safety checks, in Auto approval and Bypass permissions too, such as deleting a whole drive, a home folder or the project. It doesn’t see the commands it sends to your computers, so the service checks those against the same list. Such cards say “Claude Code safety check”."
         },
         "warn1": {
           "title": "Bypass permissions",

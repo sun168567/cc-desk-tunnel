@@ -24,6 +24,7 @@ import { loginOf, nativeCapabilities, nativeMetrics, Quotas } from './native-con
 import type { NativeInput } from './native-input.ts';
 import { readNativeSettings } from './native-settings.ts';
 import { questionTally } from './question.ts';
+import { removalAsk } from './removal-hook.ts';
 
 // Whether the native session is on record once a run or a terminal let it go, for the clients to offer compacting it.
 // It is recorded last, so that the page of history a client opens the session with holds it.
@@ -206,13 +207,16 @@ export function prepareNativeDirectory(options: ClaudeOptions, dataDir: string, 
 
 // Why the CLI asks about a call: its reason, and whether one of its own safety checks asks. Bypassing permissions
 // it asks about nothing else, so every ask then is one; otherwise the kind of reason says so, though a compound
-// command's ask comes as its subcommands' results (the SDK passes the kind without typing it).
-function asked(context: { decisionReason?: string }, mode: string | undefined) {
+// command's ask comes as its subcommands' results (the SDK passes the kind without typing it). A removal on one of
+// the user's computers that the service has it ask about (`guarded`) stands for the same check there.
+function asked(context: { decisionReason?: string }, mode: string | undefined, guarded = false) {
   const kind = (context as { decisionReasonType?: unknown }).decisionReasonType;
   const reason = context.decisionReason?.trim().slice(0, 4000);
   return {
     ...(reason ? { reason } : {}),
-    ...(kind === 'safetyCheck' || mode === 'bypassPermissions' ? { safetyCheck: true } : {}),
+    ...(guarded || kind === 'safetyCheck' || mode === 'bypassPermissions'
+      ? { safetyCheck: true }
+      : {}),
   };
 }
 
@@ -250,6 +254,8 @@ export async function runClaude(
   let settle: ReturnType<typeof setTimeout> | undefined;
   let exiting: ReturnType<typeof setTimeout> | undefined;
   let settled = false;
+  // The calls the service has the CLI ask about: removals on the user's computers (see removal-check.ts).
+  const guarded = new Set<string>();
   try {
     session = query({
       prompt: run.input.stream(),
@@ -281,6 +287,24 @@ export async function runClaude(
         ),
         settingSources: ['user', 'project', 'local'],
         hooks: {
+          // Claude Code asks about a removal of a drive, a home folder or the project in any permission mode, but sees
+          // none in a command for one of the user's computers, which it hands to `ssh`; this has it ask all the same.
+          PreToolUse: [
+            {
+              matcher: 'Bash|Monitor',
+              hooks: [
+                async (input) => {
+                  try {
+                    const answer = removalAsk(input, run.execution ? run.projectPath : undefined);
+                    if (answer && 'tool_use_id' in input) guarded.add(input.tool_use_id);
+                    return answer ?? {};
+                  } catch {
+                    return {};
+                  }
+                },
+              ],
+            },
+          ],
           UserPromptSubmit: [
             {
               hooks: [
@@ -311,7 +335,11 @@ export async function runClaude(
                   question ? 'question' : planned ? 'plan' : 'approval',
                   question || planned
                     ? undefined
-                    : asked(context, mapper.mode ?? run.permissionMode),
+                    : asked(
+                        context,
+                        mapper.mode ?? run.permissionMode,
+                        guarded.has(context.toolUseID),
+                      ),
                 );
           if (question && unanswered) {
             // A CLI that knows of it is told how the question went: the tool's result says so, and Claude reads
