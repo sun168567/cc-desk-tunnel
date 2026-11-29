@@ -369,15 +369,15 @@ test('a prompt typed while a terminal turn runs shows where the CLI handed it ov
     else process.env.CLAUDE_CONFIG_DIR = config;
     rmSync(root, { recursive: true, force: true });
   });
-  const project = join(root, 'project');
-  mkdirSync(project);
-  const directory = join(root, 'config', 'projects', project.replace(/[^a-zA-Z0-9]/g, '-'));
+  // The SDK looks for the session in every project when it is given none: the test need not name the project's
+  // directory as the SDK spells it, which differs where the temporary directory has another real path (macOS) or
+  // a short name (Windows).
+  const directory = join(root, 'config', 'projects', 'project');
   mkdirSync(directory, { recursive: true });
   const path = join(directory, `${session}.jsonl`);
-  const at = { cwd: project, parentUuid: null };
   writeFileSync(
     path,
-    said('q1', '看看目录', { ...at, origin: { kind: 'human' } }) +
+    said('q1', '看看目录', { parentUuid: null, origin: { kind: 'human' } }) +
       replied(
         'a1',
         'msg_1',
@@ -447,7 +447,7 @@ test('a prompt typed while a terminal turn runs shows where the CLI handed it ov
   );
   assert.deepEqual(read(), ['text.delta 好的，b 也看了']);
   const { getSessionMessages } = await import('@anthropic-ai/claude-agent-sdk');
-  const whole = await getSessionMessages(session, { dir: project, includeSystemMessages: true });
+  const whole = await getSessionMessages(session, { includeSystemMessages: true });
   assert.ok(whole.some((message) => message.uuid === 'typed-1'));
   transcript.accept(whole, known);
   transcript.settle();
