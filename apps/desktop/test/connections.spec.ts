@@ -234,6 +234,28 @@ test('Electron: a sign-in window signs in to a service in its own process, one w
     await expect(second2.locator('.elsewhere-bar')).toContainText(
       `连接“${shown(serverUrl)}”里也有会话在这个文件夹运行`,
     );
+    // Closed, the note stays closed while that session keeps coming back, and returns for another.
+    await second2.getByRole('button', { name: '关闭提醒', exact: true }).click();
+    await expect(second2.locator('.elsewhere-bar')).toHaveCount(0);
+    await page.evaluate(() => window.desktop!.setBusy([]));
+    await page.evaluate(
+      (folder) => window.desktop!.setBusy([{ id: 'another', folder }]),
+      resolve('..'),
+    );
+    // Windows read one another's runs every two seconds; two readings later it is still closed.
+    await page.waitForTimeout(4500);
+    await expect(second2.locator('.elsewhere-bar')).toHaveCount(0);
+    await page.evaluate(
+      (folder) =>
+        window.desktop!.setBusy([
+          { id: 'another', folder },
+          { id: 'third', folder },
+        ]),
+      resolve('..'),
+    );
+    await expect(second2.locator('.elsewhere-bar')).toContainText(
+      `连接“${shown(serverUrl)}”里也有会话在这个文件夹运行`,
+    );
     await page.evaluate(() => window.desktop!.setBusy([]));
     await expect(second2.locator('.elsewhere-bar')).toHaveCount(0);
 

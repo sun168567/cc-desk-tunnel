@@ -1278,7 +1278,7 @@
           {
             "q": "Two windows changing things in one folder at once?",
             "a": [
-              "You’re told when sessions of two connections run in the same folder at once; their changes may overwrite each other."
+              "You’re told when sessions of two connections run in the same folder at once; their changes may overwrite each other. You can dismiss the note; it comes back only when yet another session starts running there."
             ]
           }
         ]

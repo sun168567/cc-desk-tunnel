@@ -2299,7 +2299,7 @@ export type Resources = {
             {
               q: '两个窗口同时在一个文件夹里改东西？';
               a: readonly [
-                '两个连接的会话同时在同一个文件夹里运行时会提示，两边的改动可能互相覆盖。',
+                '两个连接的会话同时在同一个文件夹里运行时会提示，两边的改动可能互相覆盖。提示可以关掉；之后只有又一个会话也在这里运行时才会再提示。',
               ];
             },
           ];
@@ -3238,6 +3238,7 @@ export type Resources = {
     };
     elsewhere: {
       beside: '连接{{names, series}}里也有会话在这个文件夹运行，两边同时改动文件可能互相覆盖。';
+      close: '关闭提醒';
       remote: '这个会话在设备“{{device}}”上，项目目录是 <code>{{path}}</code>。在这里的对话、审批和停止都作用于那台电脑，命令也在那里执行。';
       offline: '这个会话在设备“{{device}}”上，项目目录是 <code>{{path}}</code>。那台电脑不在线，这里只能查看，它上线后可以直接操作。';
       notConnected: '设备“{{device}}”未连接，当前只能查看会话。';
@@ -6168,6 +6169,7 @@ export type Messages = {
   'session:context.percent': { percent: Value };
   'session:context.usedLeft': { used: Value; left: Value };
   'session:elsewhere.beside': { names: ListValue };
+  'session:elsewhere.close': Record<string, never>;
   'session:elsewhere.remote': { device: Value; path: Value };
   'session:elsewhere.offline': { device: Value; path: Value };
   'session:elsewhere.notConnected': { device: Value };
