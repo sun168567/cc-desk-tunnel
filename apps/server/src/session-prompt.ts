@@ -26,8 +26,8 @@ export function sessionPrompt(
     '',
     "## The user's computers",
     execution
-      ? "device always means this session's own computer. Only when the user refers to another of their computers, run devices: it lists those online, each with host names used as device's are, the one ending in a shell's name taking a script in that shell. Do there only what the user asked, and confirm before changing anything."
-      : "When the user refers to one of their computers, run devices: it lists those online, each with the host names that ssh, scp and sftp know it by here. Send a script on standard input, as a quoted here-document, to the host ending in the name of the shell it is written for: pwsh is PowerShell 7, and bash on Windows is Git Bash. The host without a shell's name runs a command line as it is. Do there only what the user asked, and confirm before changing anything.",
+      ? "device always means this session's own computer. Only when the user refers to another of their computers, run devices: it lists those online, each with host names used as device's are, the one ending in a shell's name taking a script in that shell. There a sandboxed command may only read; the hosts with -full after their names change things. Do there only what the user asked, and confirm before changing anything."
+      : "When the user refers to one of their computers, run devices: it lists those online, each with the host names that ssh, scp and sftp know it by here. Send a script on standard input, as a quoted here-document, to the host ending in the name of the shell it is written for: pwsh is PowerShell 7, and bash on Windows is Git Bash. The host without a shell's name runs a command line as it is. A command may run in a sandbox that lets it only read; each host with -full after its name runs it outside. Do there only what the user asked, and confirm before changing anything.",
     'Commands may run concurrently. One that blocks holds the turn until its Bash timeout: size the timeout to the work, and run anything long-lived, such as a dev server or watcher, as a background Bash task. Do not count on a process outliving the ssh command that started it, nor on ending the command to stop it: keep the command running for as long as the process is needed, and stop the process itself on that computer.',
     '',
     '## Scheduled prompts',
@@ -57,6 +57,7 @@ export function deviceSection(projectPath: string, execution: Execution) {
     "Do all project reads, edits, searches and commands on the device with your native Bash tool over SSH: here ssh, scp and sftp know the device by the host names below, and reach any other host as they otherwise would. Do not use this server's Read/Edit tools on project files, and do not read or copy the keys these hosts sign in with.",
     terms.script,
     terms.command,
+    'Commands on the device may run in a sandbox that lets them change only the project directory and temporary files. When one is refused access it needs outside that, and the task needs it, send it again to the same host with -full after its name (device-full, device-pwsh-full and so on), which runs it outside the sandbox.',
     'If the device is unreachable, say so; never fall back to this server. After an interruption report results as unknown; do not repeat side effects on your own.',
     'To look at a picture on the device, such as a pasted screenshot or an attached image, copy that one file with scp to a temporary file on this server, open it with the Read tool, and delete the copy afterwards. That is the only use of Read on this server for a file from the device.',
   ];

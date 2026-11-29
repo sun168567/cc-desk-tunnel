@@ -791,7 +791,7 @@ export function createProxyServer(options: ServerOptions) {
       const ssh = !own
         ? sessionSsh(store.directory, run.sessionId, undefined)
         : door
-          ? sessionSsh(store.directory, run.sessionId, door, run.device)
+          ? sessionSsh(store.directory, run.sessionId, door, run.device, session.projectPath)
           : {
               configPath: join(sessionSshPath(store.directory, run.sessionId), 'config'),
               bin: join(sessionSshPath(store.directory, run.sessionId), 'bin'),
@@ -1081,7 +1081,13 @@ export function createProxyServer(options: ServerOptions) {
       if (closing || peer.socket.readyState !== WebSocket.OPEN)
         throw new Error('Connection closed');
       completeOnboarding();
-      const reach = sessionSsh(store.directory, session.id, ssh, session.device?.id);
+      const reach = sessionSsh(
+        store.directory,
+        session.id,
+        ssh,
+        session.device?.id,
+        session.projectPath,
+      );
       current.process = new NativeTerminal(
         options.claude.executable,
         terminalArguments(options.claude, session, {
@@ -2179,11 +2185,12 @@ export function createProxyServer(options: ServerOptions) {
     peer.socket.removeAllListeners('message');
     const stream = createWebSocketStream(peer.socket);
     stream.on('error', () => peer.socket.terminate());
+    // The user's own file panel: on a device it reaches outside the sandbox that Claude's commands run in.
     files.serve(stream, (target) => {
       if (target === 'server') return files.ownServer();
       const ssh = seats.get(target)?.door;
       return ssh?.ready && ssh.ssh
-        ? [program('ssh'), '-F', ssh.ssh.configPath, '-s', 'device', 'sftp']
+        ? [program('ssh'), '-F', ssh.ssh.configPath, '-s', 'device-full', 'sftp']
         : undefined;
     });
     return true;

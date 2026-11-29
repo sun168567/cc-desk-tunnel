@@ -95,11 +95,16 @@ function collect(socket: Socket) {
 
 test('SSH config pins loopback target and host key, disallows interactive/agent forwarding', () => {
   const files = sshConfig('/tmp/private', 32123, 'user', 'ssh-ed25519 AAAATEST');
-  assert.match(files.config, /^Host device device-pwsh$/m);
+  assert.match(files.config, /^Host device device-full device-pwsh device-pwsh-full$/m);
   // The name that takes a script: the same computer with the command fixed, its variable kept from `ssh`.
   assert.match(
     files.config,
-    /^Host device-pwsh\n  RemoteCommand "%%CC_DESK_TUNNEL_PWSH%%" .*\n  RequestTTY no$/m,
+    /^Host device-pwsh device-pwsh-full\n  RemoteCommand "%%CC_DESK_TUNNEL_PWSH%%" .*\n  RequestTTY no$/m,
+  );
+  // Each name with -full after it asks the device to run the command outside its sandbox.
+  assert.match(
+    files.config,
+    /^Host device-full device-pwsh-full\n  SetEnv CC_DESK_TUNNEL_SCOPE=full$/m,
   );
   assert.doesNotMatch(files.config, /device-script|windows|device-bash/);
   assert.match(files.config, /HostName 127\.0\.0\.1/);
@@ -169,10 +174,13 @@ test('a Windows device with Git Bash has a host for it, which Claude picks by th
     'win32',
     ['pwsh', 'bash'],
   );
-  assert.match(files.config, /^Host device device-pwsh device-bash$/m);
   assert.match(
     files.config,
-    /^Host device-bash\n  RemoteCommand chcp\.com 65001 >nul & "%%CC_DESK_TUNNEL_BASH%%" -s\n  RequestTTY no$/m,
+    /^Host device device-full device-pwsh device-pwsh-full device-bash device-bash-full$/m,
+  );
+  assert.match(
+    files.config,
+    /^Host device-bash device-bash-full\n  RemoteCommand chcp\.com 65001 >nul & "%%CC_DESK_TUNNEL_BASH%%" -s\n  RequestTTY no$/m,
   );
   const prompt = sessionPrompt("D:\\中文 空格\\it's", 'session', gitBash);
   assert.match(
@@ -267,6 +275,8 @@ test("the user's computers online are hosts of every session, each by a name of 
     { id: 'c3000000-0000-4000-8000-000000000000', name: 'macbook pro!' },
     { id: 'd4000000-0000-4000-8000-000000000000', name: 'pwsh' },
     { id: 'e5000000-0000-4000-8000-000000000000', name: 'build-zsh' },
+    { id: 'f6000000-0000-4000-8000-000000000000', name: 'Full' },
+    { id: '07000000-0000-4000-8000-000000000000', name: 'box-full' },
   ]);
   assert.deepEqual(Object.fromEntries(hosts), {
     'b2000000-0000-4000-8000-000000000000': 'device-macbook-pro',
@@ -274,6 +284,8 @@ test("the user's computers online are hosts of every session, each by a name of 
     'c3000000-0000-4000-8000-000000000000': 'device-macbook-pro-c30000',
     'd4000000-0000-4000-8000-000000000000': 'device-pwsh-d40000',
     'e5000000-0000-4000-8000-000000000000': 'device-build-zsh-e50000',
+    'f6000000-0000-4000-8000-000000000000': 'device-full-f60000',
+    '07000000-0000-4000-8000-000000000000': 'device-box-full-070000',
   });
 
   const directory = mkdtempSync(join(tmpdir(), 'claude-devices-'));
@@ -326,8 +338,14 @@ test("the user's computers online are hosts of every session, each by a name of 
       'b2000000-0000-4000-8000-000000000000\tmacOS\tMacBook Pro \taway\tdevice-macbook-pro device-macbook-pro-zsh\n',
   );
   const config = readFileSync(join(directory, 'devices', 'hosts'), 'utf8');
-  assert.match(config, /^Host device-a10000 device-a10000-pwsh device-a10000-bash$/m);
-  assert.match(config, /^Host device-macbook-pro device-macbook-pro-zsh$/m);
+  assert.match(
+    config,
+    /^Host device-a10000 device-a10000-full device-a10000-pwsh device-a10000-pwsh-full device-a10000-bash device-a10000-bash-full$/m,
+  );
+  assert.match(
+    config,
+    /^Host device-macbook-pro device-macbook-pro-full device-macbook-pro-zsh device-macbook-pro-zsh-full$/m,
+  );
   if (process.platform === 'win32') return;
   // A session reaches them by those names alongside its own device, and `devices` tells which is which.
   const ssh = sessionSsh(
@@ -335,9 +353,23 @@ test("the user's computers online are hosts of every session, each by a name of 
     randomUUID(),
     { configPath: join(directory, 'devices', '32001', 'ssh_config') },
     mine,
+    'D:\\work\\a "b"',
   );
   const resolved = (host: string) =>
     execFileSync(join(ssh.bin!, 'ssh'), ['-G', host], { encoding: 'utf8' });
+  // Its own computer is told where the project is, and with -full to run outside the sandbox; another computer
+  // has no project of the session's, and -full alone.
+  const setenv = (host: string) =>
+    resolved(host)
+      .split('\n')
+      .filter((line) => line.startsWith('setenv '));
+  assert.deepEqual(setenv('device-pwsh'), ['setenv CC_DESK_TUNNEL_PROJECT=D:\\work\\a "b"']);
+  assert.deepEqual(setenv('device-bash-full'), [
+    'setenv CC_DESK_TUNNEL_PROJECT=D:\\work\\a "b"',
+    'setenv CC_DESK_TUNNEL_SCOPE=full',
+  ]);
+  assert.deepEqual(setenv('device-macbook-pro-zsh'), []);
+  assert.deepEqual(setenv('device-macbook-pro-zsh-full'), ['setenv CC_DESK_TUNNEL_SCOPE=full']);
   assert.match(resolved('device-macbook-pro-zsh'), /^port 32002$/m);
   assert.match(resolved('device-a10000-bash'), /^port 32001$/m);
   assert.match(
@@ -701,9 +733,9 @@ test('a device with a POSIX shell gets a script command and a prompt of its own'
   );
   assert.match(
     files.config,
-    /^Host device-zsh\n {2}RemoteCommand exec "\$CC_DESK_TUNNEL_SHELL" -s\n/m,
+    /^Host device-zsh device-zsh-full\n {2}RemoteCommand exec "\$CC_DESK_TUNNEL_SHELL" -s\n/m,
   );
-  assert.match(files.config, /^Host device device-zsh$/m);
+  assert.match(files.config, /^Host device device-full device-zsh device-zsh-full$/m);
   assert.doesNotMatch(files.config, /CC_DESK_TUNNEL_PWSH/);
   const mac: Execution = { platform: 'darwin', shells: ['zsh'] };
   const prompt = sessionPrompt("/Users/me/my project/it's", 'session', mac);

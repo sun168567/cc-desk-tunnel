@@ -35,7 +35,7 @@ export function autoModeRules(
   return {
     environment: [
       '$defaults',
-      `**Project on the session's computer**: this session's project is the directory ${JSON.stringify(projectPath)}${written} on the computer reached over SSH as ${hosts}. Treat it as the working directory: through these hosts, work in it is work in the project, and the rest of that computer is outside the project.`,
+      `**Project on the session's computer**: this session's project is the directory ${JSON.stringify(projectPath)}${written} on the computer reached over SSH as ${hosts}. Treat it as the working directory: through these hosts, work in it is work in the project, and the rest of that computer is outside the project. The same hosts with \`-full\` after their names run the command outside the computer's sandbox, which otherwise keeps it to changing the project.`,
     ],
     soft_deny: [
       '$defaults',

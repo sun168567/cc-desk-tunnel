@@ -47,11 +47,17 @@ export function sessionSshPath(dataDir: string, sessionId: string) {
 // The user's other computers online are there too, by the host names `devices` lists (see `writeDevices`): the
 // script names the session's own computer among them. A session the service owns has no computer of its own, `ssh`
 // none, and reaches the user's computers all the same.
+//
+// Each command tells the device where the session's project is, and the hosts ending in -full that it is to run
+// outside the device's sandbox (see SANDBOX_SCOPE): ssh takes the first SetEnv that applies to a host, so the
+// session's own computer is given both here, before its configuration, and every other computer is given the
+// scope alone by its own (see `sshConfig`). Without a project the device lets a sandboxed command only read.
 export function sessionSsh(
   dataDir: string,
   sessionId: string,
   ssh: SshConnection | undefined,
   device?: string,
+  projectPath?: string,
 ): SshConnection {
   const directory = sessionSshPath(dataDir, sessionId);
   const bin = join(directory, 'bin');
@@ -64,9 +70,23 @@ export function sessionSsh(
     writeFileSync(next, text, { mode });
     renameSync(next, path);
   };
+  const own = ['device', ...SHELL_NAMES.map((shell) => `device-${shell}`)];
+  const project = projectPath && `${SANDBOX_PROJECT}=${projectPath}`;
   write(
     configPath,
-    `${ssh ? `Include ${JSON.stringify(ssh.configPath)}\n` : ''}Include ${JSON.stringify(join(dataDir, 'devices', 'hosts'))}\nHost * !device !device-*\n  Include ~/.ssh/config /etc/ssh/ssh_config\n`,
+    `${
+      ssh && project
+        ? [
+            `Host ${own.join(' ')}`,
+            `  SetEnv ${setEnvValue(project)}`,
+            `Host ${own.map((host) => `${host}-full`).join(' ')}`,
+            `  SetEnv ${setEnvValue(project)} ${SANDBOX_SCOPE}=full`,
+            // What follows holds for every host again, not for the names above alone.
+            'Host *',
+            '',
+          ].join('\n')
+        : ''
+    }${ssh ? `Include ${JSON.stringify(ssh.configPath)}\n` : ''}Include ${JSON.stringify(join(dataDir, 'devices', 'hosts'))}\nHost * !device !device-*\n  Include ~/.ssh/config /etc/ssh/ssh_config\n`,
     0o600,
   );
   write(
@@ -96,13 +116,25 @@ function devicesScript(list: string, device = '') {
   return `#!/bin/sh\n# The user's computers online now and the host names that reach each, used as device's are.\ncat ${quote(list)} 2>/dev/null | awk -v me=${quote(device)} ${quote(program)}\n`;
 }
 
+// The variables a device's SSH service takes from a command: where the session's project is, and `full` when the
+// command is to run outside the device's sandbox (apps/desktop/electron/sandbox-run.mjs).
+export const SANDBOX_PROJECT = 'CC_DESK_TUNNEL_PROJECT';
+export const SANDBOX_SCOPE = 'CC_DESK_TUNNEL_SCOPE';
+// A variable as SetEnv writes it, quoted: within quotes ssh reads a backslash as escaping what follows.
+const setEnvValue = (assignment: string) =>
+  `"${assignment.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`;
+
 // The host names of the user's computers online: `device-<its name>`, and that with each of its shells after it, as
-// `device` has. Where its name gives nothing to make one of, or it would be taken already, by `device` and its
-// shells' or by another computer's, the start of the computer's ID tells it apart.
+// `device` has, each also with -full after it. Where its name gives nothing to make one of, or it would be taken
+// already, by `device` and its shells' or by another computer's, the start of the computer's ID tells it apart.
 const SHELL_NAMES = ['pwsh', 'bash', 'zsh'];
 export function deviceHosts(devices: { id: string; name: string }[]) {
-  const taken = new Set(['device', ...SHELL_NAMES.map((shell) => `device-${shell}`)]);
-  const all = (name: string) => [name, ...SHELL_NAMES.map((shell) => `${name}-${shell}`)];
+  const all = (name: string) =>
+    [name, ...SHELL_NAMES.map((shell) => `${name}-${shell}`)].flatMap((host) => [
+      host,
+      `${host}-full`,
+    ]);
+  const taken = new Set(all('device'));
   const hosts = new Map<string, string>();
   for (const device of [...devices].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
     const slug = device.name
@@ -115,7 +147,7 @@ export function deviceHosts(devices: { id: string; name: string }[]) {
     let name = `device-${slug || tail}`;
     if (
       all(name).some((host) => taken.has(host)) ||
-      SHELL_NAMES.some((shell) => name.endsWith(`-${shell}`))
+      [...SHELL_NAMES, 'full'].some((suffix) => name.endsWith(`-${suffix}`))
     )
       name = `device-${slug ? `${slug}-` : ''}${tail}`;
     for (const host of all(name)) taken.add(host);
@@ -283,13 +315,16 @@ export function sshConfig(
     knownHosts: `[127.0.0.1]:${port} ${hostPublicKey}\n`,
     config: [
       // The same computer under a name for each of its shells, which takes a script in that shell instead of a
-      // command. `ssh` reads % in this option as its own, so the device's variables are written with two.
+      // command. `ssh` reads % in this option as its own, so the device's variables are written with two. Each
+      // name with -full after it runs its commands outside the device's sandbox.
       ...shells.flatMap((shell) => [
-        `Host ${name}-${shell}`,
+        `Host ${name}-${shell} ${name}-${shell}-full`,
         `  RemoteCommand ${shellCommand(device, shell).replaceAll('%', '%%')}`,
         '  RequestTTY no',
       ]),
-      `Host ${name} ${shells.map((shell) => `${name}-${shell}`).join(' ')}`,
+      `Host ${[name, ...shells.map((shell) => `${name}-${shell}`)].map((host) => `${host}-full`).join(' ')}`,
+      `  SetEnv ${SANDBOX_SCOPE}=full`,
+      `Host ${[name, ...shells.map((shell) => `${name}-${shell}`)].flatMap((host) => [host, `${host}-full`]).join(' ')}`,
       '  HostName 127.0.0.1',
       `  Port ${port}`,
       `  User ${JSON.stringify(username)}`,
