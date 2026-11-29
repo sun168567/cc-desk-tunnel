@@ -2051,13 +2051,9 @@ export function App({
               void createInProject(path);
             }}
             hereId={state.device?.id}
-            createElsewhere={
-              browser
-                ? undefined
-                : (deviceId, path) => {
-                    void createElsewhere(deviceId, path);
-                  }
-            }
+            createElsewhere={(deviceId, path) => {
+              void createElsewhere(deviceId, path);
+            }}
             sessionMenu={(session, position) =>
               setMenu({ kind: 'session', sessionId: session.id, ...position })
             }
