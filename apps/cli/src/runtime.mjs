@@ -3,9 +3,9 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // Where ccdt runs from. A package (scripts/package-cli.mjs) holds ccdt.mjs with `vendor/` beside it: on Windows the
-// OpenSSH and PowerShell that the SSH service for Claude's commands is made of, as the desktop installer bundles
-// them. The ccdt the desktop client carries is in its resources, beside the client's own `vendor/`. From the source
-// tree they are the ones prepared for the desktop client.
+// OpenSSH and PowerShell that the SSH service for Claude's commands is made of, and the MXC that keeps the commands in
+// a sandbox, as the desktop installer bundles them. The ccdt the desktop client carries is in its resources, beside
+// the client's own `vendor/`. From the source tree they are the ones prepared for the desktop client.
 const here = fileURLToPath(new URL('.', import.meta.url));
 const vendor =
   [join(here, 'vendor'), join(here, '..', 'vendor')].find((directory) => existsSync(directory)) ??
@@ -16,6 +16,10 @@ export const components = (env = process.env) => ({
   powershell:
     env.CCDT_POWERSHELL ??
     (existsSync(join(vendor, 'pwsh', 'pwsh.exe')) ? join(vendor, 'pwsh', 'pwsh.exe') : 'pwsh.exe'),
+  // The sandbox follows the mode chosen in the desktop client on this computer, the default without one.
+  wxc: existsSync(join(vendor, 'mxc', 'wxc-exec.exe'))
+    ? join(vendor, 'mxc', 'wxc-exec.exe')
+    : undefined,
 });
 
 // Started from Git Bash (GIT_BASH_LAUNCHER in scripts/package-desktop.mjs), ccdt has its arguments as written, which

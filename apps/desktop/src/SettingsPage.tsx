@@ -42,6 +42,7 @@ import SettingsPanel from './SettingsPanel.tsx';
 import { useShared } from './shared.ts';
 import type { Account } from './shared.ts';
 import ShellSettings from './ShellSettings.tsx';
+import SandboxSettings from './SandboxSettings.tsx';
 import ShortcutSettings from './ShortcutSettings.tsx';
 import HelpLink from './HelpLink.tsx';
 import { IconButton, Page, PageHelp, Row, SettingsHeading, Switch } from './ui.tsx';
@@ -1032,6 +1033,7 @@ export default function SettingsPage({
           ) : section === 'shell' && here ? (
             <Page title={sectionName(t, 'shell')} intro={t('settings:scope.thisDevice')}>
               <ShellSettings client={client} here={here} />
+              <SandboxSettings />
             </Page>
           ) : section === 'web' ? (
             <Page title={sectionName(t, 'web')} intro={t('settings:scope.everyDevice')}>

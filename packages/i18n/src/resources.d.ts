@@ -1354,7 +1354,7 @@ export type Resources = {
         blocks: {
           list1: readonly [
             '**大多数时候用自动审批**（默认）：由 Claude Code 自己判断风险，只在必要时问你。',
-            '**自动审批知道项目在哪**：会话所在电脑的项目目录，照本地项目的规矩，改文件、构建、测试、提交都不用问；改项目以外的东西，要你说过才放行，在消息里说一句就行。这是逐条判断，不是隔离。',
+            '**自动审批知道项目在哪**：会话所在电脑的项目目录，照本地项目的规矩，改文件、构建、测试、提交都不用问；改项目以外的东西，要你说过才放行，在消息里说一句就行。这是逐条判断；Windows 上另有[沙箱](#execution#sandbox)挡住项目外的改动。',
             '**无人值守时用自动审批**：别的模式会停在审批处一直等人。自动审批偶尔也会问，搭配[“不等审批，直接拒绝”](#unattended#deny)就不会停。',
             '**切换**：点输入框左下角，或按 [[cycleMode]] 轮换。',
             '**要问你时**，对话里出现审批卡片，写着要做什么、在哪台电脑上做。手机和浏览器里也能批准。',
@@ -1992,7 +1992,7 @@ export type Resources = {
       execution: {
         title: '在你电脑上执行';
         lead: 'Claude 在你电脑上读文件、改文件、跑构建，都是经执行通道运行命令完成的。Shell、命令输出上限和连接等待时间，决定这条路走得顺不顺。';
-        words: 'shell powershell git bash 命令输出 截断 上限 工具搜索 mcp artifact 连接等待 超时 域控制器 安全软件';
+        words: 'shell powershell git bash 沙箱 只读 完全访问 -full 命令输出 截断 上限 工具搜索 mcp artifact 连接等待 超时 域控制器 安全软件';
         blocks: {
           shell: 'Shell：PowerShell 还是 Git Bash';
           list1: readonly [
@@ -2002,6 +2002,15 @@ export type Resources = {
             'PowerShell 7 随客户端自带。这一项每台 Windows 电脑分别设置，从每个会话的下一条消息起生效。',
           ];
           actions1: readonly ['打开 Shell'];
+          sandbox: '沙箱：命令能改哪里（Windows）';
+          list5: readonly [
+            '**项目内可写**（默认）：Claude 在这台电脑上的 PowerShell 和 cmd 命令跑在沙箱里，能读整台电脑，只能改会话的项目、临时文件和常见包管理器的缓存，读不到 SSH 密钥和客户端的登录凭据。',
+            '**要改范围外的东西时**，命令被拒后 Claude 会在沙箱外重跑。自动审批下由它判断放不放行，和其他改项目以外的操作一样；你在消息里说一句也行。',
+            '**会话不在这台电脑上时**，Claude 在这里的命令只能读，要改东西同样得在沙箱外跑。',
+            '**只读**：项目也不能改，适合只让 Claude 看代码、查问题。**完全访问**：不用沙箱。',
+            '**Git Bash 不进沙箱**：它的命令都在沙箱外执行，由审批模式把关。',
+            '这一项只能在这台电脑的客户端里改，手机、浏览器和 Claude 都改不了；从下一条命令起生效，这台电脑上的 ccdt 也照它。电脑运行不了沙箱时这里写着“不受保护”，命令照常执行。macOS、Linux 暂时没有沙箱。',
+          ];
           output: '命令输出上限';
           list2: readonly [
             '一条命令的输出超过上限，多出的部分存成文件，Claude 只看到开头和文件位置，要再去读。',
@@ -2198,7 +2207,7 @@ export type Resources = {
         blocks: {
           list1: readonly [
             '**服务凭据等于完全控制权**：不要截图、不要贴到聊天和 issue 里。泄漏后在服务器上运行 `sudo cc-desk-tunnel token` 更换。',
-            '**不是沙箱**：Claude 能访问你的用户在那台电脑上能访问的一切，也能连到你其他在线的电脑。自动审批只放行项目内的操作和你要求过的事，但它是逐条判断，可能误判。',
+            '**沙箱拦得住误改，拦不住有意绕开**：Windows 上 Claude 的 PowerShell 和 cmd 命令默认只能改项目，但它可以请求在沙箱外执行，Git Bash 和 macOS、Linux 的命令也不在沙箱里。这些由自动审批逐条判断，可能误判。它还能连到你其他在线的电脑。',
             '**服务端的秘密**：服务器内核支持 Landlock 时，Claude 和插件读不到服务凭据，改不了服务程序，冒充不了你的客户端。',
             '**数据会离开本机**：读到的文件片段和命令输出，经服务器发往模型服务。',
             '**浏览器访问**不用时关掉，开启时用两步验证。',
@@ -3339,6 +3348,23 @@ export type Resources = {
       heading: '脚本用哪种 Shell';
       intro: 'PowerShell 7 随客户端自带；装了 Git for Windows 还能用 Git Bash。改动从每个会话的下一条消息起生效。';
     };
+    sandbox: {
+      heading: '命令能改哪里';
+      intro: 'Claude 在这台电脑上的 PowerShell 和 cmd 命令跑在沙箱里；Git Bash 的命令不进沙箱，由审批模式把关。这一项只能在这台电脑上改，从下一条命令起生效。';
+      title: '沙箱';
+      mode: {
+        project: '项目内可写';
+        readonly: '只读';
+        full: '完全访问';
+      };
+      detail: {
+        project: '能改会话的项目、临时文件和包管理器缓存，其余只能读';
+        readonly: '项目也不能改，只能改临时文件和缓存';
+        full: '不用沙箱，命令能改你的用户能改的一切';
+      };
+      unavailable: '不受保护：这台电脑运行不了沙箱，命令照常执行，只靠审批模式把关。';
+      unknown: '读不到沙箱的状态。';
+    };
     cli: {
       ttl: {
         '5m': '5 分钟';
@@ -3528,8 +3554,8 @@ export type Resources = {
         words: '自动压缩 提示缓存 过期 空闲 上下文 compact';
       };
       shell: {
-        name: 'Shell';
-        words: 'PowerShell Git Bash 命令 脚本 终端 偏好';
+        name: 'Shell 与沙箱';
+        words: 'PowerShell Git Bash 命令 脚本 终端 偏好 沙箱 权限 只读 完全访问 隔离';
       };
       web: {
         name: '浏览器访问';
@@ -5281,6 +5307,13 @@ export type Messages = {
   'help:articles.execution.blocks.list1.2': Record<string, never>;
   'help:articles.execution.blocks.list1.3': Record<string, never>;
   'help:articles.execution.blocks.actions1.0': Record<string, never>;
+  'help:articles.execution.blocks.sandbox': Record<string, never>;
+  'help:articles.execution.blocks.list5.0': Record<string, never>;
+  'help:articles.execution.blocks.list5.1': Record<string, never>;
+  'help:articles.execution.blocks.list5.2': Record<string, never>;
+  'help:articles.execution.blocks.list5.3': Record<string, never>;
+  'help:articles.execution.blocks.list5.4': Record<string, never>;
+  'help:articles.execution.blocks.list5.5': Record<string, never>;
   'help:articles.execution.blocks.output': Record<string, never>;
   'help:articles.execution.blocks.list2.0': Record<string, never>;
   'help:articles.execution.blocks.list2.1': Record<string, never>;
@@ -6240,6 +6273,17 @@ export type Messages = {
   'settings:shell.notFound': { name: Value };
   'settings:shell.heading': Record<string, never>;
   'settings:shell.intro': Record<string, never>;
+  'settings:sandbox.heading': Record<string, never>;
+  'settings:sandbox.intro': Record<string, never>;
+  'settings:sandbox.title': Record<string, never>;
+  'settings:sandbox.mode.project': Record<string, never>;
+  'settings:sandbox.mode.readonly': Record<string, never>;
+  'settings:sandbox.mode.full': Record<string, never>;
+  'settings:sandbox.detail.project': Record<string, never>;
+  'settings:sandbox.detail.readonly': Record<string, never>;
+  'settings:sandbox.detail.full': Record<string, never>;
+  'settings:sandbox.unavailable': Record<string, never>;
+  'settings:sandbox.unknown': Record<string, never>;
   'settings:cli.ttl.5m': Record<string, never>;
   'settings:cli.ttl.1h': Record<string, never>;
   'settings:cli.autoCompactEnabled.title': Record<string, never>;

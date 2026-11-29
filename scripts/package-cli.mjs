@@ -21,7 +21,12 @@ const output = join(root, 'artifacts/cli');
 const archive = join(output, packageName(version, system));
 const vendor = join(root, 'apps/desktop/vendor');
 if (windows)
-  for (const file of ['openssh/sshd.exe', 'openssh/ssh-keygen.exe', 'pwsh/pwsh.exe'])
+  for (const file of [
+    'openssh/sshd.exe',
+    'openssh/ssh-keygen.exe',
+    'pwsh/pwsh.exe',
+    'mxc/wxc-exec.exe',
+  ])
     if (!existsSync(join(vendor, file)))
       throw new Error(`Missing bundled component: ${file}. Run npm run prepare:windows:package.`);
 
@@ -31,7 +36,7 @@ rmSync(staging, { recursive: true, force: true });
 mkdirSync(stage, { recursive: true });
 await stageCcdt(root, stage, { version });
 if (windows) {
-  for (const name of ['openssh', 'pwsh'])
+  for (const name of ['openssh', 'pwsh', 'mxc'])
     cpSync(join(vendor, name), join(stage, 'vendor', name), {
       recursive: true,
       filter: (path) => !path.endsWith('runtime.json'),

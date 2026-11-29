@@ -47,13 +47,13 @@ npm.cmd run package:windows
 
 ## 自动远程连接
 
-源码调试用 `npm run prepare:windows` 下载校验官方组件到被忽略的 `vendor/`：独立官方 OpenSSH 10.0.0.0p2-Preview（当前已测试用户模式的固定版本，并非声称最新稳定）。正式发行包自带独立 PowerShell，不依赖系统 sshd 服务，不更改用户原有 OpenSSH；SHA256 与来源在脚本中，保留组件许可证。
+源码调试用 `npm run prepare:windows` 下载校验官方组件到被忽略的 `vendor/`：独立官方 OpenSSH 10.0.0.0p2-Preview（当前已测试用户模式的固定版本，并非声称最新稳定），以及 npm 上 `@microsoft/mxc-sdk` 1.1.0 里的 `wxc-exec.exe`（命令的沙箱）。正式发行包自带独立 PowerShell，不依赖系统 sshd 服务，不更改用户原有 OpenSSH；SHA256 与来源在脚本中，保留组件许可证。
 
 Electron 选择“远程代理”，输入可信 WSS 地址、代理 token；自签证书填写 SHA256 指纹，可信域名证书将指纹留空使用 CA / 有效期 / 主机名验证。不需要 Ubuntu SSH 账号。主进程完成 TLS 身份验证后才发送 token，收到本次连接的通道密钥后生成临时 SSH key / host key，启动环回 sshd；服务端每要一条执行通道，主进程就另开一条到同一地址的连接并接到本机 sshd 上，Linux 探测成功才进入工作区。
 
 连接跟随 Windows 的系统代理设置（手动、脚本或自动检测，由 Electron 按目标地址解析）：设置里给出 HTTP 代理时，控制连接、执行通道和安装包下载都经它的 CONNECT 隧道到达服务端，证书校验与直连时相同，代理只转发密文；没有代理、目标被设置排除或只给出 SOCKS 代理时直接连接。不支持需要账号密码的代理。
 
-`prepare-ssh.ps1` 显式以 UTF-8 输出连接 JSON，与主进程的解码方式一致，不受 Windows 当前控制台代码页影响；组件宿主把随包 PowerShell 的完整路径放进环境变量 `CC_DESK_TUNNEL_PWSH`，主进程把定时任务文件的位置放进 `CC_DESK_TUNNEL_SCHEDULES`，找到 Git for Windows 时把它的 Git Bash 放进 `CC_DESK_TUNNEL_BASH`（`electron/git-bash.mjs`：先看安装程序记下的位置，再看 PATH 上 git 旁边，最后是默认安装位置；不取 WindowsApps 或 System32 里启动 WSL 的 bash.exe），本机 SSH 服务执行的每条命令都能读到；服务端的提示词只写变量名。命令的 `PATH` 由 sshd 按系统设置重建，不继承，所以不靠它。
+`prepare-ssh.ps1` 显式以 UTF-8 输出连接 JSON，与主进程的解码方式一致，不受 Windows 当前控制台代码页影响；组件宿主把随包 PowerShell 的完整路径放进环境变量 `CC_DESK_TUNNEL_PWSH`，主进程把定时任务文件的位置放进 `CC_DESK_TUNNEL_SCHEDULES`，找到 Git for Windows 时把它的 Git Bash 放进 `CC_DESK_TUNNEL_BASH`（`electron/git-bash.mjs`：先看安装程序记下的位置，再看 PATH 上 git 旁边，最后是默认安装位置；不取 WindowsApps 或 System32 里启动 WSL 的 bash.exe），本机 SSH 服务执行的每条命令都能读到；服务端的提示词只写变量名。命令的 `PATH` 由 sshd 按系统设置重建，不继承，所以不靠它。电脑能运行 MXC 时（连接时用 `wxc-exec.exe` 试跑一次 `cmd /c exit 0`），`prepare-ssh.ps1` 的强制命令改为用 Node 运行 `sandbox-run.mjs`：Node、脚本和这次连接的 `sandbox.json` 经 `CC_DESK_TUNNEL_NODE`、`CC_DESK_TUNNEL_SANDBOX`、`CC_DESK_TUNNEL_SANDBOX_SETTINGS` 交给它，`AcceptEnv` 收下服务端主机带来的 `CC_DESK_TUNNEL_PROJECT` 和 `CC_DESK_TUNNEL_SCOPE`。每条命令按电脑设置里的 `sandbox` 模式在 AppContainer 里运行，环境变量原样带进去；可读的盘、可写的临时目录与包管理器缓存、读不到的 `~/.ssh` 和两个客户端的数据目录都写在 `sandbox.json` 里。
 
 `component-host.ps1` 用 Windows 原生 Job Object 管理 sshd 及子进程。每次连接使用随机回环端口和独立临时配置 / 主机与登录密钥。正常断连、关闭应用、组件启动失败会结束进程并删除临时目录；客户端异常退出也会回收监听。操作系统强杀整棵进程树可能绕过文件清理，留下不可再用于登录的临时文件，崩溃残留清理待后续处理。不安装、保留任何项目系统服务，不修改注册表、默认 shell / 终端或防火墙。
 
@@ -100,6 +100,7 @@ Electron 选择“远程代理”，输入可信 WSS 地址、代理 token；自
 | `electron/files.mjs` | 文件面板的主进程部分：本机文件与 SFTP 同一套操作（列目录、读、建、改名、删除），ssh2 客户端经 `files.attach` 连接取得服务端与其他设备的 SFTP；传输（并行分块、同名时替换 / 跳过 / 续传、取消保留已写部分、两台远端之间经临时文件）；项目的 git 改动 |
 | `electron/system-proxy.mjs` | 读出系统代理中的 HTTP 代理，并经它建立到服务端的 TCP 连接 |
 | `electron/prepare-ssh.ps1`、`component-host.ps1` | 生成临时 SSH 配置；用 Job Object 托管 sshd |
+| `electron/sandbox-run.mjs` | sshd 的强制命令：每条命令按模式在 MXC 沙箱里或沙箱外的 `cmd.exe` 中运行 |
 
 `test/` 是 Playwright 界面测试，`test-main/` 是主进程模块与 `client.ts` 的 Node 测试。新增界面状态先看能否放进所属区域的组件，跨区域才上提到 `App.tsx`。
 
@@ -128,7 +129,7 @@ Electron 选择“远程代理”，输入可信 WSS 地址、代理 token；自
 - 登录页可“记住凭据 / 自动登录”：服务凭据经 Windows 当前账户加密（DPAPI）后存在用户目录，不落明文。
 - 会话区默认只显示问题与回复：两段回复之间的工具调用和思考折成一行状态摘要，展开后每个调用一行（动作、对象、增删行数、用时），再点开才是入参与输出；一轮结束后整轮收成“问题—用时—回答”。
 - 设置页按保存位置分组：“本机”只影响这台电脑；“服务端”是本项目在服务器上的功能，对所有设备生效（上下文与缓存、浏览器访问）；“Claude Code”是云端 CLI 的账号与文件。其中“CLI 设置”是云端官方 CLI 用户设置的常用项，下次运行生效；“全局说明”编辑云端 CLI 的用户级 `CLAUDE.md`（Claude Code 在用户级不读 AGENTS.md），只在文件仍是读取时那一版时保存，别处改过则提示重新载入；“关于与更新”里有“检查更新”（服务端有新版本时变为“升级服务端到 x.y.z”），以及服务端持有更新的安装包时的“升级客户端到 x.y.z”。服务端版本与客户端不一致而拒绝连接时，登录页给出“升级客户端到 x.y.z”。
-- 服务凭据认证，新建/切换/删除会话，记录 Windows 项目路径；原生 Bash / SSH 按提示词操作真实项目，不建设严格目录沙箱。
+- 服务凭据认证，新建/切换/删除会话，记录 Windows 项目路径；原生 Bash / SSH 按提示词操作真实项目。Windows 上执行通道的 PowerShell 和 cmd 命令经 `sandbox-run.mjs` 在 MXC 沙箱里运行（只能改项目、临时目录和包管理器缓存），`-full` 主机和 Git Bash 在沙箱外；“设置 → Shell 与沙箱”选模式，只在本机改，电脑不支持时标“不受保护”。
 - 真实的模拟事件驱动多轮、流式文本、Markdown、代码块、工具入参/结果和审批状态；允许/拒绝、停止、错误与断线重连历史均可观察。
 - 运行归属会话所在的设备。侧栏“其他设备”下每台设备标出在线或离线；在线设备的会话可以在这里直接操作：显示输入框，上方提示消息、审批和停止都作用于那台电脑上的会话，命令也在那里执行，两端看到同一份对话。那台设备离线时只能查看，保留“在本机继续”“分叉到本机”。远程连接断开后留在原界面自动重连（间隔从 1 秒加到 10 秒，网络恢复时立即重试），连上后从服务端的记录补上期间的内容，不重发消息；只有服务端明确拒绝或本机无法准备连接时回到登录页。上一轮被停止或中断时，输入框为空的发送键变为“继续”；继续的内容接在原来那一轮下面，不另起一轮、不显示“继续”，用时不计停下的那段时间。运行中的上下文压缩在对话里是一条分隔线：压缩时显示进度和计时，完成后显示压缩前的 token 数，之后的内容排在它下面，结束后随这一轮的过程一起折叠。
 - 原生运行中输入框保持可用，发送与停止同时存在；提交 / 等待原生处理 / 原生已接收 / 未确认按实际回报显示，不保证立即中断正在执行的工具。

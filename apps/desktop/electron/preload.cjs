@@ -92,6 +92,8 @@ contextBridge.exposeInMainWorld('desktop', {
     ipcRenderer.on('schedules:changed', listener);
     return () => ipcRenderer.removeListener('schedules:changed', listener);
   },
+  sandbox: () => invoke('sandbox:state'),
+  setSandbox: (mode) => invoke('sandbox:set', mode),
   windowSettings: () => invoke('window:settings'),
   setWindowSettings: (values) => invoke('window:settings:set', values),
   notify: (notice) => invoke('notify:show', notice),

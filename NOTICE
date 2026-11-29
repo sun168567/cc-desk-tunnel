@@ -17,6 +17,7 @@ third-party components, each under its own license:
 - Win32-OpenSSH (https://github.com/PowerShell/Win32-OpenSSH), BSD-style
   licenses of OpenSSH and its Windows port.
 - PowerShell (https://github.com/PowerShell/PowerShell), MIT License.
+- Microsoft eXecution Containers (wxc-exec.exe from the npm package @microsoft/mxc-sdk), MIT License.
 - Node.js (https://nodejs.org), MIT License and the licenses of its bundled
   dependencies.
 - Electron (https://www.electronjs.org), MIT License, with Chromium and its

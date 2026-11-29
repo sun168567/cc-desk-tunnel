@@ -205,7 +205,7 @@ test('the shell Claude prefers on this computer is chosen there, Git Bash once i
   await page.getByRole('menuitem', { name: '设置', exact: true }).click();
   await page
     .getByRole('navigation', { name: '设置分类' })
-    .getByRole('button', { name: 'Shell', exact: true })
+    .getByRole('button', { name: 'Shell 与沙箱', exact: true })
     .click();
   const missing = page.getByLabel('偏好的 Shell', { exact: true });
   await expect(missing.locator('option')).toHaveText([
@@ -236,10 +236,10 @@ test('the shell Claude prefers on this computer is chosen there, Git Bash once i
   const sections = page.getByRole('navigation', { name: '设置分类' });
   await expect(sections.getByRole('button')).toHaveText(
     every.flatMap((name) =>
-      name === '连接' ? [] : name === '上下文与缓存' ? [name, 'Shell'] : [name],
+      name === '连接' ? [] : name === '上下文与缓存' ? [name, 'Shell 与沙箱'] : [name],
     ),
   );
-  await sections.getByRole('button', { name: 'Shell', exact: true }).click();
+  await sections.getByRole('button', { name: 'Shell 与沙箱', exact: true }).click();
   await expect(page.getByText('保存在服务端，只对这台电脑生效。')).toBeVisible();
   const choice = page.getByLabel('偏好的 Shell', { exact: true });
   await expect(choice).toHaveValue('');
@@ -274,6 +274,15 @@ test('Electron: this computer’s settings as the desktop client shows them', as
       launcher.getByRole('heading', { name: '连接代理服务', exact: true }),
     ).toBeVisible();
     const page = await signInWindow(application);
+    // The sandbox of Claude's commands: its mode is kept in this computer's settings, here the test profile's, and
+    // the vendor folder has MXC once `npm run prepare:windows` has run.
+    const sandbox = await page.evaluate(() => window.desktop!.sandbox());
+    expect(sandbox.mode).toBe('project');
+    await page.evaluate(() => window.desktop!.setSandbox('readonly'));
+    expect((await page.evaluate(() => window.desktop!.sandbox())).mode).toBe('readonly');
+    await expect(
+      page.evaluate(() => window.desktop!.setSandbox('anything' as SandboxMode)),
+    ).rejects.toThrow();
     await picture(
       page,
       resolve(shots, 'desktop'),

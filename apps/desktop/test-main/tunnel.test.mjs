@@ -4,7 +4,7 @@ import { execFile, spawn } from 'node:child_process';
 import { X509Certificate, createHash, randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { existsSync } from 'node:fs';
-import { access, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { createServer as createHttpsServer } from 'node:https';
 import { connect, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -13,7 +13,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { WebSocket, WebSocketServer } from 'ws';
 import { PROTOCOL_VERSION } from '@cc-desk-tunnel/protocol';
-import { openProxyBridge } from '../electron/proxy-bridge.mjs';
+import { openProxyBridge, sandboxReady } from '../electron/proxy-bridge.mjs';
 import { findGitBash } from '../electron/git-bash.mjs';
 
 // The whole execution channel on one machine: the real service over TLS, the real connection bridge, the bundled
@@ -323,7 +323,13 @@ test(
     const { svc, dev, connectionId } = await connected();
     const bash = await findGitBash();
     const config = await readFile(configOf(svc, connectionId), 'utf8');
-    assert.match(config, new RegExp(`^Host device device-pwsh${bash ? ' device-bash' : ''}$`, 'm'));
+    assert.match(
+      config,
+      new RegExp(
+        `^Host device device-full device-pwsh device-pwsh-full${bash ? ' device-bash device-bash-full' : ''}$`,
+        'm',
+      ),
+    );
     // Windows programs a script runs write UTF-8 too, as the console of each command is switched to it.
     assert.deepEqual(
       await script(
@@ -349,6 +355,110 @@ test(
     );
     assert.equal(result.code, 4);
     assert.equal(result.stdout, `通道 bash|${schedules}|中文 cmd\r\n`);
+  },
+);
+test(
+  'where MXC runs, a command changes only its project, unless it asks for full access or the user chose it',
+  windows(180000),
+  async (t) => {
+    const wxc = join(vendor, 'mxc', 'wxc-exec.exe');
+    if (!(await sandboxReady(wxc))) {
+      t.skip('MXC does not run here (npm run prepare:windows puts it in the vendor folder)');
+      return;
+    }
+    // Folders outside the temporary one, which a sandboxed command may change.
+    const local = resolve(vendor, '../../../.local');
+    await mkdir(local, { recursive: true });
+    const directory = await mkdtemp(join(local, 'sandbox-test-'));
+    t.after(() => rm(directory, { recursive: true, force: true }));
+    const project = join(directory, '项目 a');
+    const outside = join(directory, 'outside');
+    const secret = join(directory, 'secret');
+    for (const folder of [project, outside, secret]) await mkdir(folder);
+    await writeFile(join(secret, 'key'), 'secret');
+    const settings = join(directory, 'settings.json');
+    await writeFile(settings, '{}');
+    const svc = await service();
+    t.after(() => svc.close());
+    const dev = await device(svc, {
+      binaries: { wxc, node: process.execPath, settings, denied: [secret] },
+    });
+    t.after(() => dev.close());
+    const { connectionId } = await dev.next('ready');
+    // As the session's own configuration names the project (apps/server/src/tunnel.ts): ssh takes the first SetEnv
+    // it is given, so the one for a -full host says both.
+    const run = (host, text) =>
+      new Promise((done) => {
+        const child = execFile(
+          'ssh',
+          [
+            '-F',
+            configOf(svc, connectionId),
+            '-o',
+            `SetEnv="CC_DESK_TUNNEL_PROJECT=${project.replaceAll('\\', '\\\\')}"${host.endsWith('-full') ? ' CC_DESK_TUNNEL_SCOPE=full' : ''}`,
+            host,
+          ],
+          { timeout: 60000, encoding: 'utf8', windowsHide: true },
+          (error, stdout) => done({ code: error?.code ?? 0, stdout: stdout.trim() }),
+        );
+        child.stdin.end(text);
+      });
+    const write = (folder, name) =>
+      `try { Set-Content -LiteralPath '${join(folder, name)}' x -ErrorAction Stop; 'wrote' } catch { 'refused' }`;
+    assert.deepEqual(await run('device-pwsh', write(project, 'in.txt')), {
+      code: 0,
+      stdout: 'wrote',
+    });
+    assert.deepEqual(await run('device-pwsh', write(outside, 'one.txt')), {
+      code: 0,
+      stdout: 'refused',
+    });
+    assert.deepEqual(
+      await run(
+        'device-pwsh',
+        `try { Get-Content -LiteralPath '${join(secret, 'key')}' -ErrorAction Stop } catch { 'refused' }`,
+      ),
+      { code: 0, stdout: 'refused' },
+    );
+    // A repository is made and committed to in the project; what would run programs by itself stays as it was.
+    assert.deepEqual(
+      await run(
+        'device-pwsh',
+        `Set-Location -LiteralPath '${project}'; git init -q; git -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m first; git log --format=%s`,
+      ),
+      { code: 0, stdout: 'first' },
+    );
+    assert.deepEqual(
+      await run(
+        'device-pwsh',
+        `Set-Location -LiteralPath '${project}'; git config core.hooksPath elsewhere 2>$null; $LASTEXITCODE -ne 0; git config core.hooksPath`,
+      ),
+      { code: 1, stdout: 'True' },
+    );
+    // What a command is given reaches it as outside, and its exit code comes back.
+    assert.deepEqual(
+      await run(
+        'device-pwsh',
+        `"$([bool]$env:CC_DESK_TUNNEL_PWSH) $env:CC_DESK_TUNNEL_SCHEDULES"; exit 5`,
+      ),
+      { code: 5, stdout: `True ${schedules}` },
+    );
+    assert.deepEqual(await run('device-pwsh-full', write(outside, 'two.txt')), {
+      code: 0,
+      stdout: 'wrote',
+    });
+    // The user's choice applies from the next command.
+    await writeFile(settings, JSON.stringify({ sandbox: 'readonly' }));
+    assert.deepEqual(await run('device-pwsh', write(project, 'three.txt')), {
+      code: 0,
+      stdout: 'refused',
+    });
+    await writeFile(settings, JSON.stringify({ sandbox: 'full' }));
+    assert.deepEqual(await run('device-pwsh', write(outside, 'four.txt')), {
+      code: 0,
+      stdout: 'wrote',
+    });
+    assert.deepEqual((await readdir(outside)).sort(), ['four.txt', 'two.txt']);
   },
 );
 test('commands started together each get through', windows(120000), async () => {

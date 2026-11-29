@@ -50,8 +50,9 @@ Web 设置、稳定的服务端设备标识、浏览器会话和 TOTP 密钥存�
 
 ## 信任边界
 
-- VPS 持有连接期 Windows 私钥，权限是当前 Windows 用户，不是项目沙箱；VPS 被攻陷可绕过 Claude 审批直接 SSH。只开回环 / 使用 TLS 不能消除这层授权。
-- 官方 auto 默认启用，人工入口只转接原生请求，无额外 AI 审批器。服务端在 Claude Code 的 `autoMode` 设置里写明项目在哪台电脑的哪个目录，当作工作目录，并加一条规则：改那台电脑上项目以外的东西要用户明确要求（`apps/server/src/auto-mode.ts`）。其他设备按内置规则对待任何 SSH 主机的方式判断。这是逐条判断，设备上的命令不在沙箱里。
+- VPS 持有连接期 Windows 私钥，权限是当前 Windows 用户；Windows 上的沙箱只是默认，`-full` 主机就在沙箱外执行，VPS 被攻陷可绕过 Claude 审批直接 SSH。只开回环 / 使用 TLS 不能消除这层授权。
+- 官方 auto 默认启用，人工入口只转接原生请求，无额外 AI 审批器。服务端在 Claude Code 的 `autoMode` 设置里写明项目在哪台电脑的哪个目录，当作工作目录，并加一条规则：改那台电脑上项目以外的东西要用户明确要求（`apps/server/src/auto-mode.ts`）。其他设备按内置规则对待任何 SSH 主机的方式判断。这是逐条判断。
+- Windows 设备的 sshd 用强制命令把每条命令交给 `sandbox-run.mjs`（`apps/desktop/electron/`）：电脑支持 MXC 时在 AppContainer 里运行，只能改会话的项目、临时目录和包管理器缓存。会话的 SSH 配置给本机主机加上 `SetEnv CC_DESK_TUNNEL_PROJECT=<项目>`；`-full` 主机再加 `CC_DESK_TUNNEL_SCOPE=full`，在沙箱外执行（`apps/server/src/tunnel.ts`）。Git Bash 总在沙箱外。模式（项目内可写 / 只读 / 完全访问）存在客户端的电脑设置里，只能在那台电脑上改。见[安全说明](../SECURITY.md#各方能做什么)。
 - 浏览器可操作在线设备的已有会话，也可新建直接在容器内执行的普通会话，这类会话里的 Claude 同样能经 `devices` 按名字操作在线的电脑；浏览器没有执行通道，不成为一台新设备。服务端会话中的 Claude 与服务使用同一 Linux 用户。
 - 内核支持 Landlock 时，服务启动的每个 Claude Code（会话、终端、账号查询）和插件的每条命令都经 `landlock-run.py` 运行（`apps/server/src/confinement.ts`）：数据目录只开放 `native`、`session-ssh`、`devices`、`terminals`、`plugins`、`plugin-data`，其余（数据库、各连接的临时密钥、客户端安装包、之后新建的条目）都读不到、改不了；服务启动用的环境文件、证书和提供方设置读不到；`/data/program` 只读。所以它们拿不到服务凭据，改不了下次启动的程序或发给客户端的安装包。提供方设置由服务读出后交给 CLI。它们仍读得到 `~/.claude` 里 CLI 自己的登录凭据和设置、`devices` 里到各设备的 SSH 密钥。内核不支持时照常运行，服务日志提示没有这层保护。
 - 文件面板看到的服务端文件由容器里的 `sftp-server` 提供，与服务同一 Linux 用户。内核支持 Landlock 时，它在一个 Landlock 规则集里运行：读不到、改不了 CLI 的登录凭据与设置、`~/.ssh`、服务的配置与数据库、证书和各连接的临时密钥（数据目录里除 `native`、`home`、`workspace` 之外的一切），也读不到 `/proc`；其余文件不受限制。内核不支持时功能不变，面板提示这些文件没有受保护。会话里的 Claude 按上一条受限，比文件面板宽：CLI 的登录凭据与设置、`~/.ssh` 它仍读得到。

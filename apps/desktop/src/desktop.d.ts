@@ -1,6 +1,8 @@
 /// <reference types="vite/client" />
 export {};
 declare global {
+  // What Claude's commands on this computer may change (sandbox-run.mjs).
+  type SandboxMode = 'project' | 'readonly' | 'full';
   interface Window {
     desktop?: {
       // Run from the source tree, not installed: the login page then also offers the simulation service.
@@ -144,6 +146,9 @@ declare global {
       loadSchedules: (initial: string) => Promise<{ path: string; text: string }>;
       saveSchedules: (text: string) => Promise<void>;
       onSchedulesChanged: (callback: (text: string) => void) => () => void;
+      // The sandbox of Claude's commands on this computer; `available` is false where it cannot run.
+      sandbox: () => Promise<{ mode: SandboxMode; available: boolean }>;
+      setSandbox: (mode: SandboxMode) => Promise<void>;
       windowSettings: () => Promise<{ closeToTray: boolean }>;
       setWindowSettings: (values: { closeToTray: boolean }) => Promise<void>;
       // A system notification, shown unless the window is in front (`always` shows it regardless). `attention`

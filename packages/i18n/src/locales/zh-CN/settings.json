@@ -42,6 +42,23 @@
     "heading": "脚本用哪种 Shell",
     "intro": "PowerShell 7 随客户端自带；装了 Git for Windows 还能用 Git Bash。改动从每个会话的下一条消息起生效。"
   },
+  "sandbox": {
+    "heading": "命令能改哪里",
+    "intro": "Claude 在这台电脑上的 PowerShell 和 cmd 命令跑在沙箱里；Git Bash 的命令不进沙箱，由审批模式把关。这一项只能在这台电脑上改，从下一条命令起生效。",
+    "title": "沙箱",
+    "mode": {
+      "project": "项目内可写",
+      "readonly": "只读",
+      "full": "完全访问"
+    },
+    "detail": {
+      "project": "能改会话的项目、临时文件和包管理器缓存，其余只能读",
+      "readonly": "项目也不能改，只能改临时文件和缓存",
+      "full": "不用沙箱，命令能改你的用户能改的一切"
+    },
+    "unavailable": "不受保护：这台电脑运行不了沙箱，命令照常执行，只靠审批模式把关。",
+    "unknown": "读不到沙箱的状态。"
+  },
   "cli": {
     "ttl": {
       "5m": "5 分钟",
@@ -231,8 +248,8 @@
       "words": "自动压缩 提示缓存 过期 空闲 上下文 compact"
     },
     "shell": {
-      "name": "Shell",
-      "words": "PowerShell Git Bash 命令 脚本 终端 偏好"
+      "name": "Shell 与沙箱",
+      "words": "PowerShell Git Bash 命令 脚本 终端 偏好 沙箱 权限 只读 完全访问 隔离"
     },
     "web": {
       "name": "浏览器访问",

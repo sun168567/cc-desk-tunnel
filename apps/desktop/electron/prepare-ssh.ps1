@@ -1,7 +1,9 @@
 param(
   [Parameter(Mandatory)][string]$Runtime,
   [Parameter(Mandatory)][string]$OpenSshDirectory,
-  [Parameter(Mandatory)][int]$Port
+  [Parameter(Mandatory)][int]$Port,
+  # Every command goes through sandbox-run.mjs, started by the variables windows-ssh.mjs gives the service.
+  [switch]$Sandbox
 )
 $ErrorActionPreference = 'Stop'
 if ($PSVersionTable.PSVersion.Major -lt 7) { throw 'PowerShell 7 is required.' }
@@ -48,9 +50,16 @@ if ($shellPath) {
   $options = if ($shell -eq 'cmd') { @('', '/c') } else { @('', '-c', '-command') }
   if ($options -notcontains $shellOption) { $shell = 'other' }
 }
+# With the sandbox the program is Node, on the sandbox's script and file, which starts cmd.exe in turn.
 # No double quotes, which sshd would have to escape for the shell; the same in Windows PowerShell and PowerShell 7.
-$runCmd = "`$i=[Diagnostics.ProcessStartInfo]::new([IO.Path]::Combine([Environment]::SystemDirectory,'cmd.exe'),'/d /s /c '+[char]34+`$env:SSH_ORIGINAL_COMMAND+[char]34);`$i.UseShellExecute=`$false;`$p=[Diagnostics.Process]::Start(`$i);`$p.WaitForExit();exit `$p.ExitCode"
+$start = if ($Sandbox) {
+  "`$env:CC_DESK_TUNNEL_NODE,[char]34+`$env:CC_DESK_TUNNEL_SANDBOX+[char]34+' '+[char]34+`$env:CC_DESK_TUNNEL_SANDBOX_SETTINGS+[char]34"
+} else {
+  "[IO.Path]::Combine([Environment]::SystemDirectory,'cmd.exe'),'/d /s /c '+[char]34+`$env:SSH_ORIGINAL_COMMAND+[char]34"
+}
+$runCmd = "`$i=[Diagnostics.ProcessStartInfo]::new($start);`$i.UseShellExecute=`$false;`$p=[Diagnostics.Process]::Start(`$i);`$p.WaitForExit();exit `$p.ExitCode"
 $forced = switch ($shell) {
+  'cmd' { if ($Sandbox) { 'ForceCommand "%CC_DESK_TUNNEL_NODE%" "%CC_DESK_TUNNEL_SANDBOX%" "%CC_DESK_TUNNEL_SANDBOX_SETTINGS%"' } else { '' } }
   'powershell' { "ForceCommand $runCmd" }
   # Git Bash would quote the command for cmd.exe in a way cmd.exe does not read, so the bundled PowerShell starts it.
   # Its arguments are nothing Git Bash rewrites as a path; a setting that stopped it from doing so would reach the
@@ -80,12 +89,16 @@ PermitTunnel no
 X11Forwarding no
 Subsystem sftp "$bin/sftp-server.exe"
 LogLevel ERROR
+# The service's hosts say which project a command is for, and the -full ones that it runs outside the sandbox.
+AcceptEnv CC_DESK_TUNNEL_PROJECT CC_DESK_TUNNEL_SCOPE
 $forced
 "@ | Set-Content -LiteralPath (Join-Path $Runtime 'sshd_config') -Encoding utf8NoBOM
 @{
   username = $username
   # A shell no forced command is written for: the client says so instead of starting the service.
   unsupportedShell = if ($shell -eq 'other') { $shellPath } else { $null }
+  # The drives a sandboxed command may read: the computer's own, not those of a network.
+  drives = @([IO.DriveInfo]::GetDrives() | Where-Object { $_.IsReady -and "$($_.DriveType)" -in 'Fixed', 'Removable' } | ForEach-Object { $_.RootDirectory.FullName })
   hostPublicKey = ((Get-Content -LiteralPath (Join-Path $Runtime 'host.pub') -Raw -Encoding utf8).Trim() -split ' ')[0..1] -join ' '
   privateKey = Get-Content -LiteralPath (Join-Path $Runtime 'identity') -Raw -Encoding utf8
 } | ConvertTo-Json -Compress

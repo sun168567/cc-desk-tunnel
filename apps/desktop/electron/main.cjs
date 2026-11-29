@@ -574,11 +574,7 @@ handle('proxy:connect', async (event, config) => {
   const { openProxyBridge } = await import(
     pathToFileURL(path.join(__dirname, 'proxy-bridge.mjs')).href
   );
-  const vendor =
-    process.env.PROXY_VENDOR_DIR ??
-    (app.isPackaged
-      ? path.join(process.resourcesPath, 'vendor')
-      : path.join(__dirname, '../vendor'));
+  const vendor = vendorDirectory();
   const openssh = process.env.PROXY_OPENSSH_DIR ?? path.join(vendor, 'openssh');
   const powershell = app.isPackaged ? path.join(vendor, 'pwsh/pwsh.exe') : 'pwsh.exe';
   const connection = await openProxyBridge(
@@ -586,6 +582,7 @@ handle('proxy:connect', async (event, config) => {
     {
       openssh,
       powershell,
+      ...sandboxBinaries(),
       scriptDirectory: app.isPackaged
         ? path.join(process.resourcesPath, 'app.asar.unpacked/electron')
         : undefined,
@@ -609,6 +606,37 @@ handle('proxy:connect', async (event, config) => {
   bridge = lastBridge = connection;
   keepAwake(true);
   return { url: bridge.url };
+});
+// The components the package carries for the SSH service of Claude's commands.
+const vendorDirectory = () =>
+  process.env.PROXY_VENDOR_DIR ??
+  (app.isPackaged ? path.join(process.resourcesPath, 'vendor') : path.join(__dirname, '../vendor'));
+// The sandbox of Claude's commands on this computer (windows-ssh.mjs): MXC as the package carries it, the Node that
+// ccdt runs with, the computer's settings where the mode is kept, and this client's data, which no command reaches.
+function sandboxBinaries() {
+  const wxc = path.join(vendorDirectory(), 'mxc', 'wxc-exec.exe');
+  return {
+    wxc: existsSync(wxc) ? wxc : undefined,
+    node: app.isPackaged ? path.join(process.resourcesPath, 'ccdt', 'node.exe') : undefined,
+    settings: computerPath,
+    denied: [base],
+  };
+}
+// The mode is the computer's and set here alone; whether the computer can keep commands in a sandbox at all.
+const SANDBOX_MODES = ['project', 'readonly', 'full'];
+handle('sandbox:state', async () => {
+  const { sandboxReady } = await import(
+    pathToFileURL(path.join(__dirname, 'proxy-bridge.mjs')).href
+  );
+  const saved = readComputer().sandbox;
+  return {
+    mode: SANDBOX_MODES.includes(saved) ? saved : 'project',
+    available: await sandboxReady(sandboxBinaries().wxc),
+  };
+});
+handle('sandbox:set', (_event, mode) => {
+  if (!SANDBOX_MODES.includes(mode)) throw new Error('Invalid sandbox mode');
+  writeComputer({ sandbox: mode });
 });
 // A service older than this client refuses it at sign-in; it is asked to upgrade over a connection of its own.
 handle('service:upgrade', async (event, config) => {

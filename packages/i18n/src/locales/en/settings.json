@@ -43,6 +43,23 @@
     "heading": "Shell for scripts",
     "intro": "PowerShell 7 comes with the client; with Git for Windows installed, Git Bash can be used too. Changes take effect from each session’s next message."
   },
+  "sandbox": {
+    "heading": "What commands may change",
+    "intro": "Claude’s PowerShell and cmd commands on this computer run in a sandbox; Git Bash commands run outside it, checked by the approval mode. This can only be changed on this computer, and applies from the next command.",
+    "title": "Sandbox",
+    "mode": {
+      "project": "Project writable",
+      "readonly": "Read only",
+      "full": "Full access"
+    },
+    "detail": {
+      "project": "Can change the session’s project, temporary files and package caches; everything else is read only",
+      "readonly": "Not even the project can change; only temporary files and caches",
+      "full": "No sandbox: commands can change whatever your user can"
+    },
+    "unavailable": "Not protected: this computer can’t run the sandbox, so commands run as usual, checked only by the approval mode.",
+    "unknown": "Couldn’t read the sandbox state."
+  },
   "cli": {
     "ttl": {
       "5m": "5 minutes",
@@ -233,8 +250,8 @@
       "words": "auto compaction prompt cache expire idle context compact"
     },
     "shell": {
-      "name": "Shell",
-      "words": "PowerShell Git Bash command script terminal preferred"
+      "name": "Shell & sandbox",
+      "words": "PowerShell Git Bash command script terminal preferred sandbox permission read only full access isolation"
     },
     "web": {
       "name": "Browser access",

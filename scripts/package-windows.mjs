@@ -5,7 +5,13 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { build as electronBuild, Platform, Arch } from 'electron-builder';
-import { ccdtResource, checkCcdt, stageCcdt, stageDesktop } from './package-desktop.mjs';
+import {
+  ccdtResource,
+  checkCcdt,
+  stageCcdt,
+  stageDesktop,
+  windowsService,
+} from './package-desktop.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const app = join(root, '.local/windows-package/app');
@@ -14,13 +20,18 @@ const output = join(root, 'artifacts/windows');
 const unpacked = process.argv.includes('--dir');
 if (process.platform !== 'win32' || process.arch !== 'x64')
   throw new Error('Build the Windows x64 package on Windows x64.');
-for (const file of ['openssh/sshd.exe', 'openssh/ssh-keygen.exe', 'pwsh/pwsh.exe']) {
+for (const file of [
+  'openssh/sshd.exe',
+  'openssh/ssh-keygen.exe',
+  'pwsh/pwsh.exe',
+  'mxc/wxc-exec.exe',
+]) {
   if (!existsSync(join(vendor, file)))
     throw new Error(`Missing bundled component: ${file}. Run npm run prepare:windows:package.`);
 }
 await stageDesktop(root, app, {
   description: 'Windows client for a native remote Claude Code session',
-  files: ['prepare-ssh.ps1', 'component-host.ps1'],
+  files: windowsService,
 });
 // ccdt comes with the client, as its own package has it: the same ccdt.mjs, Node and launchers, with the OpenSSH and
 // PowerShell of this package as the components of its SSH service (apps/cli/src/runtime.mjs). The installer puts its
@@ -58,13 +69,13 @@ const results = await electronBuild({
     directories: { app, output },
     npmRebuild: false,
     asar: true,
-    asarUnpack: ['electron/*.ps1'],
+    asarUnpack: windowsService.map((file) => `electron/${file}`),
     files: ['package.json', 'electron/**', 'dist/**'],
     extraResources: [
       {
         from: vendor,
         to: 'vendor',
-        filter: ['openssh/**', 'pwsh/**', '!**/runtime.json'],
+        filter: ['openssh/**', 'pwsh/**', 'mxc/**', '!**/runtime.json'],
       },
       ccdtResource(ccdt),
     ],

@@ -40,6 +40,9 @@ export function copyDependency(root, app, name, copied = new Set()) {
   return manifest.version;
 }
 
+// The scripts of the Windows SSH service, which it starts by path.
+export const windowsService = ['prepare-ssh.ps1', 'component-host.ps1', 'sandbox-run.mjs'];
+
 // What a package for macOS or Linux takes beside the common part: the modules of the SSH service's own
 // process, which it loads by path next to the bundled bridge, and the SSH library they use. The Windows
 // package has neither: its SSH service is the bundled OpenSSH.
@@ -174,7 +177,7 @@ export async function bundleCcdt(root, outDir, { version, desktop = false }) {
     },
   });
   const electron = join(root, 'apps/desktop/electron');
-  for (const file of windows ? ['prepare-ssh.ps1', 'component-host.ps1'] : posixService.files)
+  for (const file of windows ? windowsService : posixService.files)
     cpSync(join(electron, file), join(outDir, file));
 }
 

@@ -302,7 +302,7 @@
       "blocks": {
         "list1": [
           "**Auto approval most of the time** (the default): Claude Code weighs the risk itself and asks you only when it needs to.",
-          "**Auto approval knows where the project is**: the project folder on the session’s computer goes by the rules of a local project, so editing, building, testing and committing go ahead; changes outside it go ahead only when you asked for them — a word in your message is enough. It judges each command; it doesn’t isolate anything.",
+          "**Auto approval knows where the project is**: the project folder on the session’s computer goes by the rules of a local project, so editing, building, testing and committing go ahead; changes outside it go ahead only when you asked for them — a word in your message is enough. It judges each command; on Windows a [sandbox](#execution#sandbox) also keeps changes outside the project from happening.",
           "**Auto approval when nobody is watching**: the other modes stop at an approval and wait for someone. Auto approval asks now and then too; with [“Deny instead of asking”](#unattended#deny) it never stops.",
           "**Switching**: click the bottom left of the input box, or press [[cycleMode]] to go through the modes.",
           "**When it asks you**, an approval card appears in the conversation, saying what it wants to do and on which computer. You can approve from your phone or a browser too."
@@ -964,7 +964,7 @@
     "execution": {
       "title": "Running on your computer",
       "lead": "Claude reads files, changes files and runs builds on your computer by running commands over the execution channel. The shell, the command output limit and the connection waits decide how smoothly that goes.",
-      "words": "shell powershell git bash command output truncated limit tool search mcp artifact connection wait timeout domain controller security software",
+      "words": "shell powershell git bash sandbox read only full access -full command output truncated limit tool search mcp artifact connection wait timeout domain controller security software",
       "blocks": {
         "shell": "Shell: PowerShell or Git Bash",
         "list1": [
@@ -974,6 +974,15 @@
           "PowerShell 7 comes with the client. This is set on each Windows computer separately, and applies from each session’s next message."
         ],
         "actions1": ["Open Shell"],
+        "sandbox": "Sandbox: what commands may change (Windows)",
+        "list5": [
+          "**Project writable** (the default): Claude’s PowerShell and cmd commands on this computer run in a sandbox. They can read the whole computer but change only the session’s project, temporary files and the caches of common package managers, and can’t read SSH keys or the clients’ sign-in credentials.",
+          "**When something outside has to change**, Claude runs the refused command again outside the sandbox. Under auto approval that is judged like any other change outside the project; a word in your message also does.",
+          "**When the session isn’t on this computer**, Claude’s commands here can only read; changing anything also takes running outside the sandbox.",
+          "**Read only**: not even the project can change, for when Claude should only look at code or investigate. **Full access**: no sandbox.",
+          "**Git Bash isn’t sandboxed**: its commands all run outside the sandbox, checked by the approval mode.",
+          "This can only be changed in the client on this computer, not from a phone, a browser or by Claude; it applies from the next command, and ccdt on this computer follows it too. Where the computer can’t run the sandbox it says “Not protected”, and commands run as usual. macOS and Linux have no sandbox yet."
+        ],
         "output": "Command output limit",
         "list2": [
           "When a command’s output goes over the limit, the rest is saved to a file, and Claude sees only the start and where the file is, to read it next.",
@@ -1169,7 +1178,7 @@
       "blocks": {
         "list1": [
           "**The service token is full control**: don’t take screenshots of it or paste it into chats and issues. If it leaks, run `sudo cc-desk-tunnel token` on the server to change it.",
-          "**It’s not a sandbox**: Claude can reach everything your user can on that computer, and can connect to your other computers that are online. Auto approval lets through only work in the project and what you asked for, but it judges each command and can be wrong.",
+          "**The sandbox stops mistakes, not a way around it**: on Windows, Claude’s PowerShell and cmd commands can change only the project by default, but Claude can ask to run outside the sandbox, and Git Bash and macOS and Linux commands aren’t sandboxed. Auto approval judges those one by one and can be wrong. Claude can also connect to your other computers that are online.",
           "**The server’s secrets**: where the server’s kernel has Landlock, Claude and the plugins can’t read the service token or change the service’s program, so they can’t pass for your clients.",
           "**Data leaves your computer**: the parts of files it reads and the output of commands go through the server to the model service.",
           "**Browser access**: keep it off while you don’t use it, and use two-step verification while it is on."
