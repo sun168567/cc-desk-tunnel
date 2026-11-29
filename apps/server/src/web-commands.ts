@@ -3,6 +3,8 @@ import type { Command } from '@cc-desk-tunnel/protocol';
 // New protocol commands stay desktop-only until explicitly admitted here.
 export const browserCommands = new Set<Command['type']>([
   'server.session.create',
+  // Only into a project of a connected computer: a browser has no computer of its own.
+  'session.create',
   'session.subscribe',
   'session.history',
   'session.status',
@@ -39,6 +41,7 @@ export const browserCommands = new Set<Command['type']>([
 // What a browser changes is its user's doing; reading is told apart by the page with \web.activity\.
 export const browserActivity = new Set<Command['type']>([
   'server.session.create',
+  'session.create',
   'session.rename',
   'session.delete',
   'session.configure',

@@ -288,6 +288,24 @@ test('browser sessions belong to the stable server device, survive restart, and 
   assert.equal(state.authenticated, false);
 });
 
+test('browser starts a session only in a project of a connected computer', async (t) => {
+  const f = await fixture(t);
+  const desktop = await f.desktop();
+  const created = await desktop.request({
+    type: 'session.create',
+    title: '项目',
+    projectPath: 'C:\\project',
+  });
+  const deviceId = f.server.store.get(created.sessionId!).session.device!.id;
+  await desktop.request({ type: 'web.settings.update', values: { enabled: true } });
+  const { client } = await f.browser((await f.login()).cookie);
+  const create = (projectPath: string) =>
+    client.request({ type: 'session.create', title: '网页', projectPath, deviceId });
+  const made = await create('C:\\project');
+  assert.equal(f.server.store.get(made.sessionId!).session.device!.id, deviceId);
+  assert.equal((await create('C:\\other')).code, 'unknown_project');
+});
+
 test('browser controls an existing device session but cannot claim a device or invoke desktop-only commands', async (t) => {
   const f = await fixture(t);
   const desktop = await f.desktop();
@@ -329,7 +347,6 @@ test('browser controls an existing device session but cannot claim a device or i
     true,
   );
   for (const command of [
-    { type: 'session.create', title: 'forbidden', projectPath: '/tmp' },
     { type: 'session.fork', sessionId: created.sessionId, title: 'forbidden' },
     { type: 'session.move', sessionId: created.sessionId, projectPath: '/tmp' },
     { type: 'project.move', from: 'C:\\project', to: 'C:\\other' },
