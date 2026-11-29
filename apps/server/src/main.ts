@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { createProxyServer } from './server.ts';
 import { existsSync, rmSync } from 'node:fs';
 import { clearServiceVariables, environmentConfig } from './config.ts';
+import { confinedCli, confinement, landlockAvailable, located } from './confinement.ts';
 import { removeFrpLeftovers } from './legacy.ts';
 
 const { options, native, port } = environmentConfig(
@@ -13,6 +14,18 @@ const { options, native, port } = environmentConfig(
 const help = fileURLToPath(new URL('../help', import.meta.url));
 if (options.claude && existsSync(join(help, 'en', 'index.md'))) options.claude.help = help;
 const programDir = process.env.PROXY_PROGRAM_DIR;
+// The files of the service's configuration, which its own variables name before they are cleared: what it was
+// started with, its certificate and the provider's settings.
+const secrets = [
+  ...process.execArgv.flatMap((argument, at, all) =>
+    argument.startsWith('--env-file=')
+      ? [argument.slice('--env-file='.length)]
+      : argument === '--env-file' && all[at + 1]
+        ? [all[at + 1]!]
+        : [],
+  ),
+  ...[process.env.PROXY_TLS_CERT, process.env.PROXY_TLS_KEY, process.env.CLAUDE_SETTINGS_PATH],
+].filter((path): path is string => !!path);
 if (native) removeFrpLeftovers();
 clearServiceVariables(process.env);
 // The CLI is the version this release was built and tested with (see scripts/install-linux.sh). Left to itself, an
@@ -23,6 +36,18 @@ if (native) process.env.DISABLE_AUTOUPDATER = '1';
 if (native)
   for (const name of ['connections', 'devices', 'terminals'])
     rmSync(join(options.dataDir, name), { recursive: true, force: true });
+// Claude Code and the plugins are kept from the service's secrets where the kernel allows it (see confinement.ts).
+if (native && options.claude && process.platform === 'linux') {
+  const python = located('python3');
+  if (await landlockAvailable(python)) {
+    const confine = confinement({ dataDir: options.dataDir, secrets, programDir, python });
+    options.claude.executable = confinedCli(options.dataDir, confine, options.claude.executable);
+    options.claude.confinement = confine;
+  } else
+    console.warn(
+      "Landlock is unavailable: Claude Code and the plugins can read the service's credentials.",
+    );
+}
 const server = createProxyServer(options);
 console.log(`Proxy ${native ? 'native' : 'simulation'} service: ${await server.listen(port)}`);
 // The entry script counts starts of an upgraded program and gives up on it after three that did not get here.

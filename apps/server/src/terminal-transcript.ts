@@ -11,6 +11,8 @@ import { phrase } from '@cc-desk-tunnel/i18n';
 import { ClaudeStream, printed } from './claude-stream.ts';
 import { cacheTtl } from './idle-compaction.ts';
 import { settingsPath as userSettingsPath } from './native-settings.ts';
+import { withAutoMode } from './auto-mode.ts';
+import type { AutoModeRules } from './auto-mode.ts';
 
 // Fields the CLI's record keeps beside the message, which `getSessionMessages` passes through. `compact` is what the
 // boundary before a compaction's summary says of it, which only the record itself has (see `terminalRecord`).
@@ -346,8 +348,10 @@ export function terminalSettings(
   statusPath?: string,
   ownSettingsPath = userSettingsPath(),
   idle?: IdleCompaction,
+  rules?: AutoModeRules,
 ) {
-  const settings = settingsPath ? JSON.parse(readFileSync(settingsPath, 'utf8')) : {};
+  const read = settingsPath ? JSON.parse(readFileSync(settingsPath, 'utf8')) : {};
+  const settings = rules ? withAutoMode(read, rules) : read;
   const hooks = settings.hooks && typeof settings.hooks === 'object' ? settings.hooks : {};
   const quote = (text: string) => `'${text.replaceAll("'", "'\\''")}'`;
   for (const name of HOOKED)

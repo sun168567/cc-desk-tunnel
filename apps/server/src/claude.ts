@@ -12,6 +12,9 @@ import type {
 import { phrase } from '@cc-desk-tunnel/i18n';
 import { said } from './errors.ts';
 import { sessionPrompt } from './session-prompt.ts';
+import { autoModeRules, withAutoMode } from './auto-mode.ts';
+import type { AutoModeRules } from './auto-mode.ts';
+import type { Confinement } from './confinement.ts';
 import type { Execution } from './device-terms.ts';
 import { ClaudeStream } from './claude-stream.ts';
 import type { SshConnection } from './tunnel.ts';
@@ -59,7 +62,18 @@ export type ClaudeOptions = {
   // The help of CC Desk Tunnel as Markdown (scripts/help-markdown.mjs), where the build put it: the prompt points
   // Claude to it, and it may read it there without asking.
   help?: string;
+  // How the CLI and the plugins are confined where the kernel allows it; `executable` is then the script that
+  // starts the CLI so (see confinement.ts).
+  confinement?: Confinement;
 };
+// The settings the CLI starts with: the provider's file, read here as a confined CLI cannot read it, and for a
+// session the rules that tell auto mode of the user's computers (see auto-mode.ts).
+export function cliSettings(settingsPath: string | undefined, rules?: AutoModeRules) {
+  const settings: Record<string, unknown> = settingsPath
+    ? JSON.parse(readFileSync(settingsPath, 'utf8'))
+    : {};
+  return rules ? withAutoMode(settings, rules) : settingsPath ? settings : undefined;
+}
 export type ClaudeRun = {
   sessionId: string;
   // The session whose Linux directory holds this session's native history; itself unless it is a fork.
@@ -261,7 +275,10 @@ export async function runClaude(
         // Newer models return no reasoning text unless a summary is asked for; headless runs ignore the
         // showThinkingSummaries setting, so this is the only switch. It follows that setting.
         extraArgs: thinkingShown() ? { 'thinking-display': 'summarized' } : {},
-        settings: options.settingsPath,
+        settings: cliSettings(
+          options.settingsPath,
+          autoModeRules(run.projectPath, run.execution, cwd),
+        ),
         settingSources: ['user', 'project', 'local'],
         hooks: {
           UserPromptSubmit: [
@@ -610,7 +627,7 @@ export async function readNativeStatus(
         pathToClaudeCodeExecutable: options.executable,
         ...(saved ? { resume: sessionId } : {}),
         abortController: controller,
-        settings: options.settingsPath,
+        settings: cliSettings(options.settingsPath),
         settingSources: ['user', 'project', 'local'],
         env: { ...cliDefaults, ...globalThis.process.env, ...options.environment },
       },

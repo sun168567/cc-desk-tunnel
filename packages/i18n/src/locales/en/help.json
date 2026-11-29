@@ -302,6 +302,7 @@
       "blocks": {
         "list1": [
           "**Auto approval most of the time** (the default): Claude Code weighs the risk itself and asks you only when it needs to.",
+          "**Auto approval knows where the project is**: the project folder on the session’s computer goes by the rules of a local project, so editing, building, testing and committing go ahead; changes outside it go ahead only when you asked for them — a word in your message is enough. It judges each command; it doesn’t isolate anything.",
           "**Auto approval when nobody is watching**: the other modes stop at an approval and wait for someone. Auto approval asks now and then too; with [“Deny instead of asking”](#unattended#deny) it never stops.",
           "**Switching**: click the bottom left of the input box, or press [[cycleMode]] to go through the modes.",
           "**When it asks you**, an approval card appears in the conversation, saying what it wants to do and on which computer. You can approve from your phone or a browser too."
@@ -1063,7 +1064,7 @@
         },
         "warn1": {
           "title": "Install only plugins you trust",
-          "text": "A plugin can do what the server can: read the server’s credentials and run commands on your computers that are online. Install only ones you wrote, Claude wrote for you, or that come from a source you trust."
+          "text": "A plugin’s commands are limited as Claude is: where the server supports it they can’t read the service token, but they can run commands on your computers that are online. Install only ones you wrote, Claude wrote for you, or that come from a source you trust."
         }
       }
     },
@@ -1168,7 +1169,8 @@
       "blocks": {
         "list1": [
           "**The service token is full control**: don’t take screenshots of it or paste it into chats and issues. If it leaks, run `sudo cc-desk-tunnel token` on the server to change it.",
-          "**It’s not a sandbox**: Claude can reach everything your user can on that computer, and can connect to your other computers that are online.",
+          "**It’s not a sandbox**: Claude can reach everything your user can on that computer, and can connect to your other computers that are online. Auto approval lets through only work in the project and what you asked for, but it judges each command and can be wrong.",
+          "**The server’s secrets**: where the server’s kernel has Landlock, Claude and the plugins can’t read the service token or change the service’s program, so they can’t pass for your clients.",
           "**Data leaves your computer**: the parts of files it reads and the output of commands go through the server to the model service.",
           "**Browser access**: keep it off while you don’t use it, and use two-step verification while it is on."
         ],
