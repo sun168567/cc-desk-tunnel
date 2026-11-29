@@ -1076,7 +1076,7 @@ export function createProxyServer(options: ServerOptions) {
         current.continued.statusPath,
         undefined,
         compactions.settings,
-        autoModeRules(session.projectPath, execution),
+        autoModeRules(session.projectPath, execution, cwd),
       );
       if (closing || peer.socket.readyState !== WebSocket.OPEN)
         throw new Error('Connection closed');

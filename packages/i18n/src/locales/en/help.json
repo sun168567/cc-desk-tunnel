@@ -302,7 +302,7 @@
       "blocks": {
         "list1": [
           "**Auto approval most of the time** (the default): Claude Code weighs the risk itself and asks you only when it needs to.",
-          "**Auto approval knows where the project is**: editing, building, testing and committing in the project folder on the session’s computer go ahead; changes outside it, or on another computer, go ahead only when you asked for them — a word in your message is enough. It judges each command; it doesn’t isolate anything.",
+          "**Auto approval knows where the project is**: the project folder on the session’s computer goes by the rules of a local project, so editing, building, testing and committing go ahead; changes outside it go ahead only when you asked for them — a word in your message is enough. It judges each command; it doesn’t isolate anything.",
           "**Auto approval when nobody is watching**: the other modes stop at an approval and wait for someone. Auto approval asks now and then too; with [“Deny instead of asking”](#unattended#deny) it never stops.",
           "**Switching**: click the bottom left of the input box, or press [[cycleMode]] to go through the modes.",
           "**When it asks you**, an approval card appears in the conversation, saying what it wants to do and on which computer. You can approve from your phone or a browser too."

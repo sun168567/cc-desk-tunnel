@@ -275,7 +275,10 @@ export async function runClaude(
         // Newer models return no reasoning text unless a summary is asked for; headless runs ignore the
         // showThinkingSummaries setting, so this is the only switch. It follows that setting.
         extraArgs: thinkingShown() ? { 'thinking-display': 'summarized' } : {},
-        settings: cliSettings(options.settingsPath, autoModeRules(run.projectPath, run.execution)),
+        settings: cliSettings(
+          options.settingsPath,
+          autoModeRules(run.projectPath, run.execution, cwd),
+        ),
         settingSources: ['user', 'project', 'local'],
         hooks: {
           UserPromptSubmit: [

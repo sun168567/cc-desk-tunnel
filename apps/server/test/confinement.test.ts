@@ -8,32 +8,36 @@ import { autoModeRules, withAutoMode } from '../src/auto-mode.ts';
 import { cliSettings } from '../src/claude.ts';
 import { confinedCli, confinement, landlockAvailable, OPEN_IN_DATA } from '../src/confinement.ts';
 
-test('auto mode is told where the project is on the session’s own computer and keeps its own rules', () => {
+test('auto mode is told where the project is on the session’s computer, and nothing else', () => {
   const rules = autoModeRules('D:\\work\\shop', { platform: 'win32', shells: ['pwsh', 'bash'] });
   for (const list of Object.values(rules)) assert.equal(list[0], '$defaults');
-  const environment = rules.environment.join('\n');
-  assert.match(environment, /"D:\\\\work\\\\shop"/);
-  assert.match(environment, /"\/d\/work\/shop" in Git Bash/);
-  assert.match(environment, /"\/D:\/work\/shop" for scp and sftp/);
-  assert.match(environment, /`device-pwsh`, `device-bash`/);
-  assert.ok(rules.allow.some((rule) => rule.startsWith('Device Project Work:')));
-  assert.ok(rules.soft_deny.some((rule) => rule.startsWith('Outside the Device Project')));
-  assert.ok(rules.soft_deny.some((rule) => rule.startsWith('Other Computer Changes')));
+  assert.equal(rules.environment.length, 2);
+  const [, project] = rules.environment;
+  assert.match(project!, /"D:\\\\work\\\\shop"/);
+  assert.match(project!, /Git Bash: "\/d\/work\/shop"/);
+  assert.match(project!, /scp and sftp: "\/D:\/work\/shop"/);
+  assert.match(project!, /`device`, `device-pwsh`, `device-bash`/);
+  assert.equal(rules.soft_deny.length, 2);
+  assert.match(rules.soft_deny[1]!, /^Outside the Project:/);
 
   const posix = autoModeRules('/home/me/app', { platform: 'linux', shells: ['bash'] });
   assert.doesNotMatch(posix.environment.join('\n'), /Git Bash/);
 
-  // A session of the service's own has its project here, and every computer is another one.
-  const own = autoModeRules('/data/workspace/notes');
-  assert.match(own.environment.join('\n'), /"\/data\/workspace\/notes" on this server/);
-  assert.deepEqual(own.allow, ['$defaults']);
-  assert.ok(!own.soft_deny.some((rule) => rule.startsWith('Outside the Device Project')));
+  // A session of the service's own works here: only a project apart from its working directory is told.
+  assert.deepEqual(autoModeRules('/data/state/native/s', undefined, '/data/state/native/s'), {
+    environment: ['$defaults'],
+    soft_deny: ['$defaults'],
+  });
+  assert.match(
+    autoModeRules('/data/workspace/notes', undefined, '/data/state/native/s').environment[1]!,
+    /"\/data\/workspace\/notes" on this machine/,
+  );
 });
 
 test('the rules join the auto mode settings already there, each once', () => {
   const merged = withAutoMode(
     { env: { A: '1' }, autoMode: { soft_deny: ['$defaults', 'Mine'], classifyAllShell: true } },
-    { environment: ['$defaults', 'E'], allow: ['$defaults'], soft_deny: ['$defaults', 'S'] },
+    { environment: ['$defaults', 'E'], soft_deny: ['$defaults', 'S'] },
   );
   assert.deepEqual(merged, {
     env: { A: '1' },
@@ -41,7 +45,6 @@ test('the rules join the auto mode settings already there, each once', () => {
       soft_deny: ['$defaults', 'Mine', 'S'],
       classifyAllShell: true,
       environment: ['$defaults', 'E'],
-      allow: ['$defaults'],
     },
   });
 });
