@@ -195,6 +195,13 @@ test('a picture a tool looked at is shown, and opens whole', async ({ page }) =>
   const dialog = page.locator('dialog:has(.picture-view)');
   await expect(dialog.locator('h2')).toHaveText('图片 1');
   await expect(dialog.locator('img')).toBeVisible();
+  // A tall picture leaves the dialog clear of the title bar, where the desktop draws its window buttons over the
+  // page.
+  await dialog
+    .locator('img')
+    .evaluate((image: HTMLImageElement) => (image.style.height = '3000px'));
+  const bar = (await page.locator('.titlebar').boundingBox())!;
+  expect((await dialog.boundingBox())!.y).toBeGreaterThanOrEqual(bar.y + bar.height);
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
 });

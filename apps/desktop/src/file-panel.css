@@ -590,7 +590,7 @@ dialog:has(.file-reader) {
   width: min(960px, calc(100vw - 48px));
 }
 .file-reader {
-  max-height: calc(100vh - 170px);
+  max-height: calc(100dvh - 210px);
   overflow: auto;
 }
 .file-transfers {
