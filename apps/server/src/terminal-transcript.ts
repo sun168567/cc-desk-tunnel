@@ -216,6 +216,7 @@ export function terminalRecord(path: string, offset: number) {
   const end = buffer.lastIndexOf(10) + 1;
   const boundaries = new Map<string, Entry['compact']>();
   const messages: SessionMessage[] = [];
+  const handed = new Set<string>();
   for (const line of buffer.subarray(0, end).toString('utf8').split('\n')) {
     let raw: Record<string, unknown>;
     try {
@@ -225,6 +226,11 @@ export function terminalRecord(path: string, offset: number) {
     }
     if (raw?.type === 'system' && raw.subtype === 'compact_boundary')
       boundaries.set(String(raw.uuid), raw.compactMetadata as Entry['compact']);
+    const queued = queuedPrompt(raw);
+    if (queued && !handed.has(queued.uuid)) {
+      handed.add(queued.uuid);
+      messages.push(queued);
+    }
     if ((raw?.type !== 'user' && raw?.type !== 'assistant') || raw.isSidechain) continue;
     if (typeof raw.uuid !== 'string') continue;
     messages.push({
@@ -242,6 +248,37 @@ export function terminalRecord(path: string, offset: number) {
     } as unknown as SessionMessage);
   }
   return { messages, offset: offset + end };
+}
+
+// A prompt typed while the CLI is working, which it hands to the model within the turn, between a tool's result and
+// the next request. The record keeps it as an attachment rather than as a prompt; `getSessionMessages` gives it as one,
+// under the ID of what was typed (SDK 0.3.321), and so is it read here: where it was handed over, as the turn goes,
+// and not again when the record is read whole as the turn ends. Others than the user's own, such as a task's report,
+// say where they came from, and are not shown (see `TerminalTranscript`).
+function queuedPrompt(raw: Record<string, unknown> | null) {
+  const attachment = raw?.attachment as Record<string, unknown> | null | undefined;
+  if (raw?.type !== 'attachment' || raw.isSidechain || attachment?.type !== 'queued_command')
+    return;
+  const { prompt, source_uuid: source, origin, commandMode } = attachment;
+  // One forwarded on from elsewhere stays an attachment.
+  if ((typeof prompt !== 'string' && !Array.isArray(prompt)) || attachment.forwardedIntent) return;
+  const uuid = typeof source === 'string' && source ? source : raw.uuid;
+  if (typeof uuid !== 'string') return;
+  const kind = (origin as { kind?: unknown } | null | undefined)?.kind;
+  return {
+    type: 'user',
+    uuid,
+    session_id: String(raw.sessionId ?? ''),
+    message: { role: 'user', content: prompt },
+    parent_tool_use_id: null,
+    timestamp: raw.timestamp,
+    ...(attachment.isMeta ? { is_meta: true } : {}),
+    ...(typeof kind === 'string'
+      ? { origin }
+      : commandMode === 'task-notification'
+        ? { origin: { kind: 'task-notification' } }
+        : {}),
+  } as unknown as SessionMessage;
 }
 
 // How full the context window is, as the CLI last showed it in its status line (CLI 2.1.293): the tokens the last
