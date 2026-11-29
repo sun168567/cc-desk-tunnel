@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { textOf } from '../src/errors.ts';
 import {
   appendFileSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -159,10 +160,11 @@ const line = (fields: object) =>
   `${JSON.stringify({ sessionId: session, isSidechain: false, timestamp: '2026-11-06T03:00:00.000Z', ...fields })}\n`;
 const said = (uuid: string, content: unknown, fields = {}) =>
   line({ type: 'user', uuid, message: { role: 'user', content }, ...fields });
-const replied = (uuid: string, id: string, content: unknown[], ttl?: '5m' | '1h') =>
+const replied = (uuid: string, id: string, content: unknown[], ttl?: '5m' | '1h', fields = {}) =>
   line({
     type: 'assistant',
     uuid,
+    ...fields,
     message: {
       id,
       role: 'assistant',
@@ -353,6 +355,103 @@ test('the record is read as the CLI writes it, and a turn shows part by part as 
   writeFileSync(path, said('n1', '新的'));
   assert.deepEqual(read(), []);
   assert.equal(offset, statSync(path).size);
+});
+
+// A prompt typed while the CLI works is handed to the model within the turn and kept in the record as an attachment.
+// It shows where it was handed over, as the turn goes; read whole as the turn ends, by the SDK as the service does,
+// the record shows it no more, nor at the end.
+test('a prompt typed while a terminal turn runs shows where the CLI handed it over', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'cc-desk-tunnel-terminal-queued-'));
+  const config = process.env.CLAUDE_CONFIG_DIR;
+  process.env.CLAUDE_CONFIG_DIR = join(root, 'config');
+  t.after(() => {
+    if (config === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+    else process.env.CLAUDE_CONFIG_DIR = config;
+    rmSync(root, { recursive: true, force: true });
+  });
+  const project = join(root, 'project');
+  mkdirSync(project);
+  const directory = join(root, 'config', 'projects', project.replace(/[^a-zA-Z0-9]/g, '-'));
+  mkdirSync(directory, { recursive: true });
+  const path = join(directory, `${session}.jsonl`);
+  const at = { cwd: project, parentUuid: null };
+  writeFileSync(
+    path,
+    said('q1', '看看目录', { ...at, origin: { kind: 'human' } }) +
+      replied(
+        'a1',
+        'msg_1',
+        [{ type: 'tool_use', id: 'toolu_1', name: 'Bash', input: { command: 'ls' } }],
+        undefined,
+        { parentUuid: 'q1' },
+      ),
+  );
+  const events: EventPayload[] = [];
+  const transcript = new TerminalTranscript((event) => events.push(event));
+  const known = new Set<string>();
+  let offset = 0;
+  const read = () => {
+    const part = terminalRecord(path, offset);
+    offset = part.offset;
+    transcript.accept(part.messages, known);
+    for (const message of part.messages) known.add(message.uuid);
+    return events
+      .splice(0)
+      .map((event) =>
+        event.type === 'message.user' || event.type === 'text.delta'
+          ? `${event.type} ${event.text}`
+          : event.type,
+      );
+  };
+  assert.deepEqual(read(), ['message.user 看看目录', 'tool.requested']);
+  // Typed while the command ran; handed over with its result, beside a task's report.
+  appendFileSync(
+    path,
+    said('r1', [{ type: 'tool_result', tool_use_id: 'toolu_1', content: 'a.txt' }], {
+      parentUuid: 'a1',
+    }) +
+      line({ type: 'queue-operation', operation: 'enqueue', content: '顺便看下 b' }) +
+      line({ type: 'queue-operation', operation: 'remove' }) +
+      line({
+        type: 'attachment',
+        uuid: 'h1',
+        parentUuid: 'r1',
+        attachment: {
+          type: 'queued_command',
+          prompt: '顺便看下 b',
+          source_uuid: 'typed-1',
+          commandMode: 'prompt',
+          origin: { kind: 'human' },
+          humanTurn: true,
+        },
+      }) +
+      line({
+        type: 'attachment',
+        uuid: 'h2',
+        parentUuid: 'h1',
+        attachment: {
+          type: 'queued_command',
+          prompt: '<task-notification>完成</task-notification>',
+          source_uuid: 'task-1',
+          commandMode: 'task-notification',
+          origin: { kind: 'task-notification' },
+        },
+      }),
+  );
+  assert.deepEqual(read(), ['tool.result', 'message.user 顺便看下 b']);
+  appendFileSync(
+    path,
+    replied('a2', 'msg_2', [{ type: 'text', text: '好的，b 也看了' }], undefined, {
+      parentUuid: 'h2',
+    }),
+  );
+  assert.deepEqual(read(), ['text.delta 好的，b 也看了']);
+  const { getSessionMessages } = await import('@anthropic-ai/claude-agent-sdk');
+  const whole = await getSessionMessages(session, { dir: project, includeSystemMessages: true });
+  assert.ok(whole.some((message) => message.uuid === 'typed-1'));
+  transcript.accept(whole, known);
+  transcript.settle();
+  assert.deepEqual(events, []);
 });
 
 test('the context comes from what the CLI shows in its status line', () => {
