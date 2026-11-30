@@ -86,14 +86,25 @@ test('setup token can be configured before any session, stays masked, and ordina
   await form.getByRole('button', { name: '取消', exact: true }).click();
   await page.getByRole('button', { name: 'Setup token 登录', exact: true }).click();
   await expect(token).toHaveValue('');
-  await token.fill('test-only-setup-token');
+  const save = form.getByRole('button', { name: '保存并使用', exact: true });
+  // The authorization page's code pasted here instead of in step 2 is told at once and cannot be saved.
+  await token.fill('aBcD1234efGh#5678state');
+  await expect(form.getByRole('alert')).toContainText('这是授权页的代码，不是令牌');
+  await expect(save).toBeDisabled();
+  await page.screenshot({ path: resolve(screenshots, 'setup-token-code-pasted.png') });
+  await token.fill('not-a-token');
+  await expect(form.getByRole('alert')).toContainText('令牌以 sk-ant-oat 开头');
+  await expect(save).toBeDisabled();
+  await token.fill('sk-ant-o');
+  await expect(form.getByRole('alert')).toHaveCount(0);
+  await token.fill('sk-ant-oat01-fixture');
   await page.screenshot({ path: resolve(screenshots, 'setup-token-desktop.png') });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: resolve(screenshots, 'setup-token-narrow.png') });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await form.getByRole('button', { name: '保存并使用', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('测试保存失败');
-  await expect(token).toHaveValue('test-only-setup-token');
+  await expect(token).toHaveValue('sk-ant-oat01-fixture');
   failSave = false;
   await form.getByRole('button', { name: '保存并使用', exact: true }).click();
   await expect(
@@ -102,9 +113,9 @@ test('setup token can be configured before any session, stays masked, and ordina
   await expect(form).toHaveCount(0);
   expect(
     received.filter((item) => item.type === 'account.token').map((item) => item.token),
-  ).toEqual(['test-only-setup-token', 'test-only-setup-token']);
+  ).toEqual(['sk-ant-oat01-fixture', 'sk-ant-oat01-fixture']);
   expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain(
-    'test-only-setup-token',
+    'sk-ant-oat01-fixture',
   );
   await page.getByRole('button', { name: '退出登录', exact: true }).click();
   const confirm = page.getByRole('group', { name: '确认退出登录', exact: true });
