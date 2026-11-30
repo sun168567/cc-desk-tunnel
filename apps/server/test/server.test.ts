@@ -198,14 +198,15 @@ test('plugins hear nothing more of a session muted during its run, nor of one sh
       return [];
     }
   };
-  // Waits for the lines expected, then a moment longer for any that should not come.
+  // Waits for the lines expected, then a moment longer for any that should not come. Commands of events that come
+  // together run at once, so which writes first is not known.
   const hears = async (expected: string[]) => {
     for (const deadline = Date.now() + 10_000; Date.now() < deadline;) {
       if (heard().length >= expected.length) break;
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
     await new Promise((resolve) => setTimeout(resolve, 500));
-    assert.deepEqual(heard(), expected);
+    assert.deepEqual(heard().toSorted(), expected.toSorted());
   };
   const turn = async () => {
     await client.request({ type: 'message.send', sessionId, text: '等待审批', scenario: 'tool' });
