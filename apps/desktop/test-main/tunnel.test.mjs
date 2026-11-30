@@ -542,13 +542,17 @@ test(
   async (t) => {
     const svc = await service();
     t.after(() => svc.close());
-    const dev = await device(svc);
+    // What the bridge tells of its channel, for ccdt of the computer to leave the commands to it.
+    const carrying = [];
+    const dev = await device(svc, { binaries: { carrying: (on) => carrying.push(on) } });
     t.after(() => dev.close());
     const { connectionId } = await dev.next('ready');
+    assert.deepEqual(carrying, [true]);
     const command = await sleeper(t, svc, connectionId);
     const directory = join(svc.dataDir, 'connections', connectionId);
     assert.equal(existsSync(join(directory, 'identity')), true);
     await dev.bridge.close();
+    assert.deepEqual(carrying, [true, false]);
     assert.notEqual(await command.exited, 0);
     await until(() => !alive(command.pid), 20, 'the device command to end');
     await until(() => !existsSync(directory), 10, 'the connection directory to be removed');

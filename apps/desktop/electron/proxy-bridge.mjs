@@ -119,6 +119,9 @@ export async function openProxyBridge(
   controlTlsOptions(config);
   const waits = connectionWaits(config.waits);
   const log = binaries.log ?? (() => {});
+  // Told `true` once the execution channel is ready, and `false` when the connection ends after that.
+  const carrying = binaries.carrying ?? (() => {});
+  let carried = false;
   const heartbeatMs = binaries.heartbeatMs ?? 15000;
   const nonce = randomBytes(32).toString('hex');
   const server = createServer();
@@ -348,6 +351,8 @@ export async function openProxyBridge(
           `Connected as ${message.connectionId.slice(0, 8)} to service ${nativeReady.version ?? 'of unknown version'}; commands can run.`,
         );
         if (local.readyState === WebSocket.OPEN) local.send(JSON.stringify(nativeReady));
+        carried = true;
+        carrying(true);
       } else if (local.readyState === WebSocket.OPEN) {
         if (message.type === 'ready') clearTimeout(timer);
         local.send(raw.toString('utf8'));
@@ -393,6 +398,7 @@ export async function openProxyBridge(
         });
       remote?.terminate();
       await pair?.preparing;
+      if (carried) carrying((carried = false));
       pair?.channels?.close();
       for (const channel of pair?.files ?? []) channel.terminate();
       await pair?.ssh?.close();

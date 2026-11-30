@@ -46,6 +46,8 @@ async function connected(t) {
   });
   const port = Number(new URL(await server.listen(0)).port);
   const schedules = join(home, 'schedules.json');
+  // What the bridge tells of its channel, for ccdt of the computer to leave the commands to it.
+  const carrying = [];
   const bridge = await openProxyBridge(
     {
       url: `wss://127.0.0.1:${port}/ws`,
@@ -56,6 +58,7 @@ async function connected(t) {
       shellPath: '/bin/zsh',
       env: { ...process.env, HOME: home, ZDOTDIR: home },
       cwd: home,
+      carrying: (on) => carrying.push(on),
     },
   );
   const local = new WebSocket(bridge.url);
@@ -105,6 +108,7 @@ async function connected(t) {
     project,
     schedules,
     bridge,
+    carrying,
     // The host of scripts in the user's own shell, zsh here (see below).
     script: (text) => run('ssh', ['-F', config, 'device-zsh'], text),
     command: (line) => run('ssh', ['-F', config, 'device', line], ''),
@@ -169,7 +173,9 @@ test('closing the client ends what its commands were running', posix, async (t) 
   };
   t.after(() => alive() && process.kill(pid, 'SIGKILL'));
   assert.equal(alive(), true);
+  assert.deepEqual(device.carrying, [true]);
   await device.bridge.close();
+  assert.deepEqual(device.carrying, [true, false]);
   assert.notEqual((await running).code, 0);
   for (const deadline = Date.now() + 10000; alive();) {
     assert.ok(Date.now() < deadline, 'the command outlived the client');

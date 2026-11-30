@@ -580,6 +580,7 @@ handle('proxy:connect', async (event, config) => {
       ? path.join(process.resourcesPath, 'vendor')
       : path.join(__dirname, '../vendor'));
   const openssh = process.env.PROXY_OPENSSH_DIR ?? path.join(vendor, 'openssh');
+  const id = connectionId;
   const powershell = app.isPackaged ? path.join(vendor, 'pwsh/pwsh.exe') : 'pwsh.exe';
   const connection = await openProxyBridge(
     config,
@@ -594,6 +595,14 @@ handle('proxy:connect', async (event, config) => {
       log,
       // The system's proxy settings (manual, script or automatic detection) as Chromium reads them.
       resolveProxy: (url) => session.defaultSession.resolveProxy(url),
+      carrying: (on) => {
+        if (!id) return;
+        try {
+          connections.carrying(base, id, config.url, on);
+        } catch (error) {
+          log(`Could not mark the execution channel ${on ? 'up' : 'down'}: ${error.message}`);
+        }
+      },
     },
     () => {
       if (bridge !== connection) return;
