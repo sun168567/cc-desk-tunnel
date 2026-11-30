@@ -1199,28 +1199,29 @@ export const serverMessageSchema = z.discriminatedUnion('type', [
   }),
   // The projects of all the user's computers, sent on signing in (`ready`) and to every window whenever they change.
   z.object({ type: z.literal('projects'), projects: z.array(projectSchema) }),
-  // The execution channel runs over connections the device opens to this same address. `secret` signs them
-  // in; it belongs to this connection alone and ends with it.
+  // The execution channel runs over a connection the device opens to this same address (`tunnelCarrierSchema`).
+  // `secret` signs it in; it belongs to this connection alone and ends with it.
   z.object({ type: z.literal('tunnel.offer'), connectionId: id, secret: tunnelSecret }),
-  // An SSH connection is waiting on the service: the device opens one connection for it and attaches it.
-  z.object({ type: z.literal('tunnel.open'), connectionId: id, channelId: id }),
   z.object({ type: z.literal('tunnel.ready'), connectionId: id }),
 ]);
 export type ServerMessage = z.infer<typeof serverMessageSchema>;
 
-// The first and only text frame of a channel connection. Once the service has accepted it, every frame in
-// either direction is the bytes of one SSH connection, and closing the connection ends that one.
-export const tunnelAttachSchema = z
-  .object({
-    type: z.literal('tunnel.attach'),
-    connectionId: id,
-    channelId: id,
-    secret: tunnelSecret,
-  })
+// The first and only text frame of the connection that carries a device's execution channel. Once the service has
+// accepted it, its binary frames are an HTTP/2 connection (RFC 9113) in which the device is the server: each TCP
+// connection the service forwards to the device is a CONNECT stream (§8.5) to one of the targets below, so that
+// HTTP/2 carries their ends, resets and flow control as the standard says. A newer one replaces the one before.
+export const tunnelCarrierSchema = z
+  .object({ type: z.literal('tunnel.carrier'), connectionId: id, secret: tunnelSecret })
   .strict();
-export type TunnelAttach = z.infer<typeof tunnelAttachSchema>;
-// How a channel connection is closed when it could not be attached.
+export type TunnelCarrier = z.infer<typeof tunnelCarrierSchema>;
+// How a carrier is closed when it could not be attached.
 export const TUNNEL_CLOSE = { refused: 4001, unknown: 4004 } as const;
+// What a CONNECT stream names to reach the device's own SSH service: a name under `.invalid` (RFC 6761), which
+// the device maps to its target itself and no resolver ever looks up.
+export const TUNNEL_TARGETS = { ssh: 'ssh.invalid:22' } as const;
+// The HTTP/2 flow-control windows of a carrier: per stream, and for the connection as a whole. HTTP/2's own
+// default of 64 KiB would hold one stream to 64 KiB per round trip; these allow tens of MB/s at a few hundred ms.
+export const TUNNEL_WINDOWS = { stream: 8 << 20, connection: 32 << 20 } as const;
 
 // A connection for the file panel: signed in with the secret of the execution channel of the connection it
 // belongs to, it carries one SSH connection whose SFTP sessions reach the service's files and those of the

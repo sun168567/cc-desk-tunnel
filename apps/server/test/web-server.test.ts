@@ -365,9 +365,8 @@ test('browser controls an existing device session but cannot claim a device or i
   await once(channel.socket, 'open');
   const refused = once(channel.socket, 'close');
   channel.send({
-    type: 'tunnel.attach',
+    type: 'tunnel.carrier',
     connectionId: randomUUID(),
-    channelId: randomUUID(),
     secret: 'a'.repeat(64),
   });
   assert.equal(

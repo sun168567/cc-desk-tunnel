@@ -10,7 +10,7 @@ import { WebSocket, WebSocketServer, createWebSocketStream } from 'ws';
 import { serverMessageSchema, MAX_FRAME_BYTES } from '@cc-desk-tunnel/protocol';
 import { startWindowsSsh } from './windows-ssh.mjs';
 import { startPosixSsh } from './posix-ssh.mjs';
-import { openChannels } from './tunnel-channels.mjs';
+import { openCarrier } from './tunnel-carrier.mjs';
 import { httpProxy, openSocket } from './system-proxy.mjs';
 import { channelFailure, controlFailure, passing } from './connect-errors.mjs';
 import { cancelled } from './release-download.mjs';
@@ -194,8 +194,8 @@ export async function openProxyBridge(
         ),
       waits.ready,
     );
-    // One more connection to the service, for one SSH connection. It is checked like the control connection
-    // before anything is sent on it.
+    // One more connection to the service, for the carrier of the execution channel or for the file panel. It is
+    // checked like the control connection before anything is sent on it.
     function dialChannel() {
       return new Promise((resolve, reject) => {
         const channel = new WebSocket(address, {
@@ -327,14 +327,10 @@ export async function openProxyBridge(
           .then((ssh) => {
             current.ssh = ssh;
             if (closed || remote.readyState !== WebSocket.OPEN) return;
-            current.channels = openChannels(message, ssh.port, dialChannel, fail);
+            current.channels = openCarrier(message, ssh.port, dialChannel, fail);
             remote.send(JSON.stringify(ssh.credentials));
           })
           .catch((error) => fail(error.phrase ?? error.message));
-      } else if (message.type === 'tunnel.open') {
-        // Only ever follows the credentials, which are sent once the channels can be opened.
-        if (message.connectionId === nativeReady?.connectionId)
-          current.channels?.open(message.channelId);
       } else if (
         message.type === 'ready' &&
         message.adapter === 'claude-code' &&
@@ -537,5 +533,7 @@ export async function openProxyBridge(
     webUrl: () => (closed ? null : webUrl),
     // The installer the service last announced, if any.
     release: () => release,
+    // The SSH connections the execution channel's carrier holds now.
+    carried: () => pair?.channels?.size ?? 0,
   };
 }

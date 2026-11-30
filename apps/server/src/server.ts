@@ -36,7 +36,7 @@ import {
   PROTOCOL_VERSION,
   runWorking,
   TUNNEL_CLOSE,
-  tunnelAttachSchema,
+  tunnelCarrierSchema,
   filesAttachSchema,
   tunnelCredentialsSchema,
   terminalControlSchema,
@@ -2159,16 +2159,8 @@ export function createProxyServer(options: ServerOptions) {
     send(peer, { type: 'plugins', plugins: plugins.list() });
     // Every connection that asks has an execution channel of its own, to the computer it comes from.
     if (auth.data.tunnel && options.tunnel) {
-      peer.tunnel = new Tunnel(
-        options.tunnel,
-        store.directory,
-        peer.id,
-        (channelId) => {
-          if (peer.socket.readyState !== WebSocket.OPEN) return false;
-          send(peer, { type: 'tunnel.open', connectionId: peer.id, channelId });
-          return true;
-        },
-        () => peer.socket.close(4003, 'Tunnel closed'),
+      peer.tunnel = new Tunnel(options.tunnel, store.directory, peer.id, () =>
+        peer.socket.close(4003, 'Tunnel closed'),
       );
       track(
         peer.tunnel
@@ -2187,11 +2179,11 @@ export function createProxyServer(options: ServerOptions) {
     }
     return true;
   }
-  // A connection whose first frame attaches it to a device's tunnel carries one SSH connection and nothing
+  // A connection whose first frame attaches it to a device's tunnel carries that tunnel's streams and nothing
   // else: it is no peer, receives no message and sends none. Only a wrong secret for a live tunnel counts
-  // against the address; a channel arriving after its tunnel ended is an ordinary race of disconnecting.
-  function attachChannel(peer: Peer, value: unknown) {
-    const attach = tunnelAttachSchema.safeParse(value);
+  // against the address; a carrier arriving after its tunnel ended is an ordinary race of disconnecting.
+  function attachCarrier(peer: Peer, value: unknown) {
+    const attach = tunnelCarrierSchema.safeParse(value);
     const tunnel = attach.success
       ? [...peers].find((owner) => owner.authenticated && owner.id === attach.data.connectionId)
           ?.tunnel
@@ -2207,8 +2199,8 @@ export function createProxyServer(options: ServerOptions) {
     }
     peers.delete(peer);
     peer.socket.removeAllListeners('message');
-    if (!tunnel.attach(attach.data.channelId, peer.socket)) {
-      peer.socket.close(TUNNEL_CLOSE.unknown, 'Unknown channel');
+    if (!tunnel.attachCarrier(peer.socket)) {
+      peer.socket.close(TUNNEL_CLOSE.unknown, 'Unknown tunnel');
       return false;
     }
     return true;
@@ -2512,8 +2504,8 @@ export function createProxyServer(options: ServerOptions) {
           greeted = true;
           const kind = !peer.browser && (value as { type?: unknown } | null)?.type;
           if (
-            kind === 'tunnel.attach'
-              ? attachChannel(peer, value)
+            kind === 'tunnel.carrier'
+              ? attachCarrier(peer, value)
               : kind === 'files.attach'
                 ? attachFiles(peer, value)
                 : authenticate(peer, value)
