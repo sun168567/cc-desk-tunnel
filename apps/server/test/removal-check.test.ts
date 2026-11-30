@@ -56,6 +56,8 @@ const ASK: [string, string][] = [
   ['home glob by default', bash('rm -rf *')],
   // The other targets that count.
   ['glob under variable', bash('rm -rf "$DIR"/*')],
+  ['HOME stripped of its slash', bash('rm -rf "${HOME%/}"')],
+  ['upper-case HOME after a lower-case one', bash('home=dist; rm -rf "$HOME"')],
   ['slash under variable', bash('rm -rf "$DIR/"')],
   ['glob under braced variable', bash('rm -rf "${DIR}"/*')],
   ['positional glob', bash('rm -rf "$1"/*')],
@@ -259,6 +261,30 @@ const PASS: [string, string][] = [
   ['remote command option in the project', 'ssh -o RemoteCommand="rm -rf dist" device'],
   ['remote command option of another kind', 'ssh -o ConnectTimeout=5 device "rm -rf dist"'],
   ['too deep without a removal', bare(`"${'cmd /c '.repeat(8)}dir"`)],
+  // Found by a second reviewer (Codex): a default the server's shell puts in, PowerShell's `-PSPath` and a prefix of
+  // `-Filter`, a lower-case variable that is not `$HOME`, and an empty operand.
+  [
+    'server default',
+    'unset B\nssh device-bash <<SH\ncd /d/work/app && rm -rf "${B:-dist}/cache"\nSH',
+  ],
+  [
+    'ps pspath is literal',
+    pwsh(
+      String.raw`Set-Location D:\work\app` +
+        '\n' +
+        String.raw`Remove-Item -PSPath '.\dist\*' -Force`,
+    ),
+  ],
+  [
+    'ps filter prefix',
+    pwsh(
+      String.raw`Set-Location D:\work\app` +
+        '\n' +
+        String.raw`Remove-Item -Path .\dist -Filt '*' -Recurse`,
+    ),
+  ],
+  ['sh lower-case home', bash('cd /d/work/app && home=dist && rm -rf "$home"')],
+  ['sh empty operand', bash("cd /d/work/app && rm -f -- ''")],
 ];
 
 for (const [name, command] of ASK)

@@ -144,11 +144,12 @@ function serverExpand(body: string, assigned: Set<string>) {
       text += UNKNOWN;
     } else if (c === '$' && body[i + 1] === '{') {
       const end = body.indexOf('}', i);
-      const name =
-        /^[#!]?([A-Za-z_]\w*|[0-9@*#?$!-])/.exec(
-          body.slice(i + 2, end < 0 ? undefined : end),
-        )?.[1] ?? '';
-      text += serverVariable(name, assigned);
+      const inside = body.slice(i + 2, end < 0 ? undefined : end);
+      const name = /^[#!]?([A-Za-z_]\w*|[0-9@*#?$!-])/.exec(inside)?.[1] ?? '';
+      const value = serverVariable(name, assigned);
+      // `${X:-dist}` and `${X=dist}` give a variable the server has not set its default.
+      const fallback = /^:?[-=](.*)$/s.exec(inside.slice(inside.indexOf(name) + name.length));
+      text += value === '' && fallback ? serverExpand(fallback[1]!, assigned) : value;
       i = end < 0 ? body.length : end;
     } else if (c === '$' && /[A-Za-z_0-9@*#?$!-]/.test(body[i + 1] ?? '')) {
       const name = /^([A-Za-z_]\w*|[0-9@*#?$!-])/.exec(body.slice(i + 1))![1];
@@ -591,6 +592,8 @@ function shTarget(word: Word, recursive: boolean, context: Context): Removal | u
     ...(mounted ? { mounted } : {}),
   });
   const first = word[0];
+  // An empty operand, as in `rm -f ''`, names nothing.
+  if (literal(word) === '') return undefined;
   // Git Bash reads a lone backslash as the current drive's root.
   if (
     word.every((part) => 'text' in part) &&
@@ -718,10 +721,16 @@ function pathArguments(args: Word[]) {
     let value: Word | undefined;
     if (parameter) {
       const name = parameter[1].toLowerCase();
-      const path = name === 'pspath' || (name.length >= 2 && 'path'.startsWith(name));
-      isLiteral = name === 'lp' || (name.length >= 3 && 'literalpath'.startsWith(name));
+      const path = name.length >= 2 && 'path'.startsWith(name);
+      // `-PSPath` is an alias of `-LiteralPath`.
+      isLiteral =
+        name === 'lp' || name === 'pspath' || (name.length >= 3 && 'literalpath'.startsWith(name));
       if (!path && !isLiteral) {
-        if (PS_VALUES.has(name) && !parameter[2]) index++;
+        // A parameter that takes a value, by its name, an alias, or a prefix of its name.
+        const valued =
+          PS_VALUES.has(name) ||
+          (name.length >= 3 && [...PS_VALUES].some((value) => value.startsWith(name)));
+        if (valued && !parameter[2]) index++;
         continue;
       }
       // `-Path:C:\x` takes what follows the colon.
@@ -961,7 +970,8 @@ const PLACES: Record<string, string> = {
   LOGNAME: 'user',
 };
 function knownVariable(name: string, shell: Shell, context: Context): string | undefined {
-  const key = (shell === 'ps' ? name.replace(/^env:/i, '') : name).toUpperCase();
+  // A POSIX shell tells `$home` from `$HOME`; PowerShell and cmd do not.
+  const key = shell === 'sh' ? name : name.replace(/^env:/i, '').toUpperCase();
   // In PowerShell only `$HOME` and `$PWD` are such variables of its own; the rest come from the environment.
   if (shell === 'ps' && !/^env:/i.test(name) && key !== 'HOME' && key !== 'PWD') return undefined;
   const value = PLACES[key];
