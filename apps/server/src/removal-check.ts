@@ -26,7 +26,7 @@ const DEPTH = 6;
 const REMOVES = /(^|[^w.-])(rm|rmdir|rd|del|erase|ri|remove-item)([^w.-]|$)/i;
 const unchecked = (text: string, host: string): Removal | undefined =>
   REMOVES.test(text)
-    ? { target: text.trim().replace(/s+/g, ' ').slice(0, 120), host, rm: true, unchecked: true }
+    ? { target: text.trim().replace(/\s+/g, ' ').slice(0, 120), host, rm: true, unchecked: true }
     : undefined;
 
 type Shell = 'sh' | 'ps' | 'cmd';
@@ -82,15 +82,33 @@ const SERVER_SET = new Set(
     ' ',
   ),
 );
+// Each pattern reads a bounded stretch from where it starts, so that a long command takes time in proportion to it.
 function serverAssigned(command: string) {
   const names = new Set<string>();
-  for (const match of command.matchAll(/(?:^|[\s;&|(`])([A-Za-z_]\w*)(?:\[[^\]]*\])?\+?=/g))
+  // `name=`, `name+=` and `name[index]=`, an index no longer than a word.
+  for (const match of command.matchAll(
+    /(?:^|[\s;&|(`])([A-Za-z_]\w*)(?:\[[^\]\s;&|()<>`]{0,80}\])?\+?=/g,
+  ))
     names.add(match[1]);
   for (const match of command.matchAll(/\b(?:for|select)\s+([A-Za-z_]\w*)/g)) names.add(match[1]);
-  for (const match of command.matchAll(
-    /\b(?:read|mapfile|readarray)((?:\s+-\w+(?:\s+[^\s-]\S*)?)*)((?:\s+[A-Za-z_]\w*)+)/g,
-  ))
-    for (const name of match[2].trim().split(/\s+/)) names.add(name);
+  // `read` and `mapfile` name their variables after their options, on the rest of their line.
+  for (const match of command.matchAll(/\b(read|mapfile|readarray)\b/g)) {
+    const from = match.index + match[0].length;
+    const line = command.slice(from, from + 400).split(/[\n;&|)]/, 1)[0]!;
+    const words = line.trim().split(/[ \t]+/);
+    // The options that take a value; `read -a` names an array.
+    const valued = match[1] === 'read' ? 'adinNptu' : 'dnOsuCc';
+    for (let at = 0; at < words.length; at++) {
+      const word = words[at]!;
+      if (/^-\w+$/.test(word)) {
+        if (valued.includes(word.at(-1)!)) {
+          if (word.at(-1) === 'a' && match[1] === 'read' && words[at + 1])
+            names.add(words[at + 1]!);
+          at++;
+        }
+      } else if (/^[A-Za-z_]\w*$/.test(word)) names.add(word);
+    }
+  }
   for (const match of command.matchAll(/\bgetopts\s+\S+\s+([A-Za-z_]\w*)/g)) names.add(match[1]);
   return names;
 }
