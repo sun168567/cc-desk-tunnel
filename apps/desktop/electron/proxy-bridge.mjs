@@ -7,7 +7,13 @@ import { connect } from 'node:tls';
 import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { WebSocket, WebSocketServer, createWebSocketStream } from 'ws';
-import { serverMessageSchema, MAX_FRAME_BYTES } from '@cc-desk-tunnel/protocol';
+import {
+  serverMessageSchema,
+  MAX_FRAME_BYTES,
+  TUNNEL_TARGETS,
+  forwardTarget,
+} from '@cc-desk-tunnel/protocol';
+import { parseTarget } from './forward-rules.mjs';
 import { startWindowsSsh } from './windows-ssh.mjs';
 import { startPosixSsh } from './posix-ssh.mjs';
 import { openCarrier } from './tunnel-carrier.mjs';
@@ -122,6 +128,28 @@ export async function openProxyBridge(
   // Told `true` once the execution channel is ready, and `false` when the connection ends after that.
   const carrying = binaries.carrying ?? (() => {});
   let carried = false;
+  // The forwards this connection offers, by the target a stream names: `binaries.forwards()` gives them, each an
+  // ID, a port on the service's loopback and the address here it reaches, while forwarding is on. A program that
+  // gives none (a command of ccdt) offers nothing. Offered once the channel is ready, and again by `offerForwards`.
+  let reachable = new Map();
+  function offerForwards() {
+    if (!binaries.forwards || !carried || pair?.remote.readyState !== WebSocket.OPEN) return;
+    const forwards = binaries.forwards();
+    reachable = new Map(
+      forwards.flatMap((forward) => {
+        const target = parseTarget(forward.target);
+        return target ? [[forwardTarget(forward.id), target]] : [];
+      }),
+    );
+    pair.remote.send(
+      JSON.stringify({
+        type: 'forward.offer',
+        forwards: forwards
+          .filter((forward) => reachable.has(forwardTarget(forward.id)))
+          .map(({ id, port }) => ({ id, port })),
+      }),
+    );
+  }
   const heartbeatMs = binaries.heartbeatMs ?? 15000;
   const nonce = randomBytes(32).toString('hex');
   const server = createServer();
@@ -330,7 +358,15 @@ export async function openProxyBridge(
           .then((ssh) => {
             current.ssh = ssh;
             if (closed || remote.readyState !== WebSocket.OPEN) return;
-            current.channels = openCarrier(message, ssh.port, dialChannel, fail);
+            current.channels = openCarrier(
+              message,
+              (authority) =>
+                authority === TUNNEL_TARGETS.ssh
+                  ? { host: '127.0.0.1', port: ssh.port }
+                  : reachable.get(authority),
+              dialChannel,
+              fail,
+            );
             remote.send(JSON.stringify(ssh.credentials));
           })
           .catch((error) => fail(error.phrase ?? error.message));
@@ -353,6 +389,7 @@ export async function openProxyBridge(
         if (local.readyState === WebSocket.OPEN) local.send(JSON.stringify(nativeReady));
         carried = true;
         carrying(true);
+        offerForwards();
       } else if (local.readyState === WebSocket.OPEN) {
         if (message.type === 'ready') clearTimeout(timer);
         local.send(raw.toString('utf8'));
@@ -541,5 +578,7 @@ export async function openProxyBridge(
     release: () => release,
     // The SSH connections the execution channel's carrier holds now.
     carried: () => pair?.channels?.size ?? 0,
+    // The user changed the forwards, or turned forwarding on or off: the service is told the new list.
+    offerForwards,
   };
 }

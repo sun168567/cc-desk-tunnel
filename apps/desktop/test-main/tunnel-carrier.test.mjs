@@ -11,6 +11,10 @@ import { TUNNEL_CLOSE, TUNNEL_TARGETS } from '@cc-desk-tunnel/protocol';
 import { spawnSync } from 'node:child_process';
 import { openCarrier } from '../electron/tunnel-carrier.mjs';
 
+// What the device reaches: its SSH service on `port`, and nothing else.
+const sshAt = (port) => (authority) =>
+  authority === TUNNEL_TARGETS.ssh ? { host: '127.0.0.1', port } : undefined;
+
 const offer = { connectionId: randomUUID(), secret: 's'.repeat(43) };
 // A connection that is reset as the other side goes is closed all the same; `once` would take the error that
 // comes before its close for a failure.
@@ -93,7 +97,7 @@ test('the carrier signs in with the tunnel secret, and each CONNECT stream is jo
   const f = await fixture(t);
   f.holdEnds = true;
   const failures = [];
-  const carrier = openCarrier(offer, f.port, f.dial, (message) => failures.push(message));
+  const carrier = openCarrier(offer, sshAt(f.port), f.dial, (message) => failures.push(message));
   t.after(() => carrier.close());
   await f.until(() => f.arrivals[0]?.attach, 'the first frame');
   assert.deepEqual(f.arrivals[0].attach, { type: 'tunnel.carrier', ...offer });
@@ -123,7 +127,7 @@ test('the carrier signs in with the tunnel secret, and each CONNECT stream is jo
 });
 test('no target but the SSH service is reached', async (t) => {
   const f = await fixture(t);
-  const carrier = openCarrier(offer, f.port, f.dial, () => assert.fail('no failure'));
+  const carrier = openCarrier(offer, sshAt(f.port), f.dial, () => assert.fail('no failure'));
   t.after(() => carrier.close());
   await f.until(() => f.arrivals.length === 1);
   for (const authority of ['127.0.0.1:22', `127.0.0.1:${f.port}`, 'other.invalid:22'])
@@ -132,7 +136,7 @@ test('no target but the SSH service is reached', async (t) => {
 });
 test('a reset either way is a reset: of the local connection, and of the stream', async (t) => {
   const f = await fixture(t);
-  const carrier = openCarrier(offer, f.port, f.dial, () => assert.fail('no failure'));
+  const carrier = openCarrier(offer, sshAt(f.port), f.dial, () => assert.fail('no failure'));
   t.after(() => carrier.close());
   await f.until(() => f.arrivals.length === 1);
   // The local SSH service resets its connection: the stream is reset, not ended.
@@ -149,7 +153,7 @@ test('a reset either way is a reset: of the local connection, and of the stream'
   second.stream.destroy(new Error('reset'));
   assert.equal((await error).code, 'ECONNRESET');
   // Port 1 answers nothing on a development machine: a target that refuses resets the stream.
-  const orphan = openCarrier(offer, 1, f.dial, () => assert.fail('no failure'));
+  const orphan = openCarrier(offer, sshAt(1), f.dial, () => assert.fail('no failure'));
   t.after(() => orphan.close());
   await f.until(() => f.arrivals.length === 2);
   await f.until(() => f.arrivals[1].session, 'the second carrier');
@@ -166,7 +170,7 @@ test('a carrier that cannot be dialed is tried again, its last failure kept mean
   let attempts = 0;
   const flaky = () =>
     ++attempts < 3 ? Promise.reject(new Error('Unexpected server response: 429')) : f.dial();
-  const carrier = openCarrier(offer, f.port, flaky, (message) => failures.push(message));
+  const carrier = openCarrier(offer, sshAt(f.port), flaky, (message) => failures.push(message));
   t.after(() => carrier.close());
   await f.until(() => f.arrivals.length === 1, 'the third attempt');
   assert.equal(attempts, 3);
@@ -174,7 +178,7 @@ test('a carrier that cannot be dialed is tried again, its last failure kept mean
 
   const refused = openCarrier(
     offer,
-    f.port,
+    sshAt(f.port),
     () => Promise.reject(new Error('Unexpected server response: 502')),
     (message) => failures.push(message),
     { retryMaxMs: 50 },
@@ -192,7 +196,7 @@ test('a service that is not the one signed in to ends the connection before the 
   let attempts = 0;
   openCarrier(
     offer,
-    f.port,
+    sshAt(f.port),
     () => {
       attempts++;
       return Promise.reject(Object.assign(new Error('指纹不匹配'), { fatal: true }));
@@ -208,7 +212,7 @@ test('a service that is not the one signed in to ends the connection before the 
 test('a carrier the service drops is dialed again; a refused secret ends the connection', async (t) => {
   const f = await fixture(t);
   const failures = [];
-  const carrier = openCarrier(offer, f.port, f.dial, (message) => failures.push(message));
+  const carrier = openCarrier(offer, sshAt(f.port), f.dial, (message) => failures.push(message));
   t.after(() => carrier.close());
   await f.until(() => f.arrivals.length === 1);
   f.arrivals[0].socket.close(TUNNEL_CLOSE.unknown, 'Unknown tunnel');
@@ -223,9 +227,15 @@ test('a carrier the service drops is dialed again; a refused secret ends the con
 });
 test('a carrier that stops answering is given up with its connections and dialed again', async (t) => {
   const silent = await fixture(t, { autoPong: false });
-  const carrier = openCarrier(offer, silent.port, silent.dial, () => assert.fail('no failure'), {
-    heartbeatMs: 40,
-  });
+  const carrier = openCarrier(
+    offer,
+    sshAt(silent.port),
+    silent.dial,
+    () => assert.fail('no failure'),
+    {
+      heartbeatMs: 40,
+    },
+  );
   t.after(() => carrier.close());
   await silent.until(() => silent.arrivals.length === 1);
   await silent.stream(silent.arrivals[0]);
@@ -240,7 +250,9 @@ test('a carrier that stops answering is given up with its connections and dialed
 });
 test('closing ends the carrier and every local connection, and dials no more', async (t) => {
   const f = await fixture(t);
-  const carrier = openCarrier(offer, f.port, f.dial, () => assert.fail('no failure expected'));
+  const carrier = openCarrier(offer, sshAt(f.port), f.dial, () =>
+    assert.fail('no failure expected'),
+  );
   await f.until(() => f.arrivals.length === 1);
   await f.stream(f.arrivals[0]);
   await f.stream(f.arrivals[0]);
@@ -279,7 +291,7 @@ test('a program ends at once after closing its carrier', () => {
       await once(socket, 'open');
       return socket;
     };
-    const carrier = openCarrier({ connectionId: 'c', secret: 's' }, ssh.address().port, dial, () => {});
+    const carrier = openCarrier({ connectionId: 'c', secret: 's' }, () => ({ host: '127.0.0.1', port: ssh.address().port }), dial, () => {});
     await joined;
     carrier.close();
     for (const client of wss.clients) client.terminate();
