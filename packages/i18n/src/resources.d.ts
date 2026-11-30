@@ -147,7 +147,7 @@ export type Resources = {
       useToken: '使用 setup token';
       noToken: '还没有令牌？由服务端运行官方 setup-token，完成浏览器授权后自动保存并使用。';
       generate: '生成 setup token';
-      haveToken: '已有令牌？直接粘贴到下面保存。';
+      haveToken: '已有令牌（sk-ant-oat 开头）？粘贴到下面保存。';
       tokenKept: '令牌只保存在服务端。账号资料和完整订阅额度可能无法读取；令牌到期或撤销后，需要退出并重新配置。';
       saving: '保存中…';
       saveUse: '保存并使用';
@@ -2649,6 +2649,8 @@ export type Resources = {
       noToken_other: '{{count}} 秒未拿到令牌，请重新生成链接。';
       noTokenSaid_other: '{{count}} 秒未拿到令牌，请重新生成链接。（官方命令：{{said}}）';
       tokenNotSaved: '令牌已生成但无法保存：{{detail}}';
+      codeNotToken: '这是授权页的代码，不是令牌。请点“生成 setup token”，在第 2 步粘贴它。';
+      tokenInvalid: '这不是 setup token：令牌以 sk-ant-oat 开头。';
     };
     terminal: {
       ended: '终端已结束。';
@@ -5781,6 +5783,8 @@ export type Messages = {
   'service:account.noToken': { count: number };
   'service:account.noTokenSaid': { count: number; said: Value };
   'service:account.tokenNotSaved': { detail: Value };
+  'service:account.codeNotToken': Record<string, never>;
+  'service:account.tokenInvalid': Record<string, never>;
   'service:terminal.ended': Record<string, never>;
   'service:terminal.notOwner': Record<string, never>;
   'service:terminal.endedOrNotOwner': Record<string, never>;

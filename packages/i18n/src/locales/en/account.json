@@ -152,7 +152,7 @@
     "useToken": "Use a setup token",
     "noToken": "No token yet? The server runs the official setup-token and, once you authorize in the browser, saves and uses it.",
     "generate": "Generate a setup token",
-    "haveToken": "Have a token? Paste it below to save it.",
+    "haveToken": "Have a token (starts with sk-ant-oat)? Paste it below to save it.",
     "tokenKept": "The token is kept only on the server. The account’s details and full plan quota may not be readable; once the token expires or is revoked, sign out and set it up again.",
     "saving": "Saving…",
     "saveUse": "Save and use",

@@ -58,6 +58,17 @@ export async function accountLogout(executable: string) {
   configureSetupToken(null);
 }
 
+// A setup token as `claude setup-token` shows it. What a person pastes is checked against it, since the CLI takes
+// any text as a bearer token and only the first request finds out: the authorization page's code (`code#state`)
+// pasted there instead is the likely mistake.
+const tokenText = 'sk-ant-oat\\d{2}-[A-Za-z0-9_-]+';
+export function checkSetupToken(token: string) {
+  if (new RegExp(`^${tokenText}$`).test(token)) return;
+  throw token.includes('#')
+    ? new DomainError('token_is_code', phrase('service:account.codeNotToken'))
+    : new DomainError('token_invalid', phrase('service:account.tokenInvalid'));
+}
+
 export function configureSetupToken(token: string | null, path = settingsPath()) {
   const file = readSettingsFile(path);
   const env = { ...(file.env as Record<string, string> | undefined) };
@@ -146,9 +157,11 @@ export class NativeLogin {
           if (output.trim()) this.output = output;
           const link = /https:\/\/\S+(?=\s)/.exec(output);
           if (link) found(link[0]);
+          // The line after it is required too, so a token whose line is still being drawn is not taken.
           setupToken =
-            /Your OAuth token[^\n]*\n\s*(sk-ant-oat01-[A-Za-z0-9_-]+)(?=\s)/.exec(output)?.[1] ??
-            setupToken;
+            new RegExp(
+              `Your OAuth token[^\\n]*\\n\\s*(${tokenText})[ ]*\\n\\s*Store this token`,
+            ).exec(output)?.[1] ?? setupToken;
           // Once it has shown the token the command has nothing left to ask, but it ends only after reporting its
           // usage, which a server whose network holds that up can wait on for a long time. The token is taken then.
           if (setupToken && !exited)

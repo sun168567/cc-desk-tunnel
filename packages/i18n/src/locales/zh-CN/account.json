@@ -143,7 +143,7 @@
     "useToken": "使用 setup token",
     "noToken": "还没有令牌？由服务端运行官方 setup-token，完成浏览器授权后自动保存并使用。",
     "generate": "生成 setup token",
-    "haveToken": "已有令牌？直接粘贴到下面保存。",
+    "haveToken": "已有令牌（sk-ant-oat 开头）？粘贴到下面保存。",
     "tokenKept": "令牌只保存在服务端。账号资料和完整订阅额度可能无法读取；令牌到期或撤销后，需要退出并重新配置。",
     "saving": "保存中…",
     "saveUse": "保存并使用",
