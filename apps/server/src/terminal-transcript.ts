@@ -387,9 +387,20 @@ export function terminalSettings(
       CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS: String(idle.minTokens),
     },
   };
-  writeFileSync(path, JSON.stringify({ ...settings, hooks, statusLine, ...idleSettings }), {
-    mode: 0o600,
-  });
+  // `disableAllHooks` in the user's settings, which Claude can write too, would turn off the hooks and the status line
+  // the terminal relies on: what ccdt shows of the CLI, and the removal check. These settings outrank the user's, so a
+  // terminal runs the user's own hooks as well, whatever theirs say.
+  writeFileSync(
+    path,
+    JSON.stringify({
+      ...settings,
+      hooks,
+      statusLine,
+      ...idleSettings,
+      disableAllHooks: false,
+    }),
+    { mode: 0o600 },
+  );
 }
 function userStatusLine(path: string) {
   try {

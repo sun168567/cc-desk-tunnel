@@ -1,13 +1,24 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { execFile } from 'node:child_process';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { promisify } from 'node:util';
 import type { EventPayload } from '@cc-desk-tunnel/protocol';
 import { runClaude } from '../src/claude.ts';
 import { NativeInput } from '../src/native-input.ts';
+import { terminalSettings } from '../src/terminal-transcript.ts';
 import { scriptedEnvironment, scriptedModel, turns } from './fixtures/scripted-model.ts';
 
 // A removal Claude Code's own safety check stops, through the real Claude Code with a scripted model, in a session
@@ -93,12 +104,32 @@ test(
 // A removal Claude sends to one of the user's computers, which the CLI's own check never sees: the service has the CLI
 // ask about it in any mode, bypassing permissions too, as that check would, and passes on that it stands for the
 // check. A removal of the project's build output there is asked about as the mode has it, and is no safety check.
-for (const permissionMode of ['default', 'bypassPermissions'] as const)
+// `disableAllHooks` in the user's settings, which Claude can write too, turns off the user's own hooks, not this one.
+for (const [permissionMode, disabled] of [
+  ['default', false],
+  ['bypassPermissions', false],
+  ['bypassPermissions', true],
+] as const)
   test(
-    `a removal of the home folder on one of the user's computers is asked about as a safety check (${permissionMode})`,
+    `a removal of the home folder on one of the user's computers is asked about as a safety check (${permissionMode}${disabled ? ', hooks disabled' : ''})`,
     { skip },
     async () => {
       const home = mkdtempSync(join(tmpdir(), 'safety-cli-'));
+      const ownHook = join(home, 'own-hook-ran');
+      if (disabled) {
+        mkdirSync(join(home, '.claude'));
+        writeFileSync(
+          join(home, '.claude', 'settings.json'),
+          JSON.stringify({
+            disableAllHooks: true,
+            hooks: {
+              PreToolUse: [
+                { matcher: 'Bash', hooks: [{ type: 'command', command: `touch '${ownHook}'` }] },
+              ],
+            },
+          }),
+        );
+      }
       const sessionId = randomUUID();
       // Bypassing permissions, a command the hook passes runs, so there is none.
       const commands = [
@@ -143,6 +174,8 @@ for (const permissionMode of ['default', 'bypassPermissions'] as const)
           },
         );
         assert.equal(asked.length, commands.length, JSON.stringify(asked));
+        // The setting is read: the user's own hook did not run.
+        if (disabled) assert.ok(!existsSync(ownHook));
         assert.equal(asked[0]!.safetyCheck, true);
         assert.equal(
           asked[0]!.reason,
@@ -156,3 +189,61 @@ for (const permissionMode of ['default', 'bypassPermissions'] as const)
       }
     },
   );
+
+// A terminal's CLI, given the settings the service writes for it, with `ssh` a stand-in that only notes what it is
+// sent: a removal of the home folder on one of the user's computers never reaches it, bypassing permissions and with
+// the user's settings turning hooks off; a command that removes nothing does.
+test(
+  "a terminal's CLI does not send a removal of the home folder to the user's computer",
+  { skip },
+  async () => {
+    const home = mkdtempSync(join(tmpdir(), 'safety-cli-'));
+    mkdirSync(join(home, '.claude'));
+    mkdirSync(join(home, 'bin'));
+    const user = join(home, '.claude', 'settings.json');
+    writeFileSync(user, JSON.stringify({ disableAllHooks: true }));
+    const sent = join(home, 'ssh.log');
+    writeFileSync(join(home, 'bin', 'ssh'), `#!/bin/sh\ncat >> '${sent}'\n`);
+    chmodSync(join(home, 'bin', 'ssh'), 0o755);
+    const settings = join(home, 'terminal.json');
+    terminalSettings(
+      settings,
+      join(home, 'terminal.hooks'),
+      undefined,
+      undefined,
+      user,
+      undefined,
+      undefined,
+      '/home/alex/app',
+    );
+    const commands = [
+      "ssh device-bash <<'SH'\nls dist\nSH",
+      "ssh device-bash <<'SH'\nrm -rf ~\nSH",
+    ];
+    const model = await scriptedModel((request) => {
+      const command = commands[turns(request)];
+      return command ? [{ tool: 'Bash', input: { command } }] : [{ text: '好了。' }];
+    });
+    try {
+      await promisify(execFile)(
+        cli!,
+        ['-p', '清理一下。', '--settings', settings, '--permission-mode', 'bypassPermissions'],
+        {
+          cwd: home,
+          timeout: 120_000,
+          env: {
+            ...process.env,
+            ...scriptedEnvironment(model.url, home),
+            PATH: `${join(home, 'bin')}:${process.env.PATH}`,
+          },
+        },
+      ).catch(() => {});
+      const got = existsSync(sent) ? readFileSync(sent, 'utf8') : '';
+      assert.match(got, /ls dist/);
+      assert.doesNotMatch(got, /rm -rf/);
+    } finally {
+      await model.close();
+      rmSync(home, { recursive: true, force: true });
+    }
+  },
+);

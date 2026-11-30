@@ -631,7 +631,10 @@ test("a terminal's settings have the CLI ask about a removal on one of the user'
       undefined,
       "/home/alex/it's",
     );
-    const hooks = JSON.parse(readFileSync(settings, 'utf8')).hooks.PreToolUse;
+    const written = JSON.parse(readFileSync(settings, 'utf8'));
+    // The user's settings, which Claude can write too, cannot turn it off.
+    assert.equal(written.disableAllHooks, false);
+    const hooks = written.hooks.PreToolUse;
     assert.equal(hooks.length, 2);
     assert.equal(hooks[0].matcher, 'Edit');
     assert.equal(hooks[1].matcher, 'Bash|Monitor');
