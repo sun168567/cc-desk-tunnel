@@ -13,7 +13,7 @@ on:
       - apps/desktop/electron/component-host.ps1
       - apps/desktop/electron/windows-ssh.mjs
       - apps/desktop/electron/proxy-bridge.mjs
-      - apps/desktop/electron/tunnel-channels.mjs
+      - apps/desktop/electron/tunnel-carrier.mjs
       - apps/server/src/tunnel.ts
       - apps/desktop/test-main/component-host.test.mjs
       - apps/desktop/test-main/tunnel.test.mjs
