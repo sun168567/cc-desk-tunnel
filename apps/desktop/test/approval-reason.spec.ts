@@ -155,3 +155,54 @@ test('a timed approval counts down, and keeping it waiting stops that in every w
   await expect(timer).toHaveCount(0);
   await expect(page.getByRole('button', { name: '允许', exact: true })).toBeEnabled();
 });
+
+test('a removal denied because nobody answered in time is named so on its line', async ({
+  page,
+}) => {
+  const deadline = new Date(Date.now() + 100_000).toISOString();
+  const { approvalId, push } = await opened(
+    page,
+    'bypassPermissions',
+    { reason: 'Dangerous rm operation on critical path: /data/home', safetyCheck: true, deadline },
+    'rm -rf ~',
+  );
+  await expect(page.getByRole('timer')).toBeVisible();
+  push({ type: 'approval.resolved', approvalId, allowed: false, expired: true });
+  push({
+    type: 'tool.result',
+    toolId: 't1',
+    status: 'denied',
+    output: 'Permission denied',
+    exitCode: null,
+  });
+  // Done, the call folds into the run's line; opened, it says why it was not run.
+  await page.getByText('运行了 1 条命令').click();
+  await expect(page.locator('.tool-verb')).toHaveText('超时已拒绝');
+});
+
+test('on a phone the countdown and the buttons keep their words on one line', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const deadline = new Date(Date.now() + 100_000).toISOString();
+  await opened(
+    page,
+    'auto',
+    {
+      reason: 'Dangerous rm operation on critical path: ~ (on device-bash)',
+      safetyCheck: true,
+      deadline,
+    },
+    "ssh device-bash <<'SH'\nrm -rf ~\nSH",
+  );
+  const timer = page.getByRole('timer');
+  await expect(timer).toBeVisible();
+  const box = async (name: string) =>
+    (await page.getByRole('button', { name, exact: true }).boundingBox())!;
+  // Each in one line: 12px text, well under two lines high; the countdown above the buttons, side by side.
+  expect((await box('继续等')).height).toBeLessThan(28);
+  const [deny, allow] = [await box('拒绝'), await box('允许')];
+  expect(deny.height).toBeLessThan(40);
+  expect(allow.y).toBe(deny.y);
+  expect(deny.y).toBeGreaterThan((await timer.boundingBox())!.y + 10);
+  if (process.env.APPROVAL_SHOTS)
+    await page.screenshot({ path: resolve(process.env.APPROVAL_SHOTS, '安全检查倒计时-手机.png') });
+});

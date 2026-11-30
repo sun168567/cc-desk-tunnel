@@ -2428,6 +2428,7 @@ details[open] > summary > .fold-chevron {
 }
 .approval-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 9px;
   padding: 11px 14px;
@@ -2436,10 +2437,12 @@ details[open] > summary > .fold-chevron {
 .approval-actions .button {
   min-height: 31px;
   font-size: 12px;
+  white-space: nowrap;
 }
-/* The time left before the service denies a removal nobody answers, beside the buttons. */
+/* The time left before the service denies a removal nobody answers: beside the buttons, on a phone above them. */
 .approval-countdown {
   display: flex;
+  white-space: nowrap;
   align-items: center;
   gap: 6px;
   margin-right: auto;
@@ -2462,6 +2465,11 @@ details[open] > summary > .fold-chevron {
 .approval-countdown .link-button:disabled {
   color: var(--faint);
   cursor: default;
+}
+@media (max-width: 700px) {
+  .approval-countdown {
+    flex-basis: 100%;
+  }
 }
 .run-notice {
   color: var(--faint);

@@ -73,7 +73,7 @@ export function describe(t: T, tool: Tool, active: boolean) {
   return {
     category,
     verb: outcomes.includes(tool.state)
-      ? t(`session:toolState.${tool.state}`)
+      ? t(`session:toolState.${tool.state === 'denied' && tool.expired ? 'expired' : tool.state}`)
       : verbs(t, category)[running ? 'running' : 'done'],
     subject,
     added,
