@@ -3,7 +3,12 @@ import { test } from 'node:test';
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { checkSetupToken, configureSetupToken, NativeLogin } from '../src/native-account.ts';
+import {
+  checkSetupToken,
+  configureSetupToken,
+  NativeLogin,
+  savedTokenMalformed,
+} from '../src/native-account.ts';
 import type { TerminalSpawner } from '../src/native-terminal.ts';
 import { setTimeout as delay } from 'node:timers/promises';
 import { readNativeSettings, updateNativeSettings } from '../src/native-settings.ts';
@@ -212,4 +217,20 @@ test('a pasted setup token must look like one; the authorization code is told ap
   assert.throws(() => checkSetupToken(code), saying(/授权页的代码/));
   for (const wrong of ['sk-ant-api03-key', 'sk-ant-oat01-', 'sk-ant-oat01-a b', 'test-only-token'])
     assert.throws(() => checkSetupToken(wrong), { code: 'token_invalid' }, wrong);
+});
+
+test('a malformed token saved earlier is noticed; none saved or a proper one is not', (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'ccdt-account-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const path = join(directory, 'settings.json');
+  assert.equal(savedTokenMalformed(path), false);
+  writeFileSync(path, '{ not json');
+  assert.equal(savedTokenMalformed(path), false);
+  writeFileSync(path, '{}');
+  configureSetupToken('aBcD1234efGh#5678state', path);
+  assert.equal(savedTokenMalformed(path), true);
+  configureSetupToken('sk-ant-oat01-Ab_9-xY', path);
+  assert.equal(savedTokenMalformed(path), false);
+  configureSetupToken(null, path);
+  assert.equal(savedTokenMalformed(path), false);
 });

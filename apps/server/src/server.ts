@@ -892,11 +892,13 @@ export function createProxyServer(options: ServerOptions) {
   }
 
   async function publishAccount(target?: Peer, notice?: Words) {
-    const { accountStatus } = await import('./native-account.ts');
+    const { accountStatus, savedTokenMalformed } = await import('./native-account.ts');
     const state: AccountState = {
       ...(await accountStatus(options.claude!.executable)),
       login: login?.url ? { url: login.url, method: login.process.method } : null,
-      notice,
+      notice:
+        notice ??
+        (savedTokenMalformed() ? phrase('service:account.savedTokenMalformed') : undefined),
     };
     if (target) send(target, { type: 'account.state', ...state });
     else broadcast({ type: 'account.state', ...state });

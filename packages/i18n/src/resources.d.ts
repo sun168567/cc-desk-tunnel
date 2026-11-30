@@ -2651,6 +2651,7 @@ export type Resources = {
       tokenNotSaved: '令牌已生成但无法保存：{{detail}}';
       codeNotToken: '这是授权页的代码，不是令牌。请点“生成 setup token”，在第 2 步粘贴它。';
       tokenInvalid: '这不是 setup token：令牌以 sk-ant-oat 开头。';
+      savedTokenMalformed: '保存的 setup token 格式不对，无法使用。请退出登录后重新配置。';
     };
     terminal: {
       ended: '终端已结束。';
@@ -5785,6 +5786,7 @@ export type Messages = {
   'service:account.tokenNotSaved': { detail: Value };
   'service:account.codeNotToken': Record<string, never>;
   'service:account.tokenInvalid': Record<string, never>;
+  'service:account.savedTokenMalformed': Record<string, never>;
   'service:terminal.ended': Record<string, never>;
   'service:terminal.notOwner': Record<string, never>;
   'service:terminal.endedOrNotOwner': Record<string, never>;

@@ -62,11 +62,24 @@ export async function accountLogout(executable: string) {
 // any text as a bearer token and only the first request finds out: the authorization page's code (`code#state`)
 // pasted there instead is the likely mistake.
 const tokenText = 'sk-ant-oat\\d{2}-[A-Za-z0-9_-]+';
+const isSetupToken = (token: string) => new RegExp(`^${tokenText}$`).test(token);
 export function checkSetupToken(token: string) {
-  if (new RegExp(`^${tokenText}$`).test(token)) return;
+  if (isSetupToken(token)) return;
   throw token.includes('#')
     ? new DomainError('token_is_code', phrase('service:account.codeNotToken'))
     : new DomainError('token_invalid', phrase('service:account.tokenInvalid'));
+}
+
+// A token saved before pasted ones were checked may be no token at all, and every request then fails with 401
+// "Invalid bearer token" without saying why; the account page tells it.
+export function savedTokenMalformed(path = settingsPath()) {
+  try {
+    const token = (readSettingsFile(path).env as Record<string, unknown> | undefined)
+      ?.CLAUDE_CODE_OAUTH_TOKEN;
+    return typeof token === 'string' && !isSetupToken(token);
+  } catch {
+    return false;
+  }
 }
 
 export function configureSetupToken(token: string | null, path = settingsPath()) {
