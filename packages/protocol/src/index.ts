@@ -537,6 +537,8 @@ export const sessionSchema = z.object({
   modeBeforePlan: planModeSchema.optional(),
   model: z.string().trim().min(1).max(200).nullable().default(null),
   effort: effortSchema.nullable().default(null),
+  // The user asked not to be told of the session: no window notifies of it, and no plugin hears of its runs.
+  muted: z.boolean().optional(),
   // The directory on the service that Claude Code works in, under its native/ folder: the one of the session's
   // project, which all sessions of the project share. A fork keeps it from the session it was forked from.
   // Sessions from before projects had one leave it out and work in a directory named after themselves.
@@ -775,6 +777,10 @@ export const commandSchema = z.discriminatedUnion('type', [
       effort: effortSchema.nullable().optional(),
     })
     .strict(),
+  // Mutes a session's notifications, or lets them be heard again, during a run as well.
+  z
+    .object({ type: z.literal('session.mute'), ...request, sessionId: id, muted: z.boolean() })
+    .strict(),
   // Points a session at a directory on the computer that asks, which the session is on from then and which becomes
   // a project, or at a project of another connected computer (`deviceId`).
   z
@@ -854,6 +860,9 @@ export const commandSchema = z.discriminatedUnion('type', [
   // Whether this client keeps the plan quota current on its screen. While any connected client does, the service
   // reads it once a minute during runs; otherwise only what the replies carry is taken.
   z.object({ type: z.literal('quota.watch'), ...request, active: z.boolean() }).strict(),
+  // The session this client shows in a window in front of the user, or none. The user is told of that session where
+  // they look already, so the service's plugins do not push it elsewhere; each connection says it anew.
+  z.object({ type: z.literal('presence'), ...request, sessionId: id.nullable() }).strict(),
   z
     .object({
       type: z.literal('terminal.open'),

@@ -128,6 +128,8 @@ type Peer = {
   left: boolean;
   // The client keeps the plan quota current on its screen, so the service reads it while runs go on.
   quotaWanted?: boolean;
+  // The session it shows in a window in front of the user (see `presence`).
+  viewing?: string | null;
   subscriptions: Set<string>;
   history?: HistoryDelivery;
   responses: Map<string, { command: string; response: Promise<ServerMessage> }>;
@@ -325,6 +327,7 @@ export function createProxyServer(options: ServerOptions) {
       quota: quotas.current(),
     }),
     () => plugins.any(),
+    (sessionId) => [...peers].some((peer) => peer.authenticated && peer.viewing === sessionId),
     (event) => plugins.dispatch(event),
   );
   const compactions = new IdleCompactions(store.directory, compactIdle);
@@ -1781,7 +1784,7 @@ export function createProxyServer(options: ServerOptions) {
         return undefined;
       }
       case 'plugin.enable':
-        plugins.enable(command.id, command.enabled);
+        plugins.enable(command.id, command.enabled, command.event);
         return undefined;
       case 'plugin.configure':
         plugins.configure(command.id, command.values);
@@ -1839,6 +1842,9 @@ export function createProxyServer(options: ServerOptions) {
         return undefined;
       case 'quota.watch':
         peer.quotaWanted = command.active;
+        return undefined;
+      case 'presence':
+        peer.viewing = command.sessionId;
         return undefined;
       case 'session.stats':
         store.get(command.sessionId);
@@ -1936,6 +1942,13 @@ export function createProxyServer(options: ServerOptions) {
     switch (command.type) {
       case 'session.status':
         await readStatus(peer, command);
+        return command.sessionId;
+      // Whatever the session is doing: a run that is too loud is what one mutes.
+      case 'session.mute':
+        broadcast({
+          type: 'session.updated',
+          session: store.mute(command.sessionId, command.muted),
+        });
         return command.sessionId;
       case 'terminal.close':
         await closeTerminal(peer, command);

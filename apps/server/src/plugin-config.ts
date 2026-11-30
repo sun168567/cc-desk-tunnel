@@ -7,6 +7,8 @@ import { pluginValueSchema } from '@cc-desk-tunnel/protocol';
 // plugin keeps them. They hold its secrets. A file that cannot be read is a plugin's that was never set.
 const configSchema = z.object({
   enabled: z.boolean().default(true),
+  // The events whose commands the user switched off.
+  off: z.array(z.string()).default([]),
   values: z.record(z.string(), pluginValueSchema).default({}),
 });
 export type PluginConfig = z.infer<typeof configSchema>;
