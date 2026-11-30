@@ -83,7 +83,7 @@ const loopback = (address: string) => address === '::1' || /^127(?:\.\d{1,3}){3}
 const fail = (code: string, words: Words): never => {
   throw new DomainError(code, words);
 };
-// The body of a refused request of the Web entry: the text in the source language, and its phrase.
+// The body of a refused request of the Web entry: the text in English, and its phrase.
 const failed = (words: Words) => {
   const { message, phrase } = said(words);
   return { error: message, ...(phrase && { phrase }) };

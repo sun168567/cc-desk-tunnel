@@ -6,6 +6,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SessionStore } from '../src/store.ts';
+import { saying } from './fixtures/zh.ts';
 
 const desktop = { id: randomUUID(), name: '台式机' };
 const laptop = { id: randomUUID(), name: '笔记本' };
@@ -71,8 +72,8 @@ test('a project is named and removed; removed, its sessions stay and its directo
   store.unregister(desktop.id, 'D:\\项目\\甲');
   assert.deepEqual(listed(store), []);
   assert.equal(store.get(session.id).session.projectPath, 'D:\\项目\\甲');
-  assert.throws(() => store.unregister(desktop.id, 'D:\\项目\\甲'), /项目不存在/);
-  assert.throws(() => store.renameProject(desktop.id, 'D:\\项目\\甲', '甲'), /项目不存在/);
+  assert.throws(() => store.unregister(desktop.id, 'D:\\项目\\甲'), saying(/项目不存在/));
+  assert.throws(() => store.renameProject(desktop.id, 'D:\\项目\\甲', '甲'), saying(/项目不存在/));
   // Added again, with a name, it has the directory of before; adding it once more keeps the name.
   store.register(desktop, 'D:\\项目\\甲', '回来了');
   store.register(desktop, 'D:\\项目\\甲');

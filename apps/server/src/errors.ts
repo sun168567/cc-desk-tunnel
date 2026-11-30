@@ -1,16 +1,10 @@
-import {
-  createI18n,
-  sourceLanguage,
-  wordsText,
-  type Phrase,
-  type Words,
-} from '@cc-desk-tunnel/i18n';
+import { createI18n, wordsText, type Phrase, type Words } from '@cc-desk-tunnel/i18n';
 
 // The service says its words as phrases, which each client puts in its own language. Where a text is wanted as
-// well — the frames another version reads, a log, a client from before phrases — it is said in the source
-// language, from the same catalogs.
-const source = createI18n(sourceLanguage);
-export const textOf = (words: Words) => wordsText(source.t, words);
+// well — a log, a frame's `message` beside its phrase, a plugin's event — it is said in English, from the same
+// catalogs: for developers and programs, not shown where the phrase is known.
+const english = createI18n('en');
+export const textOf = (words: Words) => wordsText(english.t, words);
 // A text and the phrase it says, for a frame that carries both.
 export const said = (words: Words) =>
   typeof words === 'string' ? { message: words } : { message: textOf(words), phrase: words };

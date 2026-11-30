@@ -84,7 +84,7 @@ export class ServiceEvents {
         this.resolve(event, payload.approvalId, payload.allowed);
         break;
       case 'run.error': {
-        // Words for a person, in the service's source language (see docs/plugins.md).
+        // Words for a person, in English (see docs/plugins.md).
         const error = { code: payload.code, message: textOf(payload.phrase ?? payload.message) };
         this.follow(event).error = error;
         this.fire('RunError', event, error);

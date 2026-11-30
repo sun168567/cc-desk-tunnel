@@ -6,6 +6,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SessionStore } from '../src/store.ts';
+import { saying } from './fixtures/zh.ts';
 
 const desktop = { id: randomUUID(), name: '台式机' };
 const laptop = { id: randomUUID(), name: '笔记本' };
@@ -131,7 +132,7 @@ test('a project with a running session does not move', (t) => {
     status: 'running',
     connectionId: randomUUID(),
   });
-  assert.throws(() => store.moveProject('D:\\项目\\甲', 'E:\\甲', desktop), /正在运行/);
+  assert.throws(() => store.moveProject('D:\\项目\\甲', 'E:\\甲', desktop), saying(/正在运行/));
   assert.equal(store.get(session.id).session.projectPath, 'D:\\项目\\甲');
   assert.equal(create(store, 'D:\\项目\\甲').nativeRoot, session.nativeRoot);
 });

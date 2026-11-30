@@ -16,6 +16,7 @@ import { createProxyServer } from '../src/server.ts';
 import { browserActivity, browserCommands } from '../src/web-commands.ts';
 import { terminalArguments } from '../src/native-terminal.ts';
 import { totp } from '../src/web-totp.ts';
+import { saying } from './fixtures/zh.ts';
 
 const token = 'web-integration-token-' + randomUUID();
 class Client {
@@ -392,11 +393,11 @@ test('server directories reuse the project root mapping and creation stays idemp
   assert.deepEqual(f.server.store.createOnServer(requestId, '普通会话', device), first);
   assert.throws(
     () => f.server.store.createOnServer(requestId, '不同标题', device),
-    /请求 ID 已被其他内容使用/,
+    saying(/请求 ID 已被其他内容使用/),
   );
   assert.throws(
     () => f.server.store.createOnServer(requestId, '普通会话', { ...device, id: randomUUID() }),
-    /请求 ID 已被其他内容使用/,
+    saying(/请求 ID 已被其他内容使用/),
   );
   assert.equal(
     f.server.store.database.prepare('SELECT count(*) AS count FROM native_roots').get()!.count,

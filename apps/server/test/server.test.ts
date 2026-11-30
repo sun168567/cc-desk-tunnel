@@ -15,7 +15,7 @@ import { quotas } from '../src/claude.ts';
 import { createProxyServer, upgradeHeld } from '../src/server.ts';
 import { SessionStore } from '../src/store.ts';
 import { serviceVersion } from '../src/updates.ts';
-import { textOf } from '../src/errors.ts';
+import { zhOf } from './fixtures/zh.ts';
 
 const token = 'offline-test-' + randomUUID();
 // One computer unless a test is about several.
@@ -404,7 +404,7 @@ test('another computer answers and stops a run; of two answers the first counts,
   assert.ok(first.type === 'response' && first.ok);
   const second = await owner.request({ ...reply, allowed: false });
   assert.ok(second.type === 'response' && !second.ok && second.code === 'approval_answered');
-  assert.match(second.message ?? '', /已经处理过了/);
+  assert.match(zhOf(second.phrase ?? second.message ?? ''), /已经处理过了/);
   const resolved = f.server.store
     .snapshot(sessionId)
     .events.filter((event) => event.payload.type === 'approval.resolved');
@@ -488,7 +488,7 @@ test('a computer that stays away longer than the grace has its run stopped; one 
   const stop = after.events.findLast((event) => event.payload.type === 'run.status')?.payload;
   assert.ok(stop?.type === 'run.status' && stop.status === 'cancelled');
   assert.equal(
-    stop.reason && textOf(stop.reason),
+    stop.reason && zhOf(stop.reason),
     '设备离线超过 0 秒，运行已停止；在途命令结果可能未知。',
   );
 
@@ -1333,7 +1333,7 @@ test('an upgrade is held back only by what is at work, and says what that is', (
     false,
     false,
   );
-  const text = (words: ReturnType<typeof upgradeHeld>) => (words ? textOf(words) : '');
+  const text = (words: ReturnType<typeof upgradeHeld>) => (words ? zhOf(words) : '');
   assert.equal(
     text(held),
     '「在回答」「终端在跑」正在运行。升级会重启服务端并中断它们：等结束后再升级，或选择强行升级。',
