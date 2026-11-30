@@ -68,7 +68,7 @@ import { Countdowns } from './approval-countdown.ts';
 import { autoModeRules } from './auto-mode.ts';
 import { ClientReleases } from './client-release.ts';
 import { phrase, type Words } from '@cc-desk-tunnel/i18n';
-import { DomainError, said, textOf, wordsOf } from './errors.ts';
+import { DomainError, said, wordsOf } from './errors.ts';
 import { HistoryDelivery } from './history-delivery.ts';
 import type { NativeLogin } from './native-account.ts';
 import { IdleCompactions } from './idle-compaction.ts';
@@ -754,11 +754,13 @@ export function createProxyServer(options: ServerOptions) {
     if (runs.get(run.sessionId) !== run) return;
     run.input?.close();
     if (run.toolId && !run.toolFinished) {
+      const { message: output, phrase: note } = said(phrase('service:simulation.toolSkipped'));
       emit(run, {
         type: 'tool.result',
         toolId: run.toolId,
         status: 'cancelled',
-        output: textOf(phrase('service:simulation.toolSkipped')),
+        output,
+        phrase: note,
         exitCode: null,
       });
     }

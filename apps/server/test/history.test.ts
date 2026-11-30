@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SessionStore } from '../src/store.ts';
 import type { EventPayload } from '@cc-desk-tunnel/protocol';
+import { saying } from './fixtures/zh.ts';
 
 function fixture(t: TestContext) {
   const directory = mkdtempSync(join(tmpdir(), 'cc-desk-tunnel-history-'));
@@ -144,8 +145,8 @@ test('small reconnect gaps only return unseen events and invalid page cursors ar
   assert.equal(page.mode, 'append');
   assert.equal(page.lastSequence, 4);
   assert.equal(texts(page.events), 'bc');
-  assert.throws(() => store.history(session.id, randomUUID(), 5), /游标/);
-  assert.throws(() => store.history(session.id, randomUUID(), 0, 6), /游标/);
+  assert.throws(() => store.history(session.id, randomUUID(), 5), saying(/游标/));
+  assert.throws(() => store.history(session.id, randomUUID(), 0, 6), saying(/游标/));
 });
 
 test('UTF-8 page and reconnect budgets retain every event and complete run', (t) => {

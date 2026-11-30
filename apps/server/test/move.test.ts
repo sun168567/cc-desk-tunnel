@@ -6,6 +6,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SessionStore } from '../src/store.ts';
+import { saying } from './fixtures/zh.ts';
 
 const device = { id: randomUUID(), name: '台式机' };
 // The device ID of the sessions the service owns.
@@ -95,7 +96,7 @@ test('moving back before anything was said leaves nothing to tell, and a running
     waiting: 'question',
   });
   assert.equal(store.get(session.id).session.activeRun?.waiting, 'question');
-  assert.throws(() => store.move(session.id, 'D:\\项目 乙', device), /结束当前运行/);
+  assert.throws(() => store.move(session.id, 'D:\\项目 乙', device), saying(/结束当前运行/));
 });
 
 test('a session taken to another computer tells Claude of the computer and its directory, once', (t) => {

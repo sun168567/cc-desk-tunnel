@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createI18n, phrase, wordsText } from '@cc-desk-tunnel/i18n';
-import { textOf } from '../src/errors.ts';
+import { said as withText } from '../src/errors.ts';
+import { zhOf } from './fixtures/zh.ts';
 
 // Each message of the service that is filled in, against the text the service wrote itself before it sent phrases
 // (the template it had, with the same values): in Chinese the words are the same.
@@ -158,7 +159,15 @@ const said: [ReturnType<typeof phrase>, string][] = [
 ];
 
 test('in Chinese the service says what it said before it sent phrases', () => {
-  for (const [words, before] of said) assert.equal(textOf(words), before, words.key);
+  for (const [words, before] of said) assert.equal(zhOf(words), before, words.key);
+});
+
+test('beside a phrase the service gives its English text, for logs, plugins and other versions', () => {
+  assert.deepEqual(withText(phrase('service:connection.versionMismatch', { version: '0.3.21' })), {
+    message:
+      'The client and the server (0.3.21) are different versions. One of them needs upgrading.',
+    phrase: phrase('service:connection.versionMismatch', { version: '0.3.21' }),
+  });
 });
 
 test('every message the service fills in is in the list above', async () => {

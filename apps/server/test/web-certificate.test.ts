@@ -6,7 +6,6 @@ import { join } from 'node:path';
 import { connect, createServer } from 'node:tls';
 import { test, type TestContext } from 'node:test';
 import { WebCertificates } from '../src/web-certificate.ts';
-import { textOf } from '../src/errors.ts';
 import {
   ca,
   clientOnly,
@@ -17,6 +16,7 @@ import {
   renewed,
   wrongDomain,
 } from './fixtures/web-certificates.ts';
+import { zhOf, saying } from './fixtures/zh.ts';
 
 const domain = 'web.example.test';
 function fixture(t: TestContext) {
@@ -47,8 +47,8 @@ test('imports the current pair, restores it at startup, and removes both files o
     new WebCertificates(options).state().details?.fingerprint,
     certificates.state().details?.fingerprint,
   );
-  assert.throws(() => certificates.validateDomain(''), /恢复默认证书/);
-  assert.throws(() => certificates.validateDomain('other.example.test'), /恢复默认证书/);
+  assert.throws(() => certificates.validateDomain(''), saying(/恢复默认证书/));
+  assert.throws(() => certificates.validateDomain('other.example.test'), saying(/恢复默认证书/));
   certificates.validateDomain(domain);
   certificates.set({ domain, ...renewed });
   assert.equal(fs.readFileSync(join(dataDir, 'web', 'key.pem'), 'utf8'), renewed.key);
@@ -92,7 +92,7 @@ test('invalid PEM, dates, SAN, key and supplied-chain signatures never replace t
     assert.equal(fs.readFileSync(join(dataDir, 'web', 'cert.pem'), 'utf8'), custom.cert);
     assert.equal(fs.readFileSync(join(dataDir, 'web', 'key.pem'), 'utf8'), custom.key);
   }
-  assert.throws(() => certificates.set({ domain: '', ...custom }), /访问域名/);
+  assert.throws(() => certificates.set({ domain: '', ...custom }), saying(/访问域名/));
 });
 
 test('invalid saved material leaves original TLS usable and can be reset even without a domain', (t) => {
@@ -100,7 +100,7 @@ test('invalid saved material leaves original TLS usable and can be reset even wi
   certificates.set({ domain, ...custom });
   const restored = new WebCertificates({ ...options, domain: '' });
   assert.equal(restored.state().mode, 'default');
-  assert.equal(textOf(restored.state().error!), '已保存的域名证书无效，请重新导入或恢复默认证书。');
+  assert.equal(zhOf(restored.state().error!), '已保存的域名证书无效，请重新导入或恢复默认证书。');
   restored.reset();
   assert.deepEqual(fs.readdirSync(join(dataDir, 'web')), []);
   assert.equal(restored.state().error, undefined);
@@ -123,14 +123,14 @@ test('failed replacement and failed reset preserve the current TLS context and s
     if (to === key) throw new Error('test write failure');
     return rename(from, to);
   });
-  assert.throws(() => certificates.set({ domain, ...renewed }), /当前服务证书未改变/);
+  assert.throws(() => certificates.set({ domain, ...renewed }), saying(/当前服务证书未改变/));
   fault.mock.restore();
   const remove = fs.rmSync;
   t.mock.method(fs, 'rmSync', (path: fs.PathLike, options?: fs.RmOptions) => {
     if (path === key) throw new Error('test removal failure');
     return remove(path, options);
   });
-  assert.throws(() => certificates.reset(), /当前服务证书未改变/);
+  assert.throws(() => certificates.reset(), saying(/当前服务证书未改变/));
   assert.equal(certificates.context(domain), context);
   assert.equal(fs.readFileSync(join(dataDir, 'web', 'cert.pem'), 'utf8'), custom.cert);
   assert.equal(fs.readFileSync(key, 'utf8'), custom.key);

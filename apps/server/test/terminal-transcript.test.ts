@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { execFileSync } from 'node:child_process';
-import { textOf } from '../src/errors.ts';
 import {
   appendFileSync,
   mkdirSync,
@@ -24,6 +23,7 @@ import {
   terminalSettings,
   TerminalTranscript,
 } from '../src/terminal-transcript.ts';
+import { zhOf } from './fixtures/zh.ts';
 
 const session = '11111111-2222-4333-8444-555555555555';
 const entry = (uuid: string, type: SessionMessage['type'], message: unknown, extra = {}) =>
@@ -203,7 +203,7 @@ test('the record is read as the CLI writes it, and a turn shows part by part as 
         event.type === 'message.user' || event.type === 'text.delta'
           ? `${event.type} ${event.text}`
           : event.type === 'native.notice'
-            ? `${event.type} ${textOf(event.text)}`
+            ? `${event.type} ${zhOf(event.text)}`
             : event.type === 'native.compact'
               ? `${event.type} ${event.trigger} ${event.previousTokens}`
               : event.type,

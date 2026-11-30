@@ -17,7 +17,7 @@ import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import type { ServiceUpdate } from '@cc-desk-tunnel/protocol';
 import { ServiceUpdates, isNewer, serviceVersion } from '../src/updates.ts';
-import { textOf } from '../src/errors.ts';
+import { zhOf } from './fixtures/zh.ts';
 
 // A stand-in for the GitHub releases API: one latest release with a manifest and an installer.
 async function feed(t: TestContext, version: string, runtime = 1) {
@@ -113,7 +113,7 @@ test('the same or an older release, or an unreachable page, offers nothing', asy
   await missing.check();
   assert.equal(missing.state.state, 'failed');
   assert.equal(
-    textOf(missing.state.detail!),
+    zhOf(missing.state.detail!),
     '发布页无法访问（404）；跟踪私有仓库时需要在服务端配置只读令牌。',
   );
 });

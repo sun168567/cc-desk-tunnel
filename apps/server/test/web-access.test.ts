@@ -15,6 +15,7 @@ import type { WebCommand, WebSettingsState, WebTotpSetup } from '@cc-desk-tunnel
 import { WebAccess, webStaticPath, type WebContext } from '../src/web-access.ts';
 import { defaultCertificate } from './fixtures/web-certificates.ts';
 import { totp, totpSecret } from '../src/web-totp.ts';
+import { saying } from './fixtures/zh.ts';
 
 const password = 'test-web-service-token-' + randomUUID();
 const proof = { password };
@@ -443,13 +444,13 @@ test('authenticated desktop configures TOTP without repeated proof but must conf
   assert.equal(f.web.state().totpEnabled, false);
   const code = totp(setup.secret, Math.floor(f.now() / 30_000));
   const wrong = code === '000000' ? '111111' : '000000';
-  assert.throws(() => f.command({ type: 'web.totp.enable', code: wrong }), /动态码/);
+  assert.throws(() => f.command({ type: 'web.totp.enable', code: wrong }), saying(/动态码/));
   assert.equal(f.web.state().totpEnabled, false);
   assert.equal(f.web.active(login.data.session.id), true);
   f.command({ type: 'web.totp.enable', code });
   assert.equal(f.web.state().totpEnabled, true);
   assert.equal(f.web.active(login.data.session.id), false);
-  assert.throws(() => f.command({ type: 'web.totp.setup' }), /请先关闭/);
+  assert.throws(() => f.command({ type: 'web.totp.setup' }), saying(/请先关闭/));
   assert.equal((await f.login({ code })).status, 401);
   f.advance(30_000);
   const next = totp(setup.secret, Math.floor(f.now() / 30_000));
@@ -460,7 +461,7 @@ test('authenticated desktop configures TOTP without repeated proof but must conf
 
 test('desktop TOTP confirmation rejects missing or expired setup and allows a fresh setup', async (t) => {
   const f = await fixture(t);
-  assert.throws(() => f.command({ type: 'web.totp.enable', code: '123456' }), /设置已过期/);
+  assert.throws(() => f.command({ type: 'web.totp.enable', code: '123456' }), saying(/设置已过期/));
   const expired = f.command({ type: 'web.totp.setup' }) as WebTotpSetup;
   f.advance(600_000);
   assert.throws(
@@ -469,7 +470,7 @@ test('desktop TOTP confirmation rejects missing or expired setup and allows a fr
         type: 'web.totp.enable',
         code: totp(expired.secret, Math.floor(f.now() / 30_000)),
       }),
-    /设置已过期/,
+    saying(/设置已过期/),
   );
   assert.equal(f.web.state().totpEnabled, false);
   const setup = f.command({ type: 'web.totp.setup' }) as WebTotpSetup;
@@ -487,14 +488,14 @@ test('browser TOTP setup requires fresh proof and an active login; the new code 
   const login = await f.login();
   const other = await f.login();
   const browser = { desktop: false, address: '127.0.0.1', sessionId: login.data.session.id };
-  assert.throws(() => f.command({ type: 'web.totp.setup' }, browser), /密码/);
+  assert.throws(() => f.command({ type: 'web.totp.setup' }, browser), saying(/密码/));
   assert.throws(
     () => f.command({ type: 'web.totp.setup', proof: { password: 'wrong' } }, browser),
-    /密码/,
+    saying(/密码/),
   );
   assert.throws(
     () => f.command({ type: 'web.totp.setup', proof }, { ...browser, sessionId: randomUUID() }),
-    /登录已失效/,
+    saying(/登录已失效/),
   );
   const setup = f.command({ type: 'web.totp.setup', proof }, browser) as WebTotpSetup;
   const code = totp(setup.secret, Math.floor(f.now() / 30_000));
@@ -513,7 +514,7 @@ test('browser path changes require proof, desktop settings revoke old sessions, 
   const browser = { desktop: false, address: '127.0.0.1', sessionId: login.data.session.id };
   assert.throws(
     () => f.command({ type: 'web.settings.update', values: { path: 'private' } }, browser),
-    /密码/,
+    saying(/密码/),
   );
   const changed = f.command({
     type: 'web.settings.update',
@@ -676,10 +677,10 @@ test('login and TOTP confirmation share bounded guessing limits', async (t) => {
   const actual = totp(setup.secret, Math.floor(f.now() / 30_000));
   const wrong = actual === '000000' ? '111111' : '000000';
   for (let index = 0; index < 6; index++)
-    assert.throws(() => f.command({ type: 'web.totp.enable', code: wrong }), /动态码/);
-  assert.throws(() => f.command({ type: 'web.totp.enable', code: actual }), /频繁/);
+    assert.throws(() => f.command({ type: 'web.totp.enable', code: wrong }), saying(/动态码/));
+  assert.throws(() => f.command({ type: 'web.totp.enable', code: actual }), saying(/频繁/));
   f.command({ type: 'web.totp.setup' });
-  assert.throws(() => f.command({ type: 'web.totp.enable', code: actual }), /频繁/);
+  assert.throws(() => f.command({ type: 'web.totp.enable', code: actual }), saying(/频繁/));
   assert.equal((await f.login()).status, 429);
 });
 
@@ -747,8 +748,11 @@ test('browser privileges are limited, re-login rotates rather than duplicates it
     { proxyEnabled: true },
     { idleMinutes: 60 },
   ])
-    assert.throws(() => f.command({ type: 'web.settings.update', values, proof }, browser), /桌面/);
-  assert.throws(() => f.command({ type: 'web.totp.disable' }, browser), /密码/);
+    assert.throws(
+      () => f.command({ type: 'web.settings.update', values, proof }, browser),
+      saying(/桌面/),
+    );
+  assert.throws(() => f.command({ type: 'web.totp.disable' }, browser), saying(/密码/));
   const previous = login.data.session.id;
   login = await f.http('/api/login', proof, { Cookie: login.cookie! });
   assert.equal(login.status, 200);
@@ -771,7 +775,7 @@ test('a desktop revokes freely; a browser signs itself out freely but needs proo
   const browser = { desktop: false, address: '127.0.0.1', sessionId: own.data.session.id };
   assert.throws(
     () => f.command({ type: 'web.sessions.revoke', sessionId: other.data.session.id }, browser),
-    /密码/,
+    saying(/密码/),
   );
   f.command({ type: 'web.sessions.revoke', sessionId: other.data.session.id, proof }, browser);
   assert.equal(f.web.active(other.data.session.id), false);

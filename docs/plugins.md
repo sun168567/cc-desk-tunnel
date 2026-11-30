@@ -110,7 +110,7 @@
 这份规范独立于客户端与服务端的协议，服务端升级后插件照常使用：
 
 - 只增加，不删除，也不改变已有的含义；要改时用新的名字。事件的 `version` 现在是 1。
-- 不认识的事件和多余的字段忽略。`status`、`code`、`model`、`effort`、`permission_mode` 这类字段以后可能有新的值；`reason` 和错误的 `message` 是给人看的（目前是中文），不要按文字判断。
+- 不认识的事件和多余的字段忽略。`status`、`code`、`model`、`effort`、`permission_mode` 这类字段以后可能有新的值；`reason` 和错误的 `message` 是给人看的英文，不要按文字判断。
 
 ## 事件
 

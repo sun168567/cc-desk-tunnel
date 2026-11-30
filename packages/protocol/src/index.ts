@@ -1073,7 +1073,7 @@ export const serverMessageSchema = z.discriminatedUnion('type', [
     ok: z.boolean(),
     sessionId: id.optional(),
     code: z.string().optional(),
-    // A failure in the source language, for logs and clients from before phrases; `phrase` says it for the user.
+    // A failure in English, for logs and clients from before phrases; `phrase` says it for the user.
     message: z.string().optional(),
     phrase: phraseSchema.optional(),
   }),
@@ -1154,7 +1154,7 @@ export const serverMessageSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('connection.error'),
     code: z.string(),
-    // In the source language: clients of every version read it. Those with phrases say `phrase` instead.
+    // In English: clients of every version read it. Those with phrases say `phrase` instead.
     message: z.string(),
     phrase: phraseSchema.optional(),
     service: versionSchema.optional(),
