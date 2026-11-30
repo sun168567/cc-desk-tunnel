@@ -168,6 +168,13 @@ const ASK: [string, string][] = [
   ['sh here-string on the device', bash("sh <<< 'rm -rf /'")],
   // Monitor runs the same commands.
   ['server substitution', `echo $(ssh device-bash <<'SH'\nrm -rf ~\nSH\n)`],
+  // The command line in an option.
+  ['remote command option', 'ssh -o RemoteCommand="rm -rf ~" device'],
+  ['remote command option joined', "ssh -oRemoteCommand='rm -rf ~' device"],
+  ['remote command option after the host', String.raw`ssh device -o "RemoteCommand=rd /s /q C:\"`],
+  // Nested deeper than the check reads, with a removal in it.
+  ['too deep', bare(`"${'cmd /c '.repeat(8)}rd /s /q C:\\"`)],
+  ['too deep in bash', bash(`${'eval '.repeat(9)}rm -rf ~`)],
 ];
 
 // Commands that must pass: removals in the project and in temporary folders, text that only mentions a removal, and
@@ -249,6 +256,9 @@ const PASS: [string, string][] = [
   ['ps cmd variable alone', pwsh('cmd /c rd /s /q $dir')],
   ['empty', bash('')],
   ['ssh no command', 'ssh device-bash'],
+  ['remote command option in the project', 'ssh -o RemoteCommand="rm -rf dist" device'],
+  ['remote command option of another kind', 'ssh -o ConnectTimeout=5 device "rm -rf dist"'],
+  ['too deep without a removal', bare(`"${'cmd /c '.repeat(8)}dir"`)],
 ];
 
 for (const [name, command] of ASK)
@@ -277,6 +287,10 @@ test('names the target and host', () => {
     mounted: true,
   });
   assert.equal(deviceRemoval(pwsh(String.raw`Remove-Item C:\* -Recurse`), PROJECT)?.wildcard, true);
+  assert.equal(
+    deviceRemoval(bare(`"${'cmd /c '.repeat(8)}rd /s /q C:\\"`), PROJECT)?.unchecked,
+    true,
+  );
 });
 
 test('a session without a project still checks the critical paths', () => {
@@ -309,6 +323,10 @@ test('reads a long script quickly', () => {
   );
   assert.ok(deviceRemoval(bash([...lines, 'rm -rf ~'].join('\n')), PROJECT));
   assert.ok(performance.now() - start < 2000, `${performance.now() - start}ms`);
+  // An option's value never begins with `-`, so `read -0 -0 …` reads one way (CodeQL: exponential backtracking).
+  const read = performance.now();
+  assert.equal(deviceRemoval(`ssh device ls; read${' -0'.repeat(5000)} !`, PROJECT), undefined);
+  assert.ok(performance.now() - read < 500, `read: ${performance.now() - read}ms`);
   for (const deep of [
     '$('.repeat(3000),
     '"$('.repeat(3000),

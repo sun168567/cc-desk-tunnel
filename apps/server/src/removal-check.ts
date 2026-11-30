@@ -17,7 +17,17 @@ export type Removal = {
   // A mounted drive's path, which the CLI asks about apart (`rm` only); or a PowerShell wildcard.
   mounted?: boolean;
   wildcard?: boolean;
+  // Commands nested deeper than the check reads, among them a removal it cannot rule out.
+  unchecked?: boolean;
 };
+
+// How deep the check follows commands run by other commands; past that, one that names a removal is asked about.
+const DEPTH = 6;
+const REMOVES = /(^|[^w.-])(rm|rmdir|rd|del|erase|ri|remove-item)([^w.-]|$)/i;
+const unchecked = (text: string, host: string): Removal | undefined =>
+  REMOVES.test(text)
+    ? { target: text.trim().replace(/s+/g, ' ').slice(0, 120), host, rm: true, unchecked: true }
+    : undefined;
 
 type Shell = 'sh' | 'ps' | 'cmd';
 // A word as its shell reads it: literal text, quoted or not, a variable, or a command whose output it takes.
@@ -78,7 +88,7 @@ function serverAssigned(command: string) {
     names.add(match[1]);
   for (const match of command.matchAll(/\b(?:for|select)\s+([A-Za-z_]\w*)/g)) names.add(match[1]);
   for (const match of command.matchAll(
-    /\b(?:read|mapfile|readarray)((?:\s+-\w+(?:\s+\S+)?)*)((?:\s+[A-Za-z_]\w*)+)/g,
+    /\b(?:read|mapfile|readarray)((?:\s+-\w+(?:\s+[^\s-]\S*)?)*)((?:\s+[A-Za-z_]\w*)+)/g,
   ))
     for (const name of match[2].trim().split(/\s+/)) names.add(name);
   for (const match of command.matchAll(/\bgetopts\s+\S+\s+([A-Za-z_]\w*)/g)) names.add(match[1]);
@@ -136,7 +146,7 @@ function serverScript(
   project: Place | undefined,
   depth: number,
 ): Removal | undefined {
-  if (depth > 6) return undefined;
+  if (depth > DEPTH) return /\bssh\b/.test(command) ? unchecked(command, 'device') : undefined;
   const commands = lexSh(command);
   const assigned = serverAssigned(command);
   const stdinOf = (inputs: Input[]) =>
@@ -215,11 +225,20 @@ function serverScript(
 // The host and the command line of an `ssh` to one of the user's computers, whose host names all begin `device`.
 const SSH_VALUES = new Set('BbcDEeFIiJLlmOoPpQRSWw');
 function sshTarget(args: Word[]) {
+  // `-o RemoteCommand=…` gives the command line when none follows the host.
+  let given: string | undefined;
+  const optionAt = (at: number) => {
+    const text = literal(args[at]) ?? '';
+    const value = /^-o(.+)$/.exec(text)?.[1] ?? (text === '-o' ? literal(args[at + 1] ?? []) : '');
+    const command = /^\s*remotecommand\s*[=\s]\s*([^]*)$/i.exec(value ?? '')?.[1];
+    if (command) given = command;
+  };
   for (let index = 0; index < args.length; index++) {
     const text = literal(args[index]);
     if (text === undefined) return undefined;
     if (text === '--') continue;
     if (text.startsWith('-') && text.length > 1) {
+      optionAt(index);
       for (let at = 1; at < text.length; at++)
         if (SSH_VALUES.has(text[at])) {
           if (at === text.length - 1) index++;
@@ -238,10 +257,15 @@ function sshTarget(args: Word[]) {
         break;
       }
       if (option === undefined || !/^-./.test(option)) break;
+      optionAt(at);
       const value = [...option.slice(1)].findIndex((letter) => SSH_VALUES.has(letter));
       at += value >= 0 && value === option.length - 2 ? 2 : 1;
     }
-    return { host, command: args.slice(at) };
+    const command = args.slice(at);
+    return {
+      host,
+      command: command.length || !given ? command : [[{ text: given, quoted: true }]],
+    };
   }
   return undefined;
 }
@@ -249,7 +273,7 @@ function sshTarget(args: Word[]) {
 // ---- The scripts on the user's computer ----------------------------------------------------------------------------
 
 function scan(script: string, shell: Shell, context: Context): Removal | undefined {
-  if (context.depth > 6) return undefined;
+  if (context.depth > DEPTH) return unchecked(script, context.host);
   if (shell === 'sh') {
     if (/(^|[\s;&|(){}])([A-Za-z_][\w-]*\s*\(\s*\)|function\s+[\w-]+|set\s+--?\s)/.test(script))
       context.positional = true;

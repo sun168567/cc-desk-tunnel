@@ -10,6 +10,8 @@ import type { Removal } from './removal-check.ts';
 
 export function removalReason(removal: Removal) {
   const where = `${removal.target} (on ${removal.host})`;
+  if (removal.unchecked)
+    return `Dangerous rm operation not ruled out — commands nested too deep to check: ${where}`;
   if (removal.rm)
     return `Dangerous rm operation on ${removal.mounted ? 'mounted drive path' : 'critical path'}: ${where}`;
   return removal.wildcard
