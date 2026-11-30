@@ -3,7 +3,8 @@
 // computer. The service's sessions answer from their PreToolUse hook (claude.ts); a terminal's CLI runs this file as
 // a command hook (terminal-transcript.ts), which reads the hook's input on its standard input and writes the answer.
 // The hook never allows a command and never refuses one; one it cannot read it leaves as it is.
-import { readFileSync } from 'node:fs';
+import { execFile } from 'node:child_process';
+import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { deviceRemoval } from './removal-check.ts';
 import type { Removal } from './removal-check.ts';
@@ -36,6 +37,26 @@ export function removalAsk(input: unknown, projectPath?: string) {
     : undefined;
 }
 
+// Where Node keeps this file compiled for the terminals' hooks. Compiling it each time would add a few tenths of a
+// second to every command for one of the user's computers; Claude Code and its commands may read it, not change it
+// (confinement.ts).
+let compiled: string | undefined;
+// Compiles this file into `directory`, emptied first, as the service starts and before anything it starts is confined.
+export function compileRemovalHook(directory: string) {
+  rmSync(directory, { recursive: true, force: true });
+  mkdirSync(directory, { recursive: true, mode: 0o700 });
+  compiled = directory;
+  return new Promise<void>((done) => {
+    const child = execFile(
+      process.execPath,
+      [fileURLToPath(import.meta.url)],
+      { env: { ...process.env, NODE_COMPILE_CACHE: directory }, timeout: 30_000 },
+      () => done(),
+    );
+    child.stdin?.end();
+  });
+}
+
 // The command a terminal's settings run it with. The shell passes over a command that names no computer, so most
 // commands start no Node.
 export function removalHookCommand(projectPath?: string) {
@@ -45,7 +66,8 @@ export function removalHookCommand(projectPath?: string) {
     fileURLToPath(import.meta.url),
     ...(projectPath ? [projectPath] : []),
   ];
-  return `s=$(cat); case "$s" in *device*) printf '%s' "$s" | ${run.map(quote).join(' ')};; esac`;
+  const cache = compiled ? `NODE_COMPILE_CACHE=${quote(compiled)} ` : '';
+  return `s=$(cat); case "$s" in *device*) printf '%s' "$s" | ${cache}${run.map(quote).join(' ')};; esac`;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

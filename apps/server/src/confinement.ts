@@ -27,6 +27,11 @@ export const OPEN_IN_DATA = [
   'plugin-data',
 ];
 
+// What they may read but not change: the compiled code of the removal check that a terminal's CLI runs for each of
+// its commands, which the service compiles as it starts (see removal-hook.ts). Changed, it could make the check
+// pass anything.
+export const COMPILE_CACHE = 'compile-cache';
+
 export type Confinement = {
   // The absolute paths of python3 and of the CLI, found on the service's own PATH when it started: a session's
   // PATH starts with a directory the session may write to.
@@ -61,11 +66,14 @@ export function confinement({
   programDir?: string;
   python?: string;
 }): Confinement {
-  for (const name of OPEN_IN_DATA) mkdirSync(join(dataDir, name), { recursive: true, mode: 0o700 });
+  for (const name of [...OPEN_IN_DATA, COMPILE_CACHE])
+    mkdirSync(join(dataDir, name), { recursive: true, mode: 0o700 });
   return {
     python,
     rules: [
       ...(programDir ? ['--read-only', programDir] : []),
+      '--read-only',
+      join(dataDir, COMPILE_CACHE),
       ...OPEN_IN_DATA.flatMap((name) => ['--open', join(dataDir, name)]),
       dataDir,
       ...secrets,

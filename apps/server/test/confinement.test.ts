@@ -6,7 +6,13 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { autoModeRules, withAutoMode } from '../src/auto-mode.ts';
 import { cliSettings } from '../src/claude.ts';
-import { confinedCli, confinement, landlockAvailable, OPEN_IN_DATA } from '../src/confinement.ts';
+import {
+  COMPILE_CACHE,
+  confinedCli,
+  confinement,
+  landlockAvailable,
+  OPEN_IN_DATA,
+} from '../src/confinement.ts';
 
 test('auto mode is told where the project is on the session’s computer, and nothing else', () => {
   const rules = autoModeRules('D:\\work\\shop', { platform: 'win32', shells: ['pwsh', 'bash'] });
@@ -119,5 +125,10 @@ test(
     assert.equal(can(`cat '${join(program, '1.0.0', 'main.ts')}'`), true);
     assert.equal(can(`echo x >> '${join(program, '1.0.0', 'main.ts')}'`), false);
     assert.equal(can(`echo x > '${join(program, 'current')}'`), false);
+    // The removal check's compiled code may be read, not changed.
+    writeFileSync(join(dataDir, COMPILE_CACHE, 'code'), 'compiled');
+    assert.equal(can(`cat '${join(dataDir, COMPILE_CACHE, 'code')}'`), true);
+    assert.equal(can(`echo x >> '${join(dataDir, COMPILE_CACHE, 'code')}'`), false);
+    assert.equal(can(`echo x > '${join(dataDir, COMPILE_CACHE, 'new')}'`), false);
   },
 );
