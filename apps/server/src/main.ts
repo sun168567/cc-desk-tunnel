@@ -3,7 +3,14 @@ import { fileURLToPath } from 'node:url';
 import { createProxyServer } from './server.ts';
 import { existsSync, rmSync } from 'node:fs';
 import { clearServiceVariables, environmentConfig } from './config.ts';
-import { confinedCli, confinement, landlockAvailable, located } from './confinement.ts';
+import {
+  COMPILE_CACHE,
+  confinedCli,
+  confinement,
+  landlockAvailable,
+  located,
+} from './confinement.ts';
+import { compileRemovalHook } from './removal-hook.ts';
 import { removeFrpLeftovers } from './legacy.ts';
 
 const { options, native, port } = environmentConfig(
@@ -38,6 +45,7 @@ if (native)
     rmSync(join(options.dataDir, name), { recursive: true, force: true });
 // Claude Code and the plugins are kept from the service's secrets where the kernel allows it (see confinement.ts).
 if (native && options.claude && process.platform === 'linux') {
+  await compileRemovalHook(join(options.dataDir, COMPILE_CACHE));
   const python = located('python3');
   if (await landlockAvailable(python)) {
     const confine = confinement({ dataDir: options.dataDir, secrets, programDir, python });

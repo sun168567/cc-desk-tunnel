@@ -31,6 +31,7 @@ import {
   Wrench,
   X,
   ShieldAlert,
+  Timer,
 } from 'lucide-react';
 import { isWindowsPath } from '@cc-desk-tunnel/protocol';
 import type { PlanMode, Session, SessionEvent } from '@cc-desk-tunnel/protocol';
@@ -69,6 +70,8 @@ const Rich = ({ text }: { text: string }) => (
 );
 
 type Tool = Extract<TranscriptItem, { kind: 'tool' }>;
+// The service's time limit on a removal's approval (apps/server/src/approval-countdown.ts).
+const COUNTDOWN_MS = 120_000;
 type Text = Extract<TranscriptItem, { kind: 'user' | 'assistant' | 'thinking' }>;
 // How the user decided on Claude's plan, beyond yes or no.
 export type PlanReply = { mode?: PlanMode; edited?: string; feedback?: string };
@@ -81,6 +84,9 @@ type Live = {
   // a second answer.
   answered: (tool: Tool) => boolean;
   reply: (tool: Tool, allowed: boolean, answers?: Record<string, string>, plan?: PlanReply) => void;
+  // How long until the service denies the approval unless someone answers it, and stopping that.
+  countdown: (tool: Tool) => number | undefined;
+  hold: (tool: Tool) => void;
   // The call belongs to the run going on now.
   current: (tool: Tool) => boolean;
   // The mode a plan approved is carried out in unless the user picks another.
@@ -248,12 +254,19 @@ function TaskActions({
   );
 }
 
+// A countdown as minutes and seconds, rounded up: it reads 0:00 only once it has run out.
+const minutes = (ms: number) => {
+  const seconds = Math.ceil(ms / 1000);
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+};
+
 function ToolRow({ tool, active, live }: { tool: Tool; active: boolean; live: Live }) {
   const t = useT();
   const { category, verb, subject, added, removed, running, failed } = describe(t, tool, active);
   const Icon = icons[category];
   const pictures = useMemo(() => (tool.output ? toolPictures(tool.output) : null), [tool.output]);
   const approval = live.canApprove(tool);
+  const countdown = approval ? live.countdown(tool) : undefined;
   const control = live.taskControl(tool);
   // A question Claude asks is answered, not allowed or denied.
   const questions = tool.name === 'AskUserQuestion' ? questionsOf(tool.input) : null;
@@ -362,6 +375,21 @@ function ToolRow({ tool, active, live }: { tool: Tool; active: boolean; live: Li
           )}
           {approval && (
             <div className="approval-actions">
+              {countdown !== undefined && (
+                <span className="approval-countdown" role="timer">
+                  <Timer />
+                  {t('session:approval.countdown', { time: minutes(countdown) })}
+                  <button
+                    type="button"
+                    className="link-button"
+                    title={t('session:approval.holdHint')}
+                    disabled={live.busy || live.answered(tool)}
+                    onClick={() => live.hold(tool)}
+                  >
+                    {t('session:approval.hold')}
+                  </button>
+                </span>
+              )}
               <button
                 type="button"
                 className="button secondary"
@@ -814,6 +842,7 @@ export default function Conversation({
   newSession,
   loadEarlier,
   replyApproval,
+  holdApproval,
   stopTask,
   backgroundTask,
   stop,
@@ -854,6 +883,7 @@ export default function Conversation({
     plan?: PlanReply,
     // Whether the answer reached the service.
   ) => Promise<boolean>;
+  holdApproval: (runId: string, approvalId: string) => void;
   edit?: (messageId: string, text: string, deliveryStatus?: Text['delivery']) => void;
   clock: Clock;
   // What the session's background tasks last said of themselves, by task.
@@ -1031,6 +1061,12 @@ export default function Conversation({
       sendTask(tool.id);
       backgroundTask(tool.id);
     },
+    // The service's clock, which set the deadline; never more than the time limit, should the clocks disagree.
+    countdown: (tool) =>
+      tool.deadline
+        ? Math.min(COUNTDOWN_MS, Math.max(0, Date.parse(tool.deadline) - clock.now()))
+        : undefined,
+    hold: (tool) => holdApproval(tool.runId, tool.approvalId!),
   };
   const scroll = useRef<HTMLDivElement>(null);
   const pullStart = useRef<{ x: number; y: number } | null>(null);

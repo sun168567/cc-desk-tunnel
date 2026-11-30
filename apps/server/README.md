@@ -27,7 +27,7 @@ Linux 上的代理服务：认证客户端、管理会话、驱动官方 Claude 
 生产部署见[操作手册](../../deploy/README.md)。`src/config.ts` 读取配置：`PROXY_ADAPTER=claude-code`、`PROXY_TOKEN`、`PROXY_DATA_DIR`、`CLAUDE_PATH`；旧部署留下的 `PROXY_PUBLIC_HOST` 与 `FRPS_*` 不再读取；直连还需要 `PROXY_TLS_CERT/KEY`，反代明确设置 `PROXY_TLS_MODE=reverse-proxy`。反代原生进程默认仅回环，Compose 显式使用容器网卡并仅宿主回环发布。API 调试可用 `CLAUDE_MODEL`、`CLAUDE_SETTINGS_PATH` 指向私有提供方配置。原生保留期 `CLAUDE_CONTEXT_RETENTION_DAYS` 默认 3650（正整数）。不会自动获取或转发订阅 OAuth。
 
 - `src/tunnel.ts`：每个在线设备一个回环监听和一个随机通道密钥。每来一条 SSH 连接就先不读它，经控制连接要一条通道（`tunnel.open`），客户端带着密钥连上来后把两者的字节对接；十秒没有等到就关掉这条 SSH 连接。同时等待的连接和已对接的通道各有上限。注册密钥后用原生 ssh 探测。生成的 SSH 配置打开连接复用（`ControlMaster`，套接字在连接目录里）：一台设备的命令共用一条 SSH 连接，省掉每条命令的登录往返；Windows 上的 `ssh` 没有连接复用、数据目录过长放不下套接字路径时不启用。凭据在 `connections/<id>/`（目录 0700、文件 0600），断连关闭监听和全部通道并删除目录。通道连接的认领在 `server.ts`：首帧是 `tunnel.attach` 的连接不成为控制连接，密钥不对按登录失败计数。会话的 CLI 用固定的 `session-ssh/<会话>/` 里的 `ssh`、`scp`、`sftp`（放在它 PATH 的最前面，带上指向设备入口配置的 `config`，不含凭据），提示词只写主机别名，重连不改变提示词，见[原生运行时](../../docs/native-runtime.md)。
-- `src/claude.ts`：官方 SDK `query` 驱动指定的原生 CLI；提示词给 Windows cwd、PowerShell 和 SSH config 路径。`canUseTool` 只转发原生权限请求，不注册新增 MCP 工具、不自行决定审批策略。
+- `src/claude.ts`：官方 SDK `query` 驱动指定的原生 CLI；提示词给 Windows cwd、PowerShell 和 SSH config 路径。`canUseTool` 只转发原生权限请求，不注册新增 MCP 工具、不自行决定审批策略。PreToolUse 钩子只在发往设备的命令里查到官方会问的删除时让 CLI 照样问，卡片按安全拦截显示，从不放行；终端的 CLI 经命令钩子运行同一个 `removal-hook.ts`。
 - `src/native-input.ts`：同一运行可追加 async user message，带客户端 UUID、human origin，原生负责调度 / 合并。结果按 `user_message_uuids` 和 `queued_turn_count` 处理，不能首个 result 就丢弃后续输入；收尾同步停止接收。取消 / 断连 / 重启不重放，未送达与接收未确认分别记录。
 - `src/claude-stream.ts`：适配公开文字 / 思考 / 工具入参和结果。不解析未公开隐藏推理，不把自建结果格式塞回原生工具。
 - 工具进度来自原生 `tool_progress`；Bash 输出按原生工具结果展示，不承诺每行 stdout 实时接出。
@@ -46,7 +46,7 @@ Linux 上的代理服务：认证客户端、管理会话、驱动官方 Claude 
 
 ## 实现与验证
 
-- 模块：`main.ts` / `config.ts` 读环境并启动；`server.ts` 是连接与命令的唯一入口；`store.ts` 持久化；`claude.ts`（SDK 运行）、`claude-stream.ts`（原生消息转协议事件）、`native-input.ts`（运行中追加输入）、`native-controls.ts`（账号 / 模型 / 额度）、`native-terminal.ts`、`native-account.ts`、`login-expiry.ts`（登录到期提醒）、`native-onboarding.ts` 组成原生适配；`tunnel.ts` 管执行通道与 SSH 配置；`auto-mode.ts` 是写给自动审批的会话电脑与项目目录；`confinement.ts` 用 Landlock 限制服务启动的 Claude Code 与插件命令；`usage.ts` 收集调用统计；`simulation.ts` 是离线模拟；`errors.ts` 是可回给客户端的错误。
+- 模块：`main.ts` / `config.ts` 读环境并启动；`server.ts` 是连接与命令的唯一入口；`store.ts` 持久化；`claude.ts`（SDK 运行）、`claude-stream.ts`（原生消息转协议事件）、`native-input.ts`（运行中追加输入）、`native-controls.ts`（账号 / 模型 / 额度）、`native-terminal.ts`、`native-account.ts`、`login-expiry.ts`（登录到期提醒）、`native-onboarding.ts` 组成原生适配；`tunnel.ts` 管执行通道与 SSH 配置；`auto-mode.ts` 是写给自动审批的会话电脑与项目目录；`removal-check.ts`、`removal-hook.ts` 在发往设备的命令里查官方会问的删除，`approval-countdown.ts` 照官方终端给这类询问限时；`confinement.ts` 用 Landlock 限制服务启动的 Claude Code 与插件命令；`usage.ts` 收集调用统计；`simulation.ts` 是离线模拟；`errors.ts` 是可回给客户端的错误。
 - `src/landlock-run.py`：在 Landlock 规则集里启动一个程序：列出的路径读写不了，`--open` 放开其中的一部分，`--read-only` 只能读。文件面板的 `sftp-server`、Claude Code 和插件命令都经它运行。
 - `src/files.ts`：文件面板的服务端。一条文件连接（首帧 `files.attach`）交给 ssh2 的 SSH 服务端，SFTP 子系统按环境变量 `CC_DESK_TUNNEL_FILES` 接到容器自己的 `sftp-server`（镜像装 `openssh-sftp-server`），或经设备入口的配置运行 `ssh -s device sftp`。Linux 上先用 `landlock-run.py --probe` 试内核的 Landlock，可用时 `sftp-server` 经这个启动器运行，受保护的路径见[部署与安全边界](../../docs/deployment.md)。连接或通道结束时结束子进程。Windows 开发时用 Git for Windows 带的 `sftp-server`（Windows 自带的那个不能接在管道上）。
 - `src/server.ts`：认证、请求、连接归属和广播；每类命令一个处理函数，`execute` 只做分发。模拟器在 `src/simulation.ts`。三种场景为聊天、一次 PowerShell 审批、上游错误。PowerShell 仅显示固定 `Get-Location` 和模拟结果，从不创建命令进程。

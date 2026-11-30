@@ -86,6 +86,7 @@
     "completed": "Done",
     "cancelled": "Cancelled",
     "denied": "Denied",
+    "expired": "Denied: no answer in time",
     "failed": "Failed",
     "unknown": "Result unknown"
   },
@@ -230,7 +231,10 @@
     "safety": "Claude Code safety check",
     "evenBypassing": "Asks even when bypassing",
     "deny": "Deny",
-    "allow": "Allow"
+    "allow": "Allow",
+    "countdown": "Denied in {{time}}",
+    "hold": "Keep waiting",
+    "holdHint": "Stop the countdown and wait for your answer"
   },
   "message": {
     "terminalHint": "Asked in a terminal; recorded in this session as the terminal goes on",

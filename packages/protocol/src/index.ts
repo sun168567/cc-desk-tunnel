@@ -9,7 +9,7 @@ export * from './web-certificate.ts';
 export * from './plugins.ts';
 export * from './tasks.ts';
 
-export const PROTOCOL_VERSION = 30;
+export const PROTOCOL_VERSION = 31;
 // The release each protocol version began with, from 0.2.4 on: a client newer than its service signs in with
 // the service's number to have it upgrade (see the README). A new number adds its line here.
 export const PROTOCOL_HISTORY: Readonly<Record<string, number>> = {
@@ -34,6 +34,7 @@ export const PROTOCOL_HISTORY: Readonly<Record<string, number>> = {
   '0.3.17': 28,
   '0.3.18': 29,
   '0.3.22': 30,
+  '0.3.23': 31,
 };
 export const MAX_FRAME_BYTES = 256 * 1024;
 // The longest global instructions edited here, in characters; it keeps a frame of them within MAX_FRAME_BYTES.
@@ -432,7 +433,12 @@ export const eventPayloadSchema = z.discriminatedUnion('type', [
     // every mode, bypassing permissions too, and which no rule allows.
     reason: z.string().max(4000).optional(),
     safetyCheck: z.boolean().optional(),
+    // In the auto and bypassPermissions modes a removal's approval is denied when nobody has answered it by then, as
+    // Claude Code does in its terminal; `approval.held` takes the time limit off.
+    deadline: timestamp.optional(),
   }),
+  // Someone is there: the approval's countdown stopped, and it waits for an answer.
+  z.object({ type: z.literal('approval.held'), approvalId: id }),
   z.object({
     type: z.literal('approval.resolved'),
     approvalId: id,
@@ -440,6 +446,8 @@ export const eventPayloadSchema = z.discriminatedUnion('type', [
     // For a plan approved: the mode it is carried out in, and whether the user changed it first.
     mode: planModeSchema.optional(),
     edited: z.boolean().optional(),
+    // Denied because nobody answered it in time (see `approval.requested`).
+    expired: z.boolean().optional(),
   }),
   z.object({
     type: z.literal('tool.result'),
@@ -931,6 +939,16 @@ export const commandSchema = z.discriminatedUnion('type', [
           feedback: z.string().trim().max(PLAN_LIMIT).optional(),
         })
         .optional(),
+    })
+    .strict(),
+  // Stops an approval's countdown, as a key pressed does in Claude Code's terminal.
+  z
+    .object({
+      type: z.literal('approval.hold'),
+      ...request,
+      sessionId: id,
+      runId: id,
+      approvalId: id,
     })
     .strict(),
 ]);

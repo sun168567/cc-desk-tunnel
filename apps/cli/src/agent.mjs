@@ -175,6 +175,12 @@ export class Follow {
         if (!this.answered.has(payload.approvalId))
           this.approvals.set(payload.approvalId, { ...payload, runId: event.runId });
         break;
+      // Someone stopped its countdown: it waits for an answer as long as it takes.
+      case 'approval.held': {
+        const approval = this.approvals.get(payload.approvalId);
+        if (approval) delete approval.deadline;
+        break;
+      }
       case 'approval.resolved':
         this.approvals.delete(payload.approvalId);
         break;

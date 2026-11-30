@@ -274,6 +274,48 @@ test('what is followed begins at the message sent, and ends where the run stops 
   assert.deepEqual(followed.stopped(null), { state: 'completed' });
 });
 
+// A removal's approval with a time limit says how long is left, until someone keeps it waiting.
+test('a timed approval says when it is denied, and no longer once kept waiting', () => {
+  const event = (sequence, payload) => ({ sessionId: 's', runId: 'r', sequence, payload });
+  const followed = new Follow('s');
+  followed.apply(event(1, { type: 'message.user', messageId: 'm', text: '' }));
+  followed.apply(
+    event(2, {
+      type: 'tool.requested',
+      toolId: 't',
+      name: 'Bash',
+      input: JSON.stringify({ command: 'rm -rf ~' }),
+      target: 'Linux',
+    }),
+  );
+  const deadline = new Date(Date.now() + 90_000).toISOString();
+  followed.apply(
+    event(3, {
+      type: 'approval.requested',
+      approvalId: 'a',
+      toolId: 't',
+      reason: 'Dangerous rm operation on critical path: ~',
+      safetyCheck: true,
+      deadline,
+    }),
+  );
+  followed.apply(
+    event(4, {
+      type: 'run.status',
+      status: 'awaiting_approval',
+      connectionId: 'c',
+      waiting: 'approval',
+    }),
+  );
+  const timed = followed.result(followed.stopped({}));
+  assert.equal(timed.approval.deadline, deadline);
+  assert.match(next(timed), /约 (89|90) 秒内没人回答就会自动拒绝/);
+  followed.apply(event(5, { type: 'approval.held', approvalId: 'a' }));
+  const held = followed.result(followed.stopped({}));
+  assert.equal(held.approval.deadline, undefined);
+  assert.doesNotMatch(next(held), /自动拒绝/);
+});
+
 // As on a real service: the message's events come before the answer to it, and one more before the page of history,
 // which holds them all. The page is read first, then what came meanwhile, so the message is found and the end seen.
 test('events that come while the page of history is read are applied after it, in order', async () => {

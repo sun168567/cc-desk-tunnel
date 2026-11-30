@@ -79,6 +79,7 @@
     "completed": "已完成",
     "cancelled": "已取消",
     "denied": "已拒绝",
+    "expired": "超时已拒绝",
     "failed": "失败",
     "unknown": "结果未知"
   },
@@ -219,7 +220,10 @@
     "safety": "Claude Code 安全拦截",
     "evenBypassing": "绕过时也提醒",
     "deny": "拒绝",
-    "allow": "允许"
+    "allow": "允许",
+    "countdown": "{{time}} 后自动拒绝",
+    "hold": "继续等",
+    "holdHint": "停止倒计时，等你来决定"
   },
   "message": {
     "terminalHint": "在终端里问的，随终端的进展记入这个会话",

@@ -609,3 +609,51 @@ test('the hooks file is read as it grows, and says what the CLI is doing', (t) =
   assert.equal(terminalActivity({ hook_event_name: 'PostToolUse' }), 'working');
   assert.equal(terminalActivity({ hook_event_name: 'PermissionRequest' }), 'waiting');
 });
+
+// A removal on one of the user's computers that the CLI's own check would ask about there: the terminal's CLI runs the
+// service's hook before each Bash or Monitor command, which has it ask about such a removal and leaves the rest.
+test("a terminal's settings have the CLI ask about a removal on one of the user's computers", () => {
+  const directory = mkdtempSync(join(tmpdir(), 'terminal-removal-'));
+  try {
+    const provider = join(directory, 'provider.json');
+    writeFileSync(
+      provider,
+      JSON.stringify({ hooks: { PreToolUse: [{ matcher: 'Edit', hooks: [] }] } }),
+    );
+    const settings = join(directory, 'terminal.json');
+    terminalSettings(
+      settings,
+      join(directory, 'terminal.hooks'),
+      provider,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      "/home/alex/it's",
+    );
+    const written = JSON.parse(readFileSync(settings, 'utf8'));
+    // The user's settings, which Claude can write too, cannot turn it off.
+    assert.equal(written.disableAllHooks, false);
+    const hooks = written.hooks.PreToolUse;
+    assert.equal(hooks.length, 2);
+    assert.equal(hooks[0].matcher, 'Edit');
+    assert.equal(hooks[1].matcher, 'Bash|Monitor');
+    const command: string = hooks[1].hooks[0].command;
+    if (process.platform === 'win32') return;
+    const answer = (script: string) =>
+      execFileSync('sh', ['-c', command], {
+        input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_input: { command: script } }),
+      }).toString();
+    assert.deepEqual(JSON.parse(answer(`ssh device-bash <<'SH'\nrm -rf "/home/alex/it's"\nSH`)), {
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        permissionDecision: 'ask',
+        permissionDecisionReason: `Dangerous rm operation on critical path: /home/alex/it's (on device-bash)`,
+      },
+    });
+    assert.equal(answer(`ssh device-bash <<'SH'\nrm -rf "/home/alex/it's/dist"\nSH`), '');
+    assert.equal(answer('rm -rf ~'), '');
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});

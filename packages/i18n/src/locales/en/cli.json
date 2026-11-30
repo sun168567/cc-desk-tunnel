@@ -201,6 +201,7 @@
     "approval": "Claude asks for approval: {{tool}} {{input}}",
     "approvalSafety": "Claude asks for approval (Claude Code safety check): {{tool}} {{input}}",
     "reason": "Reason: {{reason}}",
+    "deadline": "Nobody answering, it is denied in about {{seconds}} s.",
     "approvePlan": "Approve: ccdt approve {{id}} [--mode auto|acceptEdits|default]; to have it change the plan: ccdt deny {{id}} \"feedback\"",
     "approveTool": "Approve: ccdt approve {{id}}; deny: ccdt deny {{id}}",
     "afterReplyOrWindow": "After a reply, ccdt waits until it stops again. You can also handle it in the desktop client.",

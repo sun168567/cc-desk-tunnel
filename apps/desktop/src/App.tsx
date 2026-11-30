@@ -2164,6 +2164,16 @@ export function App({
                 });
               }}
               stop={stopRun}
+              holdApproval={(runId, approvalId) => {
+                void act(async () => {
+                  await client.request({
+                    type: 'approval.hold',
+                    sessionId: selected!.id,
+                    runId,
+                    approvalId,
+                  });
+                });
+              }}
               replyApproval={async (runId, approvalId, allowed, answers, plan) => {
                 let sent = false;
                 await act(async () => {

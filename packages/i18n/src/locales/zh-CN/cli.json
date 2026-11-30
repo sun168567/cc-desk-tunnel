@@ -197,6 +197,7 @@
     "approval": "Claude 请求批准：{{tool}} {{input}}",
     "approvalSafety": "Claude 请求批准（Claude Code 安全检查）：{{tool}} {{input}}",
     "reason": "原因：{{reason}}",
+    "deadline": "约 {{seconds}} 秒内没人回答就会自动拒绝。",
     "approvePlan": "批准：ccdt approve {{id}} [--mode auto|acceptEdits|default]；要它改计划：ccdt deny {{id}} \"意见\"",
     "approveTool": "批准：ccdt approve {{id}}；拒绝：ccdt deny {{id}}",
     "afterReplyOrWindow": "回复后 ccdt 接着等到它再停下。也可以在图形客户端里处理。",

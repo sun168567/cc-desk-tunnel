@@ -80,7 +80,7 @@ ssh ── TCP ──▶ 服务的回环端口
 
 - **提示词优先。** 原生的 Read / Edit / Bash 实际操作的是 CLI 所在的 Linux。项目不禁用或替换这些工具，而是用 Claude Code 给接入方的标准接口（SDK 的 `systemPrompt.append`、终端的 `--append-system-prompt`）在它自带的系统提示词之后追加一段（`apps/server/src/session-prompt.ts`）：CC Desk Tunnel 怎样把用户的电脑和各个入口连到同一个服务端、这个会话的项目在哪里、怎样经给定的 SSH 配置操作用户的电脑，并提供好用的远程调用方式。每个会话都有这一段，服务端自己的会话也能按名字操作在线的电脑。提示词还简要列出会话能做到的几件事（操作其他电脑、经 `ccdt` 进入或新建其他会话、调用其他 agent、定时任务），细节不逐条写进去：构建服务端时，客户端的帮助另存一份 Markdown（`scripts/help-markdown.mjs`，中英两份，各带目录），提示词说明它同样是写给 Claude 的、在哪里，并请它在觉得做不到时先查一查；这个目录经 `additionalDirectories` / `--add-dir` 给出，读它不需要审批。人和 Claude 看到的是同一份帮助。偶尔的 Linux 本地操作被视为可接受的低风险偏差。
 - **不做执行 MCP。** Claude 用它已经会的 `ssh`，不需要学习自定义工具；代理也不必维护一套远程执行协议。
-- **审批交给原生。** 新会话默认原生自动审批，可切换手动、计划、接受编辑。代理只把 CLI 实际发出的权限请求转给界面，并把用户的决定按官方结构返回，不自建风险判断。
+- **审批交给原生。** 新会话默认原生自动审批，可切换手动、计划、接受编辑。代理只把 CLI 实际发出的权限请求转给界面，并把用户的决定按官方结构返回，不自建风险判断。唯一的例外：命令经 ssh 发往设备后，官方针对灾难性删除的检查看不到它们，服务端按官方同一份清单补上这道检查（`apps/server/src/removal-check.ts`，经 PreToolUse 钩子让 CLI 询问）；它只会多问一次，从不替用户放行。这类询问和 CLI 自己的删除询问在 auto 与绕过权限下照官方终端限时（`apps/server/src/approval-countdown.ts`）：两分钟无人回答即拒绝并告诉 Claude 改做什么，连续 3 次后直接拒绝，用户发新消息、答复或点“继续等”后重新计数；服务环境设了 `CLAUDE_CODE_DISABLE_DANGEROUS_RM_TIMEOUT` 则不限时。官方在 SDK 里的 auto 会直接拒绝这类删除，这里照终端的做法先问，因为每个客户端都能答复。
 - **上下文只有一个权威。** 每个代理会话绑定一个原生会话 ID，首轮创建、之后恢复。代理的 SQLite 只是界面事件的镜像；原生记录缺失时明确报错，不用界面历史冒充。详见[原生运行与会话存储](native-runtime.md)。
 - **运行中追加输入。** 补充消息进入同一个原生进程的输入流，由 Claude Code 决定何时采纳；不另开会话代替。
 - **各系统的差别留在设备一侧。** 服务端对每台设备做的事相同；随设备变化的只有各 shell 的主机（`device-pwsh`、`device-bash`、`device-zsh`）在设备上执行的那条命令，和提示词里讲脚本与命令行的两句话；其余的话写成在各系统上都成立的说法。设备报告自己的系统，没有报告的就是 Windows；本机 SSH 服务报告它能用哪些 shell：Windows 上是自带的 PowerShell 7，装了 Git for Windows 时还有 Git Bash，macOS 与 Linux 上是用户自己的 shell。另外两个系统的本机一侧见 [macOS 客户端](macos.md)与 [Linux 客户端](linux.md)。

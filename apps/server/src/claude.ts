@@ -24,6 +24,8 @@ import { loginOf, nativeCapabilities, nativeMetrics, Quotas } from './native-con
 import type { NativeInput } from './native-input.ts';
 import { readNativeSettings } from './native-settings.ts';
 import { questionTally } from './question.ts';
+import { removalAsk } from './removal-hook.ts';
+import { countdownOff } from './approval-countdown.ts';
 
 // Whether the native session is on record once a run or a terminal let it go, for the clients to offer compacting it.
 // It is recorded last, so that the page of history a client opens the session with holds it.
@@ -90,16 +92,19 @@ export type ClaudeRun = {
   signal: AbortSignal;
   emit: (event: EventPayload) => void;
   // Asks the user about a tool call. A question Claude asks comes back with the answers chosen, or with how it went
-  // unanswered; Claude's plan with how the user decided on it.
+  // unanswered; Claude's plan with how the user decided on it. A `timed` approval is denied when nobody answers it in
+  // time, or at once when too many have gone unanswered (`expired`, with how many then: approval-countdown.ts).
   approve: (
     toolId: string,
     waiting: 'approval' | 'question' | 'plan',
     why?: { reason?: string; safetyCheck?: boolean },
+    timed?: boolean,
   ) => Promise<{
     allowed: boolean;
     answers?: Record<string, string>;
     unanswered?: Unanswered;
     plan?: PlanDecision;
+    expired?: { times?: number };
   }>;
   // The session's `ssh`, `scp` and `sftp`, which reach the user's computers (see `sessionSsh`).
   ssh?: SshConnection;
@@ -206,14 +211,47 @@ export function prepareNativeDirectory(options: ClaudeOptions, dataDir: string, 
 
 // Why the CLI asks about a call: its reason, and whether one of its own safety checks asks. Bypassing permissions
 // it asks about nothing else, so every ask then is one; otherwise the kind of reason says so, though a compound
-// command's ask comes as its subcommands' results (the SDK passes the kind without typing it).
-function asked(context: { decisionReason?: string }, mode: string | undefined) {
+// command's ask comes as its subcommands' results (the SDK passes the kind without typing it). A removal on one of
+// the user's computers that the service has it ask about (`guarded`) stands for the same check there.
+function asked(context: { decisionReason?: string }, mode: string | undefined, guarded = false) {
   const kind = (context as { decisionReasonType?: unknown }).decisionReasonType;
   const reason = context.decisionReason?.trim().slice(0, 4000);
   return {
     ...(reason ? { reason } : {}),
-    ...(kind === 'safetyCheck' || mode === 'bypassPermissions' ? { safetyCheck: true } : {}),
+    ...(guarded || kind === 'safetyCheck' || mode === 'bypassPermissions'
+      ? { safetyCheck: true }
+      : {}),
   };
+}
+
+// The prompts Claude Code times in the auto and bypassPermissions modes are those of its removal checks; the service
+// times the same, and its own that stand for them on the user's computers (`guarded`). An ask rule's prompt waits.
+function timedAsk(
+  context: { decisionReason?: string },
+  mode: string | undefined,
+  guarded: boolean,
+  off: boolean,
+) {
+  if (off || (mode !== 'auto' && mode !== 'bypassPermissions')) return false;
+  const kind = (context as { decisionReasonType?: unknown }).decisionReasonType;
+  return guarded || (kind === 'safetyCheck' && /\brm\b/.test(context.decisionReason ?? ''));
+}
+// What Claude reads of a removal nobody approved in time, in the words Claude Code has for its own.
+function unapproved(flagged: string | undefined, times?: number) {
+  return (
+    'Permission for this command was denied by a safety check, not by the user. The check stops removals that can ' +
+    'delete far more than intended: a system, home or workspace directory, or a target it cannot resolve, such as a ' +
+    'shell variable that, if unset or empty, turns this into `rm -rf /` or `rm -rf /*`. Only a person may approve ' +
+    'such a removal, and no person did (the permission prompt timed out, or none was shown). ' +
+    (times !== undefined
+      ? `The prompt for such removals has already gone unanswered ${times} times in this session, so it was not shown again. `
+      : '') +
+    'The command was NOT run; do not claim it succeeded. Do not work around the check by splitting, scripting, or ' +
+    're-issuing the removal through another tool or shell: the check exists because a removal like this can destroy ' +
+    "the user's data, and getting past it would not make it safe. If the text below suggests a safe rewrite, run that " +
+    'instead; it goes through the same check. Otherwise finish the rest of the task without this removal, tell the ' +
+    `user what you wanted to delete and why, and leave the removal to them. What was flagged: ${flagged ?? 'this command'}`
+  );
 }
 
 export async function runClaude(
@@ -250,6 +288,9 @@ export async function runClaude(
   let settle: ReturnType<typeof setTimeout> | undefined;
   let exiting: ReturnType<typeof setTimeout> | undefined;
   let settled = false;
+  // The calls the service has the CLI ask about: removals on the user's computers (see removal-check.ts).
+  const guarded = new Set<string>();
+  const untimed = countdownOff({ ...process.env, ...options.environment });
   try {
     session = query({
       prompt: run.input.stream(),
@@ -281,6 +322,24 @@ export async function runClaude(
         ),
         settingSources: ['user', 'project', 'local'],
         hooks: {
+          // Claude Code asks about a removal of a drive, a home folder or the project in any permission mode, but sees
+          // none in a command for one of the user's computers, which it hands to `ssh`; this has it ask all the same.
+          PreToolUse: [
+            {
+              matcher: 'Bash|Monitor',
+              hooks: [
+                async (input) => {
+                  try {
+                    const answer = removalAsk(input, run.execution ? run.projectPath : undefined);
+                    if (answer && 'tool_use_id' in input) guarded.add(input.tool_use_id);
+                    return answer ?? {};
+                  } catch {
+                    return {};
+                  }
+                },
+              ],
+            },
+          ],
           UserPromptSubmit: [
             {
               hooks: [
@@ -303,15 +362,17 @@ export async function runClaude(
           const question = name === 'AskUserQuestion';
           // Claude asks to carry out the plan it wrote; the CLI has put the plan in the input.
           const planned = name === 'ExitPlanMode';
-          const { allowed, answers, unanswered, plan } =
+          const mode = mapper.mode ?? run.permissionMode;
+          const removal = guarded.has(context.toolUseID);
+          const why = question || planned ? undefined : asked(context, mode, removal);
+          const { allowed, answers, unanswered, plan, expired } =
             context.signal.aborted || run.signal.aborted
               ? { allowed: false }
               : await run.approve(
                   tool.id,
                   question ? 'question' : planned ? 'plan' : 'approval',
-                  question || planned
-                    ? undefined
-                    : asked(context, mapper.mode ?? run.permissionMode),
+                  why,
+                  !!why && timedAsk(context, mode, removal, untimed),
                 );
           if (question && unanswered) {
             // A CLI that knows of it is told how the question went: the tool's result says so, and Claude reads
@@ -337,11 +398,13 @@ export async function runClaude(
           if (!allowed)
             return {
               behavior: 'deny',
-              message: question
-                ? 'The user declined to answer.'
-                : planned
-                  ? keepPlanning(plan?.feedback)
-                  : 'The user denied or cancelled this request.',
+              message: expired
+                ? unapproved(why?.reason, expired.times)
+                : question
+                  ? 'The user declined to answer.'
+                  : planned
+                    ? keepPlanning(plan?.feedback)
+                    : 'The user denied or cancelled this request.',
             };
           if (planned) return approvedPlan(mapper, name, input, context.toolUseID, plan);
           // The official tool takes the user's choices as `answers`, keyed by question text.
