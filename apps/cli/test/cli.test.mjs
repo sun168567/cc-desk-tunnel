@@ -13,7 +13,8 @@ import {
 } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { tmpdir } from 'node:os';
+import { createRequire } from 'node:module';
+import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
@@ -638,10 +639,12 @@ test('ccdt offers the shell Claude should prefer on Windows, Git Bash once the c
   ]);
 });
 
-// A stand-in connection to the service: its channel fails to get ready unless `ready`; `drop` loses it.
-function standIn(ready = true) {
+// A stand-in connection to the service: its channel fails to get ready unless `ready`; `drop` loses it. With
+// `tunnel` false it opened no channel of its own.
+function standIn(ready = true, tunnel = true) {
   let ended;
   const service = {
+    tunnel,
     ended: false,
     closed: new Promise((resolve) => (ended = resolve)),
     channel: async () => {
@@ -660,16 +663,18 @@ async function online(connect) {
   const { stayOnline } = await import('../src/online.mjs');
   const said = [];
   const marked = [];
+  const watched = [];
   let stop;
   const done = stayOnline({
     connect,
     say: (line) => said.push(line),
     mark: (on) => marked.push(on),
+    watch: (service) => (watched.push(service), () => watched.push('unwatched')),
     stop: new Promise((resolve) => (stop = resolve)),
     wait: async () => {},
     now: () => ({ toLocaleString: () => 'T' }),
   });
-  return { said, marked, stop: () => stop(), done };
+  return { said, marked, watched, stop: () => stop(), done };
 }
 
 test('ccdt online stays online without a terminal, signing in again after a loss until it is stopped', async () => {
@@ -711,6 +716,85 @@ test('ccdt online ends on a refused token, and where the channel does not get re
   const unready = await online(async () => stuck);
   await assert.rejects(unready.done, /执行通道没有就绪/);
   assert.equal(stuck.ended, true);
+});
+
+test('ccdt online leaves the commands to the desktop client while it carries them, and takes them over after', async () => {
+  const desktop = standIn(true, false);
+  const own = standIn();
+  const asked = [];
+  const run = await online(async (again, mine) => {
+    asked.push([again, mine]);
+    return asked.length === 1 ? desktop : own;
+  });
+  await settle();
+  assert.equal(
+    run.said[0],
+    'T 已在线（' + hostname() + '）：命令经桌面客户端执行，它断开后由这里接管。',
+  );
+  // Not said online for the windows of ccdt: they find the desktop client's channel themselves.
+  assert.deepEqual(run.marked, []);
+  assert.deepEqual(run.watched, [desktop]);
+  // The desktop client went: the watch lets the connection go, and it is signed in again at once with a channel.
+  desktop.handover = true;
+  desktop.drop();
+  await settle();
+  assert.deepEqual(asked, [
+    [false, false],
+    [true, true],
+  ]);
+  assert.equal(run.said[1], 'T 桌面客户端已断开，正在接管执行通道……');
+  assert.match(run.said[2], /^T 已在线：/);
+  assert.deepEqual(run.marked, [false, true]);
+  assert.deepEqual(run.watched, [desktop, 'unwatched']);
+  run.stop();
+  assert.equal(await run.done, 0);
+  // Where the desktop client's channel is not up after all, ccdt online opens its own at once.
+  const unready = standIn(false, false);
+  const asked2 = [];
+  const late = await online(async (again, mine) => {
+    asked2.push([again, mine]);
+    return asked2.length === 1 ? unready : standIn();
+  });
+  await settle();
+  assert.equal(unready.ended, true);
+  assert.deepEqual(asked2, [
+    [false, false],
+    [true, true],
+  ]);
+  assert.match(late.said.at(-1), /^T 已在线：/);
+  late.stop();
+  assert.equal(await late.done, 0);
+});
+
+test('ccdt sees the execution channel of a desktop client of this computer, for the same service alone', async (t) => {
+  const { desktopCarries } = await import('../src/online.mjs');
+  const connections = createRequire(import.meta.url)('../../desktop/electron/connections.cjs');
+  const base = mkdtempSync(join(tmpdir(), 'ccdt-desktop-'));
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  const url = 'wss://example.invalid/ws';
+  assert.equal(desktopCarries(base, url), false);
+  mkdirSync(join(base, 'connections', 'abcd1234'), { recursive: true });
+  mkdirSync(join(base, 'connections', 'efgh5678'), { recursive: true });
+  assert.equal(desktopCarries(base, url), false);
+  // Written as the desktop client writes it.
+  connections.carrying(base, 'efgh5678', url, true);
+  assert.equal(desktopCarries(base, url), true);
+  assert.equal(
+    desktopCarries(base, 'wss://EXAMPLE.invalid:443/ws'),
+    sameService(url, 'wss://EXAMPLE.invalid:443/ws'),
+  );
+  assert.equal(desktopCarries(base, 'wss://other.invalid/ws'), false);
+  connections.carrying(base, 'efgh5678', url, false);
+  assert.equal(desktopCarries(base, url), false);
+  // A desktop client that ended without saying so.
+  const gone = spawnSync(process.execPath, ['-e', 'console.log(process.pid)'], {
+    encoding: 'utf8',
+  });
+  writeFileSync(
+    join(base, 'connections', 'abcd1234', 'online.json'),
+    JSON.stringify({ pid: Number(gone.stdout.trim()), url }),
+  );
+  assert.equal(desktopCarries(base, url), false);
 });
 
 test('a window of ccdt uses the channel of ccdt online while that runs, for the same service alone', async (t) => {
