@@ -23,7 +23,7 @@ import { RESTORE, relay } from '../src/terminal.mjs';
 import { readKeys } from '../src/keys.mjs';
 import { fit } from '../src/picker.mjs';
 import { packageName } from '../src/runtime.mjs';
-import { protect, reveal } from '../src/secret.mjs';
+import { protect, reveal, revealLater } from '../src/secret.mjs';
 import { choices, entries, parse, save, shown } from '../src/settings.mjs';
 import { download, install } from '../src/upgrade.mjs';
 
@@ -375,7 +375,7 @@ test(
   {
     skip: process.platform === 'win32',
   },
-  (t) => {
+  async (t) => {
     const directory = mkdtempSync(join(tmpdir(), 'ccdt-secret-'));
     const path = process.env.PATH;
     t.after(() => {
@@ -401,6 +401,14 @@ test(
     const stored = protect('wss://a.test/ws', 'token-2', 'linux');
     assert.deepEqual(stored, { store: 'secret-service' });
     assert.equal(reveal('wss://a.test/ws', stored), 'token-2');
+    // Read without holding ccdt up, the same.
+    assert.equal(await revealLater('wss://a.test/ws', stored), 'token-2');
+    assert.equal(
+      await revealLater('wss://a.test/ws', { store: 'file', data: 'token-3' }),
+      'token-3',
+    );
+    writeFileSync(tool, '#!/bin/sh\nexit 1\n');
+    assert.equal(await revealLater('wss://a.test/ws', stored), undefined);
   },
 );
 
