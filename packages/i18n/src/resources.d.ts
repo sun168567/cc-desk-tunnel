@@ -1215,6 +1215,15 @@ export type Resources = {
         work: '工作目录';
         records: '记忆与对话记录';
       };
+      notify: {
+        waiting: '会话甲 · 等待审批';
+        here: '系统通知';
+        phone: '推送到手机';
+        muted: '会话乙 · 免打扰';
+        nothing: '都不提醒';
+        viewed: '正在看的会话';
+        seen: '不重复提醒';
+      };
     };
     articles: {
       'how-it-works': {
@@ -2078,7 +2087,7 @@ export type Resources = {
             },
             {
               title: '试跑';
-              text: '点它响应的事件，用示例事件运行一次，结果在下面的日志里。';
+              text: '在“事件”里点“试跑”，用示例事件运行一次，结果在下面的日志里。不想推的事件可以关掉。';
             },
           ];
           events: '插件能响应的事件';
@@ -2161,16 +2170,24 @@ export type Resources = {
       };
       background: {
         title: '后台、通知与断线';
-        lead: '关掉窗口不会断开；任务完成或要你处理时会通知你。';
-        words: '托盘 后台 通知 断线 重连 睡眠 多个服务端 窗口';
+        lead: '关掉窗口不会断开；任务完成或要你处理时会通知你，也能推送到手机。';
+        words: '托盘 后台 通知 断线 重连 睡眠 多个服务端 窗口 推送 手机 免打扰 静音';
         blocks: {
           list1: readonly [
             '**关窗口只是收到托盘**：连接和任务照常进行，托盘图标右键“退出”才断开。连接期间电脑不会自动睡眠。',
-            '**通知**：窗口不在前台时，完成、失败、等待审批、Claude 提问都会通知，每一类可以单独关掉。',
+            '**通知**：窗口不在前台时，完成、失败、等待审批、Claude 提问都会通知，每一类可以单独关掉。正在看的会话不重复提醒。',
             '**断网不用管**：客户端自己重连，任务在服务端继续。电脑离线超过 5 分钟任务才停下，回来点“继续”。',
             '**多个服务端**：每个服务端一个窗口，凭据、草稿和定时任务各自保存。',
           ];
-          actions1: readonly ['通知设置'];
+          actions1: readonly ['通知设置', '插件设置'];
+          push: '推送到手机';
+          p1: '不在电脑前时，用[插件](#plugins)把审批、提问、完成推送到手机。插件在服务端运行，所有设备共用；你正在电脑前看着的会话不推送。每个插件推哪些事，可在它的设置里逐个关掉。';
+          mute: '免打扰';
+          list2: readonly [
+            '**哪个会话吵就免打扰它**：在会话菜单、“文件”菜单或通知列表里点“免打扰”。所有窗口都不再提醒，插件也不推送，审批和提问也一样。',
+            '**侧栏标出**：免打扰的会话名字旁有个划掉的铃铛；“设置 → 通知”里列出全部，可以一键取消。',
+            '**ccdt 也能设**：`ccdt mute <会话>`、`ccdt unmute <会话>`，派发出去的会话不想打扰人时用。',
+          ];
         };
       };
       upgrade: {
@@ -4881,6 +4898,13 @@ export type Messages = {
   'help:figures.sync.reads': Record<string, never>;
   'help:figures.folders.work': Record<string, never>;
   'help:figures.folders.records': Record<string, never>;
+  'help:figures.notify.waiting': Record<string, never>;
+  'help:figures.notify.here': Record<string, never>;
+  'help:figures.notify.phone': Record<string, never>;
+  'help:figures.notify.muted': Record<string, never>;
+  'help:figures.notify.nothing': Record<string, never>;
+  'help:figures.notify.viewed': Record<string, never>;
+  'help:figures.notify.seen': Record<string, never>;
   'help:articles.how-it-works.title': Record<string, never>;
   'help:articles.how-it-works.lead': Record<string, never>;
   'help:articles.how-it-works.words': Record<string, never>;
@@ -5429,6 +5453,13 @@ export type Messages = {
   'help:articles.background.blocks.list1.2': Record<string, never>;
   'help:articles.background.blocks.list1.3': Record<string, never>;
   'help:articles.background.blocks.actions1.0': Record<string, never>;
+  'help:articles.background.blocks.actions1.1': Record<string, never>;
+  'help:articles.background.blocks.push': Record<string, never>;
+  'help:articles.background.blocks.p1': Record<string, never>;
+  'help:articles.background.blocks.mute': Record<string, never>;
+  'help:articles.background.blocks.list2.0': Record<string, never>;
+  'help:articles.background.blocks.list2.1': Record<string, never>;
+  'help:articles.background.blocks.list2.2': Record<string, never>;
   'help:articles.upgrade.title': Record<string, never>;
   'help:articles.upgrade.lead': Record<string, never>;
   'help:articles.upgrade.words': Record<string, never>;

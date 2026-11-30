@@ -93,7 +93,8 @@ export type Figure =
   | 'sync'
   | 'export'
   | 'folders'
-  | 'tasks';
+  | 'tasks'
+  | 'notify';
 export type Article = {
   id: string;
   group: GroupId;
@@ -1208,21 +1209,19 @@ const shapes: ArticleShape[] = [
     group: 'care',
     icon: BellRing,
     blocks: [
-      {
-        kind: 'list',
-        key: 'list1',
-      },
+      { kind: 'list', key: 'list1' },
+      { kind: 'heading', id: 'push', since: '0.3.23' },
+      { kind: 'p', key: 'p1', since: '0.3.23' },
+      { kind: 'heading', id: 'mute', since: '0.3.23' },
+      { kind: 'figure', name: 'notify', since: '0.3.23' },
+      { kind: 'list', key: 'list2', since: '0.3.23' },
       {
         kind: 'actions',
         key: 'actions1',
-        targets: [
-          {
-            settings: 'notifications',
-          },
-        ],
+        targets: [{ settings: 'notifications' }, { settings: 'plugins' }],
       },
     ],
-    related: ['schedules', 'upgrade'],
+    related: ['plugins', 'schedules', 'upgrade'],
   },
   {
     id: 'upgrade',
