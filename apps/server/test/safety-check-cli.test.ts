@@ -19,7 +19,7 @@ import type { EventPayload } from '@cc-desk-tunnel/protocol';
 import { runClaude } from '../src/claude.ts';
 import { NativeInput } from '../src/native-input.ts';
 import { terminalSettings } from '../src/terminal-transcript.ts';
-import { scriptedEnvironment, scriptedModel, turns } from './fixtures/scripted-model.ts';
+import { results, scriptedEnvironment, scriptedModel, turns } from './fixtures/scripted-model.ts';
 
 // A removal Claude Code's own safety check stops, through the real Claude Code with a scripted model, in a session
 // that bypasses permissions: the CLI asks all the same, and the service passes on that a safety check asks and why.
@@ -327,3 +327,84 @@ test(
     }
   },
 );
+
+// In the auto and bypassPermissions modes a removal's prompt has a time limit, as Claude Code's own has in its
+// terminal; asking otherwise waits. One that runs out, or is not shown after too many have, tells Claude it was not run
+// and what to do instead.
+for (const permissionMode of ['default', 'auto', 'bypassPermissions'] as const)
+  test(
+    `a removal's prompt is timed only where Claude Code times its own (${permissionMode})`,
+    { skip },
+    async () => {
+      const home = mkdtempSync(join(tmpdir(), 'safety-cli-'));
+      const ssh = standIn(home);
+      const sessionId = randomUUID();
+      // The service's own check, and Claude Code's on the server, where `rm ~` removes no folder.
+      const commands = ["ssh device-bash <<'SH'\nrm ~\nSH", 'rm ~'];
+      const told: string[] = [];
+      const model = await scriptedModel((request) => {
+        if (!request.tools?.length) return [{ text: '好了。' }];
+        for (const result of results(request)) told.push(JSON.stringify(result.content));
+        const command = commands[turns(request)];
+        return command ? [{ tool: 'Bash', input: { command } }] : [{ text: '好了。' }];
+      });
+      const timed: boolean[] = [];
+      const input = new NativeInput(sessionId, () => {});
+      input.submit(randomUUID(), '清理一下。');
+      try {
+        await runClaude(
+          {
+            executable: cli!,
+            model: 'claude-sonnet-5-5',
+            environment: { ...scriptedEnvironment(model.url, home), PATH: ssh.PATH },
+          },
+          {
+            sessionId,
+            nativeRoot: sessionId,
+            projectPath: '/home/alex/app',
+            execution: { platform: 'linux', shells: ['bash'] },
+            permissionMode,
+            input,
+            dataDir: join(home, 'data'),
+            resume: false,
+            signal: new AbortController().signal,
+            emit: () => {},
+            approve: async (_toolId, _kind, _why, isTimed) => {
+              timed.push(!!isTimed);
+              if (!isTimed) return { allowed: false };
+              return { allowed: false, expired: timed.length === 1 ? {} : { times: 3 } };
+            },
+            waiting: () => {},
+            turnEnded: () => {},
+            controls: {},
+          },
+        );
+        assert.doesNotMatch(ssh.sent(), /rm ~/);
+        // Claude Code itself turns down its own removal in auto mode without a prompt, away from its terminal.
+        assert.deepEqual(
+          timed,
+          permissionMode === 'default'
+            ? [false, false]
+            : permissionMode === 'auto'
+              ? [true]
+              : [true, true],
+          JSON.stringify(told),
+        );
+        if (permissionMode === 'default') return;
+        assert.match(told[0] ?? '', /NOT run/);
+        assert.match(
+          told[0] ?? '',
+          /Dangerous rm operation on critical path: ~ \(on device-bash\)/,
+        );
+        assert.doesNotMatch(told[0] ?? '', /unanswered 3 times/);
+        if (permissionMode === 'bypassPermissions')
+          assert.match(
+            told[1] ?? '',
+            /unanswered 3 times in this session, so it was not shown again/,
+          );
+      } finally {
+        await model.close();
+        rmSync(home, { recursive: true, force: true });
+      }
+    },
+  );

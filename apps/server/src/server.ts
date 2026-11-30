@@ -64,6 +64,7 @@ import {
   readNativeStatus,
 } from './claude.ts';
 import type { ClaudeOptions, PlanDecision, Unanswered } from './claude.ts';
+import { Countdowns } from './approval-countdown.ts';
 import { autoModeRules } from './auto-mode.ts';
 import { ClientReleases } from './client-release.ts';
 import { phrase, type Words } from '@cc-desk-tunnel/i18n';
@@ -170,8 +171,11 @@ export type Run = {
       answers?: Record<string, string>,
       unanswered?: Unanswered,
       plan?: PlanDecision,
+      expired?: boolean,
     ) => void
   >;
+  // The time limits on safety checks' approvals, and how many ran out since the user last sent a message.
+  countdowns: Countdowns;
   // The approvals that are Claude's questions, answered or left unanswered rather than allowed or denied.
   questions: Set<string>;
   // The approvals that are Claude's plans, which alone may be answered with a mode to carry them out in.
@@ -820,13 +824,16 @@ export function createProxyServer(options: ServerOptions) {
         signal: run.controller.signal,
         ssh,
         emit: (event) => emit(run, event),
-        approve: (toolId, waiting, why) => {
+        approve: (toolId, waiting, why, timed) => {
           if (run.controller.signal.aborted) return Promise.resolve({ allowed: false });
+          const times = timed ? run.countdowns.capped() : undefined;
+          if (times !== undefined) return Promise.resolve({ allowed: false, expired: { times } });
           const approvalId = randomUUID();
           if (waiting === 'question') run.questions.add(approvalId);
           if (waiting === 'plan') run.plans.add(approvalId);
           return new Promise((resolve) => {
-            run.approvals.set(approvalId, (allowed, answers, unanswered, plan) => {
+            run.approvals.set(approvalId, (allowed, answers, unanswered, plan, expired) => {
+              run.countdowns.stop(approvalId);
               run.questions.delete(approvalId);
               run.plans.delete(approvalId);
               emit(run, {
@@ -834,10 +841,31 @@ export function createProxyServer(options: ServerOptions) {
                 approvalId,
                 allowed,
                 ...planned(allowed, plan),
+                ...(expired ? { expired: true } : {}),
               });
-              resolve({ allowed, answers, unanswered, plan });
+              resolve({ allowed, answers, unanswered, plan, ...(expired ? { expired: {} } : {}) });
             });
-            emit(run, { type: 'approval.requested', approvalId, toolId, ...why });
+            const deadline = timed
+              ? run.countdowns.start(approvalId, () =>
+                  answerApproval(
+                    run,
+                    approvalId,
+                    false,
+                    undefined,
+                    undefined,
+                    undefined,
+                    undefined,
+                    true,
+                  ),
+                )
+              : undefined;
+            emit(run, {
+              type: 'approval.requested',
+              approvalId,
+              toolId,
+              ...why,
+              ...(deadline ? { deadline: new Date(deadline).toISOString() } : {}),
+            });
             emit(run, {
               type: 'run.status',
               status: 'awaiting_approval',
@@ -1538,6 +1566,7 @@ export function createProxyServer(options: ServerOptions) {
       active.input.assertWritable();
       peer?.subscriptions.add(command.sessionId);
       active.unasked = false;
+      active.countdowns.reset();
       emit(active, { type: 'message.user', messageId: command.requestId, text, scenario });
       active.input.submit(
         command.requestId,
@@ -1562,6 +1591,7 @@ export function createProxyServer(options: ServerOptions) {
       controller: new AbortController(),
       toolFinished: false,
       approvals: new Map(),
+      countdowns: new Countdowns(),
       questions: new Set(),
       plans: new Set(),
       answered: new Set(),
@@ -1601,7 +1631,9 @@ export function createProxyServer(options: ServerOptions) {
   // what has already stopped is nothing, and of two answers the first counts.
   function controlRun(
     peer: Peer,
-    command: CommandOf<'run.cancel' | 'run.task.stop' | 'run.task.background' | 'approval.reply'>,
+    command: CommandOf<
+      'run.cancel' | 'run.task.stop' | 'run.task.background' | 'approval.reply' | 'approval.hold'
+    >,
   ) {
     const run = runs.get(command.sessionId);
     if (!run || run.id !== command.runId) {
@@ -1636,6 +1668,12 @@ export function createProxyServer(options: ServerOptions) {
             text: phrase('service:notice.backgroundOff'),
           });
       });
+      return;
+    }
+    // Answered or run out meanwhile, the approval has no countdown to stop, which is no error.
+    if (command.type === 'approval.hold') {
+      if (run.countdowns.stop(command.approvalId))
+        emit(run, { type: 'approval.held', approvalId: command.approvalId });
       return;
     }
     if (command.type === 'run.cancel') {
@@ -1680,12 +1718,13 @@ export function createProxyServer(options: ServerOptions) {
     unanswered: Unanswered | undefined,
     connectionId = run.connectionId,
     plan?: PlanDecision,
+    expired = false,
   ) {
     const decide = run.approvals.get(approvalId);
     if (!decide) return false;
     run.approvals.delete(approvalId);
     run.answered.add(approvalId);
-    decide(allowed, answers, unanswered, plan);
+    decide(allowed, answers, unanswered, plan, expired);
     if (!run.approvals.size) emit(run, { type: 'run.status', status: 'running', connectionId });
     return true;
   }
@@ -1956,6 +1995,7 @@ export function createProxyServer(options: ServerOptions) {
       case 'run.task.stop':
       case 'run.task.background':
       case 'approval.reply':
+      case 'approval.hold':
         controlRun(peer, command);
         return command.sessionId;
     }
