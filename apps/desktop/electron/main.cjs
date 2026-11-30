@@ -563,6 +563,7 @@ handle('workspace:remove', async (event, directory) => {
     await rmdir(path.dirname(target));
   } catch {}
 });
+let unwatchForwards;
 handle('proxy:connect', async (event, config) => {
   if (!config || typeof config.url !== 'string' || typeof config.fingerprint !== 'string')
     throw new Error('Invalid proxy configuration');
@@ -574,6 +575,7 @@ handle('proxy:connect', async (event, config) => {
   const { openProxyBridge } = await import(
     pathToFileURL(path.join(__dirname, 'proxy-bridge.mjs')).href
   );
+  const rules = await import(pathToFileURL(path.join(__dirname, 'forward-rules.mjs')).href);
   const vendor =
     process.env.PROXY_VENDOR_DIR ??
     (app.isPackaged
@@ -595,6 +597,8 @@ handle('proxy:connect', async (event, config) => {
       log,
       // The system's proxy settings (manual, script or automatic detection) as Chromium reads them.
       resolveProxy: (url) => session.defaultSession.resolveProxy(url),
+      // The user's forwards for this service, while forwarding is on (see forward-rules.mjs).
+      forwards: () => rules.offeredFor(base, config.url),
       carrying: (on) => {
         if (!id) return;
         try {
@@ -617,6 +621,11 @@ handle('proxy:connect', async (event, config) => {
   }
   bridge = lastBridge = connection;
   keepAwake(true);
+  // Changed here or by ccdt, the forwards are offered again.
+  unwatchForwards?.();
+  unwatchForwards = rules.watchForwards(base, () => {
+    if (bridge === connection) connection.offerForwards();
+  });
   return { url: bridge.url };
 });
 // A service older than this client refuses it at sign-in; it is asked to upgrade over a connection of its own.

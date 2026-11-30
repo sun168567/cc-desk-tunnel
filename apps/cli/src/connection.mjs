@@ -41,7 +41,8 @@ export function proxyFor(url, env = process.env) {
 // it; `lost` tells a fault on the way from an end asked for.
 export class Service extends EventEmitter {
   // Without `tunnel` the connection opens no execution channel: commands reach this computer by another of its
-  // connections, `ccdt online`'s, or this one is for no session at all.
+  // connections, `ccdt online`'s, or this one is for no session at all. `forwards`, where given, are the user's
+  // forwards the channel offers (see forward-rules.mjs).
   static async connect({
     url,
     fingerprint,
@@ -49,6 +50,7 @@ export class Service extends EventEmitter {
     deviceId,
     waits,
     tunnel = true,
+    forwards,
     log = () => {},
   }) {
     const service = new Service();
@@ -59,6 +61,7 @@ export class Service extends EventEmitter {
         ...components(),
         environment: {},
         log,
+        ...(forwards ? { forwards } : {}),
         resolveProxy: async (target) => proxyFor(target),
       },
       () => service.end(true),

@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, watch, writeFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import { MAX_FORWARDS } from '@cc-desk-tunnel/protocol';
@@ -116,4 +116,23 @@ export function newForwardId(base, url, name = '') {
     const id = index ? `${stem}${index}` : stem;
     if (!taken.has(id)) return id;
   }
+}
+// Calls `changed` soon after the forwards file is written, by whichever program; returns what stops it. The file is
+// replaced whole (see `write`), which the directory sees.
+export function watchForwards(base, changed) {
+  mkdirSync(base, { recursive: true });
+  let timer;
+  let watcher;
+  try {
+    watcher = watch(base, (_event, name) => {
+      if (name && !String(name).startsWith('forwards.json')) return;
+      clearTimeout(timer);
+      timer = setTimeout(changed, 100);
+    });
+    watcher.on('error', () => {});
+  } catch {}
+  return () => {
+    clearTimeout(timer);
+    watcher?.close();
+  };
 }
