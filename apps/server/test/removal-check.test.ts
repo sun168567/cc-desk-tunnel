@@ -43,6 +43,10 @@ const ASK: [string, string][] = [
   ['long flags', bash('rm --recursive --force /etc')],
   ['after double dash', bash('rm -rf -- /')],
   ['sudo', bash('sudo rm -rf /')],
+  // A line continuation between words, before the command or its operands.
+  ['continued after sudo', bash('sudo \\\n  rm -rf /')],
+  ['continued operands', bash('rm -rf \\\n  ~')],
+  ['continued with CRLF', bash('sudo \\\r\n rm -rf ~')],
   ['env prefix', bash('FOO=1 rm -rf /')],
   ['full path rm', bash('/usr/bin/rm -rf ~')],
   // The project and the folders above it.
@@ -285,6 +289,15 @@ const PASS: [string, string][] = [
   ],
   ['sh lower-case home', bash('cd /d/work/app && home=dist && rm -rf "$home"')],
   ['sh empty operand', bash("cd /d/work/app && rm -f -- ''")],
+  // Also found by it: cmd's `cd /d`, read as sh too, is no change to the root of D:.
+  [
+    'cmd cd /d read as sh',
+    bare(String.raw`'cd /d "D:\work\app" && rmdir /q /s build\intermediate'`),
+  ],
+  [
+    'cmd cd /d and cmd /c del',
+    bare(String.raw`'cd /d "D:\work\app" && cmd /c del /q tmp\build.pid'`),
+  ],
 ];
 
 for (const [name, command] of ASK)
@@ -353,6 +366,18 @@ test('reads a long script quickly', () => {
   const read = performance.now();
   assert.equal(deviceRemoval(`ssh device ls; read${' -0'.repeat(5000)} !`, PROJECT), undefined);
   assert.ok(performance.now() - read < 500, `read: ${performance.now() - read}ms`);
+  // Repeated forms that once took time out of proportion to their length: each reads its text once.
+  for (const [unit, wrap] of [
+    ['read ', bash],
+    ['read $(', (text: string) => `ssh device ls; ${text}`],
+    [' a[', (text: string) => `ssh device ls; ${text}`],
+    [';a[', bash],
+    [' eval ', bash],
+  ] as const) {
+    const begin = performance.now();
+    deviceRemoval(wrap(unit.repeat(Math.ceil(80_000 / unit.length))), PROJECT);
+    assert.ok(performance.now() - begin < 500, `${unit}: ${performance.now() - begin}ms`);
+  }
   for (const deep of [
     '$('.repeat(3000),
     '"$('.repeat(3000),

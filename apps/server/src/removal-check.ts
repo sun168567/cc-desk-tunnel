@@ -92,9 +92,13 @@ function serverAssigned(command: string) {
     names.add(match[1]);
   for (const match of command.matchAll(/\b(?:for|select)\s+([A-Za-z_]\w*)/g)) names.add(match[1]);
   // `read` and `mapfile` name their variables after their options, on the rest of their line.
+  // One on the stretch of the one before is among its words already.
+  let read = 0;
   for (const match of command.matchAll(/\b(read|mapfile|readarray)\b/g)) {
+    if (match.index < read) continue;
     const from = match.index + match[0].length;
     const line = command.slice(from, from + 400).split(/[\n;&|)]/, 1)[0]!;
+    read = from + line.length;
     const words = line.trim().split(/[ \t]+/);
     // The options that take a value; `read -a` names an array.
     const valued = match[1] === 'read' ? 'adinNptu' : 'dnOsuCc';
@@ -397,7 +401,10 @@ function shCommand(words: Word[], context: Context, input: string[] = []): Remov
   const args = words.slice(at + 1);
   if (name === 'rm' || name === 'rmdir') return shRemoval(args, context, name === 'rmdir');
   if (name === 'cd' || name === 'pushd') {
-    const target = args.find((word) => literal(word) !== '-P' && literal(word) !== '-L');
+    const operands = args.filter((word) => literal(word) !== '-P' && literal(word) !== '-L');
+    // Given two, `cd` fails and stays, as it does reading cmd's `cd /d D:\work`.
+    if (operands.length > 1) return undefined;
+    const target = operands[0];
     if (name === 'pushd') context.stack = [...context.stack, context.cwd];
     context.cwd = target ? cdPlace(wordText(target, 'sh', context), 'sh', context) : home(context);
     return undefined;
@@ -1218,6 +1225,11 @@ function lexSh(src: string): ShCommand[] {
       }
       continue;
     }
+    // A line continuation between words is a blank.
+    if (c === '\\' && (src[i + 1] === '\n' || (src[i + 1] === '\r' && src[i + 2] === '\n'))) {
+      i += src[i + 1] === '\r' ? 3 : 2;
+      continue;
+    }
     if (c === ' ' || c === '\t' || c === '\r') {
       i++;
       continue;
@@ -1264,7 +1276,7 @@ function lexSh(src: string): ShCommand[] {
       continue;
     // A descriptor number right before a redirection is none of the command's words.
     if (text !== undefined && /^[0-9]+$/.test(text) && (src[i] === '<' || src[i] === '>')) continue;
-    command.words.push(parts);
+    if (parts.length) command.words.push(parts);
   }
   finish();
   return commands;
