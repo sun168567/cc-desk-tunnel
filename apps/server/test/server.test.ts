@@ -164,6 +164,106 @@ test('a plugin added while the service runs hears of a wait, its end and the end
   assert.equal((await heard('RunEnded')).status, 'completed');
 });
 
+test('plugins hear nothing more of a session muted during its run, nor of one shown in a window in front; a copy is heard', async (t) => {
+  const f = await fixture(t);
+  const client = await f.connect();
+  const other = await f.connect();
+  const sessionId = await f.create(client);
+  const root = join(f.directory, 'plugins', 'heard');
+  mkdirSync(join(root, 'hooks'), { recursive: true });
+  writeFileSync(
+    join(root, 'log.mjs'),
+    "import { appendFileSync, readFileSync } from 'node:fs';\n" +
+      'const event = JSON.parse(readFileSync(0, "utf8"));\n' +
+      'appendFileSync(`${process.env.CLAUDE_PLUGIN_DATA}/heard`, `${event.hook_event_name}\\n`);\n',
+  );
+  const log = [
+    {
+      hooks: [
+        { type: 'command', command: process.execPath, args: ['${CLAUDE_PLUGIN_ROOT}/log.mjs'] },
+      ],
+    },
+  ];
+  writeFileSync(
+    join(root, 'hooks', 'hooks.json'),
+    JSON.stringify({ hooks: { ApprovalRequested: log, WaitResolved: log, RunEnded: log } }),
+  );
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  const heard = () => {
+    try {
+      return readFileSync(join(f.directory, 'plugin-data', 'heard', 'heard'), 'utf8')
+        .split('\n')
+        .filter(Boolean);
+    } catch {
+      return [];
+    }
+  };
+  // Waits for the lines expected, then a moment longer for any that should not come. Commands of events that come
+  // together run at once, so which writes first is not known.
+  const hears = async (expected: string[]) => {
+    for (const deadline = Date.now() + 10_000; Date.now() < deadline;) {
+      if (heard().length >= expected.length) break;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    assert.deepEqual(heard().toSorted(), expected.toSorted());
+  };
+  const turn = async () => {
+    await client.request({ type: 'message.send', sessionId, text: '等待审批', scenario: 'tool' });
+    const asked = await client.event('approval.requested');
+    assert.ok(asked.type === 'session.event' && asked.event.payload.type === 'approval.requested');
+    return async () => {
+      await client.request({
+        type: 'approval.reply',
+        sessionId,
+        runId: asked.event.runId,
+        approvalId: (asked.event.payload as { approvalId: string }).approvalId,
+        allowed: false,
+      });
+      await client.wait(
+        (message) =>
+          message.type === 'session.event' &&
+          message.event.payload.type === 'run.status' &&
+          message.event.payload.status === 'completed',
+      );
+    };
+  };
+  // Muted while it waits: the wait plugins were told of is told to end, the end of the run is not.
+  let answer = await turn();
+  await hears(['ApprovalRequested']);
+  const muted = await client.request({ type: 'session.mute', sessionId, muted: true });
+  assert.ok(muted.type === 'response' && muted.ok);
+  // Every window is told.
+  await other.wait(
+    (message) =>
+      message.type === 'session.updated' &&
+      message.session.id === sessionId &&
+      message.session.muted === true,
+  );
+  await answer();
+  await hears(['ApprovalRequested', 'WaitResolved']);
+  const fork = await client.request({ type: 'session.fork', sessionId, title: '副本' });
+  assert.ok(fork.type === 'response' && fork.ok && fork.sessionId);
+  assert.equal(f.server.store.get(fork.sessionId).session.muted, undefined);
+  // Heard again, but shown in a window in front of the user.
+  await client.request({ type: 'session.mute', sessionId, muted: false });
+  assert.equal(f.server.store.get(sessionId).session.muted, undefined);
+  await other.request({ type: 'presence', sessionId });
+  answer = await turn();
+  await answer();
+  await hears(['ApprovalRequested', 'WaitResolved']);
+  await other.request({ type: 'presence', sessionId: null });
+  answer = await turn();
+  await answer();
+  await hears([
+    'ApprovalRequested',
+    'WaitResolved',
+    'ApprovalRequested',
+    'WaitResolved',
+    'RunEnded',
+  ]);
+});
+
 test('requires authentication, rejects wrong token/version/origin and accepts health', async (t) => {
   const f = await fixture(t);
   assert.deepEqual(await (await fetch(f.url + '/health')).json(), {

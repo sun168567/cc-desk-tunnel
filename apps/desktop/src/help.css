@@ -1463,6 +1463,46 @@
   border-color: var(--accent);
   background: var(--selected);
 }
+.fig-notify {
+  display: grid;
+  gap: 8px;
+  max-width: 460px;
+  margin: 0 auto;
+  background: var(--surface);
+}
+.fig-notify-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  font-size: 12.5px;
+}
+.fig-notify-row > span:first-child {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.fig-notify-row svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.fig-notify-arrow {
+  color: var(--faint);
+}
+.fig-notify-to {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+.fig-notify-row.quiet > span:first-child {
+  color: var(--muted);
+}
 .fig-folders {
   max-width: 420px;
   margin: 0 auto;

@@ -21,6 +21,8 @@ export type Notifications = {
   push: (notice: Pick<Notice, 'kind' | 'title' | 'body' | 'sessionId'>) => void;
   markRead: () => void;
   clear: () => void;
+  // Mutes a session in every window and for the service's plugins, or lets it be heard again.
+  mute: (sessionId: string, muted: boolean) => Promise<void>;
 };
 const kept = 50;
 const away = () => !document.hasFocus() || document.visibilityState === 'hidden';
@@ -28,34 +30,68 @@ const away = () => !document.hasFocus() || document.visibilityState === 'hidden'
 // Watches every session's run for the moments that need the user — it ended, or it waits for an answer — and
 // tells them: in the bell's list, and through the system's own notification when the window is not in front.
 // The session being read in a focused window says it already and raises neither, and what the list holds
-// about it counts as read. Only what waits for the user's answer also asks for attention in the taskbar.
+// about it counts as read; the service is told which one that is, so that its plugins do not push it either. A
+// session the user muted raises nothing. Only what waits for the user's answer asks for attention in the taskbar.
 export function useNotifications(client: ProxyClient, viewing: () => string | null): Notifications {
   const [notices, setNotices] = useState<Notice[]>([]);
   const view = useRef(viewing);
   view.current = viewing;
 
-  const push = useCallback<Notifications['push']>((notice) => {
-    const prefs = getPrefs().notify;
-    if (!prefs.enabled || !prefs[notice.kind]) return;
-    const elsewhere = away();
-    if (!elsewhere && notice.sessionId && notice.sessionId === view.current()) return;
-    setNotices((current) =>
-      [{ ...notice, id: crypto.randomUUID(), at: Date.now(), read: false }, ...current].slice(
-        0,
-        kept,
-      ),
-    );
-    if (elsewhere)
-      void window.desktop?.notify({
-        title: notice.title,
-        body: notice.body,
-        sessionId: notice.sessionId ?? null,
-        silent: !prefs.sound,
-        attention: notice.kind === 'approval' || notice.kind === 'question',
-      });
-  }, []);
+  const push = useCallback<Notifications['push']>(
+    (notice) => {
+      const prefs = getPrefs().notify;
+      if (!prefs.enabled || !prefs[notice.kind]) return;
+      if (
+        notice.sessionId &&
+        client.state.sessions.some((session) => session.id === notice.sessionId && session.muted)
+      )
+        return;
+      const elsewhere = away();
+      if (!elsewhere && notice.sessionId && notice.sessionId === view.current()) return;
+      setNotices((current) =>
+        [{ ...notice, id: crypto.randomUUID(), at: Date.now(), read: false }, ...current].slice(
+          0,
+          kept,
+        ),
+      );
+      if (elsewhere)
+        void window.desktop?.notify({
+          title: notice.title,
+          body: notice.body,
+          sessionId: notice.sessionId ?? null,
+          silent: !prefs.sound,
+          attention: notice.kind === 'approval' || notice.kind === 'question',
+        });
+    },
+    [client],
+  );
 
   const seen = viewing();
+  // Each connection is told anew which session a window in front of the user shows, and again whenever that changes.
+  useEffect(() => {
+    let said: string | null | undefined;
+    const tell = () => {
+      if (client.state.status !== 'connected') {
+        said = undefined;
+        return;
+      }
+      const shown = away() ? null : view.current();
+      if (shown === said) return;
+      said = shown;
+      void client.request({ type: 'presence', sessionId: shown }).catch(() => {});
+    };
+    tell();
+    window.addEventListener('focus', tell);
+    window.addEventListener('blur', tell);
+    document.addEventListener('visibilitychange', tell);
+    const stop = client.subscribe(tell);
+    return () => {
+      stop();
+      window.removeEventListener('focus', tell);
+      window.removeEventListener('blur', tell);
+      document.removeEventListener('visibilitychange', tell);
+    };
+  }, [client, seen]);
   useEffect(() => {
     const read = () => {
       const sessionId = view.current();
@@ -163,5 +199,14 @@ export function useNotifications(client: ProxyClient, viewing: () => string | nu
       [],
     ),
     clear: useCallback(() => setNotices([]), []),
+    mute: useCallback(
+      async (sessionId: string, muted: boolean) => {
+        await client.request({ type: 'session.mute', sessionId, muted });
+        // What it said already goes with it.
+        if (muted)
+          setNotices((current) => current.filter((notice) => notice.sessionId !== sessionId));
+      },
+      [client],
+    ),
   };
 }

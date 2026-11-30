@@ -18,12 +18,14 @@ import {
   approve,
   deny,
   logs,
+  mute,
   next,
   printTask,
   status,
   stop,
   streamer,
   tell,
+  unmute,
   wait,
 } from '../src/tasks.mjs';
 
@@ -244,6 +246,15 @@ test('a turn is stopped, a wait gives up at its timeout, and logs tell what happ
   // The simulation replies in two messages after it.
   assert.deepEqual(items[0], { type: 'user', text: '换个方向' });
   assert.equal(items.at(-1).type, 'assistant');
+  // Muted for every window and plugin, and heard again.
+  const muted = f.run();
+  assert.equal(await mute(muted.context, { json: true }, id), EXIT.done);
+  assert.deepEqual(muted.json(), { session_id: id, muted: true });
+  assert.equal(f.server.store.get(id).session.muted, true);
+  const heard = f.run();
+  assert.equal(await unmute(heard.context, {}, id.slice(0, 8)), EXIT.done);
+  assert.match(heard.err[0], /已取消免打扰/);
+  assert.equal(f.server.store.get(id).session.muted, undefined);
 });
 
 test('stream-json says text and reasoning as they arrive, not again when recorded whole', () => {

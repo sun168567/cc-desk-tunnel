@@ -12,6 +12,7 @@ export const browserCommands = new Set<Command['type']>([
   'session.rename',
   'session.delete',
   'session.configure',
+  'session.mute',
   'session.compact',
   'message.send',
   'run.cancel',
@@ -23,6 +24,7 @@ export const browserCommands = new Set<Command['type']>([
   'usage.summary',
   'usage.query',
   'quota.watch',
+  'presence',
   'account.status',
   'compaction.get',
   // As on the desktop: no window reads a plugin's secrets back, and whoever holds a browser's login can have commands
@@ -46,6 +48,7 @@ export const browserActivity = new Set<Command['type']>([
   'session.rename',
   'session.delete',
   'session.configure',
+  'session.mute',
   'session.compact',
   'message.send',
   'run.cancel',

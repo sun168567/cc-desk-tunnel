@@ -81,7 +81,8 @@
     "failedBody": "{{title}}：{{error}}",
     "disconnected": "连接中断",
     "scheduleNotSent": "定时任务未发出",
-    "scheduleOutcome": "{{name}}：{{text}}"
+    "scheduleOutcome": "{{name}}：{{text}}",
+    "mute": "此会话免打扰"
   },
   "bar": {
     "account": "账号 · {{name}}",
@@ -105,7 +106,8 @@
     "homepage": "项目主页",
     "signedOut": "未登录",
     "accountUnnamed": "账号",
-    "simulation": "离线模拟"
+    "simulation": "离线模拟",
+    "mute": "免打扰此会话"
   },
   "sessionActionsOf": "会话操作 · {{title}}",
   "quota": {
@@ -114,5 +116,8 @@
   },
   "title": {
     "usage": "订阅用量"
-  }
+  },
+  "mute": "免打扰",
+  "unmute": "取消免打扰",
+  "muted": "已设免打扰"
 }

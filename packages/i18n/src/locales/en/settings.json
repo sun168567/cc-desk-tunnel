@@ -222,7 +222,7 @@
     },
     "notifications": {
       "name": "Notifications",
-      "words": "alert done failed approval question scheduled task connection sound"
+      "words": "alert done failed approval question scheduled task connection sound mute push plugin phone"
     },
     "shortcuts": {
       "name": "Shortcuts",
@@ -301,7 +301,7 @@
       "detail": "The connection to the service dropped unexpectedly"
     },
     "heading": "Notifications",
-    "intro": "While the window is in the tray or in the background, system notifications tell you what you need to know; clicking one goes back to its session. The session you’re looking at isn’t notified again.",
+    "intro": "While the window isn’t in front, system notifications tell you what you need to know; clicking one goes back to its session. Plugins can push to your phone too. The session you’re looking at raises neither.",
     "enabled": "Turn on notifications",
     "enabledDetail": "Off, neither system notifications nor the notification list get anything",
     "sound": "Sound",
@@ -309,7 +309,22 @@
     "which": "What to notify about",
     "testTitle": "Test notification",
     "testBody": "Notifications work.",
-    "test": "Send a test notification"
+    "test": "Send a test notification",
+    "here": "On this device",
+    "push": {
+      "heading": "Push to your phone and other devices",
+      "intro": "Sent by the service’s plugins, shared by every device.",
+      "none": "No push plugin yet. A plugin can push approvals, questions and finished tasks to your phone.",
+      "manage": "Manage plugins",
+      "events": "Pushes: {{events}}",
+      "noEvents": "All events are off"
+    },
+    "muted": {
+      "heading": "Muted sessions",
+      "intro": "These sessions notify and push nothing, on every device.",
+      "none": "None. Mute a session from its menu.",
+      "unmute": "Unmute"
+    }
   },
   "simulation": {
     "cli": "The offline simulation has no Claude Code settings; connect to a remote proxy to change them here.",
@@ -538,9 +553,8 @@
     "unset": "Not set",
     "clearValue": "Clear",
     "try": {
-      "heading": "Try",
-      "intro": "Run the plugin’s commands on an example event, just as when the event really happens.",
-      "running": "Running…"
+      "running": "Running…",
+      "button": "Try"
     },
     "log": {
       "heading": "Log",
@@ -567,6 +581,11 @@
       "RunEnded": "Turn ended",
       "DeviceOnline": "Computer online",
       "DeviceOffline": "Computer offline"
+    },
+    "events": {
+      "heading": "Events",
+      "intro": "A plugin no longer runs for an event switched off. Try runs it once on an example, just as when the event really happens.",
+      "on": "Run on {{event}}"
     }
   },
   "proxy": {

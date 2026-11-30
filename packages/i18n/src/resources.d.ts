@@ -193,8 +193,8 @@ export type Resources = {
   };
   cli: {
     help: {
-      main: 'ccdt：在自己的终端里使用 CC Desk Tunnel 服务端上的原版 Claude Code，与图形客户端共用会话。\n\n用法：\n  ccdt                   接着当前目录这个项目最近的会话；没有就新建\n  ccdt -r                从当前项目的会话里选一个打开（加 --all 从全部会话里选）\n  ccdt new [标题]        在当前目录新建会话\n  ccdt sessions [--all]  列出当前项目的会话；--all 列出全部；--json 输出 JSON\n  ccdt online            不开终端，让这台电脑保持在线，Claude 可以在这里执行命令；\n                         断线自动重连，Ctrl+C 结束。无图形界面的服务器上可放到后台运行\n  ccdt usage             订阅额度与调用统计\n  ccdt config            查看和修改设置：在终端里用方向键逐项选择\n  ccdt config 名称 [值]  查看或修改一项，供脚本使用；值写 default 恢复默认\n  ccdt server            已登录的服务端：选一个作为默认连接的，或登录新的\n  ccdt login [wss 地址]  登录服务端；不写地址时从图形客户端保存的里选。--fingerprint 证书指纹，\n                         --token-stdin 从标准输入读凭据，--no-save 不保存\n  ccdt logout            退出一个服务端（登录了几个时先选），其他的不受影响\n  ccdt open <会话 ID>    按 ID 打开（ID 可只写开头几位），供脚本使用\n  ccdt upgrade [--yes]   升级服务端（升级前会问；--yes 不问），再把 ccdt 换成与服务端相同的版本；\n                         有会话正在运行时会说明，可以选择强行升级（--force 不问）\n  ccdt upgrade --check   只检查有没有新版本\n  ccdt --version         版本，须与服务端相同\n\n供程序和其他 agent 使用（写法同 claude -p；详见 ccdt help agents）：\n  ccdt -p "任务"         在当前目录的项目里新建会话、发出任务，这一轮结束后输出 Claude 的回复\n                         -c 接最近的会话，-r <会话> 接指定的会话，--bg 发出后立即返回\n  ccdt status <会话>     在做什么、在等什么、任务清单做到哪\n  ccdt tell <会话> "…"   追加指示：运行中就加进正在进行的这一轮\n  ccdt wait <会话>       等到这一轮结束，或 Claude 等人批准、回答\n  ccdt approve|deny <会话>  批准或拒绝 Claude 等待的请求，再等到它下次停下；ccdt answer <会话> "答案" 回答提问\n  ccdt logs <会话>       最近的对话和工具调用\n  ccdt stop <会话>       停止正在进行的这一轮\n  ccdt acp               作为 ACP（Agent Client Protocol）agent 运行，供 Zed、JetBrains、acpx 等接入\n\n选项：\n  -s                     先选服务端，再做后面的事，如 ccdt -s -r\n  --server <名称>        直接指定服务端：图形客户端里的连接名、主机名或地址，写出能区分的一段即可\n不指定时连接上一次连接的服务端。\n\n用法和本地的 claude 一样：窗口开着它就一直运行，断网会自动接回；退出 Claude Code 或关掉窗口就结束。';
-      agents: 'ccdt 供程序和其他 agent 使用：把任务交给服务端上的 Claude Code，跟进到它完成。\n会话和图形客户端里的是同一个：窗口里能看到它在做什么，也能插话、批准。\n\n派发（写法同 claude -p）：\n  ccdt -p "任务" [选项]\n    默认在当前目录的项目里新建会话；-c 接这个项目最近的会话；-r <会话> 接指定会话\n    --bg                    发出后立即返回会话 ID，不等结果\n    --output-format text|json|stream-json   默认 text：只输出 Claude 最后的回复；\n                            stream-json 逐行输出文字、思考、工具调用与结果、状态\n    --permission-mode auto|default|plan|acceptEdits|bypassPermissions\n    --model <模型>  --effort low|medium|high|xhigh|max  --title <标题>\n    --timeout <秒>          最多等这么久；到时仍在运行就返回（退出码 6）\n  任务也可以从标准输入传入：echo "任务" | ccdt -p\n\n跟进（<会话> 写会话 ID，可只写开头几位）：\n  ccdt status <会话> [--json]     在做什么、在等什么、任务清单做到哪\n  ccdt wait <会话> [--timeout 秒] [--output-format …]   等到这一轮结束或需要人处理\n  ccdt tell <会话> "补充"          追加指示；Claude 正在做时加进这一轮，用来中途纠偏\n  ccdt approve <会话> [--mode auto|acceptEdits|default]   批准请求；--mode 只用于计划\n  ccdt deny <会话> ["意见"]        拒绝；对计划，意见是让它怎么改\n  ccdt answer <会话> "答案1" ["答案2" …]   按顺序回答 Claude 的提问；多选用逗号隔开\n  ccdt logs <会话> [--last N] [--json]   最近 N 条（默认 20）对话和工具调用\n  ccdt stop <会话>                停止这一轮\n  ccdt sessions [--all] --json    列出会话\n\nACP：会说 Agent Client Protocol 的编辑器和 agent（Zed、JetBrains、acpx 等）把 ccdt acp 配成 agent 命令即可，\n会话就在启动它的目录对应的项目里。\n\n退出码：0 完成（或 --bg 已发出）；2 在等批准或回答；3 失败；4 已停止；5 连不上或未登录；\n6 到 --timeout 时仍在运行；1 其他错误。结果在标准输出，说明和下一步该怎么做在标准错误。\n\njson 结果：{"session_id","state","result","is_error","approval"?}。state 为 completed、background（这一轮\n结束，后台任务还在运行，完成后 Claude 会自动接着做）、awaiting_approval、awaiting_answer、failed、cancelled\n或 running。approval 说明在等什么：{"kind":"tool","tool","input","reason"?}、{"kind":"plan","plan"}\n或 {"kind":"question","questions":[{"question","options","multiSelect"}]}。\n\n审批：Claude 请求批准或提问时，ccdt -p 和 ccdt wait 停下来，交给调用方用 approve、deny、answer 处理。\n这三个命令回复后像 ccdt -p 一样接着等、输出结果、退出码相同，等待期间提供这台电脑的执行通道；\n加 --bg 只回复不等（之后命令要在这台电脑上运行时，需图形客户端或 ccdt online 开着）。\n图形客户端里同时也能处理，谁先回答算谁的。要少被问，派发时带 --permission-mode。\n\n用法提示：\n- 任务长时，把 ccdt -p 放进你自己的后台任务里跑，它结束时你就会得知；或用 --bg 发出，之后 ccdt wait。\n- Claude 在哪台电脑上执行命令：会话所在的那台，新建的会话就是运行 ccdt 的这台。\n  ccdt -p 等待期间自己提供这台电脑的执行通道；用 --bg 发出后，要有图形客户端或 ccdt online 开着。';
+      main: 'ccdt：在自己的终端里使用 CC Desk Tunnel 服务端上的原版 Claude Code，与图形客户端共用会话。\n\n用法：\n  ccdt                   接着当前目录这个项目最近的会话；没有就新建\n  ccdt -r                从当前项目的会话里选一个打开（加 --all 从全部会话里选）\n  ccdt new [标题]        在当前目录新建会话\n  ccdt sessions [--all]  列出当前项目的会话；--all 列出全部；--json 输出 JSON\n  ccdt online            不开终端，让这台电脑保持在线，Claude 可以在这里执行命令；\n                         断线自动重连，Ctrl+C 结束。无图形界面的服务器上可放到后台运行\n  ccdt usage             订阅额度与调用统计\n  ccdt config            查看和修改设置：在终端里用方向键逐项选择\n  ccdt config 名称 [值]  查看或修改一项，供脚本使用；值写 default 恢复默认\n  ccdt server            已登录的服务端：选一个作为默认连接的，或登录新的\n  ccdt login [wss 地址]  登录服务端；不写地址时从图形客户端保存的里选。--fingerprint 证书指纹，\n                         --token-stdin 从标准输入读凭据，--no-save 不保存\n  ccdt logout            退出一个服务端（登录了几个时先选），其他的不受影响\n  ccdt open <会话 ID>    按 ID 打开（ID 可只写开头几位），供脚本使用\n  ccdt upgrade [--yes]   升级服务端（升级前会问；--yes 不问），再把 ccdt 换成与服务端相同的版本；\n                         有会话正在运行时会说明，可以选择强行升级（--force 不问）\n  ccdt upgrade --check   只检查有没有新版本\n  ccdt --version         版本，须与服务端相同\n\n供程序和其他 agent 使用（写法同 claude -p；详见 ccdt help agents）：\n  ccdt -p "任务"         在当前目录的项目里新建会话、发出任务，这一轮结束后输出 Claude 的回复\n                         -c 接最近的会话，-r <会话> 接指定的会话，--bg 发出后立即返回\n  ccdt status <会话>     在做什么、在等什么、任务清单做到哪\n  ccdt tell <会话> "…"   追加指示：运行中就加进正在进行的这一轮\n  ccdt wait <会话>       等到这一轮结束，或 Claude 等人批准、回答\n  ccdt approve|deny <会话>  批准或拒绝 Claude 等待的请求，再等到它下次停下；ccdt answer <会话> "答案" 回答提问\n  ccdt logs <会话>       最近的对话和工具调用\n  ccdt stop <会话>       停止正在进行的这一轮\n  ccdt mute|unmute <会话>  免打扰：各窗口不提醒、插件不推送这个会话；unmute 恢复\n  ccdt acp               作为 ACP（Agent Client Protocol）agent 运行，供 Zed、JetBrains、acpx 等接入\n\n选项：\n  -s                     先选服务端，再做后面的事，如 ccdt -s -r\n  --server <名称>        直接指定服务端：图形客户端里的连接名、主机名或地址，写出能区分的一段即可\n不指定时连接上一次连接的服务端。\n\n用法和本地的 claude 一样：窗口开着它就一直运行，断网会自动接回；退出 Claude Code 或关掉窗口就结束。';
+      agents: 'ccdt 供程序和其他 agent 使用：把任务交给服务端上的 Claude Code，跟进到它完成。\n会话和图形客户端里的是同一个：窗口里能看到它在做什么，也能插话、批准。\n\n派发（写法同 claude -p）：\n  ccdt -p "任务" [选项]\n    默认在当前目录的项目里新建会话；-c 接这个项目最近的会话；-r <会话> 接指定会话\n    --bg                    发出后立即返回会话 ID，不等结果\n    --output-format text|json|stream-json   默认 text：只输出 Claude 最后的回复；\n                            stream-json 逐行输出文字、思考、工具调用与结果、状态\n    --permission-mode auto|default|plan|acceptEdits|bypassPermissions\n    --model <模型>  --effort low|medium|high|xhigh|max  --title <标题>\n    --timeout <秒>          最多等这么久；到时仍在运行就返回（退出码 6）\n  任务也可以从标准输入传入：echo "任务" | ccdt -p\n\n跟进（<会话> 写会话 ID，可只写开头几位）：\n  ccdt status <会话> [--json]     在做什么、在等什么、任务清单做到哪\n  ccdt wait <会话> [--timeout 秒] [--output-format …]   等到这一轮结束或需要人处理\n  ccdt tell <会话> "补充"          追加指示；Claude 正在做时加进这一轮，用来中途纠偏\n  ccdt approve <会话> [--mode auto|acceptEdits|default]   批准请求；--mode 只用于计划\n  ccdt deny <会话> ["意见"]        拒绝；对计划，意见是让它怎么改\n  ccdt answer <会话> "答案1" ["答案2" …]   按顺序回答 Claude 的提问；多选用逗号隔开\n  ccdt logs <会话> [--last N] [--json]   最近 N 条（默认 20）对话和工具调用\n  ccdt stop <会话>                停止这一轮\n  ccdt mute|unmute <会话>         免打扰或恢复：派发的会话不想打扰人时用\n  ccdt sessions [--all] --json    列出会话\n\nACP：会说 Agent Client Protocol 的编辑器和 agent（Zed、JetBrains、acpx 等）把 ccdt acp 配成 agent 命令即可，\n会话就在启动它的目录对应的项目里。\n\n退出码：0 完成（或 --bg 已发出）；2 在等批准或回答；3 失败；4 已停止；5 连不上或未登录；\n6 到 --timeout 时仍在运行；1 其他错误。结果在标准输出，说明和下一步该怎么做在标准错误。\n\njson 结果：{"session_id","state","result","is_error","approval"?}。state 为 completed、background（这一轮\n结束，后台任务还在运行，完成后 Claude 会自动接着做）、awaiting_approval、awaiting_answer、failed、cancelled\n或 running。approval 说明在等什么：{"kind":"tool","tool","input","reason"?}、{"kind":"plan","plan"}\n或 {"kind":"question","questions":[{"question","options","multiSelect"}]}。\n\n审批：Claude 请求批准或提问时，ccdt -p 和 ccdt wait 停下来，交给调用方用 approve、deny、answer 处理。\n这三个命令回复后像 ccdt -p 一样接着等、输出结果、退出码相同，等待期间提供这台电脑的执行通道；\n加 --bg 只回复不等（之后命令要在这台电脑上运行时，需图形客户端或 ccdt online 开着）。\n图形客户端里同时也能处理，谁先回答算谁的。要少被问，派发时带 --permission-mode。\n\n用法提示：\n- 任务长时，把 ccdt -p 放进你自己的后台任务里跑，它结束时你就会得知；或用 --bg 发出，之后 ccdt wait。\n- Claude 在哪台电脑上执行命令：会话所在的那台，新建的会话就是运行 ccdt 的这台。\n  ccdt -p 等待期间自己提供这台电脑的执行通道；用 --bg 发出后，要有图形客户端或 ccdt online 开着。';
     };
     cancelled: '已取消。';
     unknownCommand: '没有这个命令：{{command}}';
@@ -359,6 +359,7 @@ export type Resources = {
       noneToPick: '这个目录还没有会话：运行 ccdt 新建一个，或用 ccdt -r --all 从全部会话里选。';
       pick: '选择会话：';
       pickHere: '选择 {{here}} 的会话：';
+      muted: '免打扰';
     };
     usage: {
       line_other: '{{name}} 已用 {{used}} · {{count}} 次请求 · 约 ${{cost}}';
@@ -426,6 +427,8 @@ export type Resources = {
       badMode: '--mode 只能是 auto、acceptEdits 或 default。';
       approvalNotAsking: 'Claude 在请求批准，不是提问：用 ccdt approve {{id}} 或 ccdt deny。';
       answerCount_other: 'Claude 问了 {{count}} 个问题，要按顺序给 {{count}} 个答案：';
+      muted: '已设免打扰：各窗口不再提醒，插件不再推送。';
+      unmuted: '已取消免打扰。';
     };
     status: {
       line: '{{title}}（{{id}}）：{{state}}';
@@ -1211,6 +1214,15 @@ export type Resources = {
       folders: {
         work: '工作目录';
         records: '记忆与对话记录';
+      };
+      notify: {
+        waiting: '会话甲 · 等待审批';
+        here: '系统通知';
+        phone: '推送到手机';
+        muted: '会话乙 · 免打扰';
+        nothing: '都不提醒';
+        viewed: '正在看的会话';
+        seen: '不重复提醒';
       };
     };
     articles: {
@@ -2075,7 +2087,7 @@ export type Resources = {
             },
             {
               title: '试跑';
-              text: '点它响应的事件，用示例事件运行一次，结果在下面的日志里。';
+              text: '在“事件”里点“试跑”，用示例事件运行一次，结果在下面的日志里。不想推的事件可以关掉。';
             },
           ];
           events: '插件能响应的事件';
@@ -2158,16 +2170,24 @@ export type Resources = {
       };
       background: {
         title: '后台、通知与断线';
-        lead: '关掉窗口不会断开；任务完成或要你处理时会通知你。';
-        words: '托盘 后台 通知 断线 重连 睡眠 多个服务端 窗口';
+        lead: '关掉窗口不会断开；任务完成或要你处理时会通知你，也能推送到手机。';
+        words: '托盘 后台 通知 断线 重连 睡眠 多个服务端 窗口 推送 手机 免打扰 静音';
         blocks: {
           list1: readonly [
             '**关窗口只是收到托盘**：连接和任务照常进行，托盘图标右键“退出”才断开。连接期间电脑不会自动睡眠。',
-            '**通知**：窗口不在前台时，完成、失败、等待审批、Claude 提问都会通知，每一类可以单独关掉。',
+            '**通知**：窗口不在前台时，完成、失败、等待审批、Claude 提问都会通知，每一类可以单独关掉。正在看的会话不重复提醒。',
             '**断网不用管**：客户端自己重连，任务在服务端继续。电脑离线超过 5 分钟任务才停下，回来点“继续”。',
             '**多个服务端**：每个服务端一个窗口，凭据、草稿和定时任务各自保存。',
           ];
-          actions1: readonly ['通知设置'];
+          actions1: readonly ['通知设置', '插件设置'];
+          push: '推送到手机';
+          p1: '不在电脑前时，用[插件](#plugins)把审批、提问、完成推送到手机。插件在服务端运行，所有设备共用；你正在电脑前看着的会话不推送。每个插件推哪些事，可在它的设置里逐个关掉。';
+          mute: '免打扰';
+          list2: readonly [
+            '**哪个会话吵就免打扰它**：在会话菜单、“文件”菜单或通知列表里点“免打扰”。所有窗口都不再提醒，插件也不推送，审批和提问也一样。',
+            '**侧栏标出**：免打扰的会话名字旁有个划掉的铃铛；“设置 → 通知”里列出全部，可以一键取消。',
+            '**ccdt 也能设**：`ccdt mute <会话>`、`ccdt unmute <会话>`，派发出去的会话不想打扰人时用。',
+          ];
         };
       };
       upgrade: {
@@ -2411,6 +2431,7 @@ export type Resources = {
       disconnected: '连接中断';
       scheduleNotSent: '定时任务未发出';
       scheduleOutcome: '{{name}}：{{text}}';
+      mute: '此会话免打扰';
     };
     bar: {
       account: '账号 · {{name}}';
@@ -2435,6 +2456,7 @@ export type Resources = {
       signedOut: '未登录';
       accountUnnamed: '账号';
       simulation: '离线模拟';
+      mute: '免打扰此会话';
     };
     sessionActionsOf: '会话操作 · {{title}}';
     quota: {
@@ -2444,6 +2466,9 @@ export type Resources = {
     title: {
       usage: '订阅用量';
     };
+    mute: '免打扰';
+    unmute: '取消免打扰';
+    muted: '已设免打扰';
   };
   schedules: {
     file: {
@@ -3524,7 +3549,7 @@ export type Resources = {
       };
       notifications: {
         name: '通知';
-        words: '提醒 完成 失败 审批 提问 定时任务 连接 提示音';
+        words: '提醒 完成 失败 审批 提问 定时任务 连接 提示音 免打扰 推送 插件 手机';
       };
       shortcuts: {
         name: '快捷键';
@@ -3603,7 +3628,7 @@ export type Resources = {
         detail: '与服务的连接意外断开';
       };
       heading: '通知';
-      intro: '窗口收在托盘或不在前台时，用系统通知提醒需要你知道的事；点通知回到对应的会话。正在看的会话不会重复提醒。';
+      intro: '窗口不在前台时，用系统通知提醒需要你知道的事，点通知回到对应会话；插件还能推送到手机。正在看的会话两边都不提醒。';
       enabled: '开启通知';
       enabledDetail: '关闭后既不弹出系统通知，也不记入通知列表';
       sound: '提示音';
@@ -3612,6 +3637,21 @@ export type Resources = {
       testTitle: '测试通知';
       testBody: '通知工作正常。';
       test: '发送一条测试通知';
+      here: '本机提醒';
+      push: {
+        heading: '推送到手机等设备';
+        intro: '由服务端的插件推送，所有设备共用。';
+        none: '还没有推送插件。插件能把审批、提问和完成推送到手机。';
+        manage: '管理插件';
+        events: '推送：{{events}}';
+        noEvents: '事件都已关闭';
+      };
+      muted: {
+        heading: '免打扰的会话';
+        intro: '这些会话在所有设备上都不提醒、不推送。';
+        none: '没有。可在会话菜单里设为免打扰。';
+        unmute: '取消免打扰';
+      };
     };
     simulation: {
       cli: '离线模拟没有 Claude Code 设置；连接远程代理后在这里修改。';
@@ -3839,9 +3879,8 @@ export type Resources = {
       unset: '未设置';
       clearValue: '清除';
       try: {
-        heading: '试跑';
-        intro: '用示例事件运行插件的命令，和事件真的发生时一样。';
         running: '正在运行…';
+        button: '试跑';
       };
       log: {
         heading: '日志';
@@ -3868,6 +3907,11 @@ export type Resources = {
         RunEnded: '一轮结束';
         DeviceOnline: '电脑上线';
         DeviceOffline: '电脑下线';
+      };
+      events: {
+        heading: '事件';
+        intro: '关掉的事件不再运行插件。试跑用示例事件运行一次，和事件真的发生时一样。';
+        on: '{{event}}时运行';
       };
     };
     proxy: {
@@ -4204,6 +4248,7 @@ export type Messages = {
   'cli:sessions.noneToPick': Record<string, never>;
   'cli:sessions.pick': Record<string, never>;
   'cli:sessions.pickHere': { here: Value };
+  'cli:sessions.muted': Record<string, never>;
   'cli:usage.line': { count: number; name: Value; used: Value; cost: Value };
   'cli:usage.lineReset': { count: number; name: Value; used: Value; reset: Value; cost: Value };
   'cli:usage.none': Record<string, never>;
@@ -4261,6 +4306,8 @@ export type Messages = {
   'cli:task.badMode': Record<string, never>;
   'cli:task.approvalNotAsking': { id: Value };
   'cli:task.answerCount': { count: number };
+  'cli:task.muted': Record<string, never>;
+  'cli:task.unmuted': Record<string, never>;
   'cli:status.line': { title: Value; id: Value; state: Value };
   'cli:status.state.idle': Record<string, never>;
   'cli:status.state.running': Record<string, never>;
@@ -4851,6 +4898,13 @@ export type Messages = {
   'help:figures.sync.reads': Record<string, never>;
   'help:figures.folders.work': Record<string, never>;
   'help:figures.folders.records': Record<string, never>;
+  'help:figures.notify.waiting': Record<string, never>;
+  'help:figures.notify.here': Record<string, never>;
+  'help:figures.notify.phone': Record<string, never>;
+  'help:figures.notify.muted': Record<string, never>;
+  'help:figures.notify.nothing': Record<string, never>;
+  'help:figures.notify.viewed': Record<string, never>;
+  'help:figures.notify.seen': Record<string, never>;
   'help:articles.how-it-works.title': Record<string, never>;
   'help:articles.how-it-works.lead': Record<string, never>;
   'help:articles.how-it-works.words': Record<string, never>;
@@ -5399,6 +5453,13 @@ export type Messages = {
   'help:articles.background.blocks.list1.2': Record<string, never>;
   'help:articles.background.blocks.list1.3': Record<string, never>;
   'help:articles.background.blocks.actions1.0': Record<string, never>;
+  'help:articles.background.blocks.actions1.1': Record<string, never>;
+  'help:articles.background.blocks.push': Record<string, never>;
+  'help:articles.background.blocks.p1': Record<string, never>;
+  'help:articles.background.blocks.mute': Record<string, never>;
+  'help:articles.background.blocks.list2.0': Record<string, never>;
+  'help:articles.background.blocks.list2.1': Record<string, never>;
+  'help:articles.background.blocks.list2.2': Record<string, never>;
   'help:articles.upgrade.title': Record<string, never>;
   'help:articles.upgrade.lead': Record<string, never>;
   'help:articles.upgrade.words': Record<string, never>;
@@ -5548,6 +5609,7 @@ export type Messages = {
   'nav:notice.disconnected': Record<string, never>;
   'nav:notice.scheduleNotSent': Record<string, never>;
   'nav:notice.scheduleOutcome': { name: Value; text: Value };
+  'nav:notice.mute': Record<string, never>;
   'nav:bar.account': { name: Value };
   'nav:bar.signIn': Record<string, never>;
   'nav:bar.accountQuota': Record<string, never>;
@@ -5570,10 +5632,14 @@ export type Messages = {
   'nav:bar.signedOut': Record<string, never>;
   'nav:bar.accountUnnamed': Record<string, never>;
   'nav:bar.simulation': Record<string, never>;
+  'nav:bar.mute': Record<string, never>;
   'nav:sessionActionsOf': { title: Value };
   'nav:quota.signedOut': Record<string, never>;
   'nav:quota.afterSession': Record<string, never>;
   'nav:title.usage': Record<string, never>;
+  'nav:mute': Record<string, never>;
+  'nav:unmute': Record<string, never>;
+  'nav:muted': Record<string, never>;
   'schedules:file.key': Record<string, never>;
   'schedules:file.guide.intro': Record<string, never>;
   'schedules:file.guide.reload': Record<string, never>;
@@ -6411,6 +6477,17 @@ export type Messages = {
   'settings:notify.testTitle': Record<string, never>;
   'settings:notify.testBody': Record<string, never>;
   'settings:notify.test': Record<string, never>;
+  'settings:notify.here': Record<string, never>;
+  'settings:notify.push.heading': Record<string, never>;
+  'settings:notify.push.intro': Record<string, never>;
+  'settings:notify.push.none': Record<string, never>;
+  'settings:notify.push.manage': Record<string, never>;
+  'settings:notify.push.events': { events: Value };
+  'settings:notify.push.noEvents': Record<string, never>;
+  'settings:notify.muted.heading': Record<string, never>;
+  'settings:notify.muted.intro': Record<string, never>;
+  'settings:notify.muted.none': Record<string, never>;
+  'settings:notify.muted.unmute': Record<string, never>;
   'settings:simulation.cli': Record<string, never>;
   'settings:simulation.instructions': Record<string, never>;
   'settings:theme.heading': Record<string, never>;
@@ -6597,9 +6674,8 @@ export type Messages = {
   'settings:plugins.secretSet': Record<string, never>;
   'settings:plugins.unset': Record<string, never>;
   'settings:plugins.clearValue': Record<string, never>;
-  'settings:plugins.try.heading': Record<string, never>;
-  'settings:plugins.try.intro': Record<string, never>;
   'settings:plugins.try.running': Record<string, never>;
+  'settings:plugins.try.button': Record<string, never>;
   'settings:plugins.log.heading': Record<string, never>;
   'settings:plugins.log.empty': Record<string, never>;
   'settings:plugins.log.refresh': Record<string, never>;
@@ -6620,6 +6696,9 @@ export type Messages = {
   'settings:plugins.event.RunEnded': Record<string, never>;
   'settings:plugins.event.DeviceOnline': Record<string, never>;
   'settings:plugins.event.DeviceOffline': Record<string, never>;
+  'settings:plugins.events.heading': Record<string, never>;
+  'settings:plugins.events.intro': Record<string, never>;
+  'settings:plugins.events.on': { event: Value };
   'settings:proxy.domainFirst': Record<string, never>;
   'settings:proxy.pathFirst': Record<string, never>;
   'settings:proxy.upstreamForm': Record<string, never>;

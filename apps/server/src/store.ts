@@ -632,6 +632,8 @@ export class SessionStore {
       device: place.device,
       projectPath: place.projectPath ?? source.projectPath,
       autoTitle: false,
+      // A copy is heard from until it is muted in its turn.
+      muted: undefined,
       // Claude Code forks a session beside it, in the directory it works in.
       nativeRoot: native
         ? (source.nativeRoot ?? source.id)
@@ -1049,6 +1051,13 @@ export class SessionStore {
     session.title = title;
     session.autoTitle = false;
     session.updatedAt = new Date().toISOString();
+    this.save(session);
+    return session;
+  }
+  mute(sessionId: string, muted: boolean) {
+    const { session } = this.get(sessionId);
+    if (muted) session.muted = true;
+    else delete session.muted;
     this.save(session);
     return session;
   }

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bell } from 'lucide-react';
+import { Bell, BellOff } from 'lucide-react';
 import { useT } from './i18n.ts';
 import type { Notifications } from './notifications.ts';
 import { ago } from './paths.ts';
+import { IconButton } from './ui.tsx';
 
 // Each kind of notice by the word that heads it.
 const names = {
@@ -25,7 +26,7 @@ export default function NoticeBell({
   const t = useT();
   const [open, setOpen] = useState(false);
   const container = useRef<HTMLDivElement>(null);
-  const { notices, unread, markRead, clear } = notifications;
+  const { notices, unread, markRead, clear, mute } = notifications;
   useEffect(() => {
     if (!open) return;
     const dismiss = (event: PointerEvent) => {
@@ -67,24 +68,34 @@ export default function NoticeBell({
           </header>
           {notices.length === 0 && <p className="list-empty">{t('nav:notice.none')}</p>}
           {notices.map((notice) => (
-            <button
-              type="button"
-              key={notice.id}
-              className={`notice ${notice.kind}`}
-              disabled={!notice.sessionId}
-              onClick={() => {
-                setOpen(false);
-                openSession(notice.sessionId!);
-              }}
-            >
-              <span>
-                <strong>{notice.title}</strong>
-                <small>
-                  {t(names[notice.kind])} · {ago(t, notice.at)}
-                </small>
-              </span>
-              <span className="notice-body">{notice.body}</span>
-            </button>
+            <div key={notice.id} className="notice-row">
+              <button
+                type="button"
+                className={`notice ${notice.kind}`}
+                disabled={!notice.sessionId}
+                onClick={() => {
+                  setOpen(false);
+                  openSession(notice.sessionId!);
+                }}
+              >
+                <span>
+                  <strong>{notice.title}</strong>
+                  <small>
+                    {t(names[notice.kind])} · {ago(t, notice.at)}
+                  </small>
+                </span>
+                <span className="notice-body">{notice.body}</span>
+              </button>
+              {notice.sessionId && (
+                <IconButton
+                  title={t('nav:notice.mute')}
+                  className="notice-mute"
+                  onClick={() => void mute(notice.sessionId!, true).catch(() => {})}
+                >
+                  <BellOff />
+                </IconButton>
+              )}
+            </div>
           ))}
         </div>
       )}

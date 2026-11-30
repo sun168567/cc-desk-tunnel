@@ -158,6 +158,15 @@
     "folders": {
       "work": "Working folder",
       "records": "Memory and transcripts"
+    },
+    "notify": {
+      "waiting": "Session A · approval waiting",
+      "here": "System notification",
+      "phone": "Pushed to phone",
+      "muted": "Session B · muted",
+      "nothing": "Nothing",
+      "viewed": "Session you’re looking at",
+      "seen": "Not again"
     }
   },
   "articles": {
@@ -1046,7 +1055,7 @@
           },
           {
             "title": "Try",
-            "text": "Click an event it handles to run it once on an example; the result is in the log below."
+            "text": "Under “Events”, click “Try” to run it once on an example; the result is in the log below. Switch off the events you don’t want pushed."
           }
         ],
         "events": "Events plugins can handle",
@@ -1126,16 +1135,24 @@
     },
     "background": {
       "title": "Background and notifications",
-      "lead": "Closing the window doesn’t disconnect; you’re told when a task is done or needs you.",
-      "words": "tray background notification disconnect reconnect sleep several servers window",
+      "lead": "Closing the window doesn’t disconnect; you’re told when a task is done or needs you, on your phone too if you like.",
+      "words": "tray background notification disconnect reconnect sleep several servers window push phone mute silence",
       "blocks": {
         "list1": [
           "**Closing the window only sends it to the tray**: the connection and tasks go on; right-click the tray icon and choose “Quit” to disconnect. While connected, the computer doesn’t go to sleep on its own.",
-          "**Notifications**: while the window is not in front, you’re told of tasks done or failed, approvals waiting and questions from Claude; each kind can be turned off on its own.",
+          "**Notifications**: while the window is not in front, you’re told of tasks done or failed, approvals waiting and questions from Claude; each kind can be turned off on its own. The session you’re looking at isn’t notified again.",
           "**A dropped network needs nothing from you**: the client reconnects by itself, and tasks go on on the server. A task stops only after the computer has been offline for 5 minutes; when back, click “Continue”.",
           "**Several servers**: one window each, with their own credentials, drafts and scheduled tasks."
         ],
-        "actions1": ["Notification settings"]
+        "actions1": ["Notification settings", "Plugin settings"],
+        "push": "Push to your phone",
+        "p1": "Away from the computer, a [plugin](#plugins) pushes approvals, questions and finished tasks to your phone. Plugins run on the server and are shared by every device; a session you’re looking at on the computer isn’t pushed. What each plugin pushes can be switched off event by event in its settings.",
+        "mute": "Mute",
+        "list2": [
+          "**Mute the session that’s too loud**: click “Mute” in the session menu, the File menu or the notification list. No window notifies of it any more and no plugin pushes it, approvals and questions included.",
+          "**Marked in the sidebar**: a muted session has a crossed-out bell beside its name; “Settings → Notifications” lists them all, each unmuted with one click.",
+          "**From ccdt too**: `ccdt mute <session>` and `ccdt unmute <session>`, for dispatched sessions that shouldn’t disturb anyone."
+        ]
       }
     },
     "upgrade": {

@@ -80,8 +80,9 @@ export const pluginSchema = z.object({
   enabled: z.boolean(),
   // Why it does not run though it is enabled: its files cannot be read, or a required setting has no value.
   problem: wordsSchema.optional(),
-  // The events it has commands for.
+  // The events it has commands for, and those of them the user switched off.
   events: z.array(z.string()),
+  off: z.array(z.string()),
   options: z.record(key, pluginOptionSchema),
   // What it is set to, but for its sensitive options, of which `secrets` names those that have a value.
   values: z.record(key, pluginValueSchema),
@@ -93,7 +94,15 @@ export type Plugin = z.infer<typeof pluginSchema>;
 
 const request = { requestId: z.uuid(), id: pluginIdSchema };
 export const pluginCommandSchemas = [
-  z.object({ type: z.literal('plugin.enable'), ...request, enabled: z.boolean() }).strict(),
+  // Switches the plugin on or off, or with `event` only its commands for that event.
+  z
+    .object({
+      type: z.literal('plugin.enable'),
+      ...request,
+      enabled: z.boolean(),
+      event: z.string().max(60).optional(),
+    })
+    .strict(),
   // Each value is checked against its option and kept. null clears one; an empty sensitive one keeps what it has.
   z
     .object({

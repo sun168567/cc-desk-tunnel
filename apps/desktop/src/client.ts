@@ -96,6 +96,7 @@ export class RequestInterruptedError extends Error {
       'usage.summary',
       'usage.query',
       'quota.watch',
+      'presence',
       'session.stats',
       'settings.get',
       'compaction.get',

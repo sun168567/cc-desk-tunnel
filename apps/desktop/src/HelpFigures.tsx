@@ -1,5 +1,7 @@
 import {
   ArrowRight,
+  Bell,
+  BellOff,
   Bot,
   Brain,
   FileText,
@@ -9,6 +11,7 @@ import {
   ChevronRight,
   Code2,
   Copy,
+  Eye,
   FolderOpen,
   Laptop,
   Monitor,
@@ -325,6 +328,39 @@ export default function Figure({
             ]}
           />
           <div className="fig-message-box">{t('session:composer.placeholder')}</div>
+        </div>
+      );
+    case 'notify':
+      return (
+        <div className="fig fig-notify" aria-hidden="true">
+          <div className="fig-notify-row">
+            <span>
+              <Bell /> {t('help:figures.notify.waiting')}
+            </span>
+            <ArrowRight className="fig-notify-arrow" />
+            <span className="fig-notify-to">
+              <Monitor /> {t('help:figures.notify.here')}
+              <Smartphone /> {t('help:figures.notify.phone')}
+            </span>
+          </div>
+          <div className="fig-notify-row quiet">
+            <span>
+              <BellOff /> {t('help:figures.notify.muted')}
+            </span>
+            <ArrowRight className="fig-notify-arrow" />
+            <span className="fig-notify-to">
+              <X /> {t('help:figures.notify.nothing')}
+            </span>
+          </div>
+          <div className="fig-notify-row quiet">
+            <span>
+              <Eye /> {t('help:figures.notify.viewed')}
+            </span>
+            <ArrowRight className="fig-notify-arrow" />
+            <span className="fig-notify-to">
+              <X /> {t('help:figures.notify.seen')}
+            </span>
+          </div>
         </div>
       );
   }

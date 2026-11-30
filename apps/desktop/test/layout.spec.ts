@@ -245,6 +245,30 @@ test('pages, side column, menus, pins, export, settings and the notice list', as
   await expect(notices).toHaveCount(0);
   await expect(bell).toHaveAccessibleName('通知');
 
+  // Muted from the list, the session says so beside its name and a run of it notes nothing more.
+  await page.evaluate(() => {
+    document.hasFocus = () => false;
+  });
+  await send(page, '检查目录', 'tool');
+  await expect(bell).toHaveAccessibleName('通知（1 条未读）');
+  await bell.click();
+  await notices.locator('.notice-row').first().hover();
+  await notices.getByRole('button', { name: '此会话免打扰', exact: true }).click();
+  await expect(notices.locator('.notice')).toHaveCount(0);
+  const mark = page.locator('.session-row.selected .session-muted');
+  await expect(mark).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: '允许', exact: true }).click();
+  await settled(page);
+  await expect(bell).toHaveAccessibleName('通知');
+  await page.evaluate(() => {
+    document.hasFocus = () => true;
+    window.dispatchEvent(new Event('focus'));
+  });
+  // Heard again from the session's menu.
+  await sessionAction(page, '取消免打扰');
+  await expect(mark).toHaveCount(0);
+
   // The same window, narrow.
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.locator('.sidebar')).toBeHidden();

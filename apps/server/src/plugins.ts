@@ -221,6 +221,7 @@ export class Plugins {
           title: id,
           problem: phrase('service:plugins.broken', entry.broken),
           events: [],
+          off: [],
           options: {},
           values: {},
           secrets: [],
@@ -246,15 +247,22 @@ export class Plugins {
         repository: manifest.repository,
         ...(unset.length && { problem: phrase('service:plugins.unset', { titles: unset }) }),
         events: Object.keys(hooks),
+        off: config.off.filter((name) => name in hooks),
         options,
         values,
         secrets,
       };
     });
   }
-  enable(id: string, enabled: boolean) {
-    this.entry(id);
-    this.save(id, { ...this.configOf(id), enabled });
+  // The plugin, or only its commands for one event.
+  enable(id: string, enabled: boolean, event?: string) {
+    const entry = this.entry(id);
+    const config = this.configOf(id);
+    if (event === undefined) return this.save(id, { ...config, enabled });
+    if ('broken' in entry || !entry.hooks[event])
+      throw new DomainError('plugin_event_unhandled', phrase('service:plugins.noCommands'));
+    const off = config.off.filter((name) => name !== event);
+    this.save(id, { ...config, off: enabled ? off : [...off, event] });
   }
   // Keeps each value that does for its option: null clears it, and an empty one of a sensitive option keeps it.
   configure(id: string, changes: Record<string, PluginValue | null>) {
@@ -293,6 +301,7 @@ export class Plugins {
       if ('broken' in entry) continue;
       const config = this.configOf(id);
       if (!config.enabled || this.unset(entry.manifest.userConfig ?? {}, config).length) continue;
+      if (config.off.includes(event.hook_event_name)) continue;
       for (const group of entry.hooks[event.hook_event_name] ?? []) {
         let matched = false;
         try {

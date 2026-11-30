@@ -32,7 +32,8 @@ type Wait = { waiting: 'approval' | 'question' | 'terminal'; tool_name?: string 
 type Followed = {
   startedAt: number;
   tools: Map<string, string>;
-  waits: Map<string, Wait>;
+  // Each wait, and whether plugins were told of it: they hear of its end then, and only then.
+  waits: Map<string, { wait: Wait; told: boolean }>;
   error?: { code: string; message: string };
 };
 // What the service knows of a session as an event is made: its last figures, and the account's quota.
@@ -46,19 +47,23 @@ const told = (device: Device) => ({
 });
 
 // Makes the service's events out of what its sessions record. They say what happened and where, and nothing of what
-// was said: no messages, no tool input or output.
+// was said: no messages, no tool input or output. A session's events are not made while the user muted it, or while
+// a window in front of them shows it (`attended`): the user is told there, or asked not to be.
 export class ServiceEvents {
   private runs = new Map<string, Followed>();
   private facts: (sessionId: string) => Facts;
   private wanted: () => boolean;
+  private attended: (sessionId: string) => boolean;
   private emit: (event: ServiceEvent) => void;
   constructor(
     facts: (sessionId: string) => Facts,
     wanted: () => boolean,
+    attended: (sessionId: string) => boolean,
     emit: (event: ServiceEvent) => void,
   ) {
     this.facts = facts;
     this.wanted = wanted;
+    this.attended = attended;
     this.emit = emit;
   }
   device(name: 'DeviceOnline' | 'DeviceOffline', device: Device) {
@@ -118,25 +123,34 @@ export class ServiceEvents {
     return run;
   }
   private wait(event: SessionEvent, id: string, wait: Wait) {
-    this.follow(event).waits.set(id, wait);
-    if (wait.waiting === 'terminal') this.fire('TerminalWaiting', event, { wait_id: id });
-    else
-      this.fire(wait.waiting === 'question' ? 'QuestionAsked' : 'ApprovalRequested', event, {
-        wait_id: id,
-        tool_name: wait.tool_name,
-      });
+    const told =
+      wait.waiting === 'terminal'
+        ? this.fire('TerminalWaiting', event, { wait_id: id })
+        : this.fire(wait.waiting === 'question' ? 'QuestionAsked' : 'ApprovalRequested', event, {
+            wait_id: id,
+            tool_name: wait.tool_name,
+          });
+    this.follow(event).waits.set(id, { wait, told });
   }
-  // `allowed` is absent when nobody decided: the run ended, or the terminal does not say.
+  // `allowed` is absent when nobody decided: the run ended, or the terminal does not say. A wait plugins were told of
+  // is told to have ended even if the session has been muted since.
   private resolve(event: SessionEvent, id: string, allowed?: boolean) {
     const waits = this.runs.get(event.runId)?.waits;
-    const wait = waits?.get(id);
-    if (!wait) return;
+    const known = waits?.get(id);
+    if (!known) return;
     waits!.delete(id);
-    this.fire('WaitResolved', event, { wait_id: id, ...wait, allowed });
+    if (known.told) this.fire('WaitResolved', event, { wait_id: id, ...known.wait, allowed }, true);
   }
-  private fire(name: ServiceEventName, event: SessionEvent, fields: Record<string, unknown> = {}) {
-    this.send(name, event.createdAt, () => {
+  // Whether the event was handed on.
+  private fire(
+    name: ServiceEventName,
+    event: SessionEvent,
+    fields: Record<string, unknown> = {},
+    always = false,
+  ) {
+    return this.send(name, event.createdAt, () => {
       const { session, metrics, quota } = this.facts(event.sessionId);
+      if (!always && (session.muted || this.attended(session.id))) return undefined;
       const context = metrics?.context;
       return {
         session_id: session.id,
@@ -162,12 +176,20 @@ export class ServiceEvents {
     });
   }
   // Nothing is looked up while no plugin is there, and nothing that goes wrong reaches the run that is told of.
-  private send(name: ServiceEventName, timestamp: string, fields: () => Record<string, unknown>) {
+  private send(
+    name: ServiceEventName,
+    timestamp: string,
+    fields: () => Record<string, unknown> | undefined,
+  ) {
     try {
-      if (!this.wanted()) return;
-      this.emit({ version: EVENTS_VERSION, hook_event_name: name, timestamp, ...fields() });
+      if (!this.wanted()) return false;
+      const made = fields();
+      if (!made) return false;
+      this.emit({ version: EVENTS_VERSION, hook_event_name: name, timestamp, ...made });
+      return true;
     } catch (error) {
       console.error(`Event ${name}: ${error instanceof Error ? error.message : String(error)}`);
+      return false;
     }
   }
 }

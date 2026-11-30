@@ -12,6 +12,8 @@ import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { wordsText } from '@cc-desk-tunnel/i18n';
 import {
+  Bell,
+  BellOff,
   CircleHelp,
   Download,
   FileDown,
@@ -1258,6 +1260,15 @@ export function App({
       });
     });
   }
+  // Waits for nothing else, a run included: a run that is too loud is what one mutes.
+  function muteSession(sessionId: string, muted: boolean) {
+    setError(null);
+    notifications
+      .mute(sessionId, muted)
+      .catch((error: unknown) =>
+        setError(error instanceof Error ? error.message : t('common:failed')),
+      );
+  }
   function sessionMenu(session: Session): MenuItem[] {
     const idle = connected && !busy;
     const pinned = prefs.pinnedSessions.includes(session.id);
@@ -1270,6 +1281,12 @@ export function App({
             ...value,
             pinnedSessions: toggled(value.pinnedSessions, session.id),
           })),
+      },
+      {
+        label: session.muted ? t('nav:unmute') : t('nav:mute'),
+        icon: session.muted ? <Bell /> : <BellOff />,
+        disabled: !connected,
+        run: () => muteSession(session.id, !session.muted),
       },
       {
         label: t('session:action.rename'),
@@ -1697,6 +1714,12 @@ export function App({
           run: () => {
             setExporting(selected!);
           },
+        },
+        {
+          label: t('nav:bar.mute'),
+          checked: !!selected?.muted,
+          disabled: !selected || !connected,
+          run: () => muteSession(selected!.id, !selected!.muted),
         },
         {
           label: t(browser ? 'nav:bar.signOut' : 'nav:bar.disconnect'),

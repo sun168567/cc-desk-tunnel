@@ -19,6 +19,7 @@ test('every wait is resolved by the end of its run, and a failed run says why an
   const events = new ServiceEvents(
     () => ({ session, metrics: null, quota }),
     () => true,
+    () => false,
     (event) => heard.push(event),
   );
   const connectionId = randomUUID();
@@ -73,6 +74,45 @@ test('every wait is resolved by the end of its run, and a failed run says why an
   ]);
 });
 
+test('a muted session, or one a window in front of the user shows, is not told of; a wait told of is told to end', () => {
+  const heard: ServiceEvent[] = [];
+  const session = { id: randomUUID(), title: '会话', projectPath: '/p' } as Session;
+  let viewed = false;
+  const events = new ServiceEvents(
+    () => ({ session, metrics: null, quota: { rateLimits: null } as never }),
+    () => true,
+    (id) => viewed && id === session.id,
+    (event) => heard.push(event),
+  );
+  const connectionId = randomUUID();
+  const run = randomUUID();
+  const observe = (payload: EventPayload) =>
+    events.observe({
+      sessionId: session.id,
+      runId: run,
+      sequence: 1,
+      createdAt: new Date().toISOString(),
+      payload,
+    });
+  const [seen, told, unheard] = [randomUUID(), randomUUID(), randomUUID()];
+  viewed = true;
+  observe({ type: 'approval.requested', approvalId: seen, toolId: 't' });
+  viewed = false;
+  observe({ type: 'approval.requested', approvalId: told, toolId: 't' });
+  session.muted = true;
+  observe({ type: 'approval.requested', approvalId: unheard, toolId: 't' });
+  for (const approvalId of [seen, told, unheard])
+    observe({ type: 'approval.resolved', approvalId, allowed: true });
+  observe({ type: 'run.status', status: 'completed', connectionId });
+  assert.deepEqual(
+    heard.map((event) => [event.hook_event_name, event.wait_id]),
+    [
+      ['ApprovalRequested', told],
+      ['WaitResolved', told],
+    ],
+  );
+});
+
 test('an event is not made while no plugin is there, and one that cannot be made leaves the run alone', (t) => {
   let wanted = false;
   let asked = 0;
@@ -82,6 +122,7 @@ test('an event is not made while no plugin is there, and one that cannot be made
       throw new Error('no such session');
     },
     () => wanted,
+    () => false,
     () => assert.fail('nothing to emit'),
   );
   const failed = {
@@ -286,6 +327,15 @@ test('an event reaches the enabled plugins whose matchers it meets, and a comman
   assert.equal(plugins.list()[0]!.failure?.result, 'failed');
   plugins.dispatch(event('DeviceOnline'));
   assert.equal((await until(() => runs(3), 'a timeout'))[2]!.result, 'timeout');
+  // An event of its own the user switched off.
+  plugins.enable('a', false, 'DeviceOnline');
+  assert.deepEqual(plugins.list()[0]!.off, ['DeviceOnline']);
+  assert.throws(() => plugins.enable('a', false, 'QuestionAsked'), {
+    code: 'plugin_event_unhandled',
+  });
+  plugins.dispatch(event('DeviceOnline'));
+  plugins.enable('a', true, 'DeviceOnline');
+  assert.deepEqual(plugins.list()[0]!.off, []);
   plugins.enable('a', false);
   assert.equal(plugins.any(), false);
   plugins.dispatch(event('RunEnded', { status: 'completed' }));
