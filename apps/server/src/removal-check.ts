@@ -911,6 +911,8 @@ function placeOf(
     if (!context.cwd) return undefined;
     place = context.cwd;
   }
+  // No real path is this deep; a script that gets there by `cd` after `cd` is somewhere the check cannot tell.
+  if (place.segments.length > 255) return undefined;
   const segments = [...place.segments];
   let root = place;
   for (const segment of text.split('/')) {

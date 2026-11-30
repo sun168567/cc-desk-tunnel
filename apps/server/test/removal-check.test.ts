@@ -183,6 +183,7 @@ const ASK: [string, string][] = [
   ['too deep in bash', bash(`${'eval '.repeat(9)}rm -rf ~`)],
   // Nested past what the check reads, or past what it can: asked about as unchecked, never let through.
   ['server defaults nested deep', `ssh device-bash <<SH\nrm -rf ${'${a:-'.repeat(20000)}~\nSH`],
+  ['deep cd then a glob', bash(`${'cd x; '.repeat(300)}rm -rf *`)],
   ['cmd do do do', bare(`"${'do '.repeat(20000)}rd /s /q C:\\"`)],
 ];
 
@@ -376,6 +377,7 @@ test('reads a long script quickly', () => {
     [' a[', (text: string) => `ssh device ls; ${text}`],
     [';a[', bash],
     [' eval ', bash],
+    ['cd x ', bash],
   ] as const) {
     // Sixteen times as long takes about sixteen times as long, not hundreds of times, on a slow machine too.
     // The fastest of three, as a busy machine makes single runs vary threefold.
