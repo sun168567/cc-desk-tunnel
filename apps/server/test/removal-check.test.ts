@@ -181,6 +181,9 @@ const ASK: [string, string][] = [
   // Nested deeper than the check reads, with a removal in it.
   ['too deep', bare(`"${'cmd /c '.repeat(8)}rd /s /q C:\\"`)],
   ['too deep in bash', bash(`${'eval '.repeat(9)}rm -rf ~`)],
+  // Nested past what the check reads, or past what it can: asked about as unchecked, never let through.
+  ['server defaults nested deep', `ssh device-bash <<SH\nrm -rf ${'${a:-'.repeat(20000)}~\nSH`],
+  ['cmd do do do', bare(`"${'do '.repeat(20000)}rd /s /q C:\\"`)],
 ];
 
 // Commands that must pass: removals in the project and in temporary folders, text that only mentions a removal, and
@@ -374,9 +377,16 @@ test('reads a long script quickly', () => {
     [';a[', bash],
     [' eval ', bash],
   ] as const) {
-    const begin = performance.now();
-    deviceRemoval(wrap(unit.repeat(Math.ceil(80_000 / unit.length))), PROJECT);
-    assert.ok(performance.now() - begin < 500, `${unit}: ${performance.now() - begin}ms`);
+    // Four times as long takes about four times as long, on a slow machine too.
+    const time = (length: number) => {
+      const begin = performance.now();
+      deviceRemoval(wrap(unit.repeat(Math.ceil(length / unit.length))), PROJECT);
+      return performance.now() - begin;
+    };
+    time(20_000);
+    const short = time(20_000);
+    const long = time(80_000);
+    assert.ok(long < short * 8 + 50, `${unit}: ${short}ms, then ${long}ms`);
   }
   for (const deep of [
     '$('.repeat(3000),

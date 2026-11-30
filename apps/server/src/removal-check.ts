@@ -72,7 +72,13 @@ const UNKNOWN = '\uE004';
 export function deviceRemoval(command: string, projectPath?: string): Removal | undefined {
   const project = projectPath ? placeOf(projectPath.replace(/\\/g, '/'), 'sh', {}) : undefined;
   const projectPlace = project && project !== 'other' ? project : undefined;
-  return serverScript(command, projectPlace, 0);
+  // A command the check fails on is one it could not read: asked about when it names a removal, as one nested too
+  // deep, so that a fault here never lets a removal through.
+  try {
+    return serverScript(command, projectPlace, 0);
+  } catch {
+    return unchecked(command, 'device');
+  }
 }
 
 // Variables the server's shell has set whatever the command, and those the command sets; the rest it expands to
@@ -134,7 +140,9 @@ function serverText(word: Word, assigned: Set<string>) {
     .join('');
 }
 // A here-document whose delimiter is not quoted, as the server's shell expands it.
-function serverExpand(body: string, assigned: Set<string>) {
+function serverExpand(body: string, assigned: Set<string>, depth = 0): string {
+  // Defaults nested deeper than the check reads leave it unable to tell (see `deviceRemoval`).
+  if (depth > DEPTH) throw new RangeError('nested too deep');
   let text = '';
   for (let i = 0; i < body.length; i++) {
     const c = body[i];
@@ -153,7 +161,7 @@ function serverExpand(body: string, assigned: Set<string>) {
       const value = serverVariable(name, assigned);
       // `${X:-dist}` and `${X=dist}` give a variable the server has not set its default.
       const fallback = /^:?[-=](.*)$/s.exec(inside.slice(inside.indexOf(name) + name.length));
-      text += value === '' && fallback ? serverExpand(fallback[1]!, assigned) : value;
+      text += value === '' && fallback ? serverExpand(fallback[1]!, assigned, depth + 1) : value;
       i = end < 0 ? body.length : end;
     } else if (c === '$' && /[A-Za-z_0-9@*#?$!-]/.test(body[i + 1] ?? '')) {
       const name = /^([A-Za-z_]\w*|[0-9@*#?$!-])/.exec(body.slice(i + 1))![1];
@@ -781,6 +789,23 @@ function psRemoval(args: Word[], context: Context): Removal | undefined {
 }
 
 function cmdCommand(words: Word[], context: Context): Removal | undefined {
+  // The command after `do` or `else`, and after the condition of `if`, however many come before it.
+  let from = 0;
+  for (;;) {
+    const name = commandName(words[from] ?? []);
+    if (name === 'do' || name === 'else') from++;
+    else if (name === 'if') {
+      let at = from + 1;
+      const is = (value: string) => (literal(words[at] ?? []) ?? '').toLowerCase() === value;
+      if (is('/i')) at++;
+      if (is('not')) at++;
+      if (is('exist') || is('defined') || is('errorlevel') || is('cmdextversion')) at += 2;
+      else if ((words[at] ?? []).some((part) => 'text' in part && part.text.includes('=='))) at++;
+      else at += 3;
+      from = at;
+    } else break;
+  }
+  if (from) words = words.slice(from);
   // `@` before a command, and switches written on to its name, as in `rd/s/q`.
   const head = literal(words[0] ?? [])?.replace(/^@+/, '');
   const glued = head !== undefined ? /^([a-z]+)(\/.*)$/i.exec(head) : null;
@@ -792,18 +817,6 @@ function cmdCommand(words: Word[], context: Context): Removal | undefined {
     ];
   const name = commandName(words[0] ?? []);
   const args = words.slice(1);
-  // The command after `do` or `else`, and after the condition of `if`.
-  if (name === 'do' || name === 'else') return cmdCommand(args, context);
-  if (name === 'if') {
-    let at = 0;
-    const is = (value: string) => (literal(args[at] ?? []) ?? '').toLowerCase() === value;
-    if (is('/i')) at++;
-    if (is('not')) at++;
-    if (is('exist') || is('defined') || is('errorlevel') || is('cmdextversion')) at += 2;
-    else if ((args[at] ?? []).some((part) => 'text' in part && part.text.includes('=='))) at++;
-    else at += 3;
-    return cmdCommand(args.slice(at), context);
-  }
   if (['rd', 'rmdir', 'del', 'erase'].includes(name)) {
     for (const word of args) {
       const text = wordText(word, 'cmd', context);
