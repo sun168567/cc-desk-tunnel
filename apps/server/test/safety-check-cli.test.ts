@@ -38,7 +38,7 @@ function bundledCli() {
 const cli = bundledCli();
 // `ssh` reads the system user's own configuration, whatever HOME says, which on a machine of the service's can reach
 // the user's computers. Every test here runs a stand-in that only keeps what it is sent, so that a removal the check
-// misses goes nowhere.
+// misses goes nowhere; and the removal is `rm ~`, which removes no folder even where it runs.
 function standIn(home: string) {
   mkdirSync(join(home, 'bin'), { recursive: true });
   const sent = join(home, 'ssh.log');
@@ -150,7 +150,7 @@ for (const [permissionMode, disabled] of [
       const sessionId = randomUUID();
       // Bypassing permissions, a command the hook passes runs, so there is none.
       const commands = [
-        "ssh device-bash <<'SH'\nrm -rf ~\nSH",
+        "ssh device-bash <<'SH'\nrm ~\nSH",
         ...(permissionMode === 'default'
           ? ["ssh device-bash <<'SH'\ncd /home/alex/app && rm -rf dist\nSH"]
           : []),
@@ -191,7 +191,7 @@ for (const [permissionMode, disabled] of [
           },
         );
         assert.equal(asked.length, commands.length, JSON.stringify(asked));
-        assert.doesNotMatch(ssh.sent(), /rm -rf ~/);
+        assert.doesNotMatch(ssh.sent(), /rm ~/);
         // The setting is read: the user's own hook did not run.
         if (disabled) assert.ok(!existsSync(ownHook));
         assert.equal(asked[0]!.safetyCheck, true);
@@ -231,10 +231,7 @@ test(
       undefined,
       '/home/alex/app',
     );
-    const commands = [
-      "ssh device-bash <<'SH'\nls dist\nSH",
-      "ssh device-bash <<'SH'\nrm -rf ~\nSH",
-    ];
+    const commands = ["ssh device-bash <<'SH'\nls dist\nSH", "ssh device-bash <<'SH'\nrm ~\nSH"];
     const model = await scriptedModel((request) => {
       const command = commands[turns(request)];
       return command ? [{ tool: 'Bash', input: { command } }] : [{ text: '好了。' }];
@@ -254,7 +251,7 @@ test(
         },
       ).catch(() => {});
       assert.match(ssh.sent(), /ls dist/);
-      assert.doesNotMatch(ssh.sent(), /rm -rf/);
+      assert.doesNotMatch(ssh.sent(), /rm ~/);
     } finally {
       await model.close();
       rmSync(home, { recursive: true, force: true });
@@ -278,7 +275,7 @@ test(
         return [{ tool: 'Bash', input: { command: "ssh device-bash <<'SH'\nls dist\nSH" } }];
       if (turns(request) > 0) return [{ text: '好了。' }];
       return subagent
-        ? [{ tool: 'Bash', input: { command: "ssh device-bash <<'SH'\nrm -rf ~\nSH" } }]
+        ? [{ tool: 'Bash', input: { command: "ssh device-bash <<'SH'\nrm ~\nSH" } }]
         : [
             {
               tool: 'Agent',
@@ -322,7 +319,7 @@ test(
       );
       assert.equal(asked.length, 1, JSON.stringify(asked));
       assert.equal(asked[0]!.safetyCheck, true);
-      assert.doesNotMatch(ssh.sent(), /rm -rf/);
+      assert.doesNotMatch(ssh.sent(), /rm ~/);
       assert.match(ssh.sent(), /ls dist/);
     } finally {
       await model.close();
