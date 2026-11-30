@@ -36,6 +36,22 @@ function bundledCli() {
   }
 }
 const cli = bundledCli();
+// `ssh` reads the system user's own configuration, whatever HOME says, which on a machine of the service's can reach
+// the user's computers. Every test here runs a stand-in that only keeps what it is sent, so that a removal the check
+// misses goes nowhere.
+function standIn(home: string) {
+  mkdirSync(join(home, 'bin'), { recursive: true });
+  const sent = join(home, 'ssh.log');
+  writeFileSync(
+    join(home, 'bin', 'ssh'),
+    `#!/bin/sh\necho "ssh $*" >> '${sent}'\ncat >> '${sent}'\n`,
+  );
+  chmodSync(join(home, 'bin', 'ssh'), 0o755);
+  return {
+    PATH: `${join(home, 'bin')}:${process.env.PATH}`,
+    sent: () => (existsSync(sent) ? readFileSync(sent, 'utf8') : ''),
+  };
+}
 const skip =
   process.platform === 'win32'
     ? 'the native adapter runs on Linux'
@@ -115,6 +131,7 @@ for (const [permissionMode, disabled] of [
     { skip },
     async () => {
       const home = mkdtempSync(join(tmpdir(), 'safety-cli-'));
+      const ssh = standIn(home);
       const ownHook = join(home, 'own-hook-ran');
       if (disabled) {
         mkdirSync(join(home, '.claude'));
@@ -151,7 +168,7 @@ for (const [permissionMode, disabled] of [
           {
             executable: cli!,
             model: 'claude-sonnet-5-5',
-            environment: scriptedEnvironment(model.url, home),
+            environment: { ...scriptedEnvironment(model.url, home), PATH: ssh.PATH },
           },
           {
             sessionId,
@@ -174,6 +191,7 @@ for (const [permissionMode, disabled] of [
           },
         );
         assert.equal(asked.length, commands.length, JSON.stringify(asked));
+        assert.doesNotMatch(ssh.sent(), /rm -rf ~/);
         // The setting is read: the user's own hook did not run.
         if (disabled) assert.ok(!existsSync(ownHook));
         assert.equal(asked[0]!.safetyCheck, true);
@@ -199,12 +217,9 @@ test(
   async () => {
     const home = mkdtempSync(join(tmpdir(), 'safety-cli-'));
     mkdirSync(join(home, '.claude'));
-    mkdirSync(join(home, 'bin'));
+    const ssh = standIn(home);
     const user = join(home, '.claude', 'settings.json');
     writeFileSync(user, JSON.stringify({ disableAllHooks: true }));
-    const sent = join(home, 'ssh.log');
-    writeFileSync(join(home, 'bin', 'ssh'), `#!/bin/sh\ncat >> '${sent}'\n`);
-    chmodSync(join(home, 'bin', 'ssh'), 0o755);
     const settings = join(home, 'terminal.json');
     terminalSettings(
       settings,
@@ -234,13 +249,81 @@ test(
           env: {
             ...process.env,
             ...scriptedEnvironment(model.url, home),
-            PATH: `${join(home, 'bin')}:${process.env.PATH}`,
+            PATH: ssh.PATH,
           },
         },
       ).catch(() => {});
-      const got = existsSync(sent) ? readFileSync(sent, 'utf8') : '';
-      assert.match(got, /ls dist/);
-      assert.doesNotMatch(got, /rm -rf/);
+      assert.match(ssh.sent(), /ls dist/);
+      assert.doesNotMatch(ssh.sent(), /rm -rf/);
+    } finally {
+      await model.close();
+      rmSync(home, { recursive: true, force: true });
+    }
+  },
+);
+
+// A subagent's commands pass the same check: the hook the service gives the CLI runs for them too.
+test(
+  "a subagent's removal on one of the user's computers is asked about as well",
+  { skip },
+  async () => {
+    const home = mkdtempSync(join(tmpdir(), 'safety-cli-'));
+    const ssh = standIn(home);
+    const sessionId = randomUUID();
+    const model = await scriptedModel((request) => {
+      if (!request.tools?.length) return [{ text: '好了。' }];
+      const subagent = JSON.stringify(request.messages?.[0] ?? '').includes('清理子任务');
+      // After the removal is turned down, a command that removes nothing reaches the stand-in.
+      if (subagent && turns(request) === 1)
+        return [{ tool: 'Bash', input: { command: "ssh device-bash <<'SH'\nls dist\nSH" } }];
+      if (turns(request) > 0) return [{ text: '好了。' }];
+      return subagent
+        ? [{ tool: 'Bash', input: { command: "ssh device-bash <<'SH'\nrm -rf ~\nSH" } }]
+        : [
+            {
+              tool: 'Agent',
+              input: {
+                description: '清理',
+                prompt: '清理子任务',
+                subagent_type: 'general-purpose',
+              },
+            },
+          ];
+    });
+    const asked: { kind: string; reason?: string; safetyCheck?: boolean }[] = [];
+    const input = new NativeInput(sessionId, () => {});
+    input.submit(randomUUID(), '清理一下。');
+    try {
+      await runClaude(
+        {
+          executable: cli!,
+          model: 'claude-sonnet-5-5',
+          environment: { ...scriptedEnvironment(model.url, home), PATH: ssh.PATH },
+        },
+        {
+          sessionId,
+          nativeRoot: sessionId,
+          projectPath: '/home/alex/app',
+          execution: { platform: 'linux', shells: ['bash'] },
+          permissionMode: 'bypassPermissions',
+          input,
+          dataDir: join(home, 'data'),
+          resume: false,
+          signal: new AbortController().signal,
+          emit: () => {},
+          approve: async (_toolId, kind, why) => {
+            asked.push({ kind, ...why });
+            return { allowed: false };
+          },
+          waiting: () => {},
+          turnEnded: () => {},
+          controls: {},
+        },
+      );
+      assert.equal(asked.length, 1, JSON.stringify(asked));
+      assert.equal(asked[0]!.safetyCheck, true);
+      assert.doesNotMatch(ssh.sent(), /rm -rf/);
+      assert.match(ssh.sent(), /ls dist/);
     } finally {
       await model.close();
       rmSync(home, { recursive: true, force: true });
