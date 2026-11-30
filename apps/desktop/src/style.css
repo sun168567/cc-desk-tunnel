@@ -1002,6 +1002,15 @@ dialog:has(.release-notes) {
   color: var(--faint);
   font-size: 11.5px;
 }
+.session-muted {
+  display: inline-flex;
+  flex: none;
+  color: var(--faint);
+}
+.session-muted svg {
+  width: 13px;
+  height: 13px;
+}
 .row-action {
   width: 24px;
   height: 26px;
@@ -1101,6 +1110,23 @@ dialog:has(.release-notes) {
   background: none;
   color: var(--accent);
   font-size: 12px;
+}
+.notice-row {
+  display: flex;
+  align-items: center;
+}
+.notice-mute {
+  flex: none;
+  visibility: hidden;
+}
+.notice-row:hover .notice-mute,
+.notice-row:focus-within .notice-mute {
+  visibility: visible;
+}
+@media (hover: none) {
+  .notice-mute {
+    visibility: visible;
+  }
 }
 .notice {
   display: grid;
@@ -4908,10 +4934,11 @@ dialog:has(.ccdt-dialog) {
   width: 240px;
   max-width: 50vw;
 }
-.plugin-events {
+.plugin-event-actions {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 12px;
 }
 .plugin-log-head {
   display: flex;

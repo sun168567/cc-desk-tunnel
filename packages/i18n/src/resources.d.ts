@@ -2411,6 +2411,7 @@ export type Resources = {
       disconnected: '连接中断';
       scheduleNotSent: '定时任务未发出';
       scheduleOutcome: '{{name}}：{{text}}';
+      mute: '此会话免打扰';
     };
     bar: {
       account: '账号 · {{name}}';
@@ -2435,6 +2436,7 @@ export type Resources = {
       signedOut: '未登录';
       accountUnnamed: '账号';
       simulation: '离线模拟';
+      mute: '免打扰此会话';
     };
     sessionActionsOf: '会话操作 · {{title}}';
     quota: {
@@ -2444,6 +2446,9 @@ export type Resources = {
     title: {
       usage: '订阅用量';
     };
+    mute: '免打扰';
+    unmute: '取消免打扰';
+    muted: '已设免打扰';
   };
   schedules: {
     file: {
@@ -3524,7 +3529,7 @@ export type Resources = {
       };
       notifications: {
         name: '通知';
-        words: '提醒 完成 失败 审批 提问 定时任务 连接 提示音';
+        words: '提醒 完成 失败 审批 提问 定时任务 连接 提示音 免打扰 推送 插件 手机';
       };
       shortcuts: {
         name: '快捷键';
@@ -3603,7 +3608,7 @@ export type Resources = {
         detail: '与服务的连接意外断开';
       };
       heading: '通知';
-      intro: '窗口收在托盘或不在前台时，用系统通知提醒需要你知道的事；点通知回到对应的会话。正在看的会话不会重复提醒。';
+      intro: '窗口不在前台时，用系统通知提醒需要你知道的事，点通知回到对应会话；插件还能推送到手机。正在看的会话两边都不提醒。';
       enabled: '开启通知';
       enabledDetail: '关闭后既不弹出系统通知，也不记入通知列表';
       sound: '提示音';
@@ -3612,6 +3617,21 @@ export type Resources = {
       testTitle: '测试通知';
       testBody: '通知工作正常。';
       test: '发送一条测试通知';
+      here: '本机提醒';
+      push: {
+        heading: '推送到手机等设备';
+        intro: '由服务端的插件推送，所有设备共用。';
+        none: '还没有推送插件。插件能把审批、提问和完成推送到手机。';
+        manage: '管理插件';
+        events: '推送：{{events}}';
+        noEvents: '事件都已关闭';
+      };
+      muted: {
+        heading: '免打扰的会话';
+        intro: '这些会话在所有设备上都不提醒、不推送。';
+        none: '没有。可在会话菜单里设为免打扰。';
+        unmute: '取消免打扰';
+      };
     };
     simulation: {
       cli: '离线模拟没有 Claude Code 设置；连接远程代理后在这里修改。';
@@ -3839,9 +3859,8 @@ export type Resources = {
       unset: '未设置';
       clearValue: '清除';
       try: {
-        heading: '试跑';
-        intro: '用示例事件运行插件的命令，和事件真的发生时一样。';
         running: '正在运行…';
+        button: '试跑';
       };
       log: {
         heading: '日志';
@@ -3868,6 +3887,11 @@ export type Resources = {
         RunEnded: '一轮结束';
         DeviceOnline: '电脑上线';
         DeviceOffline: '电脑下线';
+      };
+      events: {
+        heading: '事件';
+        intro: '关掉的事件不再运行插件。试跑用示例事件运行一次，和事件真的发生时一样。';
+        on: '{{event}}时运行';
       };
     };
     proxy: {
@@ -5548,6 +5572,7 @@ export type Messages = {
   'nav:notice.disconnected': Record<string, never>;
   'nav:notice.scheduleNotSent': Record<string, never>;
   'nav:notice.scheduleOutcome': { name: Value; text: Value };
+  'nav:notice.mute': Record<string, never>;
   'nav:bar.account': { name: Value };
   'nav:bar.signIn': Record<string, never>;
   'nav:bar.accountQuota': Record<string, never>;
@@ -5570,10 +5595,14 @@ export type Messages = {
   'nav:bar.signedOut': Record<string, never>;
   'nav:bar.accountUnnamed': Record<string, never>;
   'nav:bar.simulation': Record<string, never>;
+  'nav:bar.mute': Record<string, never>;
   'nav:sessionActionsOf': { title: Value };
   'nav:quota.signedOut': Record<string, never>;
   'nav:quota.afterSession': Record<string, never>;
   'nav:title.usage': Record<string, never>;
+  'nav:mute': Record<string, never>;
+  'nav:unmute': Record<string, never>;
+  'nav:muted': Record<string, never>;
   'schedules:file.key': Record<string, never>;
   'schedules:file.guide.intro': Record<string, never>;
   'schedules:file.guide.reload': Record<string, never>;
@@ -6411,6 +6440,17 @@ export type Messages = {
   'settings:notify.testTitle': Record<string, never>;
   'settings:notify.testBody': Record<string, never>;
   'settings:notify.test': Record<string, never>;
+  'settings:notify.here': Record<string, never>;
+  'settings:notify.push.heading': Record<string, never>;
+  'settings:notify.push.intro': Record<string, never>;
+  'settings:notify.push.none': Record<string, never>;
+  'settings:notify.push.manage': Record<string, never>;
+  'settings:notify.push.events': { events: Value };
+  'settings:notify.push.noEvents': Record<string, never>;
+  'settings:notify.muted.heading': Record<string, never>;
+  'settings:notify.muted.intro': Record<string, never>;
+  'settings:notify.muted.none': Record<string, never>;
+  'settings:notify.muted.unmute': Record<string, never>;
   'settings:simulation.cli': Record<string, never>;
   'settings:simulation.instructions': Record<string, never>;
   'settings:theme.heading': Record<string, never>;
@@ -6597,9 +6637,8 @@ export type Messages = {
   'settings:plugins.secretSet': Record<string, never>;
   'settings:plugins.unset': Record<string, never>;
   'settings:plugins.clearValue': Record<string, never>;
-  'settings:plugins.try.heading': Record<string, never>;
-  'settings:plugins.try.intro': Record<string, never>;
   'settings:plugins.try.running': Record<string, never>;
+  'settings:plugins.try.button': Record<string, never>;
   'settings:plugins.log.heading': Record<string, never>;
   'settings:plugins.log.empty': Record<string, never>;
   'settings:plugins.log.refresh': Record<string, never>;
@@ -6620,6 +6659,9 @@ export type Messages = {
   'settings:plugins.event.RunEnded': Record<string, never>;
   'settings:plugins.event.DeviceOnline': Record<string, never>;
   'settings:plugins.event.DeviceOffline': Record<string, never>;
+  'settings:plugins.events.heading': Record<string, never>;
+  'settings:plugins.events.intro': Record<string, never>;
+  'settings:plugins.events.on': { event: Value };
   'settings:proxy.domainFirst': Record<string, never>;
   'settings:proxy.pathFirst': Record<string, never>;
   'settings:proxy.upstreamForm': Record<string, never>;

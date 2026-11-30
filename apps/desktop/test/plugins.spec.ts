@@ -113,7 +113,7 @@ test('a plugin put in place is listed and set from what it declares, tried, and 
   await card.getByRole('switch', { name: '安静', exact: true }).click();
   await expect(card.getByRole('switch', { name: '安静', exact: true })).toBeChecked();
 
-  await card.getByRole('button', { name: '一轮结束', exact: true }).click();
+  await card.getByRole('button', { name: '试跑', exact: true }).click();
   const run = card.locator('.plugin-log li').first();
   await expect(run).toContainText('一轮结束');
   await expect(run).toContainText('试跑');
@@ -128,6 +128,24 @@ test('a plugin put in place is listed and set from what it declares, tried, and 
   await open.click();
   await expect(card.getByLabel('格式', { exact: true })).toHaveValue('text');
   await expect(card.getByLabel('重试次数', { exact: true })).toHaveValue('2');
+
+  // An event of it switched off; the notifications page lists it among what pushes, and says so.
+  const onEnd = card.getByRole('switch', { name: '一轮结束时运行', exact: true });
+  await onEnd.click();
+  await expect(onEnd).not.toBeChecked();
+  await page.getByRole('button', { name: '通知', exact: true }).click();
+  const pushing = page.locator('.setting-row', { hasText: '事件都已关闭' });
+  await expect(pushing).toContainText('通知');
+  await expect(page.getByText('没有。可在会话菜单里设为免打扰。')).toBeVisible();
+  await page.getByRole('button', { name: '管理插件', exact: true }).click();
+  await card.getByRole('button', { name: /通知/ }).click();
+  await onEnd.click();
+  await expect(onEnd).toBeChecked();
+  await page.getByRole('button', { name: '通知', exact: true }).click();
+  await expect(page.locator('.setting-row', { hasText: '推送：一轮结束' })).toBeVisible();
+  await page.getByRole('button', { name: '管理插件', exact: true }).scrollIntoViewIfNeeded();
+  await page.screenshot({ path: resolve(shots, 'notifications.png'), fullPage: true });
+  await page.getByRole('button', { name: '插件', exact: true }).click();
 
   // On a phone's width nothing is wider than the page.
   await page.setViewportSize({ width: 360, height: 780 });

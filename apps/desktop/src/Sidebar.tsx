@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
+  BellOff,
   ChevronDown,
   ChevronRight,
   Ellipsis,
@@ -289,6 +290,16 @@ export default function Sidebar({
       >
         <button type="button" className="session-select" onClick={() => select(session.id)}>
           <strong>{session.title}</strong>
+          {session.muted && (
+            <span
+              className="session-muted"
+              role="img"
+              aria-label={t('nav:muted')}
+              title={t('nav:muted')}
+            >
+              <BellOff />
+            </span>
+          )}
           {session.activeRun && (
             <span className={`running-dot${breathing(session.activeRun) ? ' breathing' : ''}`} />
           )}

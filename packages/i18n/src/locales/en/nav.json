@@ -83,7 +83,8 @@
     "failedBody": "{{title}}: {{error}}",
     "disconnected": "Connection lost",
     "scheduleNotSent": "Scheduled task not sent",
-    "scheduleOutcome": "{{name}}: {{text}}"
+    "scheduleOutcome": "{{name}}: {{text}}",
+    "mute": "Mute this session"
   },
   "bar": {
     "account": "Account · {{name}}",
@@ -107,7 +108,8 @@
     "homepage": "Project homepage",
     "signedOut": "Not signed in",
     "accountUnnamed": "Account",
-    "simulation": "Offline simulation"
+    "simulation": "Offline simulation",
+    "mute": "Mute this session"
   },
   "sessionActionsOf": "Session actions · {{title}}",
   "quota": {
@@ -116,5 +118,8 @@
   },
   "title": {
     "usage": "Plan usage"
-  }
+  },
+  "mute": "Mute",
+  "unmute": "Unmute",
+  "muted": "Muted"
 }

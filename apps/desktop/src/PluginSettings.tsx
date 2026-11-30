@@ -16,7 +16,7 @@ import { IconButton, Page, Row, SettingText, Switch } from './ui.tsx';
 const failureOf = (t: T, error: unknown) =>
   error instanceof Error ? error.message : t('settings:saveFailed');
 // An event as the page names it: one of the service's in the window's words, another as the plugin wrote it.
-const eventName = (t: T, name: string) =>
+export const pluginEventName = (t: T, name: string) =>
   (pluginEvents as readonly string[]).includes(name)
     ? t(`settings:plugins.event.${name as PluginEvent}`)
     : name;
@@ -159,6 +159,14 @@ function PluginDetails({ client, plugin }: { client: ProxyClient; plugin: Plugin
   async function save(key: string, value: PluginValue | null) {
     await client.request({ type: 'plugin.configure', id, values: { [key]: value } });
   }
+  async function switchEvent(event: string, enabled: boolean) {
+    setFailure(null);
+    try {
+      await client.request({ type: 'plugin.enable', id, enabled, event });
+    } catch (error) {
+      setFailure(failureOf(t, error));
+    }
+  }
   const options = Object.entries(plugin.options);
   return (
     <div className="plugin-body">
@@ -186,19 +194,29 @@ function PluginDetails({ client, plugin }: { client: ProxyClient; plugin: Plugin
       )}
       {plugin.events.length > 0 && (
         <>
-          <h3 className="plugin-heading">{t('settings:plugins.try.heading')}</h3>
-          <p className="muted plugin-note">{t('settings:plugins.try.intro')}</p>
-          <div className="plugin-events">
+          <h3 className="plugin-heading">{t('settings:plugins.events.heading')}</h3>
+          <p className="muted plugin-note">{t('settings:plugins.events.intro')}</p>
+          <div className="settings-list">
             {plugin.events.map((event) => (
-              <button
-                key={event}
-                type="button"
-                className="button secondary"
-                disabled={trying !== undefined}
-                onClick={() => void attempt(event)}
-              >
-                {trying === event ? t('settings:plugins.try.running') : eventName(t, event)}
-              </button>
+              <Row key={event} title={pluginEventName(t, event)}>
+                <span className="plugin-event-actions">
+                  <button
+                    type="button"
+                    className="button secondary"
+                    disabled={trying !== undefined}
+                    onClick={() => void attempt(event)}
+                  >
+                    {trying === event
+                      ? t('settings:plugins.try.running')
+                      : t('settings:plugins.try.button')}
+                  </button>
+                  <Switch
+                    label={t('settings:plugins.events.on', { event: pluginEventName(t, event) })}
+                    checked={!plugin.off.includes(event)}
+                    onChange={(enabled) => void switchEvent(event, enabled)}
+                  />
+                </span>
+              </Row>
             ))}
           </div>
         </>
@@ -225,7 +243,7 @@ function PluginDetails({ client, plugin }: { client: ProxyClient; plugin: Plugin
             <li key={`${run.at}:${index}`}>
               <div className="plugin-log-line">
                 <span className="muted">{timeOf(t, run.at)}</span>
-                <span>{eventName(t, run.event)}</span>
+                <span>{pluginEventName(t, run.event)}</span>
                 {run.trial && <span className="badge">{t('settings:plugins.log.trial')}</span>}
                 <span className={run.result === 'ok' ? 'plugin-ok' : 'plugin-bad'}>
                   {run.result === 'failed' && run.exitCode !== undefined
