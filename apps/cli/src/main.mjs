@@ -9,7 +9,7 @@ import { Service, proxyFor } from './connection.mjs';
 import { readKeys } from './keys.mjs';
 import { pad, pick } from './picker.mjs';
 import { choices, entries, parse, readRemote, save, shown } from './settings.mjs';
-import { discard, protect, reveal } from './secret.mjs';
+import { discard, protect, revealLater } from './secret.mjs';
 import { bundled, desktop, releasePage, version } from './runtime.mjs';
 import { relay } from './terminal.mjs';
 import { markOnline, onlineAt, stayOnline } from './online.mjs';
@@ -175,9 +175,17 @@ async function target(config, values) {
   return server;
 }
 
+// The token, as a promise: reading it back from the system's store takes a while (half a second through DPAPI on
+// Windows), which the connection to the service is made in. A service with no token kept is told at once.
 function credentials(server) {
-  const token = process.env.CCDT_TOKEN || reveal(server.url, server.token);
-  if (!token) throw new Error(t('cli:server.noToken'));
+  if (process.env.CCDT_TOKEN) return Promise.resolve(process.env.CCDT_TOKEN);
+  if (!server.token) throw new Error(t('cli:server.noToken'));
+  const token = revealLater(server.url, server.token).then((token) => {
+    if (!token) throw new Error(t('cli:server.noToken'));
+    return token;
+  });
+  // Told by whoever waits on it; meanwhile a failure is no unhandled rejection, which would end ccdt.
+  token.catch(() => {});
   return token;
 }
 
@@ -309,7 +317,7 @@ const DESKTOP_UPGRADE = (next) =>
 
 async function upgrade(config, values) {
   const server = await target(config, values);
-  const token = credentials(server);
+  const token = await credentials(server);
   let current;
   try {
     const service = await signIn(config, values);

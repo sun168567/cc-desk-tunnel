@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 
 const SERVICE = 'CC Desk Tunnel CLI';
 // A store that waits on something, such as a dialog to unlock it, is given up after a while.
@@ -10,6 +10,19 @@ const run = (file, args, input) =>
     timeout: 15000,
     stdio: ['pipe', 'pipe', 'ignore'],
   });
+// The same, leaving ccdt free meanwhile: the connection to the service is made while the token is read.
+const runLater = (file, args, input) =>
+  new Promise((resolve, reject) => {
+    const child = execFile(
+      file,
+      args,
+      { encoding: 'utf8', windowsHide: true, timeout: 15000 },
+      (error, stdout) => (error ? reject(error) : resolve(stdout)),
+    );
+    // A program that reads none of its input may be gone before it is written: what it says is what counts.
+    child.stdin?.on('error', () => {});
+    child.stdin?.end(input ?? '');
+  });
 const has = (file) => {
   try {
     run(process.platform === 'win32' ? 'where.exe' : 'which', [file]);
@@ -18,18 +31,22 @@ const has = (file) => {
     return false;
   }
 };
-const dpapi = (method, value) =>
-  run(
-    'powershell.exe',
-    [
-      '-NoLogo',
-      '-NoProfile',
-      '-NonInteractive',
-      '-Command',
-      `Add-Type -AssemblyName System.Security; $v = [Convert]::FromBase64String([Console]::In.ReadToEnd().Trim()); [Convert]::ToBase64String([Security.Cryptography.ProtectedData]::${method}($v, $null, 'CurrentUser'))`,
-    ],
-    value,
-  ).trim();
+// DPAPI is reached through Windows PowerShell, which takes about half a second to start.
+const dpapiCall = (method, value) => ({
+  file: 'powershell.exe',
+  args: [
+    '-NoLogo',
+    '-NoProfile',
+    '-NonInteractive',
+    '-Command',
+    `Add-Type -AssemblyName System.Security; $v = [Convert]::FromBase64String([Console]::In.ReadToEnd().Trim()); [Convert]::ToBase64String([Security.Cryptography.ProtectedData]::${method}($v, $null, 'CurrentUser'))`,
+  ],
+  input: value,
+});
+const dpapi = (method, value) => {
+  const { file, args, input } = dpapiCall(method, value);
+  return run(file, args, input).trim();
+};
 
 // The service token, kept the way the system keeps secrets for the current account: DPAPI on Windows, the login
 // keychain on macOS, the Secret Service (GNOME Keyring, KWallet) on Linux. A store that is there may not work: the
@@ -56,16 +73,42 @@ function store(server, token, platform) {
   return { store: 'secret-service' };
 }
 
+// What reads a kept token back: the program to run, and how to take the token from what it says.
+function revealing(server, kept) {
+  if (kept.store === 'dpapi')
+    return {
+      ...dpapiCall('Unprotect', kept.data),
+      read: (out) => Buffer.from(out.trim(), 'base64').toString('utf8'),
+    };
+  const read = (out) => out.trim();
+  if (kept.store === 'keychain')
+    return {
+      file: 'security',
+      args: ['find-generic-password', '-s', SERVICE, '-a', server, '-w'],
+      read,
+    };
+  if (kept.store === 'secret-service')
+    return { file: 'secret-tool', args: ['lookup', 'service', SERVICE, 'server', server], read };
+  return undefined;
+}
+
 export function reveal(server, kept) {
   if (!kept) return undefined;
+  if (kept.store === 'file') return kept.data;
   try {
-    if (kept.store === 'dpapi')
-      return Buffer.from(dpapi('Unprotect', kept.data), 'base64').toString('utf8');
-    if (kept.store === 'keychain')
-      return run('security', ['find-generic-password', '-s', SERVICE, '-a', server, '-w']).trim();
-    if (kept.store === 'secret-service')
-      return run('secret-tool', ['lookup', 'service', SERVICE, 'server', server]).trim();
-    if (kept.store === 'file') return kept.data;
+    const call = revealing(server, kept);
+    return call && call.read(run(call.file, call.args, call.input));
+  } catch {}
+  return undefined;
+}
+
+// `reveal`, without holding ccdt up while the system's store answers.
+export async function revealLater(server, kept) {
+  if (!kept) return undefined;
+  if (kept.store === 'file') return kept.data;
+  try {
+    const call = revealing(server, kept);
+    return call && call.read(await runLater(call.file, call.args, call.input));
   } catch {}
   return undefined;
 }

@@ -76,20 +76,33 @@ export class Service extends EventEmitter {
     this.ended = false;
     this.closed = new Promise((resolve) => (this.resolveClosed = resolve));
   }
+  // `token` may still be on its way (a promise): the connection is made meanwhile, and signed in once it is there.
   open(token, deviceId) {
     this.deviceId = deviceId;
     const socket = (this.socket = new WebSocket(this.bridge.url));
+    const signed = Promise.resolve(token);
+    // A token that cannot be read is told when the connection is open, or not at all where it never opens.
+    signed.catch(() => {});
     return new Promise((resolve, reject) => {
       socket.once('open', () => {
-        socket.send(
-          JSON.stringify({
-            type: 'auth',
-            protocolVersion: PROTOCOL_VERSION,
-            token,
-            deviceName: hostname(),
-          }),
+        signed.then(
+          (value) => {
+            if (socket.readyState !== WebSocket.OPEN) return;
+            socket.send(
+              JSON.stringify({
+                type: 'auth',
+                protocolVersion: PROTOCOL_VERSION,
+                token: value,
+                deviceName: hostname(),
+              }),
+            );
+            socket.send(JSON.stringify({ type: 'device', id: deviceId }));
+          },
+          (error) => {
+            reject(error);
+            socket.close();
+          },
         );
-        socket.send(JSON.stringify({ type: 'device', id: deviceId }));
       });
       socket.on('message', (raw) => {
         let message;

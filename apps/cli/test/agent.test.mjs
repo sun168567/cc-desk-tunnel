@@ -79,6 +79,22 @@ async function fixture(t, stepMs = 2) {
   return { connect, run, send, server };
 }
 
+// The token is read from the system's store while the connection is made: given as a promise, it signs in once it
+// comes; one that cannot be read ends the connection with why.
+test('a connection signs in with a token that comes later, and fails with one that cannot be read', async (t) => {
+  const { connect } = await fixture(t);
+  await connect();
+  const { url } = (await connect()).bridge;
+  const later = new Service();
+  later.bridge = { url, close: async () => {} };
+  await later.open(new Promise((resolve) => setTimeout(() => resolve(token), 200)), randomUUID());
+  assert.ok(later.connectionId);
+  later.end(false);
+  const unread = new Service();
+  unread.bridge = { url, close: async () => {} };
+  await assert.rejects(unread.open(Promise.reject(new Error('读不到')), randomUUID()), /读不到/);
+});
+
 test('ccdt -p starts a session of this directory, waits for the turn and prints the reply', async (t) => {
   const f = await fixture(t);
   const a = f.run();
