@@ -1,14 +1,18 @@
 import { test, expect } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { PROTOCOL_VERSION } from '@cc-desk-tunnel/protocol';
-import type { Session } from '@cc-desk-tunnel/protocol';
+import type { PermissionMode, Session } from '@cc-desk-tunnel/protocol';
 
-// A call Claude Code's own safety check asks about, in a session that bypasses permissions: the card says why it
-// asks all the same, in Claude Code's words.
-test('an approval asked by a safety check says so, and why, even when permissions are bypassed', async ({
-  page,
-}) => {
+// A call Claude Code's own safety check asks about: the card says why it asks, in Claude Code's words; in the modes
+// that time it, how long until it is denied, and a way to keep it waiting that every window hears of.
+async function opened(
+  page: Page,
+  permissionMode: PermissionMode,
+  asked: Record<string, unknown>,
+  command: string,
+) {
   const now = new Date().toISOString();
   const connectionId = randomUUID();
   const runId = randomUUID();
@@ -18,14 +22,13 @@ test('an approval asked by a safety check says so, and why, even when permission
     title: '安全检查',
     autoTitle: false,
     projectPath: 'D:\\工作\\安全检查',
-    permissionMode: 'bypassPermissions',
+    permissionMode,
     model: null,
     effort: null,
     createdAt: now,
     updatedAt: now,
     activeRun: { id: runId, status: 'awaiting_approval', connectionId, waiting: 'approval' },
   };
-  const reason = 'Dangerous rm operation on statically-unresolvable target: /tmp/pcx/sa/*';
   let sequence = 0;
   const event = (payload: unknown) => ({
     sessionId: session.id,
@@ -41,18 +44,17 @@ test('an approval asked by a safety check says so, and why, even when permission
       type: 'tool.requested',
       toolId: 't1',
       name: 'Bash',
-      input: JSON.stringify(
-        { command: 'mkdir -p /tmp/pcx/sa && cd /tmp/pcx/sa && rm -f *' },
-        null,
-        2,
-      ),
+      input: JSON.stringify({ command }, null, 2),
       target: 'Linux',
     }),
-    event({ type: 'approval.requested', approvalId, toolId: 't1', reason, safetyCheck: true }),
+    event({ type: 'approval.requested', approvalId, toolId: 't1', ...asked }),
     event({ type: 'run.status', status: 'awaiting_approval', connectionId, waiting: 'approval' }),
   ];
+  const commands: Record<string, unknown>[] = [];
+  let send: (value: unknown) => void = () => {};
   await page.routeWebSocket('ws://127.0.0.1:18895/ws', (route) => {
     const reply = (value: unknown) => route.send(JSON.stringify(value));
+    send = reply;
     route.onMessage((raw) => {
       const message = JSON.parse(String(raw));
       if (message.type === 'device') return;
@@ -83,6 +85,7 @@ test('an approval asked by a safety check says so, and why, even when permission
         reply({ type: 'response', requestId: message.requestId, ok: true });
         return;
       }
+      commands.push(message);
       reply({ type: 'response', requestId: message.requestId, ok: true });
     });
   });
@@ -99,10 +102,56 @@ test('an approval asked by a safety check says so, and why, even when permission
     .filter({ hasText: session.title })
     .locator('.session-select')
     .click();
+  return {
+    approvalId,
+    runId,
+    session,
+    commands,
+    push: (payload: unknown) => send({ type: 'session.event', event: event(payload) }),
+  };
+}
+
+test('an approval asked by a safety check says so, and why, even when permissions are bypassed', async ({
+  page,
+}) => {
+  const reason = 'Dangerous rm operation on statically-unresolvable target: /tmp/pcx/sa/*';
+  await opened(
+    page,
+    'bypassPermissions',
+    { reason, safetyCheck: true },
+    'mkdir -p /tmp/pcx/sa && cd /tmp/pcx/sa && rm -f *',
+  );
   const note = page.getByRole('note').filter({ hasText: 'Claude Code 安全拦截' });
   await expect(note).toContainText('绕过时也提醒');
   await expect(note).toContainText(reason);
   await expect(page.getByRole('button', { name: '允许', exact: true })).toBeVisible();
+  // No deadline, no countdown.
+  await expect(page.getByRole('timer')).toHaveCount(0);
   if (process.env.APPROVAL_SHOTS)
     await page.screenshot({ path: resolve(process.env.APPROVAL_SHOTS, '安全检查审批.png') });
+});
+
+test('a timed approval counts down, and keeping it waiting stops that in every window', async ({
+  page,
+}) => {
+  const reason = 'Dangerous rm operation on critical path: ~ (on device-bash)';
+  const deadline = new Date(Date.now() + 100_000).toISOString();
+  const { approvalId, runId, session, commands, push } = await opened(
+    page,
+    'auto',
+    { reason, safetyCheck: true, deadline },
+    "ssh device-bash <<'SH'\nrm -rf ~\nSH",
+  );
+  const timer = page.getByRole('timer');
+  await expect(timer).toContainText(/1:[34]\d 后自动拒绝/);
+  if (process.env.APPROVAL_SHOTS)
+    await page.screenshot({ path: resolve(process.env.APPROVAL_SHOTS, '安全检查倒计时.png') });
+  await timer.getByRole('button', { name: '继续等', exact: true }).click();
+  await expect
+    .poll(() => commands.find((command) => command.type === 'approval.hold'))
+    .toMatchObject({ sessionId: session.id, runId, approvalId });
+  // The service stops the countdown and says so to every window.
+  push({ type: 'approval.held', approvalId });
+  await expect(timer).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '允许', exact: true })).toBeEnabled();
 });

@@ -29,6 +29,11 @@ test('help center: front page, articles, search, links and prompts', async ({ pa
   await expect(page.locator('.help-article-head h1')).toHaveText('审批模式');
   // The mode menu's own modes are pictured.
   await expect(page.locator('.fig-mode')).toHaveCount(4);
+  // So is a safety check's card, with the time left to answer it.
+  const safety = page.locator('.fig-approval', { hasText: 'Claude Code 安全拦截' });
+  await expect(safety.locator('.fig-approval-countdown')).toContainText('1:42 后自动拒绝');
+  await safety.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: resolve(screenshots, 'help-safety-approval.png') });
   // A link in the text goes to another article; back returns.
   await page.locator('.help-related-card', { hasText: '对话技巧' }).click();
   await expect(page.locator('.help-article-head h1')).toHaveText('对话技巧');

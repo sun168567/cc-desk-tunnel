@@ -390,6 +390,7 @@ export type Resources = {
       approval: 'Claude 请求批准：{{tool}} {{input}}';
       approvalSafety: 'Claude 请求批准（Claude Code 安全检查）：{{tool}} {{input}}';
       reason: '原因：{{reason}}';
+      deadline: '约 {{seconds}} 秒内没人回答就会自动拒绝。';
       approvePlan: '批准：ccdt approve {{id}} [--mode auto|acceptEdits|default]；要它改计划：ccdt deny {{id}} "意见"';
       approveTool: '批准：ccdt approve {{id}}；拒绝：ccdt deny {{id}}';
       afterReplyOrWindow: '回复后 ccdt 接着等到它再停下。也可以在图形客户端里处理。';
@@ -1362,8 +1363,9 @@ export type Resources = {
           approval: '审批卡片：允许一次，或拒绝并说明原因。';
           note1: {
             title: '“Claude Code 安全拦截”在任何模式下都会问';
-            text: '有些操作，Claude Code 自己的安全检查一定会请你确认，自动审批、绕过权限也一样，比如删掉整个盘、主目录或项目目录。发到你电脑上的命令它看不到，服务端按它的同一份清单替它查。这类卡片上标着“Claude Code 安全拦截”。';
+            text: '有些操作，Claude Code 自己的安全检查一定会请你确认，自动审批、绕过权限也一样，比如删掉整个盘、主目录或项目目录。发到你电脑上的命令它看不到，服务端按它的同一份清单替它查。这类卡片上标着“Claude Code 安全拦截”。自动审批和绕过权限下，2 分钟没人回答就自动拒绝，Claude 跳过这步接着做；点“继续等”可停下倒计时。连着 3 次没人回答，后面的直接拒绝，你发条消息就恢复。';
           };
+          safety: '到别的电脑上删主目录：标着安全拦截，倒计时结束前可以允许、拒绝或继续等。';
           warn1: {
             title: '绕过权限';
             text: '除了安全拦截，什么都不问，包括删除文件和在你的电脑上执行任意命令。默认不出现，要先在[常规](settings:general)里允许；只建议在测试机或虚拟机上用。';
@@ -2881,6 +2883,7 @@ export type Resources = {
       completed: '已完成';
       cancelled: '已取消';
       denied: '已拒绝';
+      expired: '超时已拒绝';
       failed: '失败';
       unknown: '结果未知';
     };
@@ -3022,6 +3025,9 @@ export type Resources = {
       evenBypassing: '绕过时也提醒';
       deny: '拒绝';
       allow: '允许';
+      countdown: '{{time}} 后自动拒绝';
+      hold: '继续等';
+      holdHint: '停止倒计时，等你来决定';
     };
     message: {
       terminalHint: '在终端里问的，随终端的进展记入这个会话';
@@ -4221,6 +4227,7 @@ export type Messages = {
   'cli:next.approval': { tool: Value; input: Value };
   'cli:next.approvalSafety': { tool: Value; input: Value };
   'cli:next.reason': { reason: Value };
+  'cli:next.deadline': { seconds: Value };
   'cli:next.approvePlan': { id: Value };
   'cli:next.approveTool': { id: Value };
   'cli:next.afterReplyOrWindow': Record<string, never>;
@@ -4921,6 +4928,7 @@ export type Messages = {
   'help:articles.approval.blocks.approval': Record<string, never>;
   'help:articles.approval.blocks.note1.title': Record<string, never>;
   'help:articles.approval.blocks.note1.text': Record<string, never>;
+  'help:articles.approval.blocks.safety': Record<string, never>;
   'help:articles.approval.blocks.warn1.title': Record<string, never>;
   'help:articles.approval.blocks.warn1.text': Record<string, never>;
   'help:articles.files.title': Record<string, never>;
@@ -5902,6 +5910,7 @@ export type Messages = {
   'session:toolState.completed': Record<string, never>;
   'session:toolState.cancelled': Record<string, never>;
   'session:toolState.denied': Record<string, never>;
+  'session:toolState.expired': Record<string, never>;
   'session:toolState.failed': Record<string, never>;
   'session:toolState.unknown': Record<string, never>;
   'session:work.waitingAnswer': Record<string, never>;
@@ -6009,6 +6018,9 @@ export type Messages = {
   'session:approval.evenBypassing': Record<string, never>;
   'session:approval.deny': Record<string, never>;
   'session:approval.allow': Record<string, never>;
+  'session:approval.countdown': { time: Value };
+  'session:approval.hold': Record<string, never>;
+  'session:approval.holdHint': Record<string, never>;
   'session:message.terminalHint': Record<string, never>;
   'session:message.terminal': Record<string, never>;
   'session:message.edit': Record<string, never>;

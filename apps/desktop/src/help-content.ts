@@ -83,6 +83,7 @@ export type Figure =
   | 'map'
   | 'approval'
   | 'remote-approval'
+  | 'safety-approval'
   | 'modes'
   | 'terminal'
   | 'agents'
@@ -335,6 +336,11 @@ const shapes: ArticleShape[] = [
         kind: 'callout',
         key: 'note1',
         tone: 'note',
+      },
+      {
+        kind: 'figure',
+        name: 'safety-approval',
+        key: 'safety',
       },
       {
         kind: 'callout',

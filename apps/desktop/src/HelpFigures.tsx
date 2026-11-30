@@ -14,8 +14,10 @@ import {
   Monitor,
   Plus,
   Server,
+  ShieldAlert,
   Smartphone,
   SquareTerminal,
+  Timer,
   X,
 } from 'lucide-react';
 import { useT } from './i18n.ts';
@@ -59,6 +61,17 @@ export default function Figure({
           command={`ssh device-${slug(other)}-pwsh  # Remove-Item .\\build -Recurse`}
           device={other}
           note={t('help:figures.runsOn', { device: other })}
+        />
+      );
+    // A safety check's card in Auto approval: the removal, why it is asked about, and the time left to answer.
+    case 'safety-approval':
+      return (
+        <Approval
+          tool="Bash"
+          command={`ssh device-${slug(other)}-bash  # rm -rf ~`}
+          device={other}
+          note=""
+          safety={`Dangerous rm operation on critical path: ~ (on device-${slug(other)}-bash)`}
         />
       );
     case 'modes':
@@ -342,11 +355,14 @@ function Approval({
   command,
   device,
   note,
+  safety,
 }: {
   tool: string;
   command: string;
   device: string;
   note: string;
+  // Why a safety check asks: the card then counts down, as one does in Auto approval.
+  safety?: string;
 }) {
   const t = useT();
   return (
@@ -365,8 +381,25 @@ function Approval({
           {t('session:tool.copyInput')}
         </div>
         <code className="fig-approval-command">{command}</code>
+        {safety && (
+          <div className="fig-approval-safety">
+            <ShieldAlert />
+            <span>
+              <b>{t('session:approval.safety')}</b>
+              <small>{safety}</small>
+            </span>
+          </div>
+        )}
         <div className="fig-approval-foot">
-          <small>{note}</small>
+          {safety ? (
+            <small className="fig-approval-countdown">
+              <Timer />
+              {t('session:approval.countdown', { time: '1:42' })}
+              <u>{t('session:approval.hold')}</u>
+            </small>
+          ) : (
+            <small>{note}</small>
+          )}
           <span className="fig-pill">
             <X />
             {t('session:approval.deny')}

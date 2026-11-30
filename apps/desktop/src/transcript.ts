@@ -51,6 +51,10 @@ export type TranscriptItem =
       // Why Claude Code asks about the call, and whether one of its own safety checks does.
       approvalReason?: string;
       safetyCheck?: boolean;
+      // When the service denies the approval unless someone answers it first; gone once its countdown is stopped.
+      deadline?: string;
+      // Denied because nobody answered in time.
+      expired?: boolean;
       resolved: boolean;
       status: string;
       state: ToolState;
@@ -129,6 +133,7 @@ export function transcript(events: SessionEvent[], t: T): TranscriptItem[] {
         tool.approvalId = payload.approvalId;
         tool.approvalReason = payload.reason;
         tool.safetyCheck = payload.safetyCheck;
+        tool.deadline = payload.deadline;
         tool.status = t('session:toolState.approval');
         tool.state = 'approval';
         byApproval.set(payload.approvalId, tool);
@@ -142,11 +147,19 @@ export function transcript(events: SessionEvent[], t: T): TranscriptItem[] {
             ? payload.input
             : (tool.input === '{}' ? '' : tool.input) + payload.text;
     }
+    if (payload.type === 'approval.held') {
+      const tool = byApproval.get(payload.approvalId);
+      if (tool?.kind === 'tool') tool.deadline = undefined;
+    }
     if (payload.type === 'approval.resolved') {
       const tool = byApproval.get(payload.approvalId);
       if (tool?.kind === 'tool') {
         tool.resolved = true;
-        tool.status = t(`session:toolState.${payload.allowed ? 'running' : 'denied'}`);
+        tool.deadline = undefined;
+        if (payload.expired) tool.expired = true;
+        tool.status = t(
+          `session:toolState.${payload.allowed ? 'running' : payload.expired ? 'expired' : 'denied'}`,
+        );
         tool.state = payload.allowed ? 'running' : 'denied';
         if (payload.mode) tool.mode = payload.mode;
         if (payload.edited) tool.edited = true;
@@ -168,7 +181,9 @@ export function transcript(events: SessionEvent[], t: T): TranscriptItem[] {
       const tool = byId.get(payload.toolId);
       if (tool?.kind === 'tool') {
         tool.resolved = true;
-        tool.status = t(`session:toolState.${payload.status}`);
+        tool.status = t(
+          `session:toolState.${payload.status === 'denied' && tool.expired ? 'expired' : payload.status}`,
+        );
         tool.state = payload.status;
         tool.endedAt = at;
         tool.output = payload.phrase

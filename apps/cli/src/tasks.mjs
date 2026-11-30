@@ -15,6 +15,10 @@ const clip = (text, length = 200) => {
   return line.length > length ? `${line.slice(0, length)}…` : line;
 };
 
+// The service denies a removal nobody answers within two minutes; this computer's clock may differ from its a little.
+const secondsLeft = (deadline) =>
+  Math.min(120, Math.max(0, Math.ceil((Date.parse(deadline) - Date.now()) / 1000)));
+
 // What to do next, said to whoever reads the error output: the words a program needs to carry on.
 export function next(result) {
   const id = short(result.session_id);
@@ -33,6 +37,7 @@ export function next(result) {
               ),
             }),
         approval.reason && t('cli:next.reason', { reason: approval.reason }),
+        approval.deadline && t('cli:next.deadline', { seconds: secondsLeft(approval.deadline) }),
         approval.kind === 'plan'
           ? t('cli:next.approvePlan', { id })
           : t('cli:next.approveTool', { id }),

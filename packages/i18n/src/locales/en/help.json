@@ -310,8 +310,9 @@
         "approval": "The approval card: allow it once, or deny it and say why.",
         "note1": {
           "title": "A “Claude Code safety check” asks in every mode",
-          "text": "Some actions always need your confirmation by Claude Code’s own safety checks, in Auto approval and Bypass permissions too, such as deleting a whole drive, a home folder or the project. It doesn’t see the commands it sends to your computers, so the service checks those against the same list. Such cards say “Claude Code safety check”."
+          "text": "Some actions always need your confirmation by Claude Code’s own safety checks, in Auto approval and Bypass permissions too, such as deleting a whole drive, a home folder or the project. It doesn’t see the commands it sends to your computers, so the service checks those against the same list. Such cards say “Claude Code safety check”. In Auto approval and Bypass permissions, nobody answering one within 2 minutes denies it: Claude skips that step, carries on and tells you at the end. “Keep waiting” stops the countdown. After 3 in a row go unanswered, the next are denied at once until you send a message."
         },
+        "safety": "Removing the home folder on another computer: marked as a safety check, it can be allowed, denied or kept waiting before the countdown ends.",
         "warn1": {
           "title": "Bypass permissions",
           "text": "Asks about nothing except the safety checks, including deleting files and running any command on your computer. It isn’t offered until you allow it in [General](settings:general); use it only on a test machine or a virtual machine."

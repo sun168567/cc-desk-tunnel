@@ -2437,6 +2437,32 @@ details[open] > summary > .fold-chevron {
   min-height: 31px;
   font-size: 12px;
 }
+/* The time left before the service denies a removal nobody answers, beside the buttons. */
+.approval-countdown {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: auto;
+  color: var(--warn-text);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.approval-countdown > svg {
+  width: 14px;
+  height: 14px;
+}
+.approval-countdown .link-button {
+  padding: 0 0 0 4px;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+.approval-countdown .link-button:disabled {
+  color: var(--faint);
+  cursor: default;
+}
 .run-notice {
   color: var(--faint);
   border-left: 2px solid var(--line-strong);
