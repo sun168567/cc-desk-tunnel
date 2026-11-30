@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { removalHookCommand } from '../src/removal-hook.ts';
+import { compileRemovalHook, removalHookCommand } from '../src/removal-hook.ts';
 
 // The command a terminal's CLI runs before every Bash call: one that names no computer passes in the shell without
 // starting Node, which is most of them; one for a computer is checked, and a removal there asked about.
@@ -34,4 +37,15 @@ test("a removal on one of the user's computers is asked about", { skip }, () => 
     answer.hookSpecificOutput.permissionDecisionReason,
     /critical path: ~ \(on device-bash\)/,
   );
+});
+
+test('a compile cache that cannot be made leaves the hook uncompiled, and the service starting', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'removal-hook-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  // A file where the cache's parent directory should be.
+  writeFileSync(join(root, 'state'), '');
+  const warn = t.mock.method(console, 'warn', () => {});
+  await compileRemovalHook(join(root, 'state', 'compile-cache'));
+  assert.equal(warn.mock.callCount(), 1);
+  assert.doesNotMatch(removalHookCommand(), /NODE_COMPILE_CACHE/);
 });

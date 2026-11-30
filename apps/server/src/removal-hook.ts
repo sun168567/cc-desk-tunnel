@@ -42,9 +42,15 @@ export function removalAsk(input: unknown, projectPath?: string) {
 // (confinement.ts).
 let compiled: string | undefined;
 // Compiles this file into `directory`, emptied first, as the service starts and before anything it starts is confined.
+// Where the directory cannot be made the hooks run uncompiled: slower, not a reason for the service not to start.
 export function compileRemovalHook(directory: string) {
-  rmSync(directory, { recursive: true, force: true });
-  mkdirSync(directory, { recursive: true, mode: 0o700 });
+  try {
+    rmSync(directory, { recursive: true, force: true });
+    mkdirSync(directory, { recursive: true, mode: 0o700 });
+  } catch (error) {
+    console.warn(`The removal check is not compiled ahead: ${(error as Error).message}`);
+    return Promise.resolve();
+  }
   compiled = directory;
   return new Promise<void>((done) => {
     const child = execFile(
