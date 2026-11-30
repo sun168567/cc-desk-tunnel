@@ -55,7 +55,10 @@
     "noToken_other": "No token after {{count}} seconds. Generate a new link.",
     "noTokenSaid_one": "No token after {{count}} second. Generate a new link. (Official command: {{said}})",
     "noTokenSaid_other": "No token after {{count}} seconds. Generate a new link. (Official command: {{said}})",
-    "tokenNotSaved": "The token was created but could not be saved: {{detail}}"
+    "tokenNotSaved": "The token was created but could not be saved: {{detail}}",
+    "codeNotToken": "This is the code from the authorization page, not a token. Choose “Generate a setup token” and paste it in step 2.",
+    "tokenInvalid": "This is not a setup token: tokens start with sk-ant-oat.",
+    "savedTokenMalformed": "The saved setup token is malformed and cannot work. Sign out and set it up again."
   },
   "terminal": {
     "ended": "The terminal has ended.",

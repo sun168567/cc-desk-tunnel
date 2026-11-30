@@ -93,6 +93,16 @@ export default function AccountPanel({
   }, [client, quota?.rateLimits?.measuredAt, log]);
   if (log && !usageOnly)
     return <UsagePanel client={client} summary={summary} initial={log} back={() => setLog(null)} />;
+  // The service refuses anything else too; told here as it is pasted, beside the field. The authorization
+  // page's code (`code#state`) is what lands here when a generation was cut short and the panel went back.
+  const pasted = token.trim();
+  const misfit = !pasted
+    ? null
+    : pasted.includes('#')
+      ? t('service:account.codeNotToken')
+      : pasted.startsWith('sk-ant-oat') || 'sk-ant-oat'.startsWith(pasted)
+        ? null
+        : t('service:account.tokenInvalid');
   async function act(command: Parameters<ProxyClient['request']>[0]) {
     setFailure(null);
     setWorking(true);
@@ -264,11 +274,18 @@ export default function AccountPanel({
                 aria-label="Setup token"
                 value={token}
                 onChange={(event) => setToken(event.target.value)}
+                placeholder="sk-ant-oat01-…"
+                aria-invalid={!!misfit}
                 autoComplete="new-password"
                 spellCheck={false}
                 maxLength={8192}
                 required
               />
+              {misfit && (
+                <p className="error-text" role="alert">
+                  {misfit}
+                </p>
+              )}
               <p className="muted">{t('account:login.tokenKept')}</p>
               <div className="account-login-actions">
                 <button
@@ -283,7 +300,7 @@ export default function AccountPanel({
                 >
                   {t('common:cancel')}
                 </button>
-                <button className="button primary" disabled={working || !token.trim()}>
+                <button className="button primary" disabled={working || !pasted || !!misfit}>
                   <Check />
                   {working ? t('account:login.saving') : t('account:login.saveUse')}
                 </button>

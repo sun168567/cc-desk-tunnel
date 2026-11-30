@@ -3,7 +3,12 @@ import { test } from 'node:test';
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { configureSetupToken, NativeLogin } from '../src/native-account.ts';
+import {
+  checkSetupToken,
+  configureSetupToken,
+  NativeLogin,
+  savedTokenMalformed,
+} from '../src/native-account.ts';
 import type { TerminalSpawner } from '../src/native-terminal.ts';
 import { setTimeout as delay } from 'node:timers/promises';
 import { readNativeSettings, updateNativeSettings } from '../src/native-settings.ts';
@@ -184,4 +189,48 @@ test('setup-token uses the official command, extracts its successful output and 
   const missingOutput = assert.rejects(missing.url, saying(/未能从输出读取令牌/));
   end({ exitCode: 0 });
   await missingOutput;
+
+  // A token whose line is still being drawn when the command ends is not taken.
+  let drawn: { succeeded: boolean; token?: string } | undefined;
+  const drawing = new NativeLogin(
+    'claude',
+    (succeeded, token) => {
+      drawn = { succeeded, token };
+    },
+    () => {},
+    { method: 'setup-token', spawn },
+  );
+  data('https://claude.ai/oauth/authorize?fixture=true\r\n');
+  await drawing.url;
+  drawing.submit('code#state');
+  data('Your OAuth token (valid for 1 year):\r\n\r\n sk-ant-oat01-hal');
+  await delay(50);
+  end({ exitCode: 0 });
+  await delay(50);
+  assert.deepEqual(drawn, { succeeded: false, token: undefined });
+});
+
+test('a pasted setup token must look like one; the authorization code is told apart', () => {
+  checkSetupToken('sk-ant-oat01-Ab_9-xY');
+  const code = 'aBcD1234efGh#5678state';
+  assert.throws(() => checkSetupToken(code), { code: 'token_is_code' });
+  assert.throws(() => checkSetupToken(code), saying(/授权页的代码/));
+  for (const wrong of ['sk-ant-api03-key', 'sk-ant-oat01-', 'sk-ant-oat01-a b', 'test-only-token'])
+    assert.throws(() => checkSetupToken(wrong), { code: 'token_invalid' }, wrong);
+});
+
+test('a malformed token saved earlier is noticed; none saved or a proper one is not', (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'ccdt-account-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const path = join(directory, 'settings.json');
+  assert.equal(savedTokenMalformed(path), false);
+  writeFileSync(path, '{ not json');
+  assert.equal(savedTokenMalformed(path), false);
+  writeFileSync(path, '{}');
+  configureSetupToken('aBcD1234efGh#5678state', path);
+  assert.equal(savedTokenMalformed(path), true);
+  configureSetupToken('sk-ant-oat01-Ab_9-xY', path);
+  assert.equal(savedTokenMalformed(path), false);
+  configureSetupToken(null, path);
+  assert.equal(savedTokenMalformed(path), false);
 });

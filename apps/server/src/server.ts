@@ -892,11 +892,13 @@ export function createProxyServer(options: ServerOptions) {
   }
 
   async function publishAccount(target?: Peer, notice?: Words) {
-    const { accountStatus } = await import('./native-account.ts');
+    const { accountStatus, savedTokenMalformed } = await import('./native-account.ts');
     const state: AccountState = {
       ...(await accountStatus(options.claude!.executable)),
       login: login?.url ? { url: login.url, method: login.process.method } : null,
-      notice,
+      notice:
+        notice ??
+        (savedTokenMalformed() ? phrase('service:account.savedTokenMalformed') : undefined),
     };
     if (target) send(target, { type: 'account.state', ...state });
     else broadcast({ type: 'account.state', ...state });
@@ -911,6 +913,8 @@ export function createProxyServer(options: ServerOptions) {
     if (command.type === 'account.code') {
       if (!login?.url)
         throw new DomainError('login_inactive', phrase('service:account.loginEnded'));
+      // The token is shown to whoever finished the sign-in, which may be a later connection than the one that began it.
+      login.owner = peer;
       login.process.submit(command.code);
       return;
     }
@@ -920,9 +924,11 @@ export function createProxyServer(options: ServerOptions) {
     }
     if (terminals.size || runs.size || mutations.size)
       throw new DomainError('native_busy', phrase('service:account.busy'));
-    const { NativeLogin, accountLogout, configureSetupToken } = await import('./native-account.ts');
+    const { NativeLogin, accountLogout, checkSetupToken, configureSetupToken } =
+      await import('./native-account.ts');
     if (command.type === 'account.token') {
       if (login) throw new DomainError('login_active', phrase('service:account.cancelLoginFirst'));
+      checkSetupToken(command.token);
       try {
         configureSetupToken(command.token);
       } catch (error) {
@@ -2388,13 +2394,14 @@ export function createProxyServer(options: ServerOptions) {
     if (seat.door) track(seat.door.close(), tunnelTasks);
     announce();
   }
-  // What belongs to the connection itself ends with it: its terminal, a sign-in it began, its tunnel. The runs
-  // of its computer go on. If no other connection of that computer is here they are given `graceMs` for one
-  // to come back, unless the client said it was leaving; nothing is replayed for a later connection either way.
+  // What belongs to the connection itself ends with it: its terminal, its tunnel. The runs of its computer go on.
+  // If no other connection of that computer is here they are given `graceMs` for one to come back, unless the
+  // client said it was leaving; nothing is replayed for a later connection either way. A sign-in goes on too: the
+  // person is in a browser meanwhile, where a phone may suspend the page or a laptop drop its network, and the
+  // link is shown again to the connection that comes back; the sign-in ends by itself after its timeout.
   function release(peer: Peer) {
     peers.delete(peer);
     peer.history?.cancel();
-    if (login?.owner === peer) login.process.cancel();
     for (const terminal of terminals.values())
       if (terminal.owner !== peer) continue;
       // A client that said it is leaving closed its window: the terminal ends, as a local CLI's would.
