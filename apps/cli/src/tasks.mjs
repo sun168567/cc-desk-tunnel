@@ -372,6 +372,18 @@ export async function stop(context, values, ref) {
   return EXIT.done;
 }
 
+// `ccdt mute <ID>` and `ccdt unmute <ID>`: no window notifies of the session and no plugin pushes it, or again.
+async function muting(context, values, ref, muted) {
+  const { service, session } = await opened(context, ref);
+  await service.request({ type: 'session.mute', sessionId: session.id, muted });
+  await context.release(service);
+  if (values.json) context.out(JSON.stringify({ session_id: session.id, muted }));
+  else context.err(t(muted ? 'cli:task.muted' : 'cli:task.unmuted'));
+  return EXIT.done;
+}
+export const mute = (context, values, ref) => muting(context, values, ref, true);
+export const unmute = (context, values, ref) => muting(context, values, ref, false);
+
 // What Claude waits on in the session now, read from its latest history. Unless only the answer is sent (`bg`),
 // the command goes on as Claude does, which on this computer needs its execution channel.
 async function waitingOn(context, ref, bg) {

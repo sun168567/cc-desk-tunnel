@@ -22,10 +22,12 @@ import {
   approve,
   deny,
   logs,
+  mute,
   printTask,
   status as statusOf,
   stop,
   tell,
+  unmute,
   wait,
 } from './tasks.mjs';
 import { UPDATE_TICK_MS, lookDue } from '../../desktop/src/update-check.ts';
@@ -76,7 +78,8 @@ const using = (run) =>
   run.surface !== 'terminal'
     ? t('cli:using.window')
     : t(`cli:using.${['working', 'waiting'].includes(run.activity) ? run.activity : 'idle'}`);
-const status = (session) => (session.activeRun ? ` [${using(session.activeRun)}]` : '');
+const status = (session) =>
+  `${session.activeRun ? ` [${using(session.activeRun)}]` : ''}${session.muted ? ` ${dim(t('cli:sessions.muted'))}` : ''}`;
 
 async function readSecret(prompt) {
   const input = process.stdin;
@@ -742,7 +745,18 @@ export function printing(argv) {
   return args;
 }
 
-const AGENT_COMMANDS = { status: statusOf, tell, wait, logs, stop, approve, deny, answer };
+const AGENT_COMMANDS = {
+  status: statusOf,
+  tell,
+  wait,
+  logs,
+  stop,
+  approve,
+  deny,
+  answer,
+  mute,
+  unmute,
+};
 
 // What the commands for programs need of ccdt: a quiet sign-in, and this computer's execution channel kept for a run
 // on it while they wait.
@@ -927,6 +941,7 @@ export async function main(argv) {
                   : session.activeRun.waiting === 'background'
                     ? 'background'
                     : 'running',
+            ...(session.muted ? { muted: true } : {}),
             updated_at: session.updatedAt,
           })),
         )}\n`,
