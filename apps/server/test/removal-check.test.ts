@@ -377,16 +377,21 @@ test('reads a long script quickly', () => {
     [';a[', bash],
     [' eval ', bash],
   ] as const) {
-    // Four times as long takes about four times as long, on a slow machine too.
+    // Sixteen times as long takes about sixteen times as long, not hundreds of times, on a slow machine too.
+    // The fastest of three, as a busy machine makes single runs vary threefold.
     const time = (length: number) => {
-      const begin = performance.now();
-      deviceRemoval(wrap(unit.repeat(Math.ceil(length / unit.length))), PROJECT);
-      return performance.now() - begin;
+      const command = wrap(unit.repeat(Math.ceil(length / unit.length)));
+      let fastest = Infinity;
+      for (let run = 0; run < 3; run++) {
+        const begin = performance.now();
+        deviceRemoval(command, PROJECT);
+        fastest = Math.min(fastest, performance.now() - begin);
+      }
+      return fastest;
     };
-    time(20_000);
-    const short = time(20_000);
+    const short = time(5_000);
     const long = time(80_000);
-    assert.ok(long < short * 8 + 50, `${unit}: ${short}ms, then ${long}ms`);
+    assert.ok(long < short * 64 + 100, `${unit}: ${short}ms, then ${long}ms`);
   }
   for (const deep of [
     '$('.repeat(3000),
