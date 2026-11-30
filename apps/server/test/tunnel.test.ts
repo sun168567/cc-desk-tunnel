@@ -15,14 +15,14 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { connect } from 'node:net';
+import { connect, createServer } from 'node:net';
 import type { Socket } from 'node:net';
 import { once } from 'node:events';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { WebSocket, WebSocketServer } from 'ws';
 import http2 from 'node:http2';
-import { TUNNEL_TARGETS } from '@cc-desk-tunnel/protocol';
+import { TUNNEL_TARGETS, forwardTarget } from '@cc-desk-tunnel/protocol';
 import { accept, playDevice } from './fixtures/carrier.ts';
 import type { TestContext } from 'node:test';
 import { sshPath } from '../src/claude.ts';
@@ -769,4 +769,67 @@ test('a failed probe is told by what the device said, read as GBK where it is no
     'user@127.0.0.1: Permission denied (publickey).',
   );
   assert.equal(probeOutput(Buffer.from('x'.repeat(1000))).length, 300);
+});
+
+// A port nobody listens on, as far as this machine can tell a moment later.
+async function freePort() {
+  const probe = createServer().listen(0, '127.0.0.1');
+  await once(probe, 'listening');
+  const { port } = probe.address() as { port: number };
+  await new Promise((resolve) => probe.close(resolve));
+  return port;
+}
+test('the device’s forwards listen on the loopback and reach it over the carrier by their IDs alone', async (t) => {
+  const h = await harness(t);
+  const device = await h.carrier();
+  await device.ready;
+  const [web, db] = [await freePort(), await freePort()];
+  assert.deepEqual(await h.tunnel.offer([{ id: 'web', port: web }]), [
+    { id: 'web', port: web, state: 'open' },
+  ]);
+  const client = connect(web, '127.0.0.1');
+  t.after(() => client.destroy());
+  const received = collect(client);
+  const { stream, headers } = await device.next();
+  // Its ID, never an address: where it goes is the device's to know.
+  assert.equal(headers[':authority'], forwardTarget('web'));
+  accept(stream);
+  client.write('GET /');
+  const [request] = (await once(stream, 'data')) as [Buffer];
+  assert.equal(request.toString(), 'GET /');
+  stream.end('200 OK');
+  await closed(client);
+  assert.equal(received().toString(), '200 OK');
+  // A port that something else holds is said to be taken; the others open all the same.
+  const holder = createServer().listen(db, '127.0.0.1');
+  await once(holder, 'listening');
+  t.after(() => new Promise((resolve) => holder.close(resolve)));
+  assert.deepEqual(
+    await h.tunnel.offer([
+      { id: 'web', port: web },
+      { id: 'db', port: db },
+    ]),
+    [
+      { id: 'web', port: web, state: 'open' },
+      { id: 'db', port: db, state: 'taken' },
+    ],
+  );
+  // One left out of the list stops listening.
+  assert.deepEqual(await h.tunnel.offer([]), []);
+  const refused = connect(web, '127.0.0.1');
+  const [error] = (await once(refused, 'error')) as [NodeJS.ErrnoException];
+  assert.equal(error.code, 'ECONNREFUSED');
+});
+test('forwards end with the tunnel', async (t) => {
+  const h = await harness(t);
+  const port = await freePort();
+  assert.deepEqual(await h.tunnel.offer([{ id: 'web', port }]), [
+    { id: 'web', port, state: 'open' },
+  ]);
+  await h.tunnel.close();
+  const refused = connect(port, '127.0.0.1');
+  const [error] = (await once(refused, 'error')) as [NodeJS.ErrnoException];
+  assert.equal(error.code, 'ECONNREFUSED');
+  // Offered after its end, nothing opens.
+  assert.deepEqual(await h.tunnel.offer([{ id: 'web', port }]), []);
 });

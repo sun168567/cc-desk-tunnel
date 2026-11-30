@@ -309,3 +309,39 @@ test('two devices are online at once, each with an execution channel of its own'
   first.ssh();
   assert.equal((await firstCarrier.next()).headers[':authority'], TUNNEL_TARGETS.ssh);
 });
+
+test('forwards are offered by the connection that carries the device’s commands, once its channel is ready', async (t) => {
+  const f = await fixture(t);
+  const device = await f.device();
+  const probe = (await import('node:net')).createServer().listen(0, '127.0.0.1');
+  await once(probe, 'listening');
+  const port = (probe.address() as { port: number }).port;
+  await new Promise((resolve) => probe.close(resolve));
+  device.control.send(JSON.stringify({ type: 'forward.offer', forwards: [{ id: 'web', port }] }));
+  assert.deepEqual((await device.next('forward.state')).forwards, [
+    { id: 'web', port, state: 'open' },
+  ]);
+  const carrier = device.carrier();
+  await carrier.ready;
+  const client = connect(port, '127.0.0.1');
+  t.after(() => client.destroy());
+  const { headers } = await carrier.next();
+  assert.equal(headers[':authority'], 'web.forward.invalid:1');
+  // A connection without a channel of its own offers none: it is closed, as for a registration out of turn.
+  const viewer = await f.signIn(false);
+  viewer.control.send(JSON.stringify({ type: 'forward.offer', forwards: [] }));
+  assert.equal(await f.closeCode(viewer.control), 4002);
+  // The device leaving takes its forwards along.
+  device.control.close();
+  for (let attempt = 0; ; attempt++) {
+    const tried = connect(port, '127.0.0.1');
+    const outcome = await new Promise<string>((resolve) => {
+      tried.once('connect', () => resolve('connected'));
+      tried.once('error', (error: NodeJS.ErrnoException) => resolve(error.code ?? 'error'));
+    });
+    tried.destroy();
+    if (outcome === 'ECONNREFUSED') break;
+    assert.ok(attempt < 100, 'the forward outlived its device');
+    await delay(20);
+  }
+});

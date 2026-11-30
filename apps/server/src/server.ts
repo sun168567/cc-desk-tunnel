@@ -39,6 +39,7 @@ import {
   tunnelCarrierSchema,
   filesAttachSchema,
   tunnelCredentialsSchema,
+  forwardOfferSchema,
   terminalControlSchema,
   webActivitySchema,
   webAuthSchema,
@@ -53,6 +54,7 @@ import type {
   ServerMessage,
   Session,
   TerminalControl,
+  ForwardOffer,
   TunnelCredentials,
 } from '@cc-desk-tunnel/protocol';
 import {
@@ -2275,6 +2277,22 @@ export function createProxyServer(options: ServerOptions) {
       tunnelTasks,
     );
   }
+  // The device's forwards, from the connection that carries its commands once that is ready; any other is closed,
+  // as for a registration out of turn.
+  function offerForwards(peer: Peer, forwards: ForwardOffer['forwards']) {
+    const tunnel = peer.tunnel;
+    if (!tunnel?.ssh) {
+      peer.socket.close(4002, 'Forwards before the channel was ready');
+      return;
+    }
+    track(
+      tunnel.offer(forwards).then((states) => {
+        if (peers.has(peer) && peer.tunnel === tunnel)
+          send(peer, { type: 'forward.state', forwards: states });
+      }),
+      tunnelTasks,
+    );
+  }
   // Keystrokes, resizes and flow-control acknowledgments carry no request ID and get no response.
   function controlTerminal(peer: Peer, control: TerminalControl) {
     const current = terminals.get(control.sessionId);
@@ -2530,7 +2548,8 @@ export function createProxyServer(options: ServerOptions) {
             type === 'device' ||
             type === 'auth' ||
             type === 'web.auth' ||
-            (typeof type === 'string' && type.startsWith('tunnel.'))
+            (typeof type === 'string' &&
+              (type.startsWith('tunnel.') || type.startsWith('forward.')))
           ) {
             socket.close(4003, 'Browser execution frames are not allowed');
             return;
@@ -2539,6 +2558,11 @@ export function createProxyServer(options: ServerOptions) {
         const credentials = tunnelCredentialsSchema.safeParse(value);
         if (credentials.success) {
           registerTunnel(peer, credentials.data);
+          return;
+        }
+        const offer = forwardOfferSchema.safeParse(value);
+        if (offer.success) {
+          offerForwards(peer, offer.data.forwards);
           return;
         }
         const identity = deviceIdentitySchema.safeParse(value);

@@ -1017,6 +1017,24 @@ export const historyControlSchema = z
     requestId: id,
   })
   .strict();
+// A forward is the device's: a TCP port on the service's loopback whose connections the device joins to an address
+// it keeps to itself, for Claude and the service's other programs to reach a service of the user's computer or
+// network. The service knows a forward by its ID and port alone.
+export const forwardIdSchema = z.string().regex(/^[a-z0-9]{1,16}$/);
+export const forwardPortSchema = z.number().int().min(1024).max(65535);
+export const MAX_FORWARDS = 32;
+// Sent by the connection that carries the device's commands once its channel is ready, and again whenever the user
+// changes the forwards: the whole list each time, an empty one when forwarding is off.
+export const forwardOfferSchema = z
+  .object({
+    type: z.literal('forward.offer'),
+    forwards: z
+      .array(z.object({ id: forwardIdSchema, port: forwardPortSchema }).strict())
+      .max(MAX_FORWARDS),
+  })
+  .strict();
+export type ForwardOffer = z.infer<typeof forwardOfferSchema>;
+
 export const serverMessageSchema = z.discriminatedUnion('type', [
   ...pluginMessageSchemas,
   z.object({
@@ -1203,6 +1221,17 @@ export const serverMessageSchema = z.discriminatedUnion('type', [
   // `secret` signs it in; it belongs to this connection alone and ends with it.
   z.object({ type: z.literal('tunnel.offer'), connectionId: id, secret: tunnelSecret }),
   z.object({ type: z.literal('tunnel.ready'), connectionId: id }),
+  // How each forward the device offered (`forwardOfferSchema`) stands: listening on the service's loopback, or why not.
+  z.object({
+    type: z.literal('forward.state'),
+    forwards: z.array(
+      z.object({
+        id: forwardIdSchema,
+        port: forwardPortSchema,
+        state: z.enum(['open', 'taken', 'failed']),
+      }),
+    ),
+  }),
 ]);
 export type ServerMessage = z.infer<typeof serverMessageSchema>;
 
@@ -1219,6 +1248,9 @@ export const TUNNEL_CLOSE = { refused: 4001, unknown: 4004 } as const;
 // What a CONNECT stream names to reach the device's own SSH service: a name under `.invalid` (RFC 6761), which
 // the device maps to its target itself and no resolver ever looks up.
 export const TUNNEL_TARGETS = { ssh: 'ssh.invalid:22' } as const;
+// What a CONNECT stream names to reach a forward the device offered: its ID, which the device maps to the address
+// it keeps for it. The service never learns that address.
+export const forwardTarget = (id: string) => `${id}.forward.invalid:1`;
 // The HTTP/2 flow-control windows of a carrier: per stream, and for the connection as a whole. HTTP/2's own
 // default of 64 KiB would hold one stream to 64 KiB per round trip; these allow tens of MB/s at a few hundred ms.
 export const TUNNEL_WINDOWS = { stream: 8 << 20, connection: 32 << 20 } as const;

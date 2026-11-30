@@ -9,9 +9,10 @@ import type { ClientHttp2Session, ClientHttp2Stream } from 'node:http2';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createWebSocketStream } from 'ws';
 import type { WebSocket } from 'ws';
-import { TUNNEL_TARGETS, TUNNEL_WINDOWS } from '@cc-desk-tunnel/protocol';
+import { TUNNEL_TARGETS, TUNNEL_WINDOWS, forwardTarget } from '@cc-desk-tunnel/protocol';
 import type {
   DevicePlatform,
+  ForwardOffer,
   DeviceShell,
   ServerMessage,
   TunnelCredentials,
@@ -33,6 +34,7 @@ export type SshConnection = { configPath: string; bin?: string };
 
 // SSH connections that may wait for the carrier at once, and that may be open at once. Far above what one
 // device's commands need; they bound what a stray local process connecting to the port can make the device do.
+// Connections to the device's forwards have budgets of their own, so that they never crowd out its commands.
 const MAX_WAITING = 32;
 const MAX_CHANNELS = 128;
 // How long a stream whose SSH connection ended has to deliver the rest and close.
@@ -373,9 +375,13 @@ export class Tunnel {
   private probe: NonNullable<TunnelOptions['probe']>;
   private listener?: Server;
   private carrier?: { socket: WebSocket; session: ClientHttp2Session };
-  // SSH connections waiting for a carrier, and those joined to a stream.
-  private waiting = new Map<Socket, NodeJS.Timeout>();
+  // Connections waiting for a carrier, with where they go, and those joined to a stream: SSH's, and the forwards'.
+  private waiting = new Map<Socket, { timer: NodeJS.Timeout; target: string }>();
   private streams = new Set<Socket>();
+  private forwarded = new Set<Socket>();
+  // The device's forwards: a listener on the loopback for each, whose connections go to it over the carrier.
+  private forwards = new Map<string, { port: number; listener: Server }>();
+  private offering: Promise<unknown> = Promise.resolve();
   private unexpectedClose: () => void;
   constructor(options: TunnelOptions, dataDir: string, id: string, unexpectedClose: () => void) {
     this.id = id;
@@ -410,33 +416,36 @@ export class Tunnel {
     const digest = (value: string) => createHash('sha256').update(value).digest();
     return timingSafeEqual(digest(secret), digest(this.secret));
   }
-  // Takes one SSH connection, paused, onto the carrier; while there is none it waits for one, for `pairMs`.
-  carry(socket: Socket) {
+  // Takes one connection, paused, onto the carrier, to the device's SSH service or one of its forwards (`target`);
+  // while there is no carrier it waits for one, for `pairMs`.
+  carry(socket: Socket, target: string = TUNNEL_TARGETS.ssh) {
     socket.on('error', () => socket.destroy());
-    if (this.controller.signal.aborted || this.streams.size >= MAX_CHANNELS) {
+    const open = target === TUNNEL_TARGETS.ssh ? this.streams : this.forwarded;
+    if (this.controller.signal.aborted || open.size >= MAX_CHANNELS) {
       socket.destroy();
       return;
     }
-    if (this.carrier) return this.open(socket);
+    if (this.carrier) return this.open(socket, target);
     if (this.waiting.size >= MAX_WAITING) {
       socket.destroy();
       return;
     }
     const timer = setTimeout(() => socket.destroy(), this.pairMs);
-    this.waiting.set(socket, timer);
+    this.waiting.set(socket, { timer, target });
     socket.once('close', () => {
       clearTimeout(timer);
       this.waiting.delete(socket);
     });
   }
-  private open(socket: Socket) {
-    this.streams.add(socket);
-    socket.once('close', () => this.streams.delete(socket));
+  private open(socket: Socket, target: string) {
+    const open = target === TUNNEL_TARGETS.ssh ? this.streams : this.forwarded;
+    open.add(socket);
+    socket.once('close', () => open.delete(socket));
     let stream: ClientHttp2Stream;
     try {
       stream = this.carrier!.session.request({
         ':method': 'CONNECT',
-        ':authority': TUNNEL_TARGETS.ssh,
+        ':authority': target,
       });
     } catch {
       socket.destroy();
@@ -464,12 +473,60 @@ export class Tunnel {
       if (this.carrier === carrier) this.carrier = undefined;
       session.destroy();
     });
-    for (const [waiting, timer] of this.waiting) {
+    for (const [waiting, { timer, target }] of this.waiting) {
       clearTimeout(timer);
       this.waiting.delete(waiting);
-      this.open(waiting);
+      this.open(waiting, target);
     }
     return true;
+  }
+  // The device's forwards from now on, the whole list (`forward.offer`): a listener on the loopback opens for each
+  // one added, and closes for each one gone or moved to another port; connections already made through it go on.
+  // Offers are taken one after another. Resolves to how each stands, for `forward.state`.
+  offer(forwards: ForwardOffer['forwards']) {
+    const next = this.offering.then(() => this.applyOffer(forwards));
+    this.offering = next.catch(() => {});
+    return next;
+  }
+  private async applyOffer(forwards: ForwardOffer['forwards']) {
+    const wanted = new Map(forwards.map(({ id, port }) => [id, port]));
+    for (const [id, { port, listener }] of this.forwards)
+      if (wanted.get(id) !== port) {
+        listener.close();
+        this.forwards.delete(id);
+      }
+    const states: { id: string; port: number; state: 'open' | 'taken' | 'failed' }[] = [];
+    for (const [id, port] of wanted) {
+      if (this.controller.signal.aborted) break;
+      if (this.forwards.has(id)) {
+        states.push({ id, port, state: 'open' });
+        continue;
+      }
+      const listener = createServer({ pauseOnConnect: true, allowHalfOpen: true }, (socket) =>
+        this.carry(socket, forwardTarget(id)),
+      );
+      try {
+        await new Promise<void>((resolve, reject) => {
+          listener.once('error', reject);
+          listener.listen(port, '127.0.0.1', () => {
+            listener.off('error', reject);
+            resolve();
+          });
+        });
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code;
+        states.push({ id, port, state: code === 'EADDRINUSE' ? 'taken' : 'failed' });
+        continue;
+      }
+      listener.on('error', () => {});
+      if (this.controller.signal.aborted) {
+        listener.close();
+        break;
+      }
+      this.forwards.set(id, { port, listener });
+      states.push({ id, port, state: 'open' });
+    }
+    return states;
   }
   async accept(credentials: TunnelCredentials, platform: DevicePlatform = 'win32') {
     if (this.ssh || credentials.connectionId !== this.id || this.controller.signal.aborted)
@@ -516,8 +573,11 @@ export class Tunnel {
       const closed = listener?.listening
         ? new Promise<void>((resolve) => listener.close(() => resolve()))
         : undefined;
+      for (const { listener } of this.forwards.values()) listener.close();
+      this.forwards.clear();
       for (const socket of this.waiting.keys()) socket.destroy();
       for (const socket of this.streams) socket.destroy();
+      for (const socket of this.forwarded) socket.destroy();
       this.carrier?.socket.terminate();
       this.carrier?.session.destroy();
       await closed;
