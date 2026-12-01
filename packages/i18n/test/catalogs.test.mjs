@@ -109,3 +109,12 @@ test('the made-up language keeps placeholders and markup, and shows a missing me
   assert.match(i18n.t('language.system'), /^\[Üsé sýstém séttîñg~+\]$/);
   assert.equal(createI18n('en').t('language.nothing'), 'language.nothing');
 });
+
+test('the made-up language splits a long run of opening marks at once', () => {
+  // A placeholder that never closes made the split take quadratic time: seconds for these.
+  for (const mark of ['{{', '<', '$t(', '](']) {
+    const started = Date.now();
+    pseudo(mark.repeat(100_000));
+    assert.ok(Date.now() - started < 1000, mark);
+  }
+});
