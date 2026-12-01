@@ -59,6 +59,11 @@ if (native && options.claude && process.platform === 'linux') {
       console.warn(
         `Landlock ABI ${landlock} (before Linux 6.2): Claude Code and the plugins cannot read or write the service's files, but can still truncate them.`,
       );
+    // Landlock 1 refuses every rename and link into another directory, the confinement's own directories too.
+    if (landlock < 2)
+      console.warn(
+        'Landlock ABI 1 (before Linux 5.19): Claude Code and the plugins cannot move or link a file into another directory (EXDEV): mv copies instead, but git mv into a subdirectory fails. A newer kernel lifts this.',
+      );
     // Landlock leaves signals alone, and SIGUSR1 opens Node's inspector, which runs any code in this process
     // (the image's entry script turns that off).
     if (!process.execArgv.includes('--disable-sigusr1'))
