@@ -151,7 +151,7 @@
     }
   },
   "channel": {
-    "failed": "The execution channel wasn’t ready within {{seconds}} s.\nThe service token was accepted, but connecting again to the server for the execution channel failed: {{cause}}\nThe execution channel uses the same address as the control connection, one more connection for each SSH connection: make sure no reverse proxy, system proxy or firewall limits concurrent connections to it.",
+    "failed": "The execution channel wasn’t ready within {{seconds}} s.\nThe service token was accepted, but connecting again to the server for the execution channel failed: {{cause}}\nThe execution channel uses the same address as the control connection, on a connection of its own: make sure no reverse proxy, system proxy or firewall limits concurrent connections to it.",
     "noAnswer": "The execution channel wasn’t ready within {{seconds}} s.\nThe service token was accepted and this computer’s SSH service started, but the server’s probe command got no answer. {{slow}}, raise the wait time in Settings → Connection.",
     "slow": "If the computer or network is slow",
     "slowShell": "If the login shell’s startup scripts or the network are slow"
