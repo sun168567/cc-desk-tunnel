@@ -1562,7 +1562,7 @@ export type Resources = {
       forwards: {
         title: '端口转发';
         lead: '让服务器上的程序（包括 Claude）访问这台电脑或其局域网里的服务，比如开发服务器、数据库。';
-        words: '端口转发 转发 隧道 端口 本机服务 开发服务器 数据库 局域网 NAS localhost 回环 ccdt forward';
+        words: '端口转发 转发 隧道 端口 本机服务 开发服务器 数据库 局域网 NAS localhost 回环 ccdt forward mcp';
         blocks: {
           p1: '服务器在自己的回环上监听一个端口，连接经已有的加密通道到这台电脑，再由这台电脑连到你指定的地址。默认关闭。';
           steps1: readonly [
@@ -1603,6 +1603,23 @@ export type Resources = {
           note1: {
             title: '同意是把关，不是隔离';
             text: 'Claude 本就能在这台电脑上执行命令。弹窗确认让每条转发由你决定、看得见，用不着的转发及时删掉。';
+          };
+          mcp: '接入电脑上的 MCP 服务';
+          p4: '电脑上以 HTTP 方式运行的 MCP 服务，转发它的端口，再在服务器上加给 Claude Code，新开的会话就能用它的工具。`--scope user` 让所有会话都能用。';
+          code2: {
+            label: '在服务器上添加（例：已转发 8931 端口）';
+            text: 'claude mcp add --scope user --transport http mytools http://127.0.0.1:8931/mcp';
+          };
+          prompts2: {
+            items: readonly [
+              {
+                text: '我电脑上 8931 端口有个 MCP 服务，地址是 /mcp，帮我转发到服务器，再加到 Claude Code 里';
+              },
+            ];
+          };
+          note2: {
+            title: '预告：专门的 MCP 支持';
+            text: '现在只能接 HTTP 方式的 MCP 服务，用命令启动的（stdio）还不行。之后的版本会在客户端里直接管理电脑上的 MCP 服务，不用自己转发和添加。';
           };
         };
       };
@@ -5224,6 +5241,13 @@ export type Messages = {
   'help:articles.forwards.blocks.list1.2': Record<string, never>;
   'help:articles.forwards.blocks.note1.title': Record<string, never>;
   'help:articles.forwards.blocks.note1.text': Record<string, never>;
+  'help:articles.forwards.blocks.mcp': Record<string, never>;
+  'help:articles.forwards.blocks.p4': Record<string, never>;
+  'help:articles.forwards.blocks.code2.label': Record<string, never>;
+  'help:articles.forwards.blocks.code2.text': Record<string, never>;
+  'help:articles.forwards.blocks.prompts2.items.0.text': Record<string, never>;
+  'help:articles.forwards.blocks.note2.title': Record<string, never>;
+  'help:articles.forwards.blocks.note2.text': Record<string, never>;
   'help:articles.always-online.title': Record<string, never>;
   'help:articles.always-online.lead': Record<string, never>;
   'help:articles.always-online.words': Record<string, never>;

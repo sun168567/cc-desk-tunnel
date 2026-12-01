@@ -488,6 +488,7 @@ const shapes: ArticleShape[] = [
     ],
     related: ['devices', 'always-online', 'approval'],
   },
+  // Sources: mcp (claude mcp add, --transport http, --scope user)
   {
     id: 'forwards',
     group: 'devices',
@@ -506,6 +507,11 @@ const shapes: ArticleShape[] = [
       { kind: 'p', key: 'p3' },
       { kind: 'list', key: 'list1' },
       { kind: 'callout', key: 'note1', tone: 'note' },
+      { kind: 'heading', id: 'mcp' },
+      { kind: 'p', key: 'p4' },
+      { kind: 'code', key: 'code2' },
+      { kind: 'prompts', key: 'prompts2' },
+      { kind: 'callout', key: 'note2', tone: 'note' },
     ],
     related: ['remote-ops', 'always-online', 'safety'],
   },
