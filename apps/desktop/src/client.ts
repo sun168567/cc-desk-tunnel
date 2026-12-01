@@ -175,6 +175,10 @@ export type ClientState = {
   // What each session's background tasks last said of themselves, by task: kept while the window is open
   // and nowhere else.
   progress: Record<string, Record<string, TaskProgress>>;
+  // How the forwards this computer offered stand on the service, as it last said, while this window's connection
+  // carries its commands (see ForwardSettings.tsx); and a forward Claude asks for, waiting for the user's answer.
+  forwardStates: Extract<ServerMessage, { type: 'forward.state' }>['forwards'] | null;
+  forwardRequest: Extract<ServerMessage, { type: 'forward.request' }> | null;
 };
 export type TaskProgress = Extract<EventPayload, { type: 'native.progress' }>;
 export type ConnectedDevice = Extract<ServerMessage, { type: 'devices' }>['devices'][number];
@@ -212,6 +216,8 @@ export class ProxyClient {
     setupToken: null,
     compaction: null,
     progress: {},
+    forwardStates: null,
+    forwardRequest: null,
   };
   results = new Map<string, DataMessage>();
   listeners = new Set<() => void>();
@@ -627,6 +633,13 @@ export class ProxyClient {
         this.update({ quota });
       } else if (message.type === 'devices') {
         this.update({ devices: message.devices });
+      } else if (message.type === 'forward.state') {
+        this.update({ forwardStates: message.forwards });
+      } else if (message.type === 'forward.request') {
+        this.update({ forwardRequest: message });
+      } else if (message.type === 'forward.withdrawn') {
+        if (this.state.forwardRequest?.requestId === message.requestId)
+          this.update({ forwardRequest: null });
       } else if (message.type === 'plugins') {
         this.update({ plugins: message.plugins });
       } else if (message.type === 'projects') {
@@ -742,6 +755,8 @@ export class ProxyClient {
       }
       this.flushStream();
       this.rejectPending();
+      // The service forgets a request and the forwards of a connection that ended.
+      this.update({ forwardRequest: null, forwardStates: null });
       if (
         !this.credentials ||
         !this.credentials.reconnect ||
@@ -1080,6 +1095,13 @@ export class ProxyClient {
     });
     const selected = this.state.selectedId;
     if (selected && (!sessionId || selected === sessionId)) this.select(selected);
+  }
+
+  // The user's answer to the forward Claude asked for; the request is gone from the window either way.
+  answerForward(requestId: string, accepted: boolean) {
+    if (this.state.forwardRequest?.requestId === requestId) this.update({ forwardRequest: null });
+    if (this.socket?.readyState === WebSocket.OPEN)
+      this.socket.send(JSON.stringify({ type: 'forward.answer', requestId, accepted }));
   }
 
   // A browser's user is still there; its login's idle time starts over.

@@ -12,7 +12,9 @@ import { choices, entries, parse, readRemote, save, shown } from './settings.mjs
 import { discard, protect, revealLater } from './secret.mjs';
 import { bundled, desktop, releasePage, version } from './runtime.mjs';
 import { relay } from './terminal.mjs';
+import { offeredFor, watchForwards } from '../../desktop/electron/forward-rules.mjs';
 import { desktopCarries, markOnline, onlineAt, stayOnline } from './online.mjs';
+import { forwardCommand } from './forward.mjs';
 import { FIRST_UPGRADABLE, download, install } from './upgrade.mjs';
 import { EXIT } from './agent.mjs';
 import { serveAcp } from './acp.mjs';
@@ -201,7 +203,7 @@ const carriedHere = (config, url) =>
 // A service connected to becomes the one used when none is named. The connection opens an execution channel for
 // Claude's commands as `tunnel` says, or a function of the service's address says; by default it does unless
 // another program of this computer carries them already (`carriedHere`).
-async function signIn(config, values, quiet = false, tunnel = undefined) {
+async function signIn(config, values, quiet = false, tunnel = undefined, forwards = undefined) {
   const server = await target(config, values);
   const token = credentials(server);
   if (!quiet) say(dim(t('cli:server.connecting', { name: called(server, config.names()) })));
@@ -210,6 +212,7 @@ async function signIn(config, values, quiet = false, tunnel = undefined) {
     token,
     deviceId: config.device(),
     waits: config.waits,
+    forwards: forwards && (() => forwards(server.url)),
     tunnel:
       typeof tunnel === 'function'
         ? tunnel(server.url)
@@ -899,25 +902,37 @@ export async function main(argv) {
     if (command === 'config') return await configure(config, values, rest);
     if (command === 'logout') return await logout(config, values);
     if (command === 'server') return await chooseServer(config, values);
+    if (command === 'forward')
+      return await forwardCommand(config.paths.desktop, (await target(config, values)).url, rest, {
+        say,
+        out: (text) => process.stdout.write(text),
+        input: process.stdin,
+      });
     if (command === 'online') {
       let ended;
       const stop = new Promise((resolve) => (ended = resolve));
       // A terminal closed ends ccdt as it would any program; started with nohup it is not told.
       for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => ended());
+      // While it carries this computer's commands it offers the user's forwards too, as the desktop client would,
+      // and offers them again when they change.
+      let latest;
+      const unwatch = watchForwards(config.paths.desktop, () => latest?.bridge.offerForwards());
       const code = await stayOnline({
         // The desktop client comes first: while it carries this computer's commands, this one opens no channel.
-        connect: (again, own) =>
-          signIn(
+        connect: async (again, own) =>
+          (latest = await signIn(
             config,
             values,
             again,
             own || ((url) => !desktopCarries(config.paths.desktop, url)),
-          ),
+            (url) => offeredFor(config.paths.desktop, url),
+          )),
         say,
         stop,
         mark: (on) => markOnline(onlinePath(config), config.current)(on),
         watch: shared,
       });
+      unwatch();
       process.exit(code);
     }
     if (command === 'acp') {

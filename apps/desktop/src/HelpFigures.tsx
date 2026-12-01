@@ -13,6 +13,7 @@ import {
   Copy,
   Eye,
   FolderOpen,
+  Globe,
   Laptop,
   Monitor,
   Plus,
@@ -328,6 +329,63 @@ export default function Figure({
             ]}
           />
           <div className="fig-message-box">{t('session:composer.placeholder')}</div>
+        </div>
+      );
+    // A program on the server reaching a service of this computer through a forward.
+    case 'forward':
+      return (
+        <div className="fig fig-sync" aria-hidden="true">
+          <div className="fig-sync-side server">
+            <p>
+              <Server /> {t('help:figures.forward.server')}
+            </p>
+            <ul className="fig-files">
+              <li>
+                <SquareTerminal />
+                <code>curl 127.0.0.1:8080</code>
+              </li>
+            </ul>
+            <small>{t('help:figures.forward.program')}</small>
+          </div>
+          <div className="fig-sync-arrow">
+            <ArrowRight />
+            <span>{t('help:figures.forward.channel')}</span>
+          </div>
+          <div className="fig-sync-side">
+            <p>
+              <Laptop /> {browser ? other : here}
+            </p>
+            <ul className="fig-files">
+              <li>
+                <Globe />
+                <code>127.0.0.1:3000</code>
+              </li>
+            </ul>
+            <small>{t('help:figures.forward.reaches')}</small>
+          </div>
+        </div>
+      );
+    // The desktop client asking the user about a forward Claude requests.
+    case 'forward-request':
+      return (
+        <div className="fig fig-export" aria-hidden="true">
+          <p className="fig-dialog-title">{t('settings:forwards.request.title')}</p>
+          <p className="fig-label">
+            {t('settings:forwards.request.from', { title: t('help:figures.forward.session') })}
+          </p>
+          <div className="fig-mode current">
+            <span>
+              <strong>web</strong>
+              <small>
+                {t('settings:forwards.route', { port: 8080, target: '127.0.0.1:3000' })}
+              </small>
+            </span>
+          </div>
+          <p className="fig-label">{t('settings:forwards.request.note')}</p>
+          <div className="fig-range fig-answer">
+            <span>{t('settings:forwards.request.decline')}</span>
+            <span className="current">{t('settings:forwards.request.accept')}</span>
+          </div>
         </div>
       );
     case 'notify':

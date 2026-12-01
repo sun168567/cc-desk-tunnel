@@ -92,6 +92,17 @@ contextBridge.exposeInMainWorld('desktop', {
     ipcRenderer.on('schedules:changed', listener);
     return () => ipcRenderer.removeListener('schedules:changed', listener);
   },
+  forwards: {
+    load: (url) => invoke('forwards:load', url),
+    enable: (on) => invoke('forwards:enable', on),
+    save: (url, forward) => invoke('forwards:save', url, forward),
+    remove: (url, id) => invoke('forwards:remove', url, id),
+    onChanged: (callback) => {
+      const listener = () => callback();
+      ipcRenderer.on('forwards:changed', listener);
+      return () => ipcRenderer.removeListener('forwards:changed', listener);
+    },
+  },
   windowSettings: () => invoke('window:settings'),
   setWindowSettings: (values) => invoke('window:settings:set', values),
   notify: (notice) => invoke('notify:show', notice),

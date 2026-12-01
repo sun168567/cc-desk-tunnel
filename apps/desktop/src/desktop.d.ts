@@ -144,6 +144,20 @@ declare global {
       loadSchedules: (initial: string) => Promise<{ path: string; text: string }>;
       saveSchedules: (text: string) => Promise<void>;
       onSchedulesChanged: (callback: (text: string) => void) => () => void;
+      // The user's forwards to a service, kept on this computer for this client and ccdt (ForwardSettings.tsx);
+      // a forward without an ID is given one. `onChanged` hears of changes made here or by ccdt.
+      forwards: {
+        load: (
+          url: string,
+        ) => Promise<{ enabled: boolean; forwards: import('./ForwardSettings.tsx').Forward[] }>;
+        enable: (on: boolean) => Promise<void>;
+        save: (
+          url: string,
+          forward: Omit<import('./ForwardSettings.tsx').Forward, 'id'> & { id?: string },
+        ) => Promise<import('./ForwardSettings.tsx').Forward>;
+        remove: (url: string, id: string) => Promise<boolean>;
+        onChanged: (callback: () => void) => () => void;
+      };
       windowSettings: () => Promise<{ closeToTray: boolean }>;
       setWindowSettings: (values: { closeToTray: boolean }) => Promise<void>;
       // A system notification, shown unless the window is in front (`always` shows it regardless). `attention`

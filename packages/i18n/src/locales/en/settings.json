@@ -220,6 +220,10 @@
       "name": "Connection",
       "words": "remember credentials auto sign-in multiple connections signed-in servers nickname window server wait timeout SSH execution channel"
     },
+    "forwards": {
+      "name": "Port forwarding",
+      "words": "forward port tunnel local service dev server database SSH Claude access loopback"
+    },
     "notifications": {
       "name": "Notifications",
       "words": "alert done failed approval question scheduled task connection sound mute push plugin phone"
@@ -274,6 +278,40 @@
     "local": "Kept only on this computer; affects only this client.",
     "everyDevice": "Kept on the server; applies to every device connected to it.",
     "thisDevice": "Kept on the server; applies only to this computer."
+  },
+  "forwards": {
+    "scope": "Kept on this computer and shared with ccdt; each service has its own.",
+    "intro": "Lets programs on the server, Claude among them, reach addresses this computer can reach, through ports on the server's loopback.",
+    "switch": "Port forwarding",
+    "switchDetail": "Off by default; when off, only the execution channel runs.",
+    "list": "Forwards to this service",
+    "sshDetail": "Execution channel",
+    "route": "Server 127.0.0.1:{{port}} → {{target}}",
+    "state": {
+      "always": "Always on",
+      "open": "Listening",
+      "taken": "Port in use",
+      "failed": "Can’t listen",
+      "off": "Off"
+    },
+    "add": "Add forward",
+    "addConfirm": "Add",
+    "name": "Name",
+    "namePlaceholder": "e.g. web",
+    "port": "Server port",
+    "portDetail": "A port on the server's loopback, 1024–65535.",
+    "target": "Address from here",
+    "targetDetail": "An address this computer reaches, such as 127.0.0.1:3000.",
+    "whenOn": "Takes effect once port forwarding is on.",
+    "remove": "Remove {{name}}",
+    "request": {
+      "title": "Claude asks for a port forward",
+      "from": "From the session “{{title}}”",
+      "note": "Once you allow it, any program on the server can reach this address through the port.",
+      "turnsOn": "Port forwarding will be turned on.",
+      "decline": "Decline",
+      "accept": "Allow"
+    }
   },
   "notify": {
     "done": {

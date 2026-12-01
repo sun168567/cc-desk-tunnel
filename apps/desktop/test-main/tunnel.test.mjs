@@ -504,6 +504,99 @@ test('the carrier takes the system proxy the control connection takes', windows(
   assert.deepEqual(targets, [address, address]);
 });
 test(
+  'a forward reaches an address of the device from the service’s loopback, both ends kept apart',
+  windows(),
+  async (t) => {
+    const svc = await service();
+    t.after(() => svc.close());
+    // A service of the device's: it reads to the end of what it is sent, then answers and ends.
+    const target = createServer({ allowHalfOpen: true }, (socket) => {
+      const chunks = [];
+      socket.on('data', (chunk) => chunks.push(chunk));
+      socket.on('end', () => socket.end(`收到 ${Buffer.concat(chunks).length} 字节`));
+    });
+    target.listen(0, '127.0.0.1');
+    await once(target, 'listening');
+    t.after(() => new Promise((done) => target.close(done)));
+    const free = createServer().listen(0, '127.0.0.1');
+    await once(free, 'listening');
+    const port = free.address().port;
+    await new Promise((done) => free.close(done));
+    let forwards = [
+      { id: 'web', name: '测试', port, target: `127.0.0.1:${target.address().port}` },
+    ];
+    const dev = await device(svc, { binaries: { forwards: () => forwards } });
+    t.after(() => dev.close());
+    await dev.next('ready');
+    assert.deepEqual((await dev.next('forward.state')).forwards, [
+      { id: 'web', port, state: 'open' },
+    ]);
+    const client = connect({ port, host: '127.0.0.1', allowHalfOpen: true });
+    const chunks = [];
+    client.on('data', (chunk) => chunks.push(chunk));
+    await once(client, 'connect');
+    // Its end of sending reaches the target as an end; the answer comes back after it.
+    client.end(randomBytes(3 * 1024 * 1024));
+    await once(client, 'end');
+    assert.equal(Buffer.concat(chunks).toString(), `收到 ${3 * 1024 * 1024} 字节`);
+    // Turned off, the port closes.
+    forwards = [];
+    dev.bridge.offerForwards();
+    assert.deepEqual((await dev.next('forward.state')).forwards, []);
+    const refused = connect(port, '127.0.0.1');
+    const [error] = await once(refused, 'error');
+    assert.equal(error.code, 'ECONNREFUSED');
+  },
+);
+test(
+  'Claude’s forward request reaches the desktop window through the bridge, and the user’s answer goes back',
+  windows(),
+  async (t) => {
+    const svc = await service();
+    t.after(() => svc.close());
+    const { forwardSocket } = await import('../../server/src/forward-command.ts');
+    const free = createServer().listen(0, '127.0.0.1');
+    await once(free, 'listening');
+    const port = free.address().port;
+    await new Promise((done) => free.close(done));
+    let forwards = [];
+    const id = randomUUID();
+    // The desktop client's window says it asks its user; the bridge writes it into the computer's frame.
+    const dev = await device(svc, {
+      id,
+      binaries: { forwards: () => forwards, forwardConsent: true },
+    });
+    t.after(() => dev.close());
+    await dev.next('ready');
+    const asked = execute(process.execPath, [
+      resolve('apps/server/src/forward-command.ts'),
+      forwardSocket(svc.dataDir),
+      randomUUID(),
+      '--device',
+      `device-${id.replaceAll('-', '').slice(0, 6)}`,
+      String(port),
+      '127.0.0.1:3000',
+      'web',
+    ]);
+    const request = await dev.next('forward.request');
+    assert.deepEqual(
+      { port: request.port, target: request.target, name: request.name },
+      { port, target: '127.0.0.1:3000', name: 'web' },
+    );
+    // The window keeps the forward, as the user agreed, and answers.
+    forwards = [{ id: 'web', name: 'web', port, target: '127.0.0.1:3000' }];
+    dev.bridge.offerForwards();
+    dev.local.send(
+      JSON.stringify({ type: 'forward.answer', requestId: request.requestId, accepted: true }),
+    );
+    const { stdout } = await asked;
+    assert.match(
+      stdout,
+      new RegExp(`127\\.0\\.0\\.1:${port} on this server now reaches 127\\.0\\.0\\.1:3000`),
+    );
+  },
+);
+test(
   'a channel answered by another certificate ends the connection without seeing the secret',
   windows(),
   async (t) => {

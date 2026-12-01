@@ -1,13 +1,14 @@
 import http2 from 'node:http2';
 import { connect } from 'node:net';
 import { createWebSocketStream } from 'ws';
-import { TUNNEL_CLOSE, TUNNEL_TARGETS, TUNNEL_WINDOWS } from '@cc-desk-tunnel/protocol';
+import { TUNNEL_CLOSE, TUNNEL_WINDOWS } from '@cc-desk-tunnel/protocol';
 import { phrase } from './failure.cjs';
 
 // The device's side of the execution channel: one connection to the service, its carrier, signed in with the
 // tunnel's secret. On it the service opens an HTTP/2 connection (RFC 9113) in which this side is the server, and
-// each SSH connection the service forwards here is one CONNECT stream (§8.5), joined to the local SSH service on
-// `port`. HTTP/2 carries their bytes, their ends each way, their resets and their flow control as the standard
+// each connection the service forwards here is one CONNECT stream (§8.5), joined to the address `reach(authority)`
+// gives for the target it names: the local SSH service, or a forward the user set up. A target it gives none for is
+// refused. HTTP/2 carries their bytes, their ends each way, their resets and their flow control as the standard
 // says; nothing here frames or buffers.
 //
 // `dial` resolves to an open WebSocket to the service whose certificate has already been judged, so the secret
@@ -21,7 +22,7 @@ import { phrase } from './failure.cjs';
 // as the control connection is by the service.
 export function openCarrier(
   { connectionId, secret },
-  port,
+  reach,
   dial,
   onFailure,
   {
@@ -92,14 +93,15 @@ export function openCarrier(
     });
   }
   // One forwarded connection, joined as RFC 9113 §8.5 says: bytes both ways, an end each way as an end, and a
-  // reset either way as a reset. Only the SSH service is served here; any other target is refused.
+  // reset either way as a reset. A target `reach` does not know is refused.
   function serve(stream, headers) {
     stream.on('error', () => {});
-    if (headers[':method'] !== 'CONNECT' || headers[':authority'] !== TUNNEL_TARGETS.ssh) {
+    const target = headers[':method'] === 'CONNECT' ? reach(headers[':authority']) : undefined;
+    if (!target) {
       stream.respond({ ':status': 404 }, { endStream: true });
       return;
     }
-    const local = connect({ port, host: '127.0.0.1', allowHalfOpen: true });
+    const local = connect({ port: target.port, host: target.host, allowHalfOpen: true });
     locals.add(local);
     const reset = () => {
       if (!local.destroyed) local.resetAndDestroy();

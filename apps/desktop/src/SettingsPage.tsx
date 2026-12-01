@@ -21,6 +21,7 @@ import {
   Smartphone,
   SquareTerminal,
   UserRound,
+  Waypoints,
 } from 'lucide-react';
 import { localeOf, type T, useT } from './i18n.ts';
 import type { ConnectedDevice, ProxyClient } from './client.ts';
@@ -42,6 +43,7 @@ import SettingsPanel from './SettingsPanel.tsx';
 import { useShared } from './shared.ts';
 import type { Account } from './shared.ts';
 import ShellSettings from './ShellSettings.tsx';
+import ForwardSettings from './ForwardSettings.tsx';
 import ShortcutSettings from './ShortcutSettings.tsx';
 import HelpLink from './HelpLink.tsx';
 import { IconButton, Page, PageHelp, Row, SettingsHeading, Switch } from './ui.tsx';
@@ -51,6 +53,7 @@ export type Section =
   | 'general'
   | 'appearance'
   | 'connection'
+  | 'forwards'
   | 'notifications'
   | 'shortcuts'
   | 'context'
@@ -70,6 +73,7 @@ export const sections: { id: Section; group: Group; icon: typeof Bell }[] = [
   { id: 'general', group: 'local', icon: Settings },
   { id: 'appearance', group: 'local', icon: Palette },
   { id: 'connection', group: 'local', icon: Cable },
+  { id: 'forwards', group: 'local', icon: Waypoints },
   { id: 'notifications', group: 'local', icon: Bell },
   { id: 'shortcuts', group: 'local', icon: Keyboard },
   { id: 'context', group: 'server', icon: Hourglass },
@@ -88,6 +92,7 @@ const sectionWords = (t: T, id: Section) => t(`settings:section.${id}.words`);
 // The help each settings page's "?" opens: the article on what its settings are for.
 const pageHelp: Partial<Record<Section, string>> = {
   connection: 'execution#waits',
+  forwards: 'forwards',
   notifications: 'background',
   shortcuts: 'conversation',
   context: 'context',
@@ -1082,6 +1087,7 @@ export default function SettingsPage({
       (item) =>
         (!back || item.group === 'local') &&
         (item.id !== 'connection' || window.desktop) &&
+        (item.id !== 'forwards' || (!!window.desktop?.forwards && native && !back)) &&
         (item.id !== 'install' ||
           (browser && /Android.*Mobile|iPhone|iPod/i.test(navigator.userAgent))) &&
         (!browser || !['context', 'claude', 'instructions'].includes(item.id)) &&
@@ -1188,6 +1194,10 @@ export default function SettingsPage({
             <Appearance browser={browser} />
           ) : section === 'connection' ? (
             <ConnectionSettings form={form} changeForm={changeForm} />
+          ) : section === 'forwards' ? (
+            <Page title={sectionName(t, 'forwards')} intro={t('settings:forwards.scope')}>
+              <ForwardSettings client={client} url={form.url} />
+            </Page>
           ) : section === 'notifications' ? (
             <Notices client={client} plugins={plugins} browser={browser} server={!back} go={go} />
           ) : section === 'shortcuts' ? (

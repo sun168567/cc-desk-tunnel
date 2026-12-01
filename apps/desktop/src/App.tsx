@@ -112,6 +112,7 @@ import type { BarMenu } from './TitleBar.tsx';
 import IdleReminder from './IdleReminder.tsx';
 import { CcdtDialog } from './CcdtDialog.tsx';
 import { SetupTokenDialog } from './SetupTokenDialog.tsx';
+import { ForwardRequestDialog } from './ForwardSettings.tsx';
 import { IconButton, Menu, Modal } from './ui.tsx';
 import type { MenuItem, MenuPosition } from './ui.tsx';
 
@@ -2562,6 +2563,7 @@ export function App({
           close={() => client.update({ setupToken: null })}
         />
       )}
+      {state.forwardRequest && <ForwardRequestDialog client={client} url={form.url} />}
     </div>
   );
 }

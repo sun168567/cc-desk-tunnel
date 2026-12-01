@@ -1459,6 +1459,10 @@
   border: 1px solid var(--line);
   border-radius: 999px;
 }
+.fig-answer {
+  justify-content: flex-end;
+  margin-top: 12px;
+}
 .fig-range span.current {
   border-color: var(--accent);
   background: var(--selected);
