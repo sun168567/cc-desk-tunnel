@@ -36,6 +36,24 @@ When connecting through a proxy or a reverse proxy, make sure it does not cut co
 
 ## Antivirus and SmartScreen
 
-- **Verify before allowing a bundled component.** The Windows client bundles the official releases of OpenSSH and PowerShell 7, verifies their SHA256 when packaging, runs them only while connected and has them listen on this machine only. They are rarely blocked; if it happens, check that the installer comes from this repository's [releases page](https://github.com/sun168567/cc-desk-tunnel/releases/latest), verify it against `SHA256SUMS`, and identify the file that was blocked. After checking the source, make only the necessary exception for the verified component file; do not disable antivirus or exclude a whole drive. Restore quarantined files or reinstall only after verification.
-- **SmartScreen.** The installer is not code-signed. On first run Windows shows "Windows protected your PC": choose "More info → Run anyway".
-- The project never changes the settings of any security software. If in doubt, [build from source](../README.en.md#building-from-source).
+Three things about the client can draw the attention of security software: the main program is not code-signed; while connected it runs an SSH service that listens on this machine only, through which Claude's commands run on this computer; and port forwarding connects to services on this computer or its network on behalf of the server. The project never changes the settings of any security software. Security software may ask with a popup, or block without asking, and then the feature just fails with no notice: when something fails for no clear reason, first look for a record of it in your security software's protection history. When something is blocked, check it by the case below and allow only the specific file.
+
+| Case | What you see | What to do |
+| --- | --- | --- |
+| Installing, first run, in-app upgrade | "Windows protected your PC", or security software warns of an unknown publisher | The installer is not code-signed. Check that it comes from the [releases page](https://github.com/sun168567/cc-desk-tunnel/releases/latest) and verify it against `SHA256SUMS`, then choose "More info → Run anyway" or allow it in your security software |
+| A bundled component quarantined or blocked | Sign-in says the SSH service couldn't start, was blocked or is missing | See [Check and allow](#check-and-allow) below |
+| Claude's commands trigger behavior protection | Security software pops up because `pwsh.exe`, `bash.exe` or `sshd-session.exe` runs a script, changes the registry, creates a scheduled task or downloads a file; the command waits for your answer or times out. It may also block without a popup: the command reports “Access is denied”, a program exits as soon as it starts, or a file just written is gone | When you are at the computer, allow or deny by the actual action the popup names; for a silent block, see in the protection history which program did what before deciding. If the same kind of action keeps prompting, you can trust `sshd-session.exe` and `pwsh.exe` in your security software, at the cost that commands run through them are no longer checked by behavior protection. While you are away nobody answers the popup, and the command waits until it times out |
+| Port forwarding | Connections to the forwarded port on the server are closed at once (the only sign when it blocks without asking), or security software or a firewall asks whether CC Desk Tunnel may connect to an address | It is `CC Desk Tunnel.exe` (or `ccdt`'s `node.exe`) itself that connects to the target; no other program is started and no port is opened on this computer. Allow it once you have checked that the target is one you set. If nothing asked and it still fails, first open the target in a browser or with `curl` on this computer to make sure it is running, then check the protection history or the firewall log. Endpoint security on a work computer may forbid such connections; ask your IT first |
+| Installing `ccdt` with one command | `irm … \| iex` is flagged as a suspicious script | Download `install-ccdt.ps1` from the releases page and read it before running it, or follow [manual installation](cli.md#手动安装) (in Chinese); the desktop client already bundles `ccdt` |
+
+### Check and allow
+
+1. Find the exact file that was blocked in your security software's protection history or quarantine.
+2. Check where it came from. The bundled components are under the install folder `%LOCALAPPDATA%\Programs\CC Desk Tunnel\resources\`; right-click → Properties → Digital Signatures:
+   - `vendor\openssh\sshd.exe`, `sshd-session.exe`, `ssh-keygen.exe` and `vendor\pwsh\pwsh.exe` are the official releases of OpenSSH and PowerShell 7, signed by Microsoft Corporation;
+   - `ccdt\node.exe` is signed by the OpenJS Foundation;
+   - `CC Desk Tunnel.exe` is not signed; verify the installer against `SHA256SUMS`.
+3. Make an exception only for the files you checked. In Windows Security, add the file under "Virus & threat protection → Manage settings → Exclusions"; other security software usually calls it a trust zone or allowlist. Restore a quarantined file from quarantine, or reinstall.
+4. Do not disable your antivirus or exclude a whole drive. Some security software remembers an exception by the file's contents, so after an upgrade you may need to allow it again.
+
+If in doubt, [build from source](../README.en.md#building-from-source).

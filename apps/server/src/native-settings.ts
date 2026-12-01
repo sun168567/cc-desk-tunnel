@@ -1,4 +1,5 @@
-import { readFileSync, renameSync, writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, mkdirSync } from 'node:fs';
+import { replaceFile } from './replace-file.ts';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { nativeSettingsSchema } from '@cc-desk-tunnel/protocol';
@@ -42,8 +43,7 @@ export function readSettingsFile(path = settingsPath()): Record<string, unknown>
 
 export function writeSettingsFile(file: Record<string, unknown>, path = settingsPath()) {
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-  writeFileSync(`${path}.proxy`, JSON.stringify(file, null, 2) + '\n', { mode: 0o600 });
-  renameSync(`${path}.proxy`, path);
+  replaceFile(path, JSON.stringify(file, null, 2) + '\n');
 }
 
 export function readNativeSettings(path = settingsPath()): NativeSettings {

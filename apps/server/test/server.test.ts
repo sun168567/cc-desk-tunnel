@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { once } from 'node:events';
 import { createServer as createHttpServer } from 'node:http';
+import { connect as connectTcp } from 'node:net';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -307,6 +309,24 @@ test('repeated wrong tokens block the address; an outdated client with the right
       .status,
     429,
   );
+});
+
+test('handshakes the WebSocket library refuses give back their places among those not signed in', async (t) => {
+  const f = await fixture(t);
+  // More than one address may hold at once; each is refused by the library, which closes the socket itself.
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const socket = connectTcp(Number(new URL(f.url).port), '127.0.0.1');
+    socket.end(
+      'GET /ws HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n' +
+        'Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: not-a-key\r\n\r\n',
+    );
+    let answer = '';
+    socket.on('data', (chunk) => (answer += chunk));
+    await once(socket, 'close');
+    assert.match(answer, /^HTTP\/1\.1 400/);
+  }
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  await f.connect();
 });
 
 test('malformed frames and invalid commands never create sessions', async (t) => {

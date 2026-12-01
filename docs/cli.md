@@ -22,6 +22,8 @@ curl -fsSL https://github.com/sun168567/cc-desk-tunnel/releases/latest/download/
 
 脚本从发布页下载这个系统的包，按发布页的 `SHA256SUMS` 校验后，运行包里的安装脚本。Windows 上运行命令的窗口装完就能用 `ccdt`；macOS、Linux 上 `~/.local/bin` 不在 PATH 里时，安装脚本把它写进 shell 的配置文件（zsh 为 `~/.zshrc`，bash 为 `~/.bashrc`，macOS 的 bash 为 `~/.bash_profile`，其他为 `~/.profile`），新开的终端窗口就能用。
 
+安全软件把这一行命令判为可疑脚本时，可以先把脚本下载下来看过再运行，或按下面的[手动安装](#手动安装)，见[杀毒软件与 SmartScreen](troubleshooting.md#杀毒软件与-smartscreen)。
+
 `ccdt` 要与服务端**同一版本**。脚本默认装最新的正式版；服务端是别的版本时，先指定版本再运行，例如：
 
 ```powershell

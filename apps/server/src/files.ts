@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import ssh2 from 'ssh2';
 import type { ServerChannel } from 'ssh2';
 import { serverAlgorithms } from './ssh2-hardening.ts';
+import { located } from './confinement.ts';
 import { FILES_TARGET_ENV } from '@cc-desk-tunnel/protocol';
 
 // The file panel's way to the files of the service and of the user's online computers: SFTP, spoken by the
@@ -26,6 +27,8 @@ export type FilesOptions = {
   landlock?: boolean;
   // The directory of the CLI's own configuration and credentials; `~/.claude` unless CLAUDE_CONFIG_DIR says.
   configDir?: string;
+  // Files of the service's configuration outside the data directory: what it was started with, its certificate.
+  secrets?: string[];
 };
 // `server`: the service's own files can be shown, an SFTP server being installed (an image from before 0.3.17
 // has none; other computers' files are reached all the same).
@@ -77,6 +80,9 @@ export class FileService {
   private serverConfig = { hostKeys: [this.hostKey], algorithms: serverAlgorithms };
   private sftpServer?: string[];
   private landlock = false;
+  // Found on the service's own PATH, and run isolated (-I): Python would otherwise run what the user's
+  // site-packages in the home directory hold before the launcher confines it, and Claude Code may write there.
+  private python = located('python3');
   // Every SFTP server started for a client, which ends with its connection or with the service.
   private children = new Set<ReturnType<typeof spawn>>();
   constructor(dataDir: string, options: FilesOptions = {}) {
@@ -99,7 +105,9 @@ export class FileService {
       process.platform === 'linux' &&
       this.options.landlock !== false &&
       (await new Promise<boolean>((done) =>
-        execFile('python3', [LAUNCHER, '--probe'], { timeout: 10_000 }, (error) => done(!error)),
+        execFile(this.python, ['-I', LAUNCHER, '--probe'], { timeout: 10_000 }, (error) =>
+          done(!error),
+        ),
       ));
     this.state = {
       server: !!this.sftpServer,
@@ -111,7 +119,8 @@ export class FileService {
   }
   // What the service's SFTP server is kept from: the CLI's credentials and settings (a setup token lives in
   // them), its account file, SSH keys in the home directory, everything of the data directory other than the
-  // working directories and the home directory, and /proc, which shows every process's environment.
+  // working directories and the home directory, the service's configuration outside it, and /proc, which shows
+  // every process's environment.
   // The CLI's configuration directory: `~/.claude` unless the options or CLAUDE_CONFIG_DIR say otherwise.
   claudeDir() {
     return this.options.configDir ?? process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude');
@@ -128,6 +137,7 @@ export class FileService {
       join(homedir(), '.claude.json'),
       join(homedir(), '.ssh'),
       ...data.map((name) => join(this.dataDir, name)),
+      ...(this.options.secrets ?? []),
       '/proc',
     ];
   }
@@ -135,7 +145,7 @@ export class FileService {
   ownServer() {
     if (!this.sftpServer) return undefined;
     return this.landlock
-      ? ['python3', LAUNCHER, ...this.protectedPaths(), '--', ...this.sftpServer]
+      ? [this.python, '-I', LAUNCHER, ...this.protectedPaths(), '--', ...this.sftpServer]
       : this.sftpServer;
   }
   // Serves one client connection. `route` gives the command serving SFTP for a target the client names, or
