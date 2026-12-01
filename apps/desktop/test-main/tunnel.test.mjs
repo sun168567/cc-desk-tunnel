@@ -60,7 +60,7 @@ $certificate = $request.CreateSelfSigned([DateTimeOffset]::Now.AddDays(-1), [Dat
   return { cert: await readFile(certificatePath), key: await readFile(keyPath) };
 }
 // Passes TCP connections on to `route(index)`, a port, in the order they arrive. The first of a bridge is its
-// control connection, the others its channels.
+// control connection, the next the carrier of its execution channel, and any later one a carrier dialed again.
 async function forwarder(route) {
   const links = [];
   const server = createServer((client) => {
@@ -99,7 +99,7 @@ async function forwarder(route) {
   return {
     port: server.address().port,
     links,
-    channels: () => links.slice(1).filter((link) => link.open),
+    carriers: () => links.slice(1).filter((link) => link.open),
     async close() {
       for (const link of links) link.cut();
       await new Promise((done) => server.close(done));
@@ -300,9 +300,10 @@ test('commands reach the device over the service address alone', windows(), asyn
       .trim(),
     schedules,
   );
-  // Each command had a connection of its own, and none is kept once it has finished.
-  assert.ok(dev.forward.links.length >= 3);
-  await until(() => dev.forward.channels().length === 0, 10, 'finished channels to close');
+  // All of them went over the one carrier, which stays, and none is left on it once it has finished.
+  assert.equal(dev.forward.links.length, 2);
+  assert.equal(dev.forward.carriers().length, 1);
+  await until(() => dev.bridge.carried() === 0, 10, 'finished commands to leave the carrier');
 });
 // A script as the system prompt has Claude send one: on standard input to the host of its shell.
 function script(svc, connectionId, host, text) {
@@ -361,7 +362,8 @@ test('commands started together each get through', windows(120000), async () => 
     results.map((output) => output.toString().trim()),
     Array.from({ length: 16 }, (_, index) => String(index)),
   );
-  await until(() => dev.forward.channels().length === 0, 10, 'finished channels to close');
+  assert.equal(dev.forward.carriers().length, 1);
+  await until(() => dev.bridge.carried() === 0, 10, 'finished commands to leave the carrier');
 });
 test('large output and input pass unchanged', windows(180000), async () => {
   const { svc, connectionId } = await connected();
@@ -407,57 +409,58 @@ test('files are copied both ways with scp', windows(180000), async (t) => {
   await scp(remote('there 副本.bin'), join(directory, 'back.bin'));
   assert.equal(sha256(await readFile(join(directory, 'back.bin'))), sha256(content));
 });
-test('ending the ssh command closes its channel', windows(), async (t) => {
-  const { svc, dev, connectionId } = await connected();
-  await until(() => dev.forward.channels().length === 0, 10, 'earlier channels to close');
-  const command = await sleeper(t, svc, connectionId);
-  assert.equal(dev.forward.channels().length, 1);
-  command.child.kill();
-  await command.exited;
-  await until(() => dev.forward.channels().length === 0, 10, 'its channel to close');
-});
 test(
-  'a channel cut on the way fails its command only; the next command opens a new one',
+  'ending the ssh command ends its connection on the carrier, which stays',
   windows(),
   async (t) => {
     const { svc, dev, connectionId } = await connected();
-    await until(() => dev.forward.channels().length === 0, 10, 'earlier channels to close');
-    const cut = await sleeper(t, svc, connectionId);
-    const [channel] = dev.forward.channels();
-    const kept = await sleeper(t, svc, connectionId);
-    channel.cut();
-    assert.notEqual(await cut.exited, 0);
+    await until(() => dev.bridge.carried() === 0, 10, 'earlier commands to leave the carrier');
+    const [carrier] = dev.forward.carriers();
+    const command = await sleeper(t, svc, connectionId);
+    assert.equal(dev.bridge.carried(), 1);
+    command.child.kill();
+    await command.exited;
+    await until(() => dev.bridge.carried() === 0, 10, 'its connection to end');
+    assert.deepEqual(dev.forward.carriers(), [carrier]);
+  },
+);
+test(
+  'a carrier cut on the way fails the commands on it; the device dials it again and the connection stays',
+  windows(),
+  async (t) => {
+    const { svc, dev, connectionId } = await connected();
+    const [carrier] = dev.forward.carriers();
+    const first = await sleeper(t, svc, connectionId);
+    const second = await sleeper(t, svc, connectionId);
+    carrier.cut();
+    assert.notEqual(await first.exited, 0);
+    assert.notEqual(await second.exited, 0);
     assert.equal(
       (await ssh(svc, connectionId, ps('Write-Output again'))).toString().trim(),
       'again',
     );
-    assert.equal(kept.child.exitCode, null);
-    assert.equal(dev.forward.channels().length, 1);
+    const carriers = dev.forward.carriers();
+    assert.equal(carriers.length, 1);
+    assert.notEqual(carriers[0], carrier);
     assert.equal(dev.local.readyState, WebSocket.OPEN);
   },
 );
 test(
-  'a channel that goes silent is given up from both ends instead of hanging for good',
-  windows(150000),
+  'a carrier that goes silent is given up from both ends instead of hanging for good',
+  windows(180000),
   async (t) => {
     const { svc, dev, connectionId } = await connected();
-    await until(() => dev.forward.channels().length === 0, 10, 'earlier channels to close');
     const command = await sleeper(t, svc, connectionId);
-    const [channel] = dev.forward.channels();
+    const [carrier] = dev.forward.carriers();
     const started = Date.now();
-    channel.stall();
+    carrier.stall();
     // ssh asks for a sign of life every 10 seconds and gives up after two unanswered ones.
     assert.notEqual(await command.exited, 0);
     const seconds = (Date.now() - started) / 1000;
     assert.ok(seconds > 15 && seconds < 60, `ssh gave up after ${seconds}s`);
-    // What ssh sent may still be on its way: the service ends its side, and cuts it when no answer comes.
-    await until(
-      () => channel.upstream.destroyed,
-      15,
-      'the service to close its end once ssh was gone',
-    );
-    // The device's end hears nothing of that: it gives up after 45 seconds without an answer to its own asking.
-    await until(() => channel.client.destroyed, 90, 'the device to give up the silent channel');
+    // Each end asks for a sign of life of its own every 15 seconds and gives up after two unanswered ones.
+    await until(() => carrier.upstream.destroyed, 60, 'the service to give up the silent carrier');
+    await until(() => carrier.client.destroyed, 60, 'the device to give up the silent carrier');
     assert.equal(
       (await ssh(svc, connectionId, ps('Write-Output alive'))).toString().trim(),
       'alive',
@@ -465,7 +468,7 @@ test(
     assert.equal(dev.local.readyState, WebSocket.OPEN);
   },
 );
-test('channels take the system proxy the control connection takes', windows(), async (t) => {
+test('the carrier takes the system proxy the control connection takes', windows(), async (t) => {
   const svc = await service();
   t.after(() => svc.close());
   const targets = [];
@@ -492,14 +495,13 @@ test('channels take the system proxy the control connection takes', windows(), a
   });
   t.after(() => dev.close());
   const { connectionId } = await dev.next('ready');
-  const before = targets.length;
   assert.equal(
     (await ssh(svc, connectionId, ps('Write-Output proxied'))).toString().trim(),
     'proxied',
   );
-  assert.ok(targets.length > before, 'the command channel did not pass the proxy');
-  assert.ok(targets.length >= 3);
-  assert.deepEqual([...new Set(targets)], [`127.0.0.1:${dev.forward.port}`]);
+  // The control connection and the carrier, each through the proxy.
+  const address = `127.0.0.1:${dev.forward.port}`;
+  assert.deepEqual(targets, [address, address]);
 });
 test(
   'a channel answered by another certificate ends the connection without seeing the secret',
@@ -540,13 +542,17 @@ test(
   async (t) => {
     const svc = await service();
     t.after(() => svc.close());
-    const dev = await device(svc);
+    // What the bridge tells of its channel, for ccdt of the computer to leave the commands to it.
+    const carrying = [];
+    const dev = await device(svc, { binaries: { carrying: (on) => carrying.push(on) } });
     t.after(() => dev.close());
     const { connectionId } = await dev.next('ready');
+    assert.deepEqual(carrying, [true]);
     const command = await sleeper(t, svc, connectionId);
     const directory = join(svc.dataDir, 'connections', connectionId);
     assert.equal(existsSync(join(directory, 'identity')), true);
     await dev.bridge.close();
+    assert.deepEqual(carrying, [true, false]);
     assert.notEqual(await command.exited, 0);
     await until(() => !alive(command.pid), 20, 'the device command to end');
     await until(() => !existsSync(directory), 10, 'the connection directory to be removed');

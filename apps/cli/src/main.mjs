@@ -12,7 +12,7 @@ import { choices, entries, parse, readRemote, save, shown } from './settings.mjs
 import { discard, protect, revealLater } from './secret.mjs';
 import { bundled, desktop, releasePage, version } from './runtime.mjs';
 import { relay } from './terminal.mjs';
-import { markOnline, onlineAt, stayOnline } from './online.mjs';
+import { desktopCarries, markOnline, onlineAt, stayOnline } from './online.mjs';
 import { FIRST_UPGRADABLE, download, install } from './upgrade.mjs';
 import { EXIT } from './agent.mjs';
 import { serveAcp } from './acp.mjs';
@@ -194,8 +194,13 @@ function credentials(server) {
 
 // Where `ccdt online` of this computer says it is online, and for which service.
 const onlinePath = (config) => join(config.paths.cli, 'online.json');
+// Whether another program of this computer carries its commands for the service at `url`: a desktop client
+// connected to it, or else `ccdt online`. One execution channel serves them all.
+const carriedHere = (config, url) =>
+  desktopCarries(config.paths.desktop, url) || onlineAt(onlinePath(config), url);
 // A service connected to becomes the one used when none is named. The connection opens an execution channel for
-// Claude's commands as `tunnel` says; by default it does unless `ccdt online` carries this computer's already.
+// Claude's commands as `tunnel` says, or a function of the service's address says; by default it does unless
+// another program of this computer carries them already (`carriedHere`).
 async function signIn(config, values, quiet = false, tunnel = undefined) {
   const server = await target(config, values);
   const token = credentials(server);
@@ -205,7 +210,10 @@ async function signIn(config, values, quiet = false, tunnel = undefined) {
     token,
     deviceId: config.device(),
     waits: config.waits,
-    tunnel: tunnel ?? !onlineAt(onlinePath(config), server.url),
+    tunnel:
+      typeof tunnel === 'function'
+        ? tunnel(server.url)
+        : (tunnel ?? !carriedHere(config, server.url)),
     log,
   });
   config.use(server.url);
@@ -662,7 +670,7 @@ async function show(config, values, service, session, fresh) {
         if (service.tunnel) await service.channel();
         else
           try {
-            // `ccdt online` carries this computer's commands; where it no longer does, this window opens a channel.
+            // Another program carries this computer's commands; where it no longer does, this window opens a channel.
             await service.channel(5000);
           } catch (error) {
             if (service.ended) throw error;
@@ -691,7 +699,7 @@ async function show(config, values, service, session, fresh) {
         return 0;
       }
       if (result.how === 'stalled') continue;
-      // Let go for `ccdt online` gone: signed in again at once, with a channel of its own.
+      // Let go for the program that carried the commands gone: signed in again at once, with a channel of its own.
       const handover = service.handover;
       if (!handover) {
         process.stdout.write(`\x1b]0;${t('cli:open.reconnectingTitle')}\x07`);
@@ -710,8 +718,9 @@ async function show(config, values, service, session, fresh) {
   }
 }
 
-// Commands reach this computer by `ccdt online` while it is there. Where they have not for a few seconds, the
-// connection is let go (`handover`), for the window to sign in again with a channel of its own.
+// Commands reach this computer by another program (the desktop client or `ccdt online`) while it is there. Where
+// they have not for a few seconds, the connection is let go (`handover`), to be signed in again with a channel of
+// its own.
 function shared(service) {
   let timer;
   const check = (message) => {
@@ -765,7 +774,7 @@ function agentContext(config, values) {
   // Every connection made, let go of when the command ends however it ends: one left open keeps ccdt running.
   const made = new Set();
   const deviceId = config.device();
-  const online = () => !!values.server && onlineAt(onlinePath(config), values.server);
+  const online = () => !!values.server && carriedHere(config, values.server);
   return {
     here,
     version,
@@ -773,10 +782,10 @@ function agentContext(config, values) {
     err: say,
     newest,
     mine: (session) => sameDirectory(session.projectPath, here),
-    // Away from this computer the run needs nothing of this connection; here it needs a channel, ccdt online's
-    // while that carries it.
+    // Away from this computer the run needs nothing of this connection; here it needs a channel, another
+    // program's while that carries it.
     carried: (session) => (session.device && session.device.id !== deviceId) || online(),
-    // Without `tunnel` a channel is opened as for a terminal: unless ccdt online carries this computer's.
+    // Without `tunnel` a channel is opened as for a terminal: unless another program carries this computer's.
     async connect(tunnel) {
       try {
         const service = await signIn(config, values, true, tunnel);
@@ -794,7 +803,7 @@ function agentContext(config, values) {
       }
       try {
         await service.channel(5000);
-        // Where ccdt online stops carrying it, the connection is let go, to be made again with a channel of its own.
+        // Where the other program stops carrying it, the connection is let go, to be made again with a channel of its own.
         shared(service);
         return service;
       } catch (error) {
@@ -896,10 +905,18 @@ export async function main(argv) {
       // A terminal closed ends ccdt as it would any program; started with nohup it is not told.
       for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => ended());
       const code = await stayOnline({
-        connect: (again) => signIn(config, values, again, true),
+        // The desktop client comes first: while it carries this computer's commands, this one opens no channel.
+        connect: (again, own) =>
+          signIn(
+            config,
+            values,
+            again,
+            own || ((url) => !desktopCarries(config.paths.desktop, url)),
+          ),
         say,
         stop,
         mark: (on) => markOnline(onlinePath(config), config.current)(on),
+        watch: shared,
       });
       process.exit(code);
     }

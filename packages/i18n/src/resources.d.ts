@@ -211,6 +211,8 @@ export type Resources = {
     online: {
       online: '已在线：Claude 可以在这台电脑（{{host}}）上执行命令。';
       reconnecting: '连接断开，正在重连……';
+      byDesktop: '已在线（{{host}}）：命令经桌面客户端执行，它断开后由这里接管。';
+      takingOver: '桌面客户端已断开，正在接管执行通道……';
     };
     picker: {
       hint: '↑↓ 选择 · Enter 打开 · Esc 取消';
@@ -4133,6 +4135,8 @@ export type Messages = {
   'cli:session.readFailed': Record<string, never>;
   'cli:online.online': { host: Value };
   'cli:online.reconnecting': Record<string, never>;
+  'cli:online.byDesktop': { host: Value };
+  'cli:online.takingOver': Record<string, never>;
   'cli:picker.hint': Record<string, never>;
   'cli:picker.notTty': Record<string, never>;
   'cli:upgrade.noPackage': { system: Value };

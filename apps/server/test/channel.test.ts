@@ -10,8 +10,9 @@ import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { WebSocket } from 'ws';
-import { PROTOCOL_VERSION, TUNNEL_CLOSE } from '@cc-desk-tunnel/protocol';
+import { PROTOCOL_VERSION, TUNNEL_CLOSE, TUNNEL_TARGETS } from '@cc-desk-tunnel/protocol';
 import { createProxyServer } from '../src/server.ts';
+import { accept, playDevice } from './fixtures/carrier.ts';
 
 const token = 'channel-test-' + randomUUID();
 type Message = { type: string; [key: string]: unknown };
@@ -99,17 +100,19 @@ async function fixture(t: TestContext, pairMs = 5000) {
       sockets.push(created);
       return created;
     }
-    // Opens the channel the service asked for; resolves to the close code, or to the channel once bytes may flow.
-    async function attach(
-      channelId: unknown,
-      secret: unknown = offer.secret,
-      id = signed.connectionId,
-    ) {
-      const channel = await socket();
-      channel.send(JSON.stringify({ type: 'tunnel.attach', connectionId: id, channelId, secret }));
-      return channel;
+    // Opens a carrier as the device does: signed in by its first frame, then HTTP/2 served on it.
+    function carrier(secret: unknown = offer.secret, id = signed.connectionId) {
+      const created = new WebSocket(url);
+      sockets.push(created);
+      const frames: { binary: boolean }[] = [];
+      created.on('message', (_data, binary) => frames.push({ binary }));
+      return {
+        socket: created,
+        frames,
+        ...playDevice(created, { type: 'tunnel.carrier', connectionId: id, secret }),
+      };
     }
-    return { ...signed, secret: offer.secret as string, port, ssh, attach };
+    return { ...signed, secret: offer.secret as string, port, ssh, carrier };
   }
   const closeCode = async (channel: WebSocket) => ((await once(channel, 'close')) as [number])[0];
   return { directory, server, url, socket, signIn, device, closeCode };
@@ -125,8 +128,11 @@ function collect(socket: Socket) {
     return Buffer.concat(chunks);
   };
 }
+// A connection that is reset is closed all the same; `once` would take the error before its close for a failure.
+const ended = (socket: Socket) =>
+  new Promise<void>((resolve) => socket.on('error', () => {}).once('close', () => resolve()));
 
-test('a device signing in is offered a tunnel; its SSH connections are announced to it alone and joined', async (t) => {
+test('a device signing in is offered a tunnel; its SSH connections are streams of its carrier alone', async (t) => {
   const f = await fixture(t);
   const device = await f.device();
   const viewer = await f.signIn(false);
@@ -134,94 +140,67 @@ test('a device signing in is offered a tunnel; its SSH connections are announced
     viewer.messages.some((message) => message.type.startsWith('tunnel.')),
     false,
   );
-
+  const carrier = device.carrier();
   const ssh = device.ssh();
   const output = collect(ssh);
   ssh.write('from ssh');
-  const open = await device.next('tunnel.open');
-  assert.equal(open.connectionId, device.connectionId);
-  const channel = await device.attach(open.channelId);
-  const frames: { data: Buffer; binary: boolean }[] = [];
-  channel.on('message', (data: Buffer, binary: boolean) => frames.push({ data, binary }));
-  channel.send(Buffer.from('from device'));
+  const { stream, headers } = await carrier.next();
+  assert.equal(headers[':authority'], TUNNEL_TARGETS.ssh);
+  accept(stream).write('from device');
   assert.equal((await output(11)).toString(), 'from device');
-  for (let attempt = 0; !frames.length; attempt++) {
-    assert.ok(attempt < 600);
-    await delay(5);
-  }
-  // Something every signed-in connection is told about: the channel must hear none of it.
+  assert.equal(((await once(stream, 'data')) as [Buffer])[0].toString(), 'from ssh');
+  // Something every signed-in connection is told about: the carrier must hear none of it.
   const requestId = randomUUID();
   viewer.control.send(
     JSON.stringify({ type: 'session.create', requestId, title: '广播', projectPath: 'D:\\work' }),
   );
   await viewer.next('response');
   await device.next('session.updated');
-  // Whatever a channel carries is bytes for SSH: a sign-in sent over it reaches `ssh` and nothing answers.
-  channel.send(
-    JSON.stringify({ type: 'auth', token, protocolVersion: PROTOCOL_VERSION, deviceName: 'x' }),
-  );
-  assert.match((await output(40)).toString(), /^from device\{"type":"auth"/);
   await delay(100);
-  assert.deepEqual(
-    frames.map((frame) => [frame.data.toString(), frame.binary]),
-    [['from ssh', true]],
-  );
+  assert.ok(carrier.frames.length > 0);
   assert.equal(
-    viewer.messages.some((message) => message.type === 'tunnel.open'),
+    carrier.frames.some((frame) => !frame.binary),
     false,
   );
 });
-test('a channel is admitted only with the secret of a live tunnel and the name of a waiting connection', async (t) => {
+test('a carrier is admitted only with the secret of a live tunnel', async (t) => {
   const f = await fixture(t);
   const device = await f.device();
   const other = await f.signIn(false);
-  device.ssh();
-  const { channelId } = await device.next('tunnel.open');
   // A tunnel that does not exist, a connection without a tunnel, and a malformed request: turned away, not counted.
   for (let attempt = 0; attempt < 4; attempt++) {
     assert.equal(
-      await f.closeCode(await device.attach(channelId, device.secret, randomUUID())),
+      await f.closeCode(device.carrier(device.secret, randomUUID()).socket),
       TUNNEL_CLOSE.unknown,
     );
     assert.equal(
-      await f.closeCode(await device.attach(channelId, device.secret, other.connectionId)),
+      await f.closeCode(device.carrier(device.secret, other.connectionId).socket),
       TUNNEL_CLOSE.unknown,
     );
-    assert.equal(await f.closeCode(await device.attach(channelId, 'short')), TUNNEL_CLOSE.unknown);
-    assert.equal(await f.closeCode(await device.attach('not-a-uuid')), TUNNEL_CLOSE.unknown);
-    assert.equal(await f.closeCode(await device.attach(randomUUID())), TUNNEL_CLOSE.unknown);
+    assert.equal(await f.closeCode(device.carrier('short').socket), TUNNEL_CLOSE.unknown);
   }
-  // The right secret still gets in after all of that, and only once.
-  const channel = await device.attach(channelId);
-  channel.send(Buffer.from('x'));
-  await delay(50);
-  assert.equal(channel.readyState, WebSocket.OPEN);
-  assert.equal(await f.closeCode(await device.attach(channelId)), TUNNEL_CLOSE.unknown);
+  // The right secret still gets in after all of that, and carries.
+  const carrier = device.carrier();
+  device.ssh();
+  accept((await carrier.next()).stream);
+  assert.equal(carrier.socket.readyState, WebSocket.OPEN);
 });
 test('wrong secrets for a live tunnel count against the address like wrong tokens', async (t) => {
   const f = await fixture(t);
   const device = await f.device();
-  device.ssh();
-  const { channelId } = await device.next('tunnel.open');
   for (let attempt = 0; attempt < 6; attempt++)
-    assert.equal(
-      await f.closeCode(await device.attach(channelId, 'w'.repeat(43))),
-      TUNNEL_CLOSE.refused,
-    );
+    assert.equal(await f.closeCode(device.carrier('w'.repeat(43)).socket), TUNNEL_CLOSE.refused);
   const blocked = new WebSocket(f.url);
   const [error] = (await once(blocked, 'error')) as [Error];
   assert.match(error.message, /429/);
 });
-test('a control connection cannot turn into a channel, nor a channel request arrive later', async (t) => {
+test('a control connection cannot turn into a carrier', async (t) => {
   const f = await fixture(t);
   const device = await f.device();
-  device.ssh();
-  const { channelId } = await device.next('tunnel.open');
   device.control.send(
     JSON.stringify({
-      type: 'tunnel.attach',
+      type: 'tunnel.carrier',
       connectionId: device.connectionId,
-      channelId,
       secret: device.secret,
     }),
   );
@@ -229,50 +208,53 @@ test('a control connection cannot turn into a channel, nor a channel request arr
   assert.equal(error.code, 'invalid_command');
   assert.equal(device.control.readyState, WebSocket.OPEN);
 });
-test('channels do not use up the places for connections that have not signed in', async (t) => {
+test('carriers do not use up the places for connections that have not signed in', async (t) => {
   const f = await fixture(t);
   const device = await f.device();
-  // Three times the number of unauthenticated connections one address may hold at once.
-  const outputs = [];
+  // Three times the number of unauthenticated connections one address may hold at once, each replacing the last.
   for (let index = 0; index < 12; index++) {
+    const carrier = device.carrier();
+    await carrier.ready;
     const ssh = device.ssh();
-    outputs.push(collect(ssh));
-    const { channelId } = await device.next('tunnel.open');
-    (await device.attach(channelId)).send(Buffer.from(`channel ${index}`));
+    // The next carrier replaces this one, and resets what it carried.
+    ssh.on('error', () => {});
+    const output = collect(ssh);
+    accept((await carrier.next()).stream).write(`carrier ${index}`);
+    assert.equal((await output(`carrier ${index}`.length)).toString(), `carrier ${index}`);
   }
-  for (const [index, output] of outputs.entries())
-    assert.equal((await output(`channel ${index}`.length)).toString(), `channel ${index}`);
   // A failed attach gives its place back as well.
   for (let attempt = 0; attempt < 8; attempt++)
-    await f.closeCode(await device.attach(randomUUID()));
+    await f.closeCode(device.carrier(device.secret, randomUUID()).socket);
   await f.signIn(false);
 });
-test('an SSH connection is dropped when the device does not open its channel in time', async (t) => {
+test('an SSH connection waits for the carrier, and is dropped when none comes in time', async (t) => {
   const f = await fixture(t, 150);
   const device = await f.device();
   const ssh = device.ssh();
-  const { channelId } = await device.next('tunnel.open');
-  await once(ssh, 'close');
-  assert.equal(await f.closeCode(await device.attach(channelId)), TUNNEL_CLOSE.unknown);
+  await ended(ssh);
+  // One that comes in time is carried.
+  const waiting = device.ssh();
+  waiting.write('late');
+  const carrier = device.carrier();
+  const late = accept((await carrier.next()).stream);
+  assert.equal(((await once(late, 'data')) as [Buffer])[0].toString(), 'late');
 });
-test('the tunnel ends with its control connection: channels, SSH connections, port and credentials', async (t) => {
+test('the tunnel ends with its control connection: carrier, SSH connections, port and credentials', async (t) => {
   const f = await fixture(t);
   const device = await f.device();
-  const [joined, waiting] = [device.ssh(), device.ssh()];
-  const first = await device.next('tunnel.open');
-  const second = await device.next('tunnel.open');
-  const channel = await device.attach(first.channelId);
-  channel.send(Buffer.from('x'));
-  // An end is only seen by a connection that reads what came before it.
-  joined.resume();
-  const ended = Promise.all([once(joined, 'close'), once(waiting, 'close'), f.closeCode(channel)]);
+  const carrier = device.carrier();
+  const joined = device.ssh();
+  const joinedEnded = ended(joined);
+  accept((await carrier.next()).stream).write('x');
+  await once(joined, 'data');
+  const gone = Promise.all([joinedEnded, f.closeCode(carrier.socket)]);
   device.control.close();
-  await ended;
+  await gone;
   const late = connect(device.port, '127.0.0.1');
   const [error] = (await once(late, 'error')) as [NodeJS.ErrnoException];
   assert.equal(error.code, 'ECONNREFUSED');
   // The secret died with the tunnel.
-  assert.equal(await f.closeCode(await device.attach(second.channelId)), TUNNEL_CLOSE.unknown);
+  assert.equal(await f.closeCode(device.carrier().socket), TUNNEL_CLOSE.unknown);
   for (let attempt = 0; ; attempt++) {
     try {
       readFileSync(join(f.directory, 'connections', device.connectionId, 'identity'));
@@ -290,16 +272,14 @@ test('two devices are online at once, each with an execution channel of its own'
   const first = await f.device();
   const second = await f.device();
   assert.notEqual(first.port, second.port);
+  const [firstCarrier, secondCarrier] = [first.carrier(), second.carrier()];
   second.ssh();
-  const open = await second.next('tunnel.open');
-  assert.equal(open.connectionId, second.connectionId);
-  assert.equal(
-    first.messages.some((message) => message.type === 'tunnel.open'),
-    false,
-  );
+  await secondCarrier.next();
+  await delay(50);
+  assert.equal(firstCarrier.arrived.length, 0);
   // The secret of one opens nothing on the other.
   assert.equal(
-    await f.closeCode(await first.attach(open.channelId, first.secret, second.connectionId)),
+    await f.closeCode(first.carrier(first.secret, second.connectionId).socket),
     TUNNEL_CLOSE.refused,
   );
   // Sessions reach either by a host name of its own, the start of its ID where its name has none to give.
@@ -327,5 +307,5 @@ test('two devices are online at once, each with an execution channel of its own'
   await lines(1);
   assert.equal(doors(), 1);
   first.ssh();
-  assert.equal((await first.next('tunnel.open')).connectionId, first.connectionId);
+  assert.equal((await firstCarrier.next()).headers[':authority'], TUNNEL_TARGETS.ssh);
 });

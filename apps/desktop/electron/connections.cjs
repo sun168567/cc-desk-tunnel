@@ -22,7 +22,7 @@ const { failure } = require('./failure.cjs');
 //                      the page's preferences; and the project list of before the service kept the projects,
 //                      until each connection there was has handed it to its service (see `setAsideProjects`)
 //   connections/<id>/  a connection, signed in to one service: its process's profile, with the sign-in, drafts,
-//                      scheduled tasks, pasted pictures and log
+//                      scheduled tasks, pasted pictures and log; `online.json` while its execution channel is up
 //   Partitions/<id>/   the storage of a connection's window (see `migrate`)
 // Every process of the program uses the program's directory as its profile, as many as the user opens: a process
 // starts with a sign-in window and becomes a connection's when it signs in there (see main.cjs).
@@ -126,6 +126,14 @@ function alive(folder) {
   }
 }
 const running = (base, id) => alive(directory(base, id));
+// While a connection's execution channel is up it says so, with its process and service, for ccdt of this computer:
+// signed in to the same service, ccdt then opens no channel of its own and leaves Claude's commands to this one,
+// until it is gone (see `desktopCarries` in apps/cli/src/online.mjs).
+function carrying(base, id, url, on) {
+  const file = path.join(directory(base, id), 'online.json');
+  if (on) writeFileSync(file, JSON.stringify({ pid: process.pid, url }), { mode: 0o600 });
+  else rmSync(file, { force: true });
+}
 // With it go the sessions the connection has running and the folders they work in.
 function mark(base, id, on, runs = []) {
   if (on)
@@ -483,6 +491,7 @@ module.exports = {
   adopt,
   autoLogin,
   busy,
+  carrying,
   create,
   directory,
   find,

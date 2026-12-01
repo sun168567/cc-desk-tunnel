@@ -3,10 +3,13 @@ import { existsSync, mkdirSync, writeFileSync, renameSync, rmSync } from 'node:f
 import { createServer } from 'node:net';
 import type { AddressInfo, Server, Socket } from 'node:net';
 import { delimiter, join } from 'node:path';
-import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import http2 from 'node:http2';
+import type { ClientHttp2Session, ClientHttp2Stream } from 'node:http2';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createWebSocketStream } from 'ws';
 import type { WebSocket } from 'ws';
+import { TUNNEL_TARGETS, TUNNEL_WINDOWS } from '@cc-desk-tunnel/protocol';
 import type {
   DevicePlatform,
   DeviceShell,
@@ -18,7 +21,7 @@ import { systemShell } from './device-terms.ts';
 import { textOf } from './errors.ts';
 
 export type TunnelOptions = {
-  // How long an SSH connection waits for the device to open its channel before it is dropped.
+  // How long an SSH connection waits for the device's carrier before it is dropped.
   pairMs?: number;
   // Tells whether a command reaches the device through the SSH configuration; `sshProbe` unless a test replaces it.
   probe?: (configPath: string, host: string) => Promise<void>;
@@ -28,11 +31,11 @@ export type TunnelOptions = {
 // `bin`, for a session, holds the `ssh`, `scp` and `sftp` its CLI finds first on its PATH.
 export type SshConnection = { configPath: string; bin?: string };
 
-// SSH connections that may wait for their channel at once, and that may be open at once. Far above what one
+// SSH connections that may wait for the carrier at once, and that may be open at once. Far above what one
 // device's commands need; they bound what a stray local process connecting to the port can make the device do.
 const MAX_WAITING = 32;
 const MAX_CHANNELS = 128;
-// How long a channel whose SSH connection ended has to deliver the rest and close.
+// How long a stream whose SSH connection ended has to deliver the rest and close.
 const CLOSING_MS = 10_000;
 
 // How a session's CLI reaches its device: `ssh`, `scp` and `sftp` first on its PATH that read an SSH configuration of
@@ -316,25 +319,44 @@ export function sshConfig(
   };
 }
 
-// Joins one SSH connection to the channel connection opened for it. An end on either side ends the other once
-// what was already sent has been delivered; an error cuts both.
-function splice(socket: Socket, channel: WebSocket) {
-  const stream = createWebSocketStream(channel);
-  stream.on('error', () => socket.destroy());
-  // What ssh sent before it went goes on first; a channel that does not answer its end is cut after a while.
+// One TCP connection joined to the CONNECT stream opened for it, as RFC 9113 §8.5 says: its bytes both ways, its
+// end (FIN) as the stream's end (END_STREAM) and the reverse, each way on its own, and a reset either way as a
+// reset (RST_STREAM, RST). The socket was accepted paused; nothing is read from it before the device answers that
+// its target is connected. HTTP/2 keeps the order, the ends and the flow control; nothing here buffers or frames.
+function forward(socket: Socket, stream: ClientHttp2Stream) {
+  let joined = false;
+  const reset = () => {
+    if (!socket.destroyed) socket.resetAndDestroy();
+  };
+  stream.on('response', (headers) => {
+    if (headers[':status'] !== 200) return void stream.close();
+    joined = true;
+    socket.pipe(stream);
+    stream.pipe(socket);
+    socket.resume();
+  });
+  stream.on('error', () => {});
+  // A stream over before both ways ended in order was refused, reset, or lost with its carrier: the connection is
+  // reset, as a refused or reset target would reset it.
+  stream.on('close', () => {
+    if (!joined || stream.rstCode !== http2.constants.NGHTTP2_NO_ERROR || !stream.readableEnded)
+      reset();
+  });
+  // Node's `close(code)` would end the stream in order before resetting it; `destroy` resets it straight away.
+  socket.on('error', (error) => stream.destroy(error));
+  // Once the connection here is over, whatever is still on its way has nowhere to go: a stream that does not end
+  // as well is cut after a while.
   socket.once('close', () => {
-    stream.end();
+    if (stream.closed) return;
     const cut = setTimeout(() => stream.destroy(), CLOSING_MS);
     stream.once('close', () => clearTimeout(cut));
   });
-  socket.pipe(stream);
-  stream.pipe(socket);
 }
 
-// The execution channel of one connected device. `ssh` on this machine connects to a loopback port here; for
-// each of its connections the device is asked, over the control connection, to open one more connection to
-// the service, and the two are joined byte for byte. The SSH protocol is not read: authentication, encryption
-// and flow control stay between `ssh` and the device's SSH service.
+// The execution channel of one connected device. `ssh` on this machine connects to a loopback port here. The
+// device keeps one connection to the service open for the channel, its carrier (`tunnelCarrierSchema`): an
+// HTTP/2 connection in which each SSH connection is one CONNECT stream to the device's SSH service. The SSH
+// protocol is not read: authentication, encryption and its own flow control stay between `ssh` and the device.
 export class Tunnel {
   directory: string;
   id: string;
@@ -350,29 +372,25 @@ export class Tunnel {
   private pairMs: number;
   private probe: NonNullable<TunnelOptions['probe']>;
   private listener?: Server;
-  private waiting = new Map<string, { socket: Socket; timer: NodeJS.Timeout }>();
-  private channels = new Map<Socket, WebSocket>();
-  // Asks the device to open a channel; false when the control connection can no longer carry the request.
-  private request: (channelId: string) => boolean;
+  private carrier?: { socket: WebSocket; session: ClientHttp2Session };
+  // SSH connections waiting for a carrier, and those joined to a stream.
+  private waiting = new Map<Socket, NodeJS.Timeout>();
+  private streams = new Set<Socket>();
   private unexpectedClose: () => void;
-  constructor(
-    options: TunnelOptions,
-    dataDir: string,
-    id: string,
-    request: (channelId: string) => boolean,
-    unexpectedClose: () => void,
-  ) {
+  constructor(options: TunnelOptions, dataDir: string, id: string, unexpectedClose: () => void) {
     this.id = id;
     this.directory = join(dataDir, 'connections', id);
     this.pairMs = options.pairMs ?? 10000;
     this.probe = options.probe ?? sshProbe;
-    this.request = request;
     this.unexpectedClose = unexpectedClose;
   }
   async start(): Promise<Extract<ServerMessage, { type: 'tunnel.offer' }>> {
     mkdirSync(this.directory, { recursive: true, mode: 0o700 });
-    // Nothing is read from an SSH connection until its channel is there to take it.
-    const listener = createServer({ pauseOnConnect: true }, (socket) => this.carry(socket));
+    // Nothing is read from an SSH connection until its stream is there to take it. Each way of it ends on its own
+    // (`allowHalfOpen`): the end of what `ssh` sends does not end what the device sends back.
+    const listener = createServer({ pauseOnConnect: true, allowHalfOpen: true }, (socket) =>
+      this.carry(socket),
+    );
     this.listener = listener;
     await new Promise<void>((resolve, reject) => {
       listener.once('error', reject);
@@ -392,37 +410,65 @@ export class Tunnel {
     const digest = (value: string) => createHash('sha256').update(value).digest();
     return timingSafeEqual(digest(secret), digest(this.secret));
   }
-  // Takes one SSH connection, paused, and asks the device for the channel to join it to.
+  // Takes one SSH connection, paused, onto the carrier; while there is none it waits for one, for `pairMs`.
   carry(socket: Socket) {
     socket.on('error', () => socket.destroy());
-    if (
-      this.controller.signal.aborted ||
-      this.waiting.size >= MAX_WAITING ||
-      this.channels.size >= MAX_CHANNELS
-    ) {
+    if (this.controller.signal.aborted || this.streams.size >= MAX_CHANNELS) {
       socket.destroy();
       return;
     }
-    const channelId = randomUUID();
+    if (this.carrier) return this.open(socket);
+    if (this.waiting.size >= MAX_WAITING) {
+      socket.destroy();
+      return;
+    }
     const timer = setTimeout(() => socket.destroy(), this.pairMs);
-    this.waiting.set(channelId, { socket, timer });
+    this.waiting.set(socket, timer);
     socket.once('close', () => {
       clearTimeout(timer);
-      this.waiting.delete(channelId);
+      this.waiting.delete(socket);
     });
-    if (!this.request(channelId)) socket.destroy();
   }
-  // Takes the connection the device opened for a waiting SSH connection. False when none waits under that
-  // name any more: it gave up, or was already served.
-  attach(channelId: string, channel: WebSocket) {
-    const entry = this.waiting.get(channelId);
-    if (!entry || this.controller.signal.aborted) return false;
-    clearTimeout(entry.timer);
-    this.waiting.delete(channelId);
-    const { socket } = entry;
-    this.channels.set(socket, channel);
-    socket.once('close', () => this.channels.delete(socket));
-    splice(socket, channel);
+  private open(socket: Socket) {
+    this.streams.add(socket);
+    socket.once('close', () => this.streams.delete(socket));
+    let stream: ClientHttp2Stream;
+    try {
+      stream = this.carrier!.session.request({
+        ':method': 'CONNECT',
+        ':authority': TUNNEL_TARGETS.ssh,
+      });
+    } catch {
+      socket.destroy();
+      return;
+    }
+    forward(socket, stream);
+  }
+  // Takes the connection the device opened to carry its channel, in place of any before it. Its frames are read
+  // from now on, in this same tick, so that none is missed. False once the tunnel has ended.
+  attachCarrier(socket: WebSocket) {
+    if (this.controller.signal.aborted) return false;
+    this.carrier?.socket.terminate();
+    const duplex = createWebSocketStream(socket);
+    duplex.on('error', () => socket.terminate());
+    const session = http2.connect('http://device.invalid', {
+      createConnection: () => duplex,
+      settings: { initialWindowSize: TUNNEL_WINDOWS.stream, enablePush: false },
+    });
+    session.on('error', () => socket.terminate());
+    session.once('connect', () => session.setLocalWindowSize(TUNNEL_WINDOWS.connection));
+    const carrier = { socket, session };
+    this.carrier = carrier;
+    // The service asks every connection for a sign of life, this one too, and ends it after two missed answers.
+    socket.once('close', () => {
+      if (this.carrier === carrier) this.carrier = undefined;
+      session.destroy();
+    });
+    for (const [waiting, timer] of this.waiting) {
+      clearTimeout(timer);
+      this.waiting.delete(waiting);
+      this.open(waiting);
+    }
     return true;
   }
   async accept(credentials: TunnelCredentials, platform: DevicePlatform = 'win32') {
@@ -470,11 +516,10 @@ export class Tunnel {
       const closed = listener?.listening
         ? new Promise<void>((resolve) => listener.close(() => resolve()))
         : undefined;
-      for (const { socket } of this.waiting.values()) socket.destroy();
-      for (const [socket, channel] of this.channels) {
-        socket.destroy();
-        channel.terminate();
-      }
+      for (const socket of this.waiting.keys()) socket.destroy();
+      for (const socket of this.streams) socket.destroy();
+      this.carrier?.socket.terminate();
+      this.carrier?.session.destroy();
       await closed;
       this.ssh = undefined;
       rmSync(this.directory, { recursive: true, force: true });
@@ -507,6 +552,9 @@ export class Door {
     shells: DeviceShell[];
   };
   private held = new Map<Socket, NodeJS.Timeout>();
+  // Every connection taken here and not over yet, held or handed to a tunnel: a closed door ends them all, as a
+  // connection whose other end stays open would otherwise keep the listener from closing.
+  private taken = new Set<Socket>();
   private closed = false;
   constructor(options: TunnelOptions, dataDir: string, device: string) {
     this.directory = join(dataDir, 'devices', device);
@@ -514,7 +562,9 @@ export class Door {
   }
   async start() {
     mkdirSync(this.directory, { recursive: true, mode: 0o700 });
-    const listener = createServer({ pauseOnConnect: true }, (socket) => this.incoming(socket));
+    const listener = createServer({ pauseOnConnect: true, allowHalfOpen: true }, (socket) =>
+      this.incoming(socket),
+    );
     this.listener = listener;
     await new Promise<void>((resolve, reject) => {
       listener.once('error', reject);
@@ -527,6 +577,8 @@ export class Door {
     this.port = (listener.address() as AddressInfo).port;
   }
   private incoming(socket: Socket) {
+    this.taken.add(socket);
+    socket.once('close', () => this.taken.delete(socket));
     if (this.closed) socket.destroy();
     else if (this.tunnel) this.tunnel.carry(socket);
     else if (this.held.size >= MAX_WAITING) socket.destroy();
@@ -608,7 +660,7 @@ export class Door {
     const closed = listener?.listening
       ? new Promise<void>((resolve) => listener.close(() => resolve()))
       : undefined;
-    for (const socket of this.held.keys()) socket.destroy();
+    for (const socket of this.taken) socket.destroy();
     await closed;
     rmSync(this.directory, { recursive: true, force: true });
   }
