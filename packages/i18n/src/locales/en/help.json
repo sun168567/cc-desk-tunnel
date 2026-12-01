@@ -519,7 +519,7 @@
           "**Starts and stops with the client**: the desktop client offers the forwards while it is open, [ccdt online](#always-online) when it is not; with both gone, forwarding stops.",
           "**The address stays on this computer**: the service knows only the port and the name.",
           "**Listens only on the server's loopback**: unreachable from outside, but any program on the server can use the port.",
-          "**Security software**: it is the desktop client (or `ccdt`) itself that connects to the target; no other program starts and no port opens on this computer. When security software or a firewall asks, allow it once you have checked the target is one you set; on a work computer, ask your IT first."
+          "**Security software**: it is the desktop client (or `ccdt`) itself that connects to the target; no other program starts and no port opens on this computer. When security software or a firewall asks, allow it once you have checked the target is one you set; if nothing asked and it still fails, check its block records. On a work computer, ask your IT first."
         ],
         "note1": {
           "title": "Consent is a check, not isolation",
@@ -1356,8 +1356,8 @@
           {
             "q": "Security software pops up or blocks something?",
             "a": [
-              "Claude’s commands run on this computer through the bundled SSH service, and security software may pop up when they run a script or change the registry; the command waits for your answer. At the computer, decide by the action the popup names; while you are away nobody answers, and the command waits until it times out. If the same kind of action keeps prompting, you can trust `sshd-session.exe` and `pwsh.exe` in your security software, after which commands run through them are no longer checked by behavior protection.",
-              "If a bundled component is quarantined or port forwarding is blocked, check the digital signature and allow only that file; do not disable your antivirus. See [Antivirus and SmartScreen](https://github.com/sun168567/cc-desk-tunnel/blob/main/docs/troubleshooting.md#杀毒软件与-smartscreen) (in Chinese)."
+              "Claude’s commands run on this computer through the bundled SSH service, and security software may pop up when they run a script or change the registry; the command waits for your answer. At the computer, decide by the action the popup names; while you are away nobody answers, and the command waits until it times out. Some security software blocks without a popup: the command reports “Access is denied” or a program exits as soon as it starts. If the same kind of action keeps prompting, you can trust `sshd-session.exe` and `pwsh.exe` in your security software, after which commands run through them are no longer checked by behavior protection.",
+              "If a bundled component is quarantined, port forwarding fails or a command is blocked outright, look in your security software's protection history, check the digital signature and allow only that file; do not disable your antivirus. See [Antivirus and SmartScreen](https://github.com/sun168567/cc-desk-tunnel/blob/main/docs/troubleshooting.md#杀毒软件与-smartscreen) (in Chinese)."
             ]
           },
           {
