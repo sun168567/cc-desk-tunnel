@@ -14,6 +14,10 @@ import {
   forwardTarget,
 } from '@cc-desk-tunnel/protocol';
 import { parseTarget } from './forward-rules.mjs';
+
+// The user's forwards as this computer keeps them, for the main process: in a package the ESM modules are this
+// bundle, so it reaches them through here (see stageDesktop in scripts/package-desktop.mjs).
+export * as forwardRules from './forward-rules.mjs';
 import { startWindowsSsh } from './windows-ssh.mjs';
 import { startPosixSsh } from './posix-ssh.mjs';
 import { openCarrier } from './tunnel-carrier.mjs';
