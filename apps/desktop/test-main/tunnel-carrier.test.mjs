@@ -172,7 +172,9 @@ test('a carrier that cannot be dialed is tried again, its last failure kept mean
     ++attempts < 3 ? Promise.reject(new Error('Unexpected server response: 429')) : f.dial();
   const carrier = openCarrier(offer, sshAt(f.port), flaky, (message) => failures.push(message));
   t.after(() => carrier.close());
-  await f.until(() => f.arrivals.length === 1, 'the third attempt');
+  // Its first frame, sent once the dial succeeded and the failure was forgotten: the service may take the
+  // connection before the device knows it is open.
+  await f.until(() => f.arrivals[0]?.attach, 'the third attempt');
   assert.equal(attempts, 3);
   assert.equal(carrier.lastError, undefined);
 
