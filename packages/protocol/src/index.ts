@@ -1004,8 +1004,15 @@ export const authSchema = z
 // Which of the user's computers the connection is from, named by `auth.deviceName`. It follows `auth` as a
 // frame of its own because the frame of `auth` has to stay what every version reads.
 // The system is not the page's to say: the desktop's main process writes it into the frame on its way out.
+// `forwardConsent`: the connection puts the forwards Claude requests to its user (`forward.request`), as the desktop
+// client does; the desktop's main process writes it as it does the system.
 export const deviceIdentitySchema = z
-  .object({ type: z.literal('device'), id, platform: devicePlatformSchema.optional() })
+  .object({
+    type: z.literal('device'),
+    id,
+    platform: devicePlatformSchema.optional(),
+    forwardConsent: z.literal(true).optional(),
+  })
   .strict();
 // The client is closing the connection on purpose. Without it a connection that ends is taken for a fault on
 // the way, and what the device was running is kept for it to come back to.
@@ -1034,6 +1041,18 @@ export const forwardOfferSchema = z
   })
   .strict();
 export type ForwardOffer = z.infer<typeof forwardOfferSchema>;
+// The user's answer to a `forward.request`, from the connection it was put to. Once the user agreed, the forward is
+// saved on the device and comes with its next `forward.offer`.
+export const forwardAnswerSchema = z
+  .object({ type: z.literal('forward.answer'), requestId: id, accepted: z.boolean() })
+  .strict();
+// What Claude asks the user's computer to forward: a port on the service's loopback and the address there it reaches.
+export const forwardRequestSchema = z.object({
+  port: forwardPortSchema,
+  target: z.string().trim().min(3).max(260),
+  name: z.string().trim().max(64),
+});
+export type ForwardRequest = z.infer<typeof forwardRequestSchema>;
 
 export const serverMessageSchema = z.discriminatedUnion('type', [
   ...pluginMessageSchemas,
@@ -1232,6 +1251,15 @@ export const serverMessageSchema = z.discriminatedUnion('type', [
       }),
     ),
   }),
+  // Claude asks for a forward on this computer, from the session named: the connection that said `forwardConsent`
+  // shows it to the user and answers with `forward.answer`.
+  forwardRequestSchema.extend({
+    type: z.literal('forward.request'),
+    requestId: id,
+    session: z.object({ id, title: z.string().max(120) }).optional(),
+  }),
+  // A request no longer waits for an answer: Claude stopped waiting, or the time for it ran out.
+  z.object({ type: z.literal('forward.withdrawn'), requestId: id }),
 ]);
 export type ServerMessage = z.infer<typeof serverMessageSchema>;
 
