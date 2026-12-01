@@ -7,7 +7,7 @@ import {
   COMPILE_CACHE,
   confinedCli,
   confinement,
-  landlockAvailable,
+  landlockVersion,
   located,
 } from './confinement.ts';
 import { compileRemovalHook } from './removal-hook.ts';
@@ -47,10 +47,21 @@ if (native)
 if (native && options.claude && process.platform === 'linux') {
   await compileRemovalHook(join(options.dataDir, COMPILE_CACHE));
   const python = located('python3');
-  if (await landlockAvailable(python)) {
+  const landlock = await landlockVersion(python);
+  if (landlock) {
     const confine = confinement({ dataDir: options.dataDir, secrets, programDir, python });
     options.claude.executable = confinedCli(options.dataDir, confine, options.claude.executable);
     options.claude.confinement = confine;
+    if (landlock < 3)
+      console.warn(
+        `Landlock ABI ${landlock} (before Linux 6.2): Claude Code and the plugins cannot read or write the service's files, but can still truncate them.`,
+      );
+    // Landlock leaves signals alone, and SIGUSR1 opens Node's inspector, which runs any code in this process
+    // (the image's entry script turns that off).
+    if (!process.execArgv.includes('--disable-sigusr1'))
+      console.warn(
+        'Started without --disable-sigusr1: Claude Code and the plugins can reach the service through its inspector.',
+      );
   } else
     console.warn(
       "Landlock is unavailable: Claude Code and the plugins can read the service's credentials.",

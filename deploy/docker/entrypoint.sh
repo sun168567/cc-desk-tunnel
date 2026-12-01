@@ -28,4 +28,6 @@ fi
 [ ! -x "$PROGRAM/cli/bin/claude" ] || PATH="$PROGRAM/cli/bin:$PATH"
 echo "Starting program $(node -p "require('$PROGRAM/apps/desktop/package.json').version") from $PROGRAM"
 export PROXY_PROGRAM_DIR="$STORE" PROXY_RUNTIME_DIR=/opt/runtime
-exec node --env-file=/data/config/service.env "$PROGRAM/apps/server/src/main.ts"
+# Node opens its inspector, which runs any code in it, when a process of the same user sends it SIGUSR1; Claude Code
+# and the plugins are such processes, and Landlock does not keep them from signals.
+exec node --disable-sigusr1 --env-file=/data/config/service.env "$PROGRAM/apps/server/src/main.ts"
