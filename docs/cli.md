@@ -153,6 +153,19 @@ WantedBy=default.target
 Start-Process ccdt -ArgumentList online -WindowStyle Hidden
 ```
 
+## 端口转发
+
+让服务器上的程序（包括 Claude）经服务器回环上的端口，访问这台电脑能到达的地址，比如本机的开发服务器或局域网里的数据库。规则保存在这台电脑，与图形客户端设置里的“端口转发”是同一份，按服务端分开；由持有执行通道的程序（图形客户端或 `ccdt online`）登记，随它启停。总开关默认关闭。
+
+```bash
+ccdt forward                                  # 列出规则和总开关
+ccdt forward add 8080 127.0.0.1:3000 web      # 服务器 127.0.0.1:8080 → 本机 127.0.0.1:3000
+ccdt forward on                               # 打开；off 关闭
+ccdt forward remove web                       # 按名称或端口删除
+```
+
+添加和打开要在终端里由人确认，从脚本或经 ssh 调用会被拒绝。Claude 要转发时在服务器上运行 `forward`，由用户在图形客户端的弹窗里同意，见帮助里的“端口转发”。
+
 ## 供程序和其他 agent 使用
 
 其他 agent（Codex、Gemini CLI、DeepSeek Harness 等）和脚本可以把任务交给服务端上的 Claude：派发、查看进度、中途追加指示、处理审批、等结果。它们只需要会运行命令，经的是这台电脑上已登录的 `ccdt`，不用另配凭据，也不用了解服务端和多台电脑的关系。任务就是普通会话，图形客户端里能看到它在做什么，也能插话和审批。
