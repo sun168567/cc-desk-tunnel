@@ -12,6 +12,7 @@ import {
 } from './confinement.ts';
 import { compileRemovalHook } from './removal-hook.ts';
 import { removeFrpLeftovers } from './legacy.ts';
+import { DEVICE_FILES } from './tunnel.ts';
 
 const { options, native, port } = environmentConfig(
   process.env,
@@ -33,6 +34,8 @@ const secrets = [
   ),
   ...[process.env.PROXY_TLS_CERT, process.env.PROXY_TLS_KEY, process.env.CLAUDE_SETTINGS_PATH],
 ].filter((path): path is string => !!path);
+// The file panel's SFTP server is kept from them too.
+if (options.files !== false) options.files = { ...options.files, secrets };
 if (native) removeFrpLeftovers();
 clearServiceVariables(process.env);
 // The CLI is the version this release was built and tested with (see scripts/install-linux.sh). Left to itself, an
@@ -41,7 +44,7 @@ clearServiceVariables(process.env);
 if (native) process.env.DISABLE_AUTOUPDATER = '1';
 // What a process that did not get to close left of its connections, the doors of their devices and its terminals.
 if (native)
-  for (const name of ['connections', 'devices', 'terminals'])
+  for (const name of ['connections', 'devices', DEVICE_FILES, 'terminals'])
     rmSync(join(options.dataDir, name), { recursive: true, force: true });
 // Claude Code and the plugins are kept from the service's secrets where the kernel allows it (see confinement.ts).
 if (native && options.claude && process.platform === 'linux') {

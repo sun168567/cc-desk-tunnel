@@ -2267,8 +2267,8 @@ export function createProxyServer(options: ServerOptions) {
     files.serve(stream, (target) => {
       if (target === 'server') return files.ownServer();
       const ssh = seats.get(target)?.door;
-      return ssh?.ready && ssh.ssh
-        ? [program('ssh'), '-F', ssh.ssh.configPath, '-s', 'device', 'sftp']
+      return ssh?.ready && ssh.files
+        ? [program('ssh'), '-F', ssh.files.configPath, '-s', 'device', 'sftp']
         : undefined;
     });
     return true;
