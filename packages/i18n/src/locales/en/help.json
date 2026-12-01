@@ -482,7 +482,7 @@
     "forwards": {
       "title": "Port forwarding",
       "lead": "Lets programs on the server, Claude among them, reach services on this computer or its network, such as a dev server or a database.",
-      "words": "port forwarding forward tunnel port local service dev server database LAN NAS localhost loopback ccdt forward",
+      "words": "port forwarding forward tunnel port local service dev server database LAN NAS localhost loopback ccdt forward mcp",
       "blocks": {
         "p1": "The server listens on a port of its own loopback; connections go through the existing encrypted channel to this computer, which connects them to the address you gave. Off by default.",
         "steps1": [
@@ -523,6 +523,23 @@
         "note1": {
           "title": "Consent is a check, not isolation",
           "text": "Claude can run commands on this computer anyway. Asking you makes every forward your decision and visible; remove the ones you no longer need."
+        },
+        "mcp": "Use an MCP server on this computer",
+        "p4": "An MCP server running over HTTP on this computer: forward its port, add it to Claude Code on the server, and new sessions can use its tools. `--scope user` makes it available to every session.",
+        "code2": {
+          "label": "On the server (port 8931 forwarded, for example)",
+          "text": "claude mcp add --scope user --transport http mytools http://127.0.0.1:8931/mcp"
+        },
+        "prompts2": {
+          "items": [
+            {
+              "text": "An MCP server on my computer listens on port 8931 at /mcp. Forward it to the server and add it to Claude Code."
+            }
+          ]
+        },
+        "note2": {
+          "title": "Coming: dedicated MCP support",
+          "text": "For now only MCP servers that speak HTTP work; ones started as a command (stdio) don’t yet. A later version will manage this computer’s MCP servers right in the client, with no forward or setup of your own."
         }
       }
     },
