@@ -80,6 +80,7 @@ async function start({
   environment: given,
   cwd,
   keepaliveInterval,
+  keys: kept,
 }) {
   const directory = cwd ?? homedir();
   const sftpPath = await systemSftp(givenSftp);
@@ -95,7 +96,7 @@ async function start({
     CC_DESK_TUNNEL_SHELL: shell,
   };
   if (controller.signal.aborted) throw new Error('Tunnel cancelled');
-  const keys = await connectionKeys(supervisor, controller.signal);
+  const keys = kept ?? (await connectionKeys(supervisor, controller.signal));
   const allowed = utils.parseKey(keys.loginPublic);
   const publicBytes = allowed.getPublicSSH();
   const username = 'device';
@@ -242,5 +243,6 @@ async function start({
       // The user's own shell, zsh or bash (see `resolvePosixShell`).
       shells: [basename(shell)],
     },
+    keys,
   });
 }

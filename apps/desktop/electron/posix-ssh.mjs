@@ -4,13 +4,21 @@ import { resolvePosixShell } from './shell-environment.mjs';
 import { failureOf, phrase } from './failure.cjs';
 
 // Starts the SSH service of this connection on macOS and Linux: an SSH server inside a process of this
-// program, on a loopback port, with a host key and a login key made for this connection alone. It runs
+// program, on a loopback port, with the host key and login key `keys` names, or new ones; it returns the keys it
+// used, which the program keeps for its next connection to the same service (see proxy-bridge.mjs). It runs
 // commands with the user's shell and gives SFTP to the system's own server; nothing is installed and the
 // system's Remote Login stays as it is. Takes and returns what `startWindowsSsh` does.
 //
 // Running the listener in an IPC-owned process also makes abrupt Electron exits
 // observable. The worker stops all process groups before it disconnects and exits.
-export async function startPosixSsh(connectionId, options, signal, onFailure, readyMs = 10000) {
+export async function startPosixSsh(
+  connectionId,
+  options,
+  signal,
+  onFailure,
+  readyMs = 10000,
+  keys = undefined,
+) {
   if (signal.aborted) throw new Error('Tunnel cancelled');
   const shell = await resolvePosixShell({ shellPath: options.shellPath, signal });
   return new Promise((resolve, reject) => {
@@ -73,7 +81,7 @@ export async function startPosixSsh(connectionId, options, signal, onFailure, re
       if (message.type !== 'ready' || ready) return;
       ready = true;
       clearTimeout(timer);
-      resolve({ port: message.port, credentials: message.credentials, close });
+      resolve({ port: message.port, credentials: message.credentials, keys: message.keys, close });
     });
     worker.send(
       {
@@ -88,6 +96,7 @@ export async function startPosixSsh(connectionId, options, signal, onFailure, re
         environment: options.environment,
         cwd: options.cwd,
         keepaliveInterval: options.keepaliveInterval,
+        keys,
       },
       (error) => {
         if (error) fail(phrase('desktop:local.workerNotStarted'));

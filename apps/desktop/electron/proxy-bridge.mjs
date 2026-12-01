@@ -34,6 +34,11 @@ export { failureText, followLanguage, say, t } from './words.mjs';
 // The SSH service of a connection. The two are started and closed alike and give the same credentials; what
 // is behind them differs with the system: see each module.
 export const startLocalSsh = process.platform === 'win32' ? startWindowsSsh : startPosixSsh;
+// The SSH service's keys for each service, by its address, kept while the program runs. A connection that breaks is
+// followed by a new one, with an SSH service of its own; new keys there would turn away the commands Claude began
+// in between, which the service held for the computer's return, as ssh read the key it signs in with and the host
+// key it expects when it started. They stay in memory, as they stayed in each connection's folder until it ended.
+const keptKeys = new Map();
 
 export function certificateMatches(observed, trusted) {
   if (typeof trusted !== 'string' || typeof observed !== 'string') return false;
@@ -361,9 +366,11 @@ export async function openProxyBridge(
           current.controller.signal,
           fail,
           waits.ssh,
+          keptKeys.get(address.href),
         )
           .then((ssh) => {
             current.ssh = ssh;
+            if (ssh.keys) keptKeys.set(address.href, ssh.keys);
             if (closed || remote.readyState !== WebSocket.OPEN) return;
             current.channels = openCarrier(
               message,

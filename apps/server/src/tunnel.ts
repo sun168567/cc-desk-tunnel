@@ -606,10 +606,10 @@ export class Tunnel {
 }
 
 // Where the commands of one device go, whichever of its connections is there to carry them. A connection's
-// tunnel has its own port and keys, new each time; the door keeps one port and one configuration for the
-// device and hands every SSH connection to the tunnel in use. A session's SSH configuration points here, so
-// a reconnect changes nothing a running CLI or its prompt names: the keys in this directory are replaced and
-// the next command uses them.
+// tunnel has its own port; the door keeps one port and one configuration for the device and hands every SSH
+// connection to the tunnel in use. A session's SSH configuration points here, so a reconnect changes nothing a
+// running CLI or its prompt names. The keys in this directory are those of the tunnel in use: the device's program
+// keeps them for its later connections while it runs, so that a command held below signs in with what it read.
 //
 // While the device is away the door still answers. An SSH connection made then is held, unread, until a
 // tunnel is there or `holdMs` has passed: a command Claude starts during a short outage is late, not failed.
