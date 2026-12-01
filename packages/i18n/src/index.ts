@@ -49,7 +49,10 @@ const accents: Record<string, string> = Object.fromEntries(
   [...'aeiouycnAEIOUYCN'].map((letter, index) => [letter, 'åéîöüýçñÅÉÎÖÜÝÇÑ'[index]]),
 );
 export function pseudo(text: string) {
-  const parts = text.split(/(\{\{[^}]+\}\}|<[^>]+>|\$t\([^)]+\)|\]\([^)]+\)|\[\[\w+\]\]|\{\w+\})/);
+  // Each placeholder's inside excludes the mark that opens it, so a run of opening marks is split in linear time.
+  const parts = text.split(
+    /(\{\{[^{}]+\}\}|<[^<>]+>|\$t\([^()]+\)|\]\([^()]+\)|\[\[\w+\]\]|\{\w+\})/,
+  );
   const body = parts
     .map((part, index) => (index % 2 ? part : part.replace(/[A-Za-z]/g, (c) => accents[c] ?? c)))
     .join('');
