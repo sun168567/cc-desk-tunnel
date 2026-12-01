@@ -330,6 +330,8 @@ const shapes: ArticleShape[] = [
       {
         kind: 'list',
         key: 'list1',
+        since: '0.3.23',
+        news: true,
       },
       {
         kind: 'figure',
@@ -340,11 +342,14 @@ const shapes: ArticleShape[] = [
         kind: 'callout',
         key: 'note1',
         tone: 'note',
+        since: '0.3.23',
+        news: true,
       },
       {
         kind: 'figure',
         name: 'safety-approval',
         key: 'safety',
+        since: '0.3.23',
       },
       {
         kind: 'callout',
@@ -487,6 +492,7 @@ const shapes: ArticleShape[] = [
     id: 'forwards',
     group: 'devices',
     icon: Waypoints,
+    since: '0.3.23',
     blocks: [
       { kind: 'p', key: 'p1' },
       { kind: 'figure', name: 'forward' },
@@ -557,6 +563,8 @@ const shapes: ArticleShape[] = [
       {
         kind: 'list',
         key: 'list1',
+        since: '0.3.23',
+        news: true,
       },
     ],
     related: ['approval', 'devices', 'safety'],
@@ -1235,7 +1243,7 @@ const shapes: ArticleShape[] = [
       { kind: 'list', key: 'list1' },
       { kind: 'heading', id: 'push', since: '0.3.23' },
       { kind: 'p', key: 'p1', since: '0.3.23' },
-      { kind: 'heading', id: 'mute', since: '0.3.23' },
+      { kind: 'heading', id: 'mute', since: '0.3.23', news: true },
       { kind: 'figure', name: 'notify', since: '0.3.23' },
       { kind: 'list', key: 'list2', since: '0.3.23' },
       {

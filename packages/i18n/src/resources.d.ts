@@ -1414,6 +1414,10 @@ export type Resources = {
             text: '除了安全拦截，什么都不问，包括删除文件和在你的电脑上执行任意命令。默认不出现，要先在[常规](settings:general)里允许；只建议在测试机或虚拟机上用。';
           };
         };
+        news: {
+          list1: '自动审批知道项目在哪台电脑、哪个目录';
+          note1: '发到电脑上的危险删除也先问你，没人回答时限时拒绝';
+        };
       };
       files: {
         title: '文件面板';
@@ -1668,6 +1672,9 @@ export type Resources = {
             '浏览器本身不执行命令：它操作在线电脑上的会话、在在线电脑已有的项目里新建会话，或新建在服务端执行的普通会话，Claude 在普通会话里同样能按名字操作在线的电脑。',
             '不用时保持关闭。',
           ];
+        };
+        news: {
+          list1: '网页端能在电脑已有的项目里新建会话';
         };
       };
       ccdt: {
@@ -2266,6 +2273,9 @@ export type Resources = {
             '**侧栏标出**：免打扰的会话名字旁有个划掉的铃铛；“设置 → 通知”里列出全部，可以一键取消。',
             '**ccdt 也能设**：`ccdt mute <会话>`、`ccdt unmute <会话>`，派发出去的会话不想打扰人时用。',
           ];
+        };
+        news: {
+          mute: '会话可设免打扰，审批和完成可推送到手机';
         };
       };
       upgrade: {
@@ -5129,6 +5139,8 @@ export type Messages = {
   'help:articles.approval.blocks.safety': Record<string, never>;
   'help:articles.approval.blocks.warn1.title': Record<string, never>;
   'help:articles.approval.blocks.warn1.text': Record<string, never>;
+  'help:articles.approval.news.list1': Record<string, never>;
+  'help:articles.approval.news.note1': Record<string, never>;
   'help:articles.files.title': Record<string, never>;
   'help:articles.files.lead': Record<string, never>;
   'help:articles.files.words': Record<string, never>;
@@ -5242,6 +5254,7 @@ export type Messages = {
   'help:articles.browser.blocks.steps1.2.text': Record<string, never>;
   'help:articles.browser.blocks.list1.0': Record<string, never>;
   'help:articles.browser.blocks.list1.1': Record<string, never>;
+  'help:articles.browser.news.list1': Record<string, never>;
   'help:articles.ccdt.title': Record<string, never>;
   'help:articles.ccdt.lead': Record<string, never>;
   'help:articles.ccdt.words': Record<string, never>;
@@ -5627,6 +5640,7 @@ export type Messages = {
   'help:articles.background.blocks.list2.0': Record<string, never>;
   'help:articles.background.blocks.list2.1': Record<string, never>;
   'help:articles.background.blocks.list2.2': Record<string, never>;
+  'help:articles.background.news.mute': Record<string, never>;
   'help:articles.upgrade.title': Record<string, never>;
   'help:articles.upgrade.lead': Record<string, never>;
   'help:articles.upgrade.words': Record<string, never>;
