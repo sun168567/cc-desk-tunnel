@@ -13,6 +13,9 @@ import { WebSocket } from 'ws';
 import { PROTOCOL_VERSION, TUNNEL_CLOSE, TUNNEL_TARGETS } from '@cc-desk-tunnel/protocol';
 import { createProxyServer } from '../src/server.ts';
 import { accept, playDevice } from './fixtures/carrier.ts';
+import { forwardSocket } from '../src/forward-command.ts';
+import { execFile } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 const token = 'channel-test-' + randomUUID();
 type Message = { type: string; [key: string]: unknown };
@@ -40,7 +43,8 @@ async function fixture(t: TestContext, pairMs = 5000) {
     return created;
   }
   // Signs in on a control connection; `next` waits for a message of one type.
-  async function signIn(tunnel = true) {
+  // `consent`: it puts Claude's forward requests to its user, as the desktop client does.
+  async function signIn(tunnel = true, consent = false) {
     const control = await socket();
     const messages: Message[] = [];
     control.on('message', (raw) => messages.push(JSON.parse(raw.toString())));
@@ -61,13 +65,16 @@ async function fixture(t: TestContext, pairMs = 5000) {
         tunnel,
       }),
     );
-    control.send(JSON.stringify({ type: 'device', id: randomUUID() }));
+    const deviceId = randomUUID();
+    control.send(
+      JSON.stringify({ type: 'device', id: deviceId, ...(consent && { forwardConsent: true }) }),
+    );
     const ready = await next('ready');
-    return { control, messages, next, connectionId: ready.connectionId as string };
+    return { control, messages, next, deviceId, connectionId: ready.connectionId as string };
   }
   // A device whose tunnel is ready; `ssh()` connects as `ssh` on the service's machine would.
-  async function device() {
-    const signed = await signIn();
+  async function device(consent = false) {
+    const signed = await signIn(true, consent);
     const offer = await signed.next('tunnel.offer');
     signed.control.send(
       JSON.stringify({
@@ -344,4 +351,94 @@ test('forwards are offered by the connection that carries the device’s command
     assert.ok(attempt < 100, 'the forward outlived its device');
     await delay(20);
   }
+});
+
+// Runs Claude's `forward` command against the service of `directory`, for a session the service does not know.
+function forward(directory: string, ...args: string[]) {
+  const child = execFile(process.execPath, [
+    fileURLToPath(new URL('../src/forward-command.ts', import.meta.url)),
+    forwardSocket(directory),
+    randomUUID(),
+    ...args,
+  ]);
+  let stdout = '';
+  let stderr = '';
+  child.stdout!.on('data', (chunk) => (stdout += chunk));
+  child.stderr!.on('data', (chunk) => (stderr += chunk));
+  const done = new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve) =>
+    child.once('close', (code) => resolve({ code, stdout, stderr })),
+  );
+  return { child, done };
+}
+async function freePort() {
+  const probe = (await import('node:net')).createServer().listen(0, '127.0.0.1');
+  await once(probe, 'listening');
+  const port = (probe.address() as { port: number }).port;
+  await new Promise((resolve) => probe.close(resolve));
+  return port;
+}
+
+test('Claude’s forward request goes to the computer’s desktop client, and the user’s answer comes back', async (t) => {
+  const f = await fixture(t);
+  const device = await f.device(true);
+  const host = `device-${device.deviceId.replaceAll('-', '').slice(0, 6)}`;
+  const port = await freePort();
+  const asked = forward(f.directory, '--device', host, String(port), '127.0.0.1:3000', 'web');
+  const request = await device.next('forward.request');
+  assert.deepEqual(
+    { port: request.port, target: request.target, name: request.name },
+    { port, target: '127.0.0.1:3000', name: 'web' },
+  );
+  // The user agreed: the device keeps the forward and offers it, and the command hears that it listens.
+  device.control.send(
+    JSON.stringify({ type: 'forward.answer', requestId: request.requestId, accepted: true }),
+  );
+  device.control.send(JSON.stringify({ type: 'forward.offer', forwards: [{ id: 'web', port }] }));
+  const approved = await asked.done;
+  assert.equal(approved.code, 0, approved.stderr);
+  assert.match(
+    approved.stdout,
+    new RegExp(`127\\.0\\.0\\.1:${port} on this server now reaches 127\\.0\\.0\\.1:3000 on 测试`),
+  );
+  // `devices` tells Claude of it, and a second request for its port is refused before the user is asked.
+  assert.match(
+    readFileSync(join(f.directory, 'devices', 'list'), 'utf8'),
+    new RegExp(`\\t${port}:web\\n`),
+  );
+  const again = await forward(f.directory, '--device', host, String(port), '127.0.0.1:4000').done;
+  assert.equal(again.code, 1);
+  assert.match(again.stderr, /in use on this server already/);
+  // Declined.
+  const other = await freePort();
+  const declined = forward(f.directory, '--device', host, String(other), '127.0.0.1:4000');
+  const second = await device.next('forward.request');
+  device.control.send(
+    JSON.stringify({ type: 'forward.answer', requestId: second.requestId, accepted: false }),
+  );
+  const refused = await declined.done;
+  assert.equal(refused.code, 1);
+  assert.match(refused.stderr, /The user declined/);
+  // Claude stopping the command withdraws the request from the window.
+  const stopped = forward(f.directory, '--device', host, String(other), '127.0.0.1:4000');
+  const third = await device.next('forward.request');
+  stopped.child.kill();
+  assert.equal((await device.next('forward.withdrawn')).requestId, third.requestId);
+});
+
+test('a forward request finds no one to ask on a computer without the desktop client, nor for no computer', async (t) => {
+  const f = await fixture(t);
+  const device = await f.device();
+  const host = `device-${device.deviceId.replaceAll('-', '').slice(0, 6)}`;
+  const port = String(await freePort());
+  const unasked = await forward(f.directory, '--device', host, port, '127.0.0.1:3000').done;
+  assert.equal(unasked.code, 1);
+  assert.match(unasked.stderr, /has no desktop client open to ask the user/);
+  const unknown = await forward(f.directory, '--device', 'device-nowhere', port, '127.0.0.1:3000')
+    .done;
+  assert.match(unknown.stderr, /No computer online is reached as device-nowhere/);
+  const own = await forward(f.directory, port, '127.0.0.1:3000').done;
+  assert.match(own.stderr, /no computer of its own/);
+  const usage = await forward(f.directory, 'web').done;
+  assert.equal(usage.code, 2);
+  assert.match(usage.stderr, /^Usage: forward/);
 });

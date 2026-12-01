@@ -258,8 +258,14 @@ test("the user's computers online are hosts of every session, each by a name of 
 
   const directory = mkdtempSync(join(tmpdir(), 'claude-devices-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
-  const door = (port: number, platform: 'win32' | 'darwin', shells: ('pwsh' | 'bash' | 'zsh')[]) =>
+  const door = (
+    port: number,
+    platform: 'win32' | 'darwin',
+    shells: ('pwsh' | 'bash' | 'zsh')[],
+    forwards: { id: string; port: number }[] = [],
+  ) =>
     ({
+      forwards: () => forwards,
       hosts: (name: string) => ({
         config: sshConfig(
           join(directory, 'devices', String(port)),
@@ -282,7 +288,15 @@ test("the user's computers online are hosts of every session, each by a name of 
       name: '工作站',
       platform: 'win32',
       ready: true,
-      door: door(32001, 'win32', ['pwsh', 'bash']),
+      door: door(
+        32001,
+        'win32',
+        ['pwsh', 'bash'],
+        [
+          { id: 'web', port: 8080 },
+          { id: 'db', port: 15432 },
+        ],
+      ),
     },
     {
       id: 'b2000000-0000-4000-8000-000000000000',
@@ -302,7 +316,7 @@ test("the user's computers online are hosts of every session, each by a name of 
   ]);
   assert.equal(
     readFileSync(join(directory, 'devices', 'list'), 'utf8'),
-    `${mine}\tWindows\t工作站\tready\tdevice-a10000 device-a10000-pwsh device-a10000-bash\n` +
+    `${mine}\tWindows\t工作站\tready\tdevice-a10000 device-a10000-pwsh device-a10000-bash\t8080:web 15432:db\n` +
       'b2000000-0000-4000-8000-000000000000\tmacOS\tMacBook Pro \taway\tdevice-macbook-pro device-macbook-pro-zsh\n',
   );
   const config = readFileSync(join(directory, 'devices', 'hosts'), 'utf8');
@@ -328,6 +342,7 @@ test("the user's computers online are hosts of every session, each by a name of 
     execFileSync(join(ssh.bin!, 'devices'), { encoding: 'utf8' }),
     'Windows "工作站", this session\'s own computer, also reached as device\n' +
       '  hosts: device-a10000 device-a10000-pwsh device-a10000-bash\n' +
+      "  forwards, on this server's loopback: 127.0.0.1:8080 (web), 127.0.0.1:15432 (db)\n" +
       'macOS "MacBook Pro ", reconnecting: a command waits up to a minute for it\n' +
       '  hosts: device-macbook-pro device-macbook-pro-zsh\n',
   );
@@ -662,6 +677,10 @@ test('every session knows what else CC Desk Tunnel lets it do, and its help wher
     assert.match(prompt, /^## What else you can do here$/m);
     // Another session is reached through ccdt, which a session once told the user it could not do.
     assert.match(prompt, /reach the user's other sessions and start new ones, through ccdt/);
+    assert.match(
+      prompt,
+      /forward asks the user for a new one, which they approve on that computer/,
+    );
     // The server is a place to work as well, not only somewhere the project is not; a change to a project on a
     // computer is still done only there.
     assert.match(

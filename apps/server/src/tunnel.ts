@@ -20,6 +20,7 @@ import type {
 import { phrase, type Words } from '@cc-desk-tunnel/i18n';
 import { systemShell } from './device-terms.ts';
 import { textOf } from './errors.ts';
+import { forwardCommand, forwardSocket } from './forward-command.ts';
 
 export type TunnelOptions = {
   // How long an SSH connection waits for the device's carrier before it is dropped.
@@ -79,6 +80,7 @@ export function sessionSsh(
     devicesScript(join(dataDir, 'devices', 'list'), ssh ? device : undefined),
     0o700,
   );
+  write(join(bin, 'forward'), forwardCommand(forwardSocket(dataDir), sessionId), 0o700);
   const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
   for (const name of ['ssh', 'scp', 'sftp'])
     write(
@@ -95,7 +97,9 @@ function devicesScript(list: string, device = '') {
     'BEGIN { FS = "\\t" }',
     '{ n++; mark = $1 == me ? ", this session\'s own computer, also reached as device" : ""',
     '  state = $4 == "ready" ? "" : ", reconnecting: a command waits up to a minute for it"',
-    '  print $2 " \\"" $3 "\\"" mark state "\\n  hosts: " $5 }',
+    '  f = ""; m = split($6, fw, " ")',
+    '  for (i = 1; i <= m; i++) { split(fw[i], p, ":"); f = f (i > 1 ? ", " : "") "127.0.0.1:" p[1] " (" p[2] ")" }',
+    '  print $2 " \\"" $3 "\\"" mark state "\\n  hosts: " $5 (f == "" ? "" : "\\n  forwards, on this server\'s loopback: " f) }',
     'END { if (!n) print "None of the user\'s computers is online." }',
   ].join('\n');
   return `#!/bin/sh\n# The user's computers online now and the host names that reach each, used as device's are.\ncat ${quote(list)} 2>/dev/null | awk -v me=${quote(device)} ${quote(program)}\n`;
@@ -150,6 +154,8 @@ export function writeDevices(dataDir: string, devices: OnlineDevice[]) {
     const hosts = device.door.hosts(name);
     if (!hosts) continue;
     config.push(hosts.config);
+    // The forwards that listen, as port:ID, after the host names where there are any.
+    const forwards = device.door.forwards().map(({ id, port }) => `${port}:${id}`);
     list.push(
       [
         device.id,
@@ -157,6 +163,7 @@ export function writeDevices(dataDir: string, devices: OnlineDevice[]) {
         device.name.replace(/[\t\r\n"]+/g, ' '),
         device.ready ? 'ready' : 'away',
         [name, ...hosts.shells.map((shell) => `${name}-${shell}`)].join(' '),
+        ...(forwards.length ? [forwards.join(' ')] : []),
       ].join('\t'),
     );
   }
@@ -480,6 +487,10 @@ export class Tunnel {
     }
     return true;
   }
+  // The forwards that listen now, by ID and port.
+  listening() {
+    return [...this.forwards].map(([id, { port }]) => ({ id, port }));
+  }
   // The device's forwards from now on, the whole list (`forward.offer`): a listener on the loopback opens for each
   // one added, and closes for each one gone or moved to another port; connections already made through it go on.
   // Offers are taken one after another. Resolves to how each stands, for `forward.state`.
@@ -707,6 +718,10 @@ export class Door {
   }
   uses(tunnel: Tunnel | undefined) {
     return this.tunnel === tunnel;
+  }
+  // The device's forwards that listen now, through the tunnel it uses.
+  forwards() {
+    return this.tunnel?.listening() ?? [];
   }
   // Whether a command reaches the device now, rather than waiting for it to come back.
   get ready() {

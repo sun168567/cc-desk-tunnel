@@ -40,6 +40,8 @@ import {
   filesAttachSchema,
   tunnelCredentialsSchema,
   forwardOfferSchema,
+  forwardAnswerSchema,
+  forwardRequestSchema,
   terminalControlSchema,
   webActivitySchema,
   webAuthSchema,
@@ -102,7 +104,10 @@ import {
   sessionSsh,
   sessionSshPath,
   writeDevices,
+  deviceHosts,
 } from './tunnel.ts';
+import { ANSWER_MS, forwardSocket, listenForwardRequests, portFree } from './forward-command.ts';
+import type { ForwardOutcome } from './forward-command.ts';
 import { FileService } from './files.ts';
 import type { FilesOptions } from './files.ts';
 import type { TunnelOptions } from './tunnel.ts';
@@ -125,6 +130,13 @@ type Peer = {
   name: string;
   device?: Device;
   tunnel?: Tunnel;
+  // It puts the forwards Claude asks for to its user (`forward.request`); and how the forwards it offered stood
+  // last, and when it heard (`forward.state`).
+  forwardConsent?: boolean;
+  forwardStates?: {
+    states: { id: string; port: number; state: 'open' | 'taken' | 'failed' }[];
+    at: number;
+  };
   registering: boolean;
   // The client said it was closing the connection: nothing is kept for it to come back to.
   left: boolean;
@@ -2287,11 +2299,114 @@ export function createProxyServer(options: ServerOptions) {
     }
     track(
       tunnel.offer(forwards).then((states) => {
-        if (peers.has(peer) && peer.tunnel === tunnel)
-          send(peer, { type: 'forward.state', forwards: states });
+        if (!peers.has(peer) || peer.tunnel !== tunnel) return;
+        peer.forwardStates = { states, at: Date.now() };
+        send(peer, { type: 'forward.state', forwards: states });
+        announce();
       }),
       tunnelTasks,
     );
+  }
+  // Claude's forward requests waiting for the user's answer, by request ID, one per computer at a time; and where
+  // the service takes them (forward-command.ts).
+  const forwardAsks = new Map<
+    string,
+    { peer: Peer; device: string; answer: (accepted?: boolean) => void }
+  >();
+  let forwardRequests: { close(): Promise<void> } | undefined;
+  // Puts a forward Claude asks for to the user, in the desktop client of the computer it is for, and says how it
+  // ended; once the user agreed, whether it listens. The computer is the session's own, or one a host name of
+  // `devices` names.
+  async function askForward(
+    value: unknown,
+    asking: (name: string) => void,
+    signal: AbortSignal,
+  ): Promise<ForwardOutcome> {
+    const { session, device: host } = (value ?? {}) as { session?: unknown; device?: unknown };
+    const parsed = forwardRequestSchema.safeParse(value);
+    if (
+      closing ||
+      !parsed.success ||
+      typeof session !== 'string' ||
+      (host !== undefined && typeof host !== 'string') ||
+      !/^(?:\[[0-9a-fA-F:.]+\]|[A-Za-z0-9.-]{1,253}):\d{1,5}$/.test(parsed.data.target)
+    )
+      return { outcome: 'invalid' };
+    const request = parsed.data;
+    let title: string | undefined;
+    let own: string | undefined;
+    try {
+      const stored = store.get(session).session;
+      title = stored.title;
+      own = stored.device?.id === serverDevice.id ? undefined : stored.device?.id;
+    } catch {}
+    const bare = (host ?? 'device').replace(/-(?:pwsh|bash|zsh)$/, '');
+    let id = own;
+    if (bare !== 'device') {
+      const names = deviceHosts([...seats.values()].map((seat) => seat.place));
+      id = [...names].find(([, name]) => name === bare)?.[0];
+      if (!id) return { outcome: 'unknown' };
+    } else if (!own) return { outcome: 'own' };
+    const seat = seats.get(id!);
+    if (!seat || !seat.door) return { outcome: 'offline', ...(host ? { name: host } : {}) };
+    const name = seat.place.name;
+    const peer = [...seat.peers].findLast((other) => other.forwardConsent && peers.has(other));
+    if (!peer) return { outcome: 'unasked', name };
+    if ([...forwardAsks.values()].some((ask) => ask.device === seat.device))
+      return { outcome: 'busy', name };
+    if (
+      seat.door.forwards().some((forward) => forward.port === request.port) ||
+      !(await portFree(request.port))
+    )
+      return { outcome: 'used', name };
+    if (signal.aborted || !peers.has(peer)) return { outcome: 'timeout', name };
+    const requestId = randomUUID();
+    // The device may offer the forward before its answer arrives: what it offers from the request on counts.
+    const sent = Date.now();
+    const answer = await new Promise<'yes' | 'no' | 'late' | 'gone'>((resolve) => {
+      const done = (result: 'yes' | 'no' | 'late' | 'gone') => {
+        clearTimeout(timer);
+        signal.removeEventListener('abort', withdrawn);
+        forwardAsks.delete(requestId);
+        resolve(result);
+      };
+      const timer = setTimeout(() => done('late'), ANSWER_MS);
+      const withdrawn = () => done('late');
+      signal.addEventListener('abort', withdrawn);
+      forwardAsks.set(requestId, {
+        peer,
+        device: seat.device,
+        answer: (accepted) => done(accepted === undefined ? 'gone' : accepted ? 'yes' : 'no'),
+      });
+      send(peer, {
+        type: 'forward.request',
+        requestId,
+        ...request,
+        ...(title ? { session: { id: session, title } } : {}),
+      });
+      asking(name);
+    });
+    if (answer === 'late' && peers.has(peer)) send(peer, { type: 'forward.withdrawn', requestId });
+    if (answer !== 'yes')
+      return {
+        outcome: answer === 'no' ? 'declined' : answer === 'late' ? 'timeout' : 'offline',
+        name,
+      };
+    // The device saved the forward and offers its forwards again, through whichever connection carries its
+    // commands: how this one stands comes with that offer.
+    for (let waited = 0; waited < 15_000 && !signal.aborted; waited += 250) {
+      const current = seats.get(seat.device);
+      const carrier = current
+        ? [...current.peers].find((other) => other.tunnel && current.door?.uses(other.tunnel))
+        : undefined;
+      const stood =
+        carrier?.forwardStates && carrier.forwardStates.at >= sent
+          ? carrier.forwardStates.states.find((forward) => forward.port === request.port)
+          : undefined;
+      if (stood) return { outcome: stood.state, name };
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    return { outcome: 'pending', name };
   }
   // Keystrokes, resizes and flow-control acknowledgments carry no request ID and get no response.
   function controlTerminal(peer: Peer, control: TerminalControl) {
@@ -2411,6 +2526,7 @@ export function createProxyServer(options: ServerOptions) {
   // link is shown again to the connection that comes back; the sign-in ends by itself after its timeout.
   function release(peer: Peer) {
     peers.delete(peer);
+    for (const ask of forwardAsks.values()) if (ask.peer === peer) ask.answer();
     peer.history?.cancel();
     for (const terminal of terminals.values())
       if (terminal.owner !== peer) continue;
@@ -2565,6 +2681,12 @@ export function createProxyServer(options: ServerOptions) {
           offerForwards(peer, offer.data.forwards);
           return;
         }
+        const answer = forwardAnswerSchema.safeParse(value);
+        if (answer.success) {
+          const ask = forwardAsks.get(answer.data.requestId);
+          if (ask?.peer === peer) ask.answer(answer.data.accepted);
+          return;
+        }
         const identity = deviceIdentitySchema.safeParse(value);
         if (identity.success) {
           if (identity.data.id === serverDevice.id) {
@@ -2576,6 +2698,7 @@ export function createProxyServer(options: ServerOptions) {
             name: peer.name,
             ...(identity.data.platform ? { platform: identity.data.platform } : {}),
           };
+          peer.forwardConsent = identity.data.forwardConsent === true;
           // With the line written when it closes, this tells which computer a connection was and how long it held.
           if (!closing)
             console.log(
@@ -2657,6 +2780,14 @@ export function createProxyServer(options: ServerOptions) {
       plugins.start();
       if (usageReceiver)
         options.claude!.environment = telemetryEnvironment(await usageReceiver.listen());
+      if (options.tunnel)
+        forwardRequests = await listenForwardRequests(
+          forwardSocket(store.directory),
+          askForward,
+        ).catch((error: Error) => {
+          console.warn(`Claude's forward requests are not taken: ${error.message}`);
+          return undefined;
+        });
       await new Promise<void>((resolve, reject) => {
         server.once('error', reject);
         server.listen(port, options.host ?? '127.0.0.1', () => {
@@ -2679,6 +2810,8 @@ export function createProxyServer(options: ServerOptions) {
       );
       for (const run of runs.values()) cancel(run, phrase('service:stopped.serviceStopped'));
       for (const seat of seats.values()) clearTimeout(seat.away);
+      for (const ask of forwardAsks.values()) ask.answer();
+      const forwardsClosed = forwardRequests?.close();
       compactions.clear();
       const cleanup = [
         ...[...peers].map((peer) => peer.tunnel?.close()),
@@ -2692,6 +2825,7 @@ export function createProxyServer(options: ServerOptions) {
       await Promise.all([...tunnelTasks]);
       await Promise.all(cleanup);
       await usageReceiver?.close();
+      await forwardsClosed;
       await new Promise<void>((resolve) => wss.close(() => resolve()));
       await new Promise<void>((resolve, reject) =>
         server.close((error) => (error ? reject(error) : resolve())),
