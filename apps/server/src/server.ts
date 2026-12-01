@@ -2352,14 +2352,15 @@ export function createProxyServer(options: ServerOptions) {
     const name = seat.place.name;
     const peer = [...seat.peers].findLast((other) => other.forwardConsent && peers.has(other));
     if (!peer) return { outcome: 'unasked', name };
-    if ([...forwardAsks.values()].some((ask) => ask.device === seat.device))
-      return { outcome: 'busy', name };
     if (
       seat.door.forwards().some((forward) => forward.port === request.port) ||
       !(await portFree(request.port))
     )
       return { outcome: 'used', name };
     if (signal.aborted || !peers.has(peer)) return { outcome: 'timeout', name };
+    // Checked after the wait above, so that two requests at once cannot both be put to the user.
+    if ([...forwardAsks.values()].some((ask) => ask.device === seat.device))
+      return { outcome: 'busy', name };
     const requestId = randomUUID();
     // The device may offer the forward before its answer arrives: what it offers from the request on counts.
     const sent = Date.now();
