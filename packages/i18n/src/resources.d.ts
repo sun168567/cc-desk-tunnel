@@ -1562,7 +1562,7 @@ export type Resources = {
       forwards: {
         title: '端口转发';
         lead: '让服务器上的程序（包括 Claude）访问这台电脑或其局域网里的服务，比如开发服务器、数据库。';
-        words: '端口转发 转发 隧道 端口 本机服务 开发服务器 数据库 局域网 NAS localhost 回环 ccdt forward mcp';
+        words: '端口转发 转发 隧道 端口 本机服务 开发服务器 数据库 局域网 NAS localhost 回环 ccdt forward mcp 杀毒 安全软件 防火墙';
         blocks: {
           p1: '服务器在自己的回环上监听一个端口，连接经已有的加密通道到这台电脑，再由这台电脑连到你指定的地址。默认关闭。';
           steps1: readonly [
@@ -1599,6 +1599,7 @@ export type Resources = {
             '**随客户端启停**：桌面客户端开着时由它登记，没开时由 [ccdt online](#always-online) 登记，都退出后转发随之关闭。',
             '**目标地址不离开这台电脑**：服务端只知道端口和名称。',
             '**只在服务器的回环上监听**：外网连不上，但服务器上的任何程序都能用这个端口。',
+            '**安全软件**：去连目标的是桌面客户端（或 `ccdt`）自己，不另起程序，也不在这台电脑上开端口。安全软件或防火墙询问时，确认是你设置的目标再允许；没有询问却连不上时，查它的拦截记录。公司电脑先问 IT。',
           ];
           note1: {
             title: '同意是把关，不是隔离';
@@ -2336,7 +2337,7 @@ export type Resources = {
       troubleshoot: {
         title: '连不上';
         lead: '看登录窗口红字的第一行，那是原因。';
-        words: '连不上 连接失败 证书 指纹 凭据 杀毒 sshd 执行通道 代理 日志';
+        words: '连不上 连接失败 证书 指纹 凭据 杀毒 sshd 执行通道 代理 日志 弹窗 白名单 例外';
         blocks: {
           table1: {
             head: readonly ['提示', '怎么办'];
@@ -2364,7 +2365,7 @@ export type Resources = {
       faq: {
         title: '常见问题';
         lead: '用的时候最常见的疑问。';
-        words: '问题 疑问 为什么';
+        words: '问题 疑问 为什么 杀毒 安全软件 弹窗 白名单 防火墙';
         blocks: {
           faq1: readonly [
             {
@@ -2401,6 +2402,13 @@ export type Resources = {
               q: '电脑睡眠或断网了，任务会怎样？';
               a: readonly [
                 '任务在服务端继续，命令等电脑连回来再执行。离线超过 5 分钟任务才停下，回来点“继续”。',
+              ];
+            },
+            {
+              q: '安全软件弹窗或拦截怎么办？';
+              a: readonly [
+                'Claude 的命令经内置的 SSH 服务在这台电脑上运行，安全软件可能在它运行脚本、改注册表时弹窗，命令停住等你回应。在电脑前时按弹窗写的操作决定；离开时没人回应，命令会等到超时。也有安全软件不弹窗直接拦下，命令报“拒绝访问”或程序刚启动就退出，Claude 看到时会提醒你。同类操作反复弹窗时，可以在安全软件里信任 `sshd-session.exe` 和 `pwsh.exe`，之后经它们运行的命令不再受行为防护检查。',
+                '内置组件被隔离、端口转发连不上、命令被直接拦下时，先看安全软件的保护历史记录，核对数字签名后只为具体文件放行，不要关闭杀毒软件。见[杀毒软件与 SmartScreen](https://github.com/sun168567/cc-desk-tunnel/blob/main/docs/troubleshooting.md#杀毒软件与-smartscreen)。',
               ];
             },
             {
@@ -5239,6 +5247,7 @@ export type Messages = {
   'help:articles.forwards.blocks.list1.0': Record<string, never>;
   'help:articles.forwards.blocks.list1.1': Record<string, never>;
   'help:articles.forwards.blocks.list1.2': Record<string, never>;
+  'help:articles.forwards.blocks.list1.3': Record<string, never>;
   'help:articles.forwards.blocks.note1.title': Record<string, never>;
   'help:articles.forwards.blocks.note1.text': Record<string, never>;
   'help:articles.forwards.blocks.mcp': Record<string, never>;
@@ -5720,6 +5729,7 @@ export type Messages = {
   'help:articles.faq.blocks.faq1.5.a.0': Record<string, never>;
   'help:articles.faq.blocks.faq1.6.q': Record<string, never>;
   'help:articles.faq.blocks.faq1.6.a.0': Record<string, never>;
+  'help:articles.faq.blocks.faq1.6.a.1': Record<string, never>;
   'help:articles.faq.blocks.faq1.7.q': Record<string, never>;
   'help:articles.faq.blocks.faq1.7.a.0': Record<string, never>;
   'help:articles.faq.blocks.faq1.8.q': Record<string, never>;
@@ -5728,6 +5738,8 @@ export type Messages = {
   'help:articles.faq.blocks.faq1.9.a.0': Record<string, never>;
   'help:articles.faq.blocks.faq1.10.q': Record<string, never>;
   'help:articles.faq.blocks.faq1.10.a.0': Record<string, never>;
+  'help:articles.faq.blocks.faq1.11.q': Record<string, never>;
+  'help:articles.faq.blocks.faq1.11.a.0': Record<string, never>;
   'help:model.intro': Record<string, never>;
   'help:model.here': Record<string, never>;
   'help:model.settingsPage': { section: Value };
