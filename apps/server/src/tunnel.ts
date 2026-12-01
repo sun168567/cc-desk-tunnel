@@ -72,7 +72,7 @@ export function sessionSsh(
   };
   write(
     configPath,
-    `${ssh ? `Include ${JSON.stringify(ssh.configPath)}\n` : ''}Include ${JSON.stringify(join(dataDir, 'devices', 'hosts'))}\nHost * !device !device-*\n  Include ~/.ssh/config /etc/ssh/ssh_config\n`,
+    `${ssh ? `Include ${JSON.stringify(ssh.configPath)}\n` : ''}Include ${JSON.stringify(join(dataDir, 'devices', 'hosts'))}\nHost * !device !device-*\n  Include ~/.ssh/config /etc/ssh/ssh_config\n${process.platform === 'win32' ? '' : OFFLINE}`,
     0o600,
   );
   write(
@@ -90,6 +90,10 @@ export function sessionSsh(
     );
   return { configPath, bin };
 }
+// A computer that is not online has no configuration above, and ssh would look its host name up as any other's and
+// fail with a name it cannot resolve. It is told so instead: each online computer's own configuration says
+// `ProxyCommand none` first, so this applies only to the ones that are not.
+const OFFLINE = `Host device device-*\n  ProxyCommand sh -c 'echo "%n is not online now: the service has no connection from that computer. Run devices to list the computers that are." >&2; exit 1'\n`;
 // Lists the user's computers online for the session's CLI, from the list `writeDevices` keeps.
 function devicesScript(list: string, device = '') {
   const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
@@ -303,6 +307,8 @@ export function sshConfig(
       ]),
       `Host ${name} ${shells.map((shell) => `${name}-${shell}`).join(' ')}`,
       '  HostName 127.0.0.1',
+      // Taken before the fallback a session's configuration ends with, for a computer that is not online.
+      '  ProxyCommand none',
       `  Port ${port}`,
       `  User ${JSON.stringify(username)}`,
       `  IdentityFile "${join(directory, 'identity')}"`,
