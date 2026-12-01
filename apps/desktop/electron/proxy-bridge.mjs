@@ -77,6 +77,9 @@ export async function connectService(address, config, resolveProxy, route) {
   return connect({
     socket,
     servername: isIP(address.hostname) ? undefined : address.hostname,
+    // The name the certificate is checked against, an address too. Without it Node takes the host the socket was
+    // opened to: "localhost" for an address, the proxy's name through a proxy.
+    host: address.hostname,
     ...controlTlsOptions(config),
   });
 }

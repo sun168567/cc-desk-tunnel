@@ -12,7 +12,7 @@ import ssh2 from 'ssh2';
 import type { SFTPWrapper } from 'ssh2';
 import { FILES_TARGET_ENV, PROTOCOL_VERSION, TUNNEL_CLOSE } from '@cc-desk-tunnel/protocol';
 import { createProxyServer } from '../src/server.ts';
-import { hostKey, sftpPath } from '../src/files.ts';
+import { FileService, hostKey, sftpPath } from '../src/files.ts';
 
 // OpenSSH's SFTP server, as the service finds it; on Windows Git's, as the service run from source there does.
 // (Windows' own OpenSSH build only runs under its sshd.)
@@ -265,4 +265,23 @@ test(
 test('the file service starts with a host key ssh2 can read, every time', () => {
   for (let made = 0; made < 2000; made++)
     assert.ok(!(ssh2.utils.parseKey(hostKey()) instanceof Error));
+});
+
+test('the service SFTP server is confined by an isolated Python, kept from the service configuration too', async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'proxy-files-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const secrets = [join(directory, 'config', 'service.env'), join(directory, 'tls', 'control.key')];
+  const files = new FileService(join(directory, 'state'), {
+    sftpServer: ['/usr/lib/openssh/sftp-server'],
+    secrets,
+  });
+  await files.start();
+  for (const secret of secrets) assert.ok(files.protectedPaths().includes(secret));
+  // Where Landlock confines it: Python runs isolated, so that nothing in the home directory runs before the rules.
+  (files as unknown as { landlock: boolean }).landlock = true;
+  const [python, isolated, launcher, ...rest] = files.ownServer()!;
+  assert.match(python!, /python3(\.exe)?$/);
+  assert.equal(isolated, '-I');
+  assert.match(launcher!, /landlock-run\.py$/);
+  assert.deepEqual(rest.slice(rest.indexOf('--') + 1), ['/usr/lib/openssh/sftp-server']);
 });

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   certificateMatches,
+  connectService,
   connectionWaits,
   controlTlsOptions,
   openProxyBridge,
@@ -67,4 +68,46 @@ test('connection waits take the defaults unless given sensible seconds, and the 
     ssh: 40000,
     ready: 75000,
   });
+});
+
+test('a service named by its address has its certificate checked against that address, directly or through a proxy', async (t) => {
+  const {
+    createServer: createTlsServer,
+    getCACertificates,
+    setDefaultCACertificates,
+  } = await import('node:tls');
+  const { connect: connectTcp, createServer: createTcpServer } = await import('node:net');
+  const { once } = await import('node:events');
+  const { ca, custom } = await import('../../server/test/fixtures/web-certificates.ts');
+  const previous = getCACertificates('default');
+  setDefaultCACertificates([ca]);
+  t.after(() => setDefaultCACertificates(previous));
+  // A certificate the CA signed for another name: refused, and the refusal names what it was checked against.
+  const service = createTlsServer(custom);
+  service.listen(0, '127.0.0.1');
+  await once(service, 'listening');
+  const proxy = createTcpServer((client) => {
+    client.once('data', () => {
+      const target = connectTcp(service.address().port, '127.0.0.1', () => {
+        client.write('HTTP/1.1 200 Connection established\r\n\r\n');
+        client.pipe(target).pipe(client);
+      });
+      target.on('error', () => client.destroy());
+    });
+    client.on('error', () => {});
+  });
+  proxy.listen(0, '127.0.0.1');
+  await once(proxy, 'listening');
+  t.after(() => {
+    service.close();
+    proxy.close();
+  });
+  const address = new URL(`wss://127.0.0.1:${service.address().port}/ws`);
+  for (const resolveProxy of [undefined, async () => `PROXY localhost:${proxy.address().port}`]) {
+    const socket = await connectService(address, {}, resolveProxy);
+    const [error] = await once(socket, 'error');
+    socket.destroy();
+    assert.equal(error.code, 'ERR_TLS_CERT_ALTNAME_INVALID');
+    assert.equal(error.host, '127.0.0.1');
+  }
 });

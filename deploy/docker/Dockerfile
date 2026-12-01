@@ -64,6 +64,6 @@ USER ccdesktunnel
 WORKDIR /data/workspace
 EXPOSE 8787
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
-    CMD ["node", "--env-file=/data/config/service.env", "/app/healthcheck.mjs"]
+    CMD ["node", "--disable-sigusr1", "--env-file=/data/config/service.env", "/app/healthcheck.mjs"]
 ENTRYPOINT ["/usr/bin/tini", "-g", "--", "/usr/local/bin/proxy-entrypoint"]
 CMD ["server"]

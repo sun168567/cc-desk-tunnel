@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  DEVICE_FILES,
   Door,
   deviceHosts,
   probeOutput,
@@ -14,7 +15,7 @@ import {
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import { connect, createServer } from 'node:net';
 import type { Socket } from 'node:net';
 import { once } from 'node:events';
@@ -624,6 +625,11 @@ test('a device keeps one door: commands begun while it is away wait for its next
   assert.notEqual(port, first.tunnel.port);
   assert.match(config, /ConnectTimeout 16\b/);
   assert.match(readFileSync(join(door.directory, 'known_hosts'), 'utf8'), /first/);
+  // The file panel's copy, which SSH reads as the service, unconfined, is out of the directory sessions may change.
+  const filesConfig = door.files!.configPath;
+  assert.ok(filesConfig.startsWith(join(directory, DEVICE_FILES) + sep));
+  assert.match(readFileSync(filesConfig, 'utf8'), new RegExp(`Port ${port}\\b`));
+  assert.ok(!readFileSync(filesConfig, 'utf8').includes(door.directory));
 
   // Through the door the connection is the tunnel's like any other.
   const firstCarrier = await first.carrier();
@@ -645,6 +651,13 @@ test('a device keeps one door: commands begun while it is away wait for its next
   assert.equal(door.ssh!.configPath, configPath);
   assert.match(readFileSync(join(door.directory, 'known_hosts'), 'utf8'), /second/);
   assert.equal(readFileSync(join(door.directory, 'identity'), 'utf8'), 'private second\n');
+  assert.equal(
+    readFileSync(
+      join(directory, DEVICE_FILES, door.directory.split(sep).pop()!, 'identity'),
+      'utf8',
+    ),
+    'private second\n',
+  );
   const secondCarrier = await second.carrier();
   const joined = accept((await secondCarrier.next()).stream);
   waiting.write('late');

@@ -32,6 +32,8 @@ export type TunnelOptions = {
 };
 // `bin`, for a session, holds the `ssh`, `scp` and `sftp` its CLI finds first on its PATH.
 export type SshConnection = { configPath: string; bin?: string };
+// The entry of the data directory with each device's SSH configuration for the file panel (see `Door`).
+export const DEVICE_FILES = 'device-files';
 
 // SSH connections that may wait for the carrier at once, and that may be open at once. Far above what one
 // device's commands need; they bound what a stray local process connecting to the port can make the device do.
@@ -611,6 +613,11 @@ export class Tunnel {
 export class Door {
   directory: string;
   ssh?: SshConnection;
+  // The same configuration and keys for the file panel, whose SSH runs as the service, unconfined, in a directory
+  // Claude Code and the plugins cannot reach: the one above is theirs to change, and an SSH configuration can name
+  // commands to run.
+  files?: SshConnection;
+  private filesDirectory: string;
   private port = 0;
   private holdMs: number;
   private listener?: Server;
@@ -629,6 +636,7 @@ export class Door {
   private closed = false;
   constructor(options: TunnelOptions, dataDir: string, device: string) {
     this.directory = join(dataDir, 'devices', device);
+    this.filesDirectory = join(dataDir, DEVICE_FILES, device);
     this.holdMs = options.holdMs ?? 60000;
   }
   async start() {
@@ -673,25 +681,31 @@ export class Door {
     if (!tunnel?.credentials) return;
     const { username, hostPublicKey, privateKey } = tunnel.credentials;
     this.reach = { username, hostPublicKey, platform: tunnel.platform, shells: tunnel.shells };
-    const files = sshConfig(
-      this.directory,
-      this.port,
-      username,
-      hostPublicKey,
-      process.platform,
-      Math.ceil(this.holdMs / 1000) + 15,
-      tunnel.platform,
-      tunnel.shells,
-    );
-    const write = (name: string, text: string) => {
-      const next = join(this.directory, `${name}.${randomBytes(6).toString('hex')}`);
-      writeFileSync(next, text, { mode: 0o600 });
-      renameSync(next, join(this.directory, name));
+    const write = (directory: string) => {
+      mkdirSync(directory, { recursive: true, mode: 0o700 });
+      const files = sshConfig(
+        directory,
+        this.port,
+        username,
+        hostPublicKey,
+        process.platform,
+        Math.ceil(this.holdMs / 1000) + 15,
+        tunnel.platform,
+        tunnel.shells,
+      );
+      for (const [name, text] of [
+        ['identity', privateKey],
+        ['known_hosts', files.knownHosts],
+        ['ssh_config', files.config],
+      ] as const) {
+        const next = join(directory, `${name}.${randomBytes(6).toString('hex')}`);
+        writeFileSync(next, text, { mode: 0o600 });
+        renameSync(next, join(directory, name));
+      }
+      return { configPath: join(directory, 'ssh_config') };
     };
-    write('identity', privateKey);
-    write('known_hosts', files.knownHosts);
-    write('ssh_config', files.config);
-    this.ssh = { configPath: join(this.directory, 'ssh_config') };
+    this.ssh = write(this.directory);
+    this.files = write(this.filesDirectory);
     for (const [socket, timer] of this.held) {
       clearTimeout(timer);
       this.held.delete(socket);
@@ -738,5 +752,6 @@ export class Door {
     for (const socket of this.taken) socket.destroy();
     await closed;
     rmSync(this.directory, { recursive: true, force: true });
+    rmSync(this.filesDirectory, { recursive: true, force: true });
   }
 }

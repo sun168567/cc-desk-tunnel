@@ -47,9 +47,17 @@ export function located(name: string, path = process.env.PATH ?? '') {
   return name;
 }
 
-export function landlockAvailable(python = located('python3')) {
-  return new Promise<boolean>((done) =>
-    execFile(python, ['-I', LAUNCHER, '--probe'], { timeout: 10_000 }, (error) => done(!error)),
+export async function landlockAvailable(python = located('python3')) {
+  return (await landlockVersion(python)) > 0;
+}
+
+// The Landlock ABI the kernel offers, 0 without Landlock. Before ABI 3 (Linux 6.2) a confined program may still
+// truncate a file it cannot write.
+export function landlockVersion(python = located('python3')) {
+  return new Promise<number>((done) =>
+    execFile(python, ['-I', LAUNCHER, '--probe'], { timeout: 10_000 }, (error, stdout) =>
+      done(error ? 0 : Number.parseInt(stdout, 10) || 0),
+    ),
   );
 }
 
