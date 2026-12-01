@@ -4690,6 +4690,13 @@ button.chip.planning:hover:not(:disabled) {
 .web-settings-form {
   width: 100%;
 }
+.forward-request {
+  display: grid;
+  gap: 12px;
+}
+.forward-request p {
+  margin: 0;
+}
 dialog:has(.web-settings-form) {
   width: min(568px, calc(100vw - 32px));
 }

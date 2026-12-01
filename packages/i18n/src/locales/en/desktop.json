@@ -82,6 +82,11 @@
     "closed": "The connection has closed.",
     "channelRefused": "The execution channel wasn’t authorized.\nReconnect; if it keeps happening, make sure the address doesn’t point at another deployment."
   },
+  "forward": {
+    "invalid": "Invalid forward: the server port must be 1024–65535 and the address host:port.",
+    "portUsed": "Server port {{port}} already has a forward.",
+    "tooMany": "At most {{count}} forwards per service."
+  },
   "connect": {
     "lines": "{{what}}\n{{check}}",
     "via": "\nThis connection went through the system proxy {{proxy}}; make sure the proxy works too.",

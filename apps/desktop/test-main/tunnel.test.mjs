@@ -549,6 +549,54 @@ test(
   },
 );
 test(
+  'Claude’s forward request reaches the desktop window through the bridge, and the user’s answer goes back',
+  windows(),
+  async (t) => {
+    const svc = await service();
+    t.after(() => svc.close());
+    const { forwardSocket } = await import('../../server/src/forward-command.ts');
+    const free = createServer().listen(0, '127.0.0.1');
+    await once(free, 'listening');
+    const port = free.address().port;
+    await new Promise((done) => free.close(done));
+    let forwards = [];
+    const id = randomUUID();
+    // The desktop client's window says it asks its user; the bridge writes it into the computer's frame.
+    const dev = await device(svc, {
+      id,
+      binaries: { forwards: () => forwards, forwardConsent: true },
+    });
+    t.after(() => dev.close());
+    await dev.next('ready');
+    const asked = execute(process.execPath, [
+      resolve('apps/server/src/forward-command.ts'),
+      forwardSocket(svc.dataDir),
+      randomUUID(),
+      '--device',
+      `device-${id.replaceAll('-', '').slice(0, 6)}`,
+      String(port),
+      '127.0.0.1:3000',
+      'web',
+    ]);
+    const request = await dev.next('forward.request');
+    assert.deepEqual(
+      { port: request.port, target: request.target, name: request.name },
+      { port, target: '127.0.0.1:3000', name: 'web' },
+    );
+    // The window keeps the forward, as the user agreed, and answers.
+    forwards = [{ id: 'web', name: 'web', port, target: '127.0.0.1:3000' }];
+    dev.bridge.offerForwards();
+    dev.local.send(
+      JSON.stringify({ type: 'forward.answer', requestId: request.requestId, accepted: true }),
+    );
+    const { stdout } = await asked;
+    assert.match(
+      stdout,
+      new RegExp(`127\\.0\\.0\\.1:${port} on this server now reaches 127\\.0\\.0\\.1:3000`),
+    );
+  },
+);
+test(
   'a channel answered by another certificate ends the connection without seeing the secret',
   windows(),
   async (t) => {

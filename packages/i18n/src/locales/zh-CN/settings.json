@@ -218,6 +218,10 @@
       "name": "连接",
       "words": "记住凭据 自动登录 多开 多个连接 登录过的服务 备注名 窗口 服务端 等待 超时 SSH 执行通道"
     },
+    "forwards": {
+      "name": "端口转发",
+      "words": "转发 端口 隧道 本机服务 开发服务器 数据库 SSH Claude 访问 回环"
+    },
     "notifications": {
       "name": "通知",
       "words": "提醒 完成 失败 审批 提问 定时任务 连接 提示音 免打扰 推送 插件 手机"
@@ -272,6 +276,40 @@
     "local": "只保存在这台电脑，只影响这个客户端。",
     "everyDevice": "保存在服务端，对所有连接到它的设备生效。",
     "thisDevice": "保存在服务端，只对这台电脑生效。"
+  },
+  "forwards": {
+    "scope": "保存在这台电脑，桌面客户端与 ccdt 共用；每个服务端各有一套。",
+    "intro": "让服务器上的程序（包括 Claude）经服务器的回环端口，访问这台电脑能到达的地址。",
+    "switch": "端口转发",
+    "switchDetail": "默认关闭；关闭时只保留执行通道。",
+    "list": "此服务端的转发",
+    "sshDetail": "执行通道",
+    "route": "服务器 127.0.0.1:{{port}} → {{target}}",
+    "state": {
+      "always": "始终开启",
+      "open": "监听中",
+      "taken": "端口被占用",
+      "failed": "无法监听",
+      "off": "未开启"
+    },
+    "add": "添加转发",
+    "addConfirm": "添加",
+    "name": "名称",
+    "namePlaceholder": "例如 web",
+    "port": "服务器端口",
+    "portDetail": "服务器回环上的端口，1024–65535。",
+    "target": "本机地址",
+    "targetDetail": "这台电脑能到达的地址，如 127.0.0.1:3000。",
+    "whenOn": "打开端口转发后生效。",
+    "remove": "删除 {{name}}",
+    "request": {
+      "title": "Claude 请求端口转发",
+      "from": "来自会话「{{title}}」",
+      "note": "同意后，服务器上的程序都能经此端口访问该地址。",
+      "turnsOn": "端口转发会随之打开。",
+      "decline": "拒绝",
+      "accept": "同意"
+    }
   },
   "notify": {
     "done": {

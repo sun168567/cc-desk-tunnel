@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, renameSync, watch, writeFileSync } from 'node:
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import { MAX_FORWARDS } from '@cc-desk-tunnel/protocol';
+import { failure } from './failure.cjs';
 
 // The user's forwards, kept on this computer for every program of it that connects to a service (the desktop client
 // and ccdt) in the desktop client's directory: whether forwarding is on, and for each service its forwards. A
@@ -80,18 +81,26 @@ export function setForwarding(base, enabled) {
   const value = readForwards(base);
   write(base, { ...value, enabled: !!enabled });
 }
-// Adds a forward to the service at `url`, or replaces the one with its ID; throws a phrase key where it cannot be.
-export function saveForward(base, url, forward) {
+// The forwards of the service at `url` in `value` with `forward` added, or in place of the one with its ID; a failure
+// (failure.cjs) says why it cannot be.
+function withForward(value, url, forward) {
   const kept = forwardOf(forward);
-  if (!kept) throw Object.assign(new Error('Invalid forward'), { phrase: 'forward.invalid' });
-  const value = readForwards(base);
-  const key = keyOf(url);
-  const list = (value.services[key] ?? []).filter((other) => other.id !== kept.id);
+  if (!kept) throw failure('desktop:forward.invalid');
+  const list = (value.services[keyOf(url)] ?? []).filter((other) => other.id !== kept.id);
   if (list.some((other) => other.port === kept.port))
-    throw Object.assign(new Error('Port in use'), { phrase: 'forward.portUsed' });
+    throw failure('desktop:forward.portUsed', { port: kept.port });
   if (list.length >= MAX_FORWARDS)
-    throw Object.assign(new Error('Too many forwards'), { phrase: 'forward.tooMany' });
-  value.services[key] = [...list, kept];
+    throw failure('desktop:forward.tooMany', { count: MAX_FORWARDS });
+  return { kept, list: [...list, kept] };
+}
+// Throws what `saveForward` would, without saving.
+export function checkForward(base, url, forward) {
+  withForward(readForwards(base), url, forward);
+}
+export function saveForward(base, url, forward) {
+  const value = readForwards(base);
+  const { kept, list } = withForward(value, url, forward);
+  value.services[keyOf(url)] = list;
   write(base, value);
   return kept;
 }

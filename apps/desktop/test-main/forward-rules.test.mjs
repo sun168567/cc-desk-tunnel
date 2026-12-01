@@ -47,11 +47,11 @@ test('forwards are kept per service and offered only while forwarding is on', (t
   assert.equal(forwardsOf(directory, url)[0].target, '127.0.0.1:3001');
   assert.throws(
     () => saveForward(directory, url, { ...web, id: 'web2' }),
-    (error) => error.phrase === 'forward.portUsed',
+    (error) => error.phrase.key === 'desktop:forward.portUsed',
   );
   assert.throws(
     () => saveForward(directory, url, { ...web, id: 'x', port: 80 }),
-    (error) => error.phrase === 'forward.invalid',
+    (error) => error.phrase.key === 'desktop:forward.invalid',
   );
   assert.equal(newForwardId(directory, url, 'Web'), 'web1');
   assert.equal(newForwardId(directory, url, '数据库'), 'fwd');
