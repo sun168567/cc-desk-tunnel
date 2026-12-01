@@ -566,7 +566,8 @@ handle('workspace:remove', async (event, directory) => {
 let unwatchForwards;
 // The user's forwards (forward-rules.mjs), for the settings page and for the window that asks the user about one
 // Claude requests. The window hears of every change, made here or by ccdt.
-const forwardRules = () => import(pathToFileURL(path.join(__dirname, 'forward-rules.mjs')).href);
+const forwardRules = async () =>
+  (await import(pathToFileURL(path.join(__dirname, 'proxy-bridge.mjs')).href)).forwardRules;
 let forwardsWatched;
 handle('forwards:load', async (_event, url) => {
   const rules = await forwardRules();
@@ -600,10 +601,9 @@ handle('proxy:connect', async (event, config) => {
   bridge = null;
   await previous?.close();
   if (generation !== connectionGeneration) throw new Error('Connection cancelled');
-  const { openProxyBridge } = await import(
+  const { openProxyBridge, forwardRules: rules } = await import(
     pathToFileURL(path.join(__dirname, 'proxy-bridge.mjs')).href
   );
-  const rules = await import(pathToFileURL(path.join(__dirname, 'forward-rules.mjs')).href);
   const vendor =
     process.env.PROXY_VENDOR_DIR ??
     (app.isPackaged
