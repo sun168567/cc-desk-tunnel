@@ -14,6 +14,7 @@ import { bundled, desktop, releasePage, version } from './runtime.mjs';
 import { relay } from './terminal.mjs';
 import { offeredFor, watchForwards } from '../../desktop/electron/forward-rules.mjs';
 import { desktopCarries, markOnline, onlineAt, stayOnline } from './online.mjs';
+import { forwardCommand } from './forward.mjs';
 import { FIRST_UPGRADABLE, download, install } from './upgrade.mjs';
 import { EXIT } from './agent.mjs';
 import { serveAcp } from './acp.mjs';
@@ -901,6 +902,12 @@ export async function main(argv) {
     if (command === 'config') return await configure(config, values, rest);
     if (command === 'logout') return await logout(config, values);
     if (command === 'server') return await chooseServer(config, values);
+    if (command === 'forward')
+      return await forwardCommand(config.paths.desktop, (await target(config, values)).url, rest, {
+        say,
+        out: (text) => process.stdout.write(text),
+        input: process.stdin,
+      });
     if (command === 'online') {
       let ended;
       const stop = new Promise((resolve) => (ended = resolve));
