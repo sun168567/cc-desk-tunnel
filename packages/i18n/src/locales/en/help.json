@@ -482,7 +482,7 @@
     "forwards": {
       "title": "Port forwarding",
       "lead": "Lets programs on the server, Claude among them, reach services on this computer or its network, such as a dev server or a database.",
-      "words": "port forwarding forward tunnel port local service dev server database LAN NAS localhost loopback ccdt forward mcp",
+      "words": "port forwarding forward tunnel port local service dev server database LAN NAS localhost loopback ccdt forward mcp antivirus security software firewall",
       "blocks": {
         "p1": "The server listens on a port of its own loopback; connections go through the existing encrypted channel to this computer, which connects them to the address you gave. Off by default.",
         "steps1": [
@@ -518,7 +518,8 @@
         "list1": [
           "**Starts and stops with the client**: the desktop client offers the forwards while it is open, [ccdt online](#always-online) when it is not; with both gone, forwarding stops.",
           "**The address stays on this computer**: the service knows only the port and the name.",
-          "**Listens only on the server's loopback**: unreachable from outside, but any program on the server can use the port."
+          "**Listens only on the server's loopback**: unreachable from outside, but any program on the server can use the port.",
+          "**Security software**: it is the desktop client (or `ccdt`) itself that connects to the target; no other program starts and no port opens on this computer. When security software or a firewall asks, allow it once you have checked the target is one you set; on a work computer, ask your IT first."
         ],
         "note1": {
           "title": "Consent is a check, not isolation",
@@ -1279,7 +1280,7 @@
     "troubleshoot": {
       "title": "Can’t connect",
       "lead": "Read the first red line in the sign-in window: that is the reason.",
-      "words": "can’t connect connection failed certificate fingerprint credential token antivirus sshd execution channel proxy log",
+      "words": "can’t connect connection failed certificate fingerprint credential token antivirus sshd execution channel proxy log popup allowlist exclusion",
       "blocks": {
         "table1": {
           "head": ["Message", "What to do"],
@@ -1307,13 +1308,13 @@
             ]
           ]
         },
-        "p1": "To find which part broke: “Open the log folder” in [About and updates](settings:about), and look at `client.log`. For more, see [Common problems and troubleshooting](https://github.com/sun168567/cc-desk-tunnel/blob/main/docs/troubleshooting.md)."
+        "p1": "To find which part broke: “Open the log folder” in [About and updates](settings:about), and look at `client.log`. For more, see [Common problems and troubleshooting](https://github.com/sun168567/cc-desk-tunnel/blob/main/docs/troubleshooting.md) (in Chinese)."
       }
     },
     "faq": {
       "title": "Questions",
       "lead": "The questions that come up most in use.",
-      "words": "question problem why faq",
+      "words": "question problem why faq antivirus security software popup allowlist firewall",
       "blocks": {
         "faq1": [
           {
@@ -1350,6 +1351,13 @@
             "q": "What happens to a task when the computer sleeps or the network drops?",
             "a": [
               "The task goes on on the server, and commands wait for the computer to come back. A task stops only after 5 minutes offline; when back, click “Continue”."
+            ]
+          },
+          {
+            "q": "Security software pops up or blocks something?",
+            "a": [
+              "Claude’s commands run on this computer through the bundled SSH service, and security software may pop up when they run a script or change the registry; the command waits for your answer. At the computer, decide by the action the popup names; while you are away nobody answers, and the command waits until it times out. If the same kind of action keeps prompting, you can trust `sshd-session.exe` and `pwsh.exe` in your security software, after which commands run through them are no longer checked by behavior protection.",
+              "If a bundled component is quarantined or port forwarding is blocked, check the digital signature and allow only that file; do not disable your antivirus. See [Antivirus and SmartScreen](https://github.com/sun168567/cc-desk-tunnel/blob/main/docs/troubleshooting.md#杀毒软件与-smartscreen) (in Chinese)."
             ]
           },
           {
