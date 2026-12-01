@@ -1,4 +1,5 @@
-import { readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
+import { replaceFile } from './replace-file.ts';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { readSettingsFile, settingsPath } from './native-settings.ts';
@@ -21,12 +22,7 @@ export function completeOnboarding(configDirectory = process.env.CLAUDE_CONFIG_D
     }
     const state = JSON.parse(readFileSync(statePath, 'utf8'));
     if (state.hasCompletedOnboarding === true) return false;
-    writeFileSync(
-      `${statePath}.onboarding`,
-      JSON.stringify({ ...state, hasCompletedOnboarding: true }, null, 2),
-      { mode: 0o600 },
-    );
-    renameSync(`${statePath}.onboarding`, statePath);
+    replaceFile(statePath, JSON.stringify({ ...state, hasCompletedOnboarding: true }, null, 2));
     return true;
   } catch {
     return false;

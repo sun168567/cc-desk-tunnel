@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { replaceFile } from './replace-file.ts';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { INSTRUCTIONS_LIMIT } from '@cc-desk-tunnel/protocol';
@@ -36,8 +37,7 @@ export function writeInstructions(text: string, version: string, path = instruct
   if (!text.trim()) rmSync(path, { force: true });
   else {
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-    writeFileSync(`${path}.proxy`, text, { mode: 0o600 });
-    renameSync(`${path}.proxy`, path);
+    replaceFile(path, text);
   }
   return readInstructions(path);
 }
