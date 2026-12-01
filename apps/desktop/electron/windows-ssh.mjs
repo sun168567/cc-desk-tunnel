@@ -91,6 +91,34 @@ const KEY_FILES = {
   loginPrivate: 'identity',
   loginPublic: 'identity.pub',
 };
+// Removes, once for each run of the program, the folders of SSH services that are gone: a client ended by force
+// leaves its folder behind, keys included. A folder named in the command line of a running process, as the SSH
+// service and the host that starts it name theirs, is left alone, whichever program started it, and so is one
+// changed in the last ten minutes, which may be getting ready. It runs on its own and nothing waits for it.
+let swept = false;
+function sweep(powershell) {
+  if (swept) return;
+  swept = true;
+  const folder = tmpdir().replaceAll("'", "''");
+  const script = [
+    `$live = @(Get-CimInstance Win32_Process | ForEach-Object { $_.CommandLine }) -join [char]10`,
+    `Get-ChildItem -LiteralPath '${folder}' -Directory -Filter 'cc-desk-tunnel-ssh-*' |`,
+    `  Where-Object { $_.LastWriteTime -lt (Get-Date).AddMinutes(-10) -and -not $live.Contains($_.Name) } |`,
+    `  ForEach-Object { Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue }`,
+  ].join('\n');
+  execFile(
+    powershell,
+    [
+      '-NoLogo',
+      '-NoProfile',
+      '-NonInteractive',
+      '-EncodedCommand',
+      Buffer.from(script, 'utf16le').toString('base64'),
+    ],
+    { windowsHide: true, timeout: 60000 },
+    () => {},
+  );
+}
 // Starts the SSH service of this connection: the bundled OpenSSH on a loopback port, with the host key and login
 // key `keys` names, or new ones; it returns the keys it used, which the program keeps for its next connection to
 // the same service (see proxy-bridge.mjs). `readyMs` is how long it may take to start listening. Scripts run in
@@ -107,6 +135,7 @@ export async function startWindowsSsh(
   if (process.platform !== 'win32') throw new Error('Windows OpenSSH requires Windows.');
   const directory = await mkdtemp(join(tmpdir(), 'cc-desk-tunnel-ssh-'));
   const powershell = binaries.powershell ?? 'pwsh.exe';
+  sweep(powershell);
   const bash = binaries.gitBash === undefined ? await findGitBash() : binaries.gitBash;
   const scriptPath = (name) =>
     binaries.scriptDirectory
