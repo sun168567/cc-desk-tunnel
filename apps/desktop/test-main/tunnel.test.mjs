@@ -148,11 +148,13 @@ async function service() {
 }
 const schedules = 'C:\\任务 目录\\schedules.json';
 // A device connected to the service through a forwarder, and what `ssh` on the service's machine can do with it.
+// `forward` names a forwarder to share, which the test closes, as the later connections of one program to the same
+// service go to the same address.
 async function device(
   svc,
-  { route = () => svc.port, binaries = {}, config = {}, id = randomUUID() } = {},
+  { route = () => svc.port, binaries = {}, config = {}, id = randomUUID(), forward: shared } = {},
 ) {
-  const forward = await forwarder(route);
+  const forward = shared ?? (await forwarder(route));
   let closedByBridge = false;
   const bridge = await openProxyBridge(
     { url: `wss://127.0.0.1:${forward.port}/ws`, fingerprint: svc.fingerprint, ...config },
@@ -195,7 +197,7 @@ async function device(
     async close() {
       local.terminate();
       await bridge.close();
-      await forward.close();
+      if (!shared) await forward.close();
     },
   };
 }
@@ -663,6 +665,62 @@ test(
       (await ssh(svc, ready.connectionId, ps('Write-Output back'))).toString().trim(),
       'back',
     );
+  },
+);
+test(
+  'a command begun while the computer is reconnecting runs once it is back',
+  windows(120000),
+  async (t) => {
+    const svc = await service();
+    t.after(() => svc.close());
+    const id = randomUUID();
+    const forward = await forwarder(() => svc.port);
+    t.after(() => forward.close());
+    const first = await device(svc, { id, forward });
+    t.after(() => first.close());
+    await first.next('ready');
+    // A window of the same computer, without a channel of its own, keeps its place on the service meanwhile, as
+    // a session at work there would.
+    const window = await device(svc, { id, config: { tunnel: false } });
+    t.after(() => window.close());
+    await window.next('ready', 10);
+    // The device's place on the service, whose files a session's ssh reads. On Windows `ssh` takes only a key no one
+    // else may read: what is written there from now on is given that, as `service` does for a connection's key.
+    const door = join(svc.dataDir, 'devices', id);
+    await execute('icacls.exe', [door, '/inheritance:r', '/grant:r', `*${account}:(OI)(CI)F`], {
+      windowsHide: true,
+    });
+    await execute(
+      'icacls.exe',
+      [join(door, 'identity'), '/inheritance:r', '/grant:r', `*${account}:F`],
+      { windowsHide: true },
+    );
+    const keys = async () => [
+      await readFile(join(door, 'identity'), 'utf8'),
+      await readFile(join(door, 'known_hosts'), 'utf8'),
+    ];
+    const before = await keys();
+    // The connection breaks, every link of it at once, as when the network goes.
+    for (const link of forward.links) link.cut();
+    await until(() => first.closedByBridge(), 20, 'the bridge to close');
+    await delay(500);
+    // Claude runs a command before the device is back: the service holds it.
+    const held = execute(
+      'ssh',
+      ['-F', join(door, 'ssh_config'), 'device', ps('Write-Output held')],
+      {
+        timeout: 90000,
+        windowsHide: true,
+      },
+    );
+    await delay(2000);
+    // The program connects again to the same address.
+    const again = await device(svc, { id, forward });
+    t.after(() => again.close());
+    await again.next('ready');
+    assert.equal((await held).stdout.trim(), 'held');
+    // The SSH service of the new connection has the keys of the first.
+    assert.deepEqual(await keys(), before);
   },
 );
 test(

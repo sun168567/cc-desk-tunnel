@@ -15,8 +15,17 @@ $security = [Security.AccessControl.DirectorySecurity]::new()
 $security.SetAccessRuleProtection($true, $false)
 $security.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($sid, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow'))
 [IO.FileSystemAclExtensions]::SetAccessControl([IO.DirectoryInfo]::new($Runtime), $security)
+# Keys the client kept from an earlier connection to this service are there already, written before the list above:
+# each is given the same single entry, as sshd refuses a host key others may read.
+foreach ($file in Get-ChildItem -LiteralPath $Runtime -File) {
+  $fileSecurity = [Security.AccessControl.FileSecurity]::new()
+  $fileSecurity.SetAccessRuleProtection($true, $false)
+  $fileSecurity.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($sid, 'FullControl', 'Allow'))
+  [IO.FileSystemAclExtensions]::SetAccessControl([IO.FileInfo]::new($file.FullName), $fileSecurity)
+}
 $keygen = Join-Path $OpenSshDirectory 'ssh-keygen.exe'
 foreach ($name in @('host', 'identity')) {
+  if (Test-Path -LiteralPath (Join-Path $Runtime $name)) { continue }
   & $keygen -q -t ed25519 -N '' -f (Join-Path $Runtime $name)
   if ($LASTEXITCODE -ne 0) { throw 'ssh-keygen failed.' }
 }

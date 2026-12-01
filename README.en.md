@@ -102,7 +102,7 @@ If you have one computer and Claude Code runs well on it locally, the local vers
 ## ⚙️ How it works
 
 - Between the server and each computer there is a single **encrypted WSS tunnel**, on one address and port. It carries two kinds of connection: the conversation between client and service, and the execution channel through which Claude Code works on the computer over SSH.
-- Computers **connect out**, so they need no public IP and no inbound port. SSH keys are generated for each connection and destroyed when it ends; nothing is installed as a permanent service.
+- Computers **connect out**, so they need no public IP and no inbound port. SSH keys are generated each time the client starts and discarded when it exits; nothing is installed as a permanent service.
 - Each session runs on the computer its project is on, and can reach your other online computers by name.
 - The project is glue on top of the official Claude Code: the desktop client runs it through the official Agent SDK, and `ccdt` runs the interactive official CLI directly. It does not change the CLI or replace its tools, approvals or context management.
 

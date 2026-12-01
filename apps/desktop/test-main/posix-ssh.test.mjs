@@ -37,6 +37,8 @@ async function fixture(t, options = {}) {
     },
     controller.signal,
     (message) => assert.fail(message),
+    undefined,
+    options.keys,
   );
   t.after(() => executor.close());
   const identity = join(directory, 'identity');
@@ -170,6 +172,23 @@ test(
     await assert.rejects(clientOf(first.executor, { privateKey: key }), /authentication/);
     const { stdout } = await first.ssh("printf 'authenticated'");
     assert.equal(stdout.toString(), 'authenticated');
+  },
+);
+
+test(
+  'a service given the keys of an earlier one takes the same login and shows the same host key',
+  mac,
+  async (t) => {
+    const first = await fixture(t);
+    await first.executor.close();
+    const second = await fixture(t, { keys: first.executor.keys });
+    assert.deepEqual(second.executor.keys, first.executor.keys);
+    assert.deepEqual(
+      [second.executor.credentials.privateKey, second.executor.credentials.hostPublicKey],
+      [first.executor.credentials.privateKey, first.executor.credentials.hostPublicKey],
+    );
+    const { stdout } = await second.ssh("printf 'again'");
+    assert.equal(stdout.toString(), 'again');
   },
 );
 

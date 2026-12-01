@@ -1,5 +1,5 @@
 import { spawn, execFile } from 'node:child_process';
-import { access, mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { access, mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -84,14 +84,58 @@ function probe(port) {
     });
   });
 }
-// Starts the SSH service of this connection: the bundled OpenSSH on a loopback port, with a host key and a
-// login key made for this connection alone. `readyMs` is how long it may take to start listening. Scripts run in
+// The files of each key, as `startPosixSsh` names the keys.
+const KEY_FILES = {
+  hostPrivate: 'host',
+  hostPublic: 'host.pub',
+  loginPrivate: 'identity',
+  loginPublic: 'identity.pub',
+};
+// Removes, once for each run of the program, the folders of SSH services that are gone: a client ended by force
+// leaves its folder behind, keys included. A folder named in the command line of a running process, as the SSH
+// service and the host that starts it name theirs, is left alone, whichever program started it, and so is one
+// changed in the last ten minutes, which may be getting ready. It runs on its own and nothing waits for it.
+let swept = false;
+function sweep(powershell) {
+  if (swept) return;
+  swept = true;
+  const folder = tmpdir().replaceAll("'", "''");
+  const script = [
+    `$live = @(Get-CimInstance Win32_Process | ForEach-Object { $_.CommandLine }) -join [char]10`,
+    `Get-ChildItem -LiteralPath '${folder}' -Directory -Filter 'cc-desk-tunnel-ssh-*' |`,
+    `  Where-Object { $_.LastWriteTime -lt (Get-Date).AddMinutes(-10) -and -not $live.Contains($_.Name) } |`,
+    `  ForEach-Object { Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue }`,
+  ].join('\n');
+  execFile(
+    powershell,
+    [
+      '-NoLogo',
+      '-NoProfile',
+      '-NonInteractive',
+      '-EncodedCommand',
+      Buffer.from(script, 'utf16le').toString('base64'),
+    ],
+    { windowsHide: true, timeout: 60000 },
+    () => {},
+  );
+}
+// Starts the SSH service of this connection: the bundled OpenSSH on a loopback port, with the host key and login
+// key `keys` names, or new ones; it returns the keys it used, which the program keeps for its next connection to
+// the same service (see proxy-bridge.mjs). `readyMs` is how long it may take to start listening. Scripts run in
 // the bundled PowerShell, and in Git Bash too where Git for Windows is installed: looked for each time, so one
 // installed since is there from the next connection. `binaries.gitBash` names it instead, or none with null.
-export async function startWindowsSsh(connectionId, binaries, signal, onFailure, readyMs = 10000) {
+export async function startWindowsSsh(
+  connectionId,
+  binaries,
+  signal,
+  onFailure,
+  readyMs = 10000,
+  keys = undefined,
+) {
   if (process.platform !== 'win32') throw new Error('Windows OpenSSH requires Windows.');
   const directory = await mkdtemp(join(tmpdir(), 'cc-desk-tunnel-ssh-'));
   const powershell = binaries.powershell ?? 'pwsh.exe';
+  sweep(powershell);
   const bash = binaries.gitBash === undefined ? await findGitBash() : binaries.gitBash;
   const scriptPath = (name) =>
     binaries.scriptDirectory
@@ -144,6 +188,10 @@ export async function startWindowsSsh(connectionId, binaries, signal, onFailure,
       throw failureOf(missingComponent('sshd.exe'));
     });
     const port = await availablePort();
+    if (keys)
+      await Promise.all(
+        Object.entries(KEY_FILES).map(([key, file]) => writeFile(join(directory, file), keys[key])),
+      );
     const metadata = JSON.parse(
       await execute(
         powershell,
@@ -164,6 +212,14 @@ export async function startWindowsSsh(connectionId, binaries, signal, onFailure,
       ),
     );
     if (metadata.unsupportedShell) throw failureOf(unsupportedShell(metadata.unsupportedShell));
+    const used = Object.fromEntries(
+      await Promise.all(
+        Object.entries(KEY_FILES).map(async ([key, file]) => [
+          key,
+          await readFile(join(directory, file), 'utf8'),
+        ]),
+      ),
+    );
     check();
     launch(powershell, [
       '-NoLogo',
@@ -198,6 +254,7 @@ export async function startWindowsSsh(connectionId, binaries, signal, onFailure,
         hostPublicKey: metadata.hostPublicKey,
         shells: bash ? ['pwsh', 'bash'] : ['pwsh'],
       },
+      keys: used,
       async close() {
         await close();
       },
