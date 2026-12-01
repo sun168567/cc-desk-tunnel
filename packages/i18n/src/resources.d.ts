@@ -193,7 +193,7 @@ export type Resources = {
   };
   cli: {
     help: {
-      main: 'ccdt：在自己的终端里使用 CC Desk Tunnel 服务端上的原版 Claude Code，与图形客户端共用会话。\n\n用法：\n  ccdt                   接着当前目录这个项目最近的会话；没有就新建\n  ccdt -r                从当前项目的会话里选一个打开（加 --all 从全部会话里选）\n  ccdt new [标题]        在当前目录新建会话\n  ccdt sessions [--all]  列出当前项目的会话；--all 列出全部；--json 输出 JSON\n  ccdt online            不开终端，让这台电脑保持在线，Claude 可以在这里执行命令；\n                         断线自动重连，Ctrl+C 结束。无图形界面的服务器上可放到后台运行\n  ccdt usage             订阅额度与调用统计\n  ccdt config            查看和修改设置：在终端里用方向键逐项选择\n  ccdt config 名称 [值]  查看或修改一项，供脚本使用；值写 default 恢复默认\n  ccdt server            已登录的服务端：选一个作为默认连接的，或登录新的\n  ccdt login [wss 地址]  登录服务端；不写地址时从图形客户端保存的里选。--fingerprint 证书指纹，\n                         --token-stdin 从标准输入读凭据，--no-save 不保存\n  ccdt logout            退出一个服务端（登录了几个时先选），其他的不受影响\n  ccdt open <会话 ID>    按 ID 打开（ID 可只写开头几位），供脚本使用\n  ccdt upgrade [--yes]   升级服务端（升级前会问；--yes 不问），再把 ccdt 换成与服务端相同的版本；\n                         有会话正在运行时会说明，可以选择强行升级（--force 不问）\n  ccdt upgrade --check   只检查有没有新版本\n  ccdt --version         版本，须与服务端相同\n\n供程序和其他 agent 使用（写法同 claude -p；详见 ccdt help agents）：\n  ccdt -p "任务"         在当前目录的项目里新建会话、发出任务，这一轮结束后输出 Claude 的回复\n                         -c 接最近的会话，-r <会话> 接指定的会话，--bg 发出后立即返回\n  ccdt status <会话>     在做什么、在等什么、任务清单做到哪\n  ccdt tell <会话> "…"   追加指示：运行中就加进正在进行的这一轮\n  ccdt wait <会话>       等到这一轮结束，或 Claude 等人批准、回答\n  ccdt approve|deny <会话>  批准或拒绝 Claude 等待的请求，再等到它下次停下；ccdt answer <会话> "答案" 回答提问\n  ccdt logs <会话>       最近的对话和工具调用\n  ccdt stop <会话>       停止正在进行的这一轮\n  ccdt mute|unmute <会话>  免打扰：各窗口不提醒、插件不推送这个会话；unmute 恢复\n  ccdt acp               作为 ACP（Agent Client Protocol）agent 运行，供 Zed、JetBrains、acpx 等接入\n\n选项：\n  -s                     先选服务端，再做后面的事，如 ccdt -s -r\n  --server <名称>        直接指定服务端：图形客户端里的连接名、主机名或地址，写出能区分的一段即可\n不指定时连接上一次连接的服务端。\n\n用法和本地的 claude 一样：窗口开着它就一直运行，断网会自动接回；退出 Claude Code 或关掉窗口就结束。';
+      main: 'ccdt：在自己的终端里使用 CC Desk Tunnel 服务端上的原版 Claude Code，与图形客户端共用会话。\n\n用法：\n  ccdt                   接着当前目录这个项目最近的会话；没有就新建\n  ccdt -r                从当前项目的会话里选一个打开（加 --all 从全部会话里选）\n  ccdt new [标题]        在当前目录新建会话\n  ccdt sessions [--all]  列出当前项目的会话；--all 列出全部；--json 输出 JSON\n  ccdt online            不开终端，让这台电脑保持在线，Claude 可以在这里执行命令；\n                         断线自动重连，Ctrl+C 结束。无图形界面的服务器上可放到后台运行\n  ccdt forward           端口转发：列出；add <端口> <地址> [名称] 添加，remove 删除，on|off 开关；\n                         添加和打开须在终端里确认\n  ccdt usage             订阅额度与调用统计\n  ccdt config            查看和修改设置：在终端里用方向键逐项选择\n  ccdt config 名称 [值]  查看或修改一项，供脚本使用；值写 default 恢复默认\n  ccdt server            已登录的服务端：选一个作为默认连接的，或登录新的\n  ccdt login [wss 地址]  登录服务端；不写地址时从图形客户端保存的里选。--fingerprint 证书指纹，\n                         --token-stdin 从标准输入读凭据，--no-save 不保存\n  ccdt logout            退出一个服务端（登录了几个时先选），其他的不受影响\n  ccdt open <会话 ID>    按 ID 打开（ID 可只写开头几位），供脚本使用\n  ccdt upgrade [--yes]   升级服务端（升级前会问；--yes 不问），再把 ccdt 换成与服务端相同的版本；\n                         有会话正在运行时会说明，可以选择强行升级（--force 不问）\n  ccdt upgrade --check   只检查有没有新版本\n  ccdt --version         版本，须与服务端相同\n\n供程序和其他 agent 使用（写法同 claude -p；详见 ccdt help agents）：\n  ccdt -p "任务"         在当前目录的项目里新建会话、发出任务，这一轮结束后输出 Claude 的回复\n                         -c 接最近的会话，-r <会话> 接指定的会话，--bg 发出后立即返回\n  ccdt status <会话>     在做什么、在等什么、任务清单做到哪\n  ccdt tell <会话> "…"   追加指示：运行中就加进正在进行的这一轮\n  ccdt wait <会话>       等到这一轮结束，或 Claude 等人批准、回答\n  ccdt approve|deny <会话>  批准或拒绝 Claude 等待的请求，再等到它下次停下；ccdt answer <会话> "答案" 回答提问\n  ccdt logs <会话>       最近的对话和工具调用\n  ccdt stop <会话>       停止正在进行的这一轮\n  ccdt mute|unmute <会话>  免打扰：各窗口不提醒、插件不推送这个会话；unmute 恢复\n  ccdt acp               作为 ACP（Agent Client Protocol）agent 运行，供 Zed、JetBrains、acpx 等接入\n\n选项：\n  -s                     先选服务端，再做后面的事，如 ccdt -s -r\n  --server <名称>        直接指定服务端：图形客户端里的连接名、主机名或地址，写出能区分的一段即可\n不指定时连接上一次连接的服务端。\n\n用法和本地的 claude 一样：窗口开着它就一直运行，断网会自动接回；退出 Claude Code 或关掉窗口就结束。';
       agents: 'ccdt 供程序和其他 agent 使用：把任务交给服务端上的 Claude Code，跟进到它完成。\n会话和图形客户端里的是同一个：窗口里能看到它在做什么，也能插话、批准。\n\n派发（写法同 claude -p）：\n  ccdt -p "任务" [选项]\n    默认在当前目录的项目里新建会话；-c 接这个项目最近的会话；-r <会话> 接指定会话\n    --bg                    发出后立即返回会话 ID，不等结果\n    --output-format text|json|stream-json   默认 text：只输出 Claude 最后的回复；\n                            stream-json 逐行输出文字、思考、工具调用与结果、状态\n    --permission-mode auto|default|plan|acceptEdits|bypassPermissions\n    --model <模型>  --effort low|medium|high|xhigh|max  --title <标题>\n    --timeout <秒>          最多等这么久；到时仍在运行就返回（退出码 6）\n  任务也可以从标准输入传入：echo "任务" | ccdt -p\n\n跟进（<会话> 写会话 ID，可只写开头几位）：\n  ccdt status <会话> [--json]     在做什么、在等什么、任务清单做到哪\n  ccdt wait <会话> [--timeout 秒] [--output-format …]   等到这一轮结束或需要人处理\n  ccdt tell <会话> "补充"          追加指示；Claude 正在做时加进这一轮，用来中途纠偏\n  ccdt approve <会话> [--mode auto|acceptEdits|default]   批准请求；--mode 只用于计划\n  ccdt deny <会话> ["意见"]        拒绝；对计划，意见是让它怎么改\n  ccdt answer <会话> "答案1" ["答案2" …]   按顺序回答 Claude 的提问；多选用逗号隔开\n  ccdt logs <会话> [--last N] [--json]   最近 N 条（默认 20）对话和工具调用\n  ccdt stop <会话>                停止这一轮\n  ccdt mute|unmute <会话>         免打扰或恢复：派发的会话不想打扰人时用\n  ccdt sessions [--all] --json    列出会话\n\nACP：会说 Agent Client Protocol 的编辑器和 agent（Zed、JetBrains、acpx 等）把 ccdt acp 配成 agent 命令即可，\n会话就在启动它的目录对应的项目里。\n\n退出码：0 完成（或 --bg 已发出）；2 在等批准或回答；3 失败；4 已停止；5 连不上或未登录；\n6 到 --timeout 时仍在运行；1 其他错误。结果在标准输出，说明和下一步该怎么做在标准错误。\n\njson 结果：{"session_id","state","result","is_error","approval"?}。state 为 completed、background（这一轮\n结束，后台任务还在运行，完成后 Claude 会自动接着做）、awaiting_approval、awaiting_answer、failed、cancelled\n或 running。approval 说明在等什么：{"kind":"tool","tool","input","reason"?}、{"kind":"plan","plan"}\n或 {"kind":"question","questions":[{"question","options","multiSelect"}]}。\n\n审批：Claude 请求批准或提问时，ccdt -p 和 ccdt wait 停下来，交给调用方用 approve、deny、answer 处理。\n这三个命令回复后像 ccdt -p 一样接着等、输出结果、退出码相同，等待期间提供这台电脑的执行通道；\n加 --bg 只回复不等（之后命令要在这台电脑上运行时，需图形客户端或 ccdt online 开着）。\n图形客户端里同时也能处理，谁先回答算谁的。要少被问，派发时带 --permission-mode。\n\n用法提示：\n- 任务长时，把 ccdt -p 放进你自己的后台任务里跑，它结束时你就会得知；或用 --bg 发出，之后 ccdt wait。\n- Claude 在哪台电脑上执行命令：会话所在的那台，新建的会话就是运行 ccdt 的这台。\n  ccdt -p 等待期间自己提供这台电脑的执行通道；用 --bg 发出后，要有图形客户端或 ccdt online 开着。';
     };
     cancelled: '已取消。';
@@ -213,6 +213,23 @@ export type Resources = {
       reconnecting: '连接断开，正在重连……';
       byDesktop: '已在线（{{host}}）：命令经桌面客户端执行，它断开后由这里接管。';
       takingOver: '桌面客户端已断开，正在接管执行通道……';
+    };
+    forward: {
+      on: '端口转发已打开。';
+      off: '端口转发已关闭。';
+      ssh: '执行通道，始终开启';
+      route: '服务器 127.0.0.1:{{port}} → {{target}}';
+      usage: '用法：ccdt forward [list]\n      ccdt forward add <服务器端口> <主机:端口> [名称]\n      ccdt forward remove <名称|端口>\n      ccdt forward on|off';
+      needsTerminal: '这一步须在终端里由人确认，不能由程序代办。Claude 要转发时，请在服务器上运行 forward，由用户在桌面客户端同意。';
+      cancel: '取消';
+      add: '添加';
+      addQuestion: '添加转发：服务器上的程序经 127.0.0.1:{{port}} 访问这台电脑能到达的 {{target}}？';
+      added: '已添加：服务器 127.0.0.1:{{port}}。持有执行通道的程序（桌面客户端或 ccdt online）会立即登记。';
+      addedOff: '已添加；端口转发打开后生效（ccdt forward on）。';
+      unknown: '没有名为 {{name}} 的转发。';
+      removed: '已删除 {{name}}。';
+      onQuestion: '打开端口转发？服务器上的程序将能经已添加的端口访问对应地址。';
+      turnOn: '打开';
     };
     picker: {
       hint: '↑↓ 选择 · Enter 打开 · Esc 取消';
@@ -797,6 +814,11 @@ export type Resources = {
       closed: '连接已经断开。';
       channelRefused: '执行通道的认证没有通过。\n请重新连接；反复出现时确认服务地址没有指向另一套部署。';
     };
+    forward: {
+      invalid: '转发无效：服务器端口须在 1024–65535，地址须为“主机:端口”。';
+      portUsed: '服务器端口 {{port}} 已有转发。';
+      tooMany: '每个服务端最多 {{count}} 条转发。';
+    };
     connect: {
       lines: '{{what}}\n{{check}}';
       via: '\n本次连接经系统代理 {{proxy}} 发出，请一并确认代理可用。';
@@ -1226,6 +1248,13 @@ export type Resources = {
         viewed: '正在看的会话';
         seen: '不重复提醒';
       };
+      forward: {
+        server: '服务器';
+        program: '服务器上的程序，包括 Claude';
+        channel: '加密通道';
+        reaches: '这台电脑能到达的地址';
+        session: '调试注册页';
+      };
     };
     articles: {
       'how-it-works': {
@@ -1524,6 +1553,53 @@ export type Resources = {
             '那台电脑要在线：图形客户端开着（收在托盘也算），或运行着 `ccdt online`。',
             '名字写出能区分的一段就行。不确定时问它“现在哪些电脑在线”。',
           ];
+        };
+      };
+      forwards: {
+        title: '端口转发';
+        lead: '让服务器上的程序（包括 Claude）访问这台电脑或其局域网里的服务，比如开发服务器、数据库。';
+        words: '端口转发 转发 隧道 端口 本机服务 开发服务器 数据库 局域网 NAS localhost 回环 ccdt forward';
+        blocks: {
+          p1: '服务器在自己的回环上监听一个端口，连接经已有的加密通道到这台电脑，再由这台电脑连到你指定的地址。默认关闭。';
+          steps1: readonly [
+            {
+              title: '打开设置里的“端口转发”';
+              text: '每个服务端各有一套规则。';
+              action: '端口转发';
+            },
+            {
+              title: '添加转发';
+              text: '填服务器端口（如 8080）和这台电脑能到达的地址（如 127.0.0.1:3000）。';
+            },
+            {
+              title: '打开端口转发';
+              text: '列表里显示“监听中”就能用了；端口被服务器上别的程序占用时会写明。';
+            },
+          ];
+          claude: '由 Claude 请求';
+          p2: 'Claude 需要访问这台电脑上的服务时，会请求一条转发。桌面客户端弹窗，你同意才会添加；拒绝、关掉弹窗或 5 分钟不理都不会添加。';
+          prompts1: {
+            items: readonly [
+              {
+                text: '我在本机 3000 端口开着开发服务器，转发到服务器上，用 curl 看看首页正不正常';
+              },
+            ];
+          };
+          ccdt: '在终端里设置';
+          code1: {
+            label: '添加并打开';
+            text: 'ccdt forward add 8080 127.0.0.1:3000 web\nccdt forward on';
+          };
+          p3: '`ccdt forward` 列出规则，`remove` 删除，`off` 关闭。添加和打开须在终端里由人确认。';
+          list1: readonly [
+            '**随客户端启停**：桌面客户端开着时由它登记，没开时由 [ccdt online](#always-online) 登记，都退出后转发随之关闭。',
+            '**目标地址不离开这台电脑**：服务端只知道端口和名称。',
+            '**只在服务器的回环上监听**：外网连不上，但服务器上的任何程序都能用这个端口。',
+          ];
+          note1: {
+            title: '同意是把关，不是隔离';
+            text: 'Claude 本就能在这台电脑上执行命令。弹窗确认让每条转发由你决定、看得见，用不着的转发及时删掉。';
+          };
         };
       };
       'always-online': {
@@ -3552,6 +3628,10 @@ export type Resources = {
         name: '连接';
         words: '记住凭据 自动登录 多开 多个连接 登录过的服务 备注名 窗口 服务端 等待 超时 SSH 执行通道';
       };
+      forwards: {
+        name: '端口转发';
+        words: '转发 端口 隧道 本机服务 开发服务器 数据库 SSH Claude 访问 回环';
+      };
       notifications: {
         name: '通知';
         words: '提醒 完成 失败 审批 提问 定时任务 连接 提示音 免打扰 推送 插件 手机';
@@ -3606,6 +3686,40 @@ export type Resources = {
       local: '只保存在这台电脑，只影响这个客户端。';
       everyDevice: '保存在服务端，对所有连接到它的设备生效。';
       thisDevice: '保存在服务端，只对这台电脑生效。';
+    };
+    forwards: {
+      scope: '保存在这台电脑，桌面客户端与 ccdt 共用；每个服务端各有一套。';
+      intro: '让服务器上的程序（包括 Claude）经服务器的回环端口，访问这台电脑能到达的地址。';
+      switch: '端口转发';
+      switchDetail: '默认关闭；关闭时只保留执行通道。';
+      list: '此服务端的转发';
+      sshDetail: '执行通道';
+      route: '服务器 127.0.0.1:{{port}} → {{target}}';
+      state: {
+        always: '始终开启';
+        open: '监听中';
+        taken: '端口被占用';
+        failed: '无法监听';
+        off: '未开启';
+      };
+      add: '添加转发';
+      addConfirm: '添加';
+      name: '名称';
+      namePlaceholder: '例如 web';
+      port: '服务器端口';
+      portDetail: '服务器回环上的端口，1024–65535。';
+      target: '本机地址';
+      targetDetail: '这台电脑能到达的地址，如 127.0.0.1:3000。';
+      whenOn: '打开端口转发后生效。';
+      remove: '删除 {{name}}';
+      request: {
+        title: 'Claude 请求端口转发';
+        from: '来自会话「{{title}}」';
+        note: '同意后，服务器上的程序都能经此端口访问该地址。';
+        turnsOn: '端口转发会随之打开。';
+        decline: '拒绝';
+        accept: '同意';
+      };
     };
     notify: {
       done: {
@@ -4137,6 +4251,21 @@ export type Messages = {
   'cli:online.reconnecting': Record<string, never>;
   'cli:online.byDesktop': { host: Value };
   'cli:online.takingOver': Record<string, never>;
+  'cli:forward.on': Record<string, never>;
+  'cli:forward.off': Record<string, never>;
+  'cli:forward.ssh': Record<string, never>;
+  'cli:forward.route': { port: Value; target: Value };
+  'cli:forward.usage': Record<string, never>;
+  'cli:forward.needsTerminal': Record<string, never>;
+  'cli:forward.cancel': Record<string, never>;
+  'cli:forward.add': Record<string, never>;
+  'cli:forward.addQuestion': { port: Value; target: Value };
+  'cli:forward.added': { port: Value };
+  'cli:forward.addedOff': Record<string, never>;
+  'cli:forward.unknown': { name: Value };
+  'cli:forward.removed': { name: Value };
+  'cli:forward.onQuestion': Record<string, never>;
+  'cli:forward.turnOn': Record<string, never>;
   'cli:picker.hint': Record<string, never>;
   'cli:picker.notTty': Record<string, never>;
   'cli:upgrade.noPackage': { system: Value };
@@ -4596,6 +4725,9 @@ export type Messages = {
   'desktop:bridge.notReady': Record<string, never>;
   'desktop:bridge.closed': Record<string, never>;
   'desktop:bridge.channelRefused': Record<string, never>;
+  'desktop:forward.invalid': Record<string, never>;
+  'desktop:forward.portUsed': { port: Value };
+  'desktop:forward.tooMany': { count: Value };
   'desktop:connect.lines': { what: Value; check: Value };
   'desktop:connect.via': { proxy: Value };
   'desktop:connect.tooLong': Record<string, never>;
@@ -4912,6 +5044,11 @@ export type Messages = {
   'help:figures.notify.nothing': Record<string, never>;
   'help:figures.notify.viewed': Record<string, never>;
   'help:figures.notify.seen': Record<string, never>;
+  'help:figures.forward.server': Record<string, never>;
+  'help:figures.forward.program': Record<string, never>;
+  'help:figures.forward.channel': Record<string, never>;
+  'help:figures.forward.reaches': Record<string, never>;
+  'help:figures.forward.session': Record<string, never>;
   'help:articles.how-it-works.title': Record<string, never>;
   'help:articles.how-it-works.lead': Record<string, never>;
   'help:articles.how-it-works.words': Record<string, never>;
@@ -5052,6 +5189,29 @@ export type Messages = {
   'help:articles.remote-ops.blocks.list1.1': Record<string, never>;
   'help:articles.remote-ops.blocks.list1.2': Record<string, never>;
   'help:articles.remote-ops.blocks.list1.3': Record<string, never>;
+  'help:articles.forwards.title': Record<string, never>;
+  'help:articles.forwards.lead': Record<string, never>;
+  'help:articles.forwards.words': Record<string, never>;
+  'help:articles.forwards.blocks.p1': Record<string, never>;
+  'help:articles.forwards.blocks.steps1.0.title': Record<string, never>;
+  'help:articles.forwards.blocks.steps1.0.text': Record<string, never>;
+  'help:articles.forwards.blocks.steps1.0.action': Record<string, never>;
+  'help:articles.forwards.blocks.steps1.1.title': Record<string, never>;
+  'help:articles.forwards.blocks.steps1.1.text': Record<string, never>;
+  'help:articles.forwards.blocks.steps1.2.title': Record<string, never>;
+  'help:articles.forwards.blocks.steps1.2.text': Record<string, never>;
+  'help:articles.forwards.blocks.claude': Record<string, never>;
+  'help:articles.forwards.blocks.p2': Record<string, never>;
+  'help:articles.forwards.blocks.prompts1.items.0.text': Record<string, never>;
+  'help:articles.forwards.blocks.ccdt': Record<string, never>;
+  'help:articles.forwards.blocks.code1.label': Record<string, never>;
+  'help:articles.forwards.blocks.code1.text': Record<string, never>;
+  'help:articles.forwards.blocks.p3': Record<string, never>;
+  'help:articles.forwards.blocks.list1.0': Record<string, never>;
+  'help:articles.forwards.blocks.list1.1': Record<string, never>;
+  'help:articles.forwards.blocks.list1.2': Record<string, never>;
+  'help:articles.forwards.blocks.note1.title': Record<string, never>;
+  'help:articles.forwards.blocks.note1.text': Record<string, never>;
   'help:articles.always-online.title': Record<string, never>;
   'help:articles.always-online.lead': Record<string, never>;
   'help:articles.always-online.words': Record<string, never>;
@@ -6437,6 +6597,8 @@ export type Messages = {
   'settings:section.appearance.words': Record<string, never>;
   'settings:section.connection.name': Record<string, never>;
   'settings:section.connection.words': Record<string, never>;
+  'settings:section.forwards.name': Record<string, never>;
+  'settings:section.forwards.words': Record<string, never>;
   'settings:section.notifications.name': Record<string, never>;
   'settings:section.notifications.words': Record<string, never>;
   'settings:section.shortcuts.name': Record<string, never>;
@@ -6465,6 +6627,34 @@ export type Messages = {
   'settings:scope.local': Record<string, never>;
   'settings:scope.everyDevice': Record<string, never>;
   'settings:scope.thisDevice': Record<string, never>;
+  'settings:forwards.scope': Record<string, never>;
+  'settings:forwards.intro': Record<string, never>;
+  'settings:forwards.switch': Record<string, never>;
+  'settings:forwards.switchDetail': Record<string, never>;
+  'settings:forwards.list': Record<string, never>;
+  'settings:forwards.sshDetail': Record<string, never>;
+  'settings:forwards.route': { port: Value; target: Value };
+  'settings:forwards.state.always': Record<string, never>;
+  'settings:forwards.state.open': Record<string, never>;
+  'settings:forwards.state.taken': Record<string, never>;
+  'settings:forwards.state.failed': Record<string, never>;
+  'settings:forwards.state.off': Record<string, never>;
+  'settings:forwards.add': Record<string, never>;
+  'settings:forwards.addConfirm': Record<string, never>;
+  'settings:forwards.name': Record<string, never>;
+  'settings:forwards.namePlaceholder': Record<string, never>;
+  'settings:forwards.port': Record<string, never>;
+  'settings:forwards.portDetail': Record<string, never>;
+  'settings:forwards.target': Record<string, never>;
+  'settings:forwards.targetDetail': Record<string, never>;
+  'settings:forwards.whenOn': Record<string, never>;
+  'settings:forwards.remove': { name: Value };
+  'settings:forwards.request.title': Record<string, never>;
+  'settings:forwards.request.from': { title: Value };
+  'settings:forwards.request.note': Record<string, never>;
+  'settings:forwards.request.turnsOn': Record<string, never>;
+  'settings:forwards.request.decline': Record<string, never>;
+  'settings:forwards.request.accept': Record<string, never>;
   'settings:notify.done.title': Record<string, never>;
   'settings:notify.done.detail': Record<string, never>;
   'settings:notify.failed.title': Record<string, never>;

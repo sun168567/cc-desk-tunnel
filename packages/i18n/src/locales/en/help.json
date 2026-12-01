@@ -167,6 +167,13 @@
       "nothing": "Nothing",
       "viewed": "Session you’re looking at",
       "seen": "Not again"
+    },
+    "forward": {
+      "server": "Server",
+      "program": "Programs on the server, Claude among them",
+      "channel": "Encrypted channel",
+      "reaches": "An address this computer reaches",
+      "session": "Debug the sign-up page"
     }
   },
   "articles": {
@@ -466,6 +473,53 @@
           "That computer must be online: the desktop client open (in the tray counts), or `ccdt online` running.",
           "Part of the name that tells it apart will do. When unsure, ask it “which computers are online now”."
         ]
+      }
+    },
+    "forwards": {
+      "title": "Port forwarding",
+      "lead": "Lets programs on the server, Claude among them, reach services on this computer or its network, such as a dev server or a database.",
+      "words": "port forwarding forward tunnel port local service dev server database LAN NAS localhost loopback ccdt forward",
+      "blocks": {
+        "p1": "The server listens on a port of its own loopback; connections go through the existing encrypted channel to this computer, which connects them to the address you gave. Off by default.",
+        "steps1": [
+          {
+            "title": "Open Port forwarding in the settings",
+            "text": "Each service has its own forwards.",
+            "action": "Port forwarding"
+          },
+          {
+            "title": "Add a forward",
+            "text": "Enter the server port (such as 8080) and an address this computer reaches (such as 127.0.0.1:3000)."
+          },
+          {
+            "title": "Turn port forwarding on",
+            "text": "Once the list says Listening it works; a port another program on the server holds is shown as such."
+          }
+        ],
+        "claude": "Requested by Claude",
+        "p2": "When Claude needs a service on this computer, it asks for a forward. The desktop client asks you, and nothing is added unless you allow it; declining, closing the dialog or leaving it for 5 minutes adds nothing.",
+        "prompts1": {
+          "items": [
+            {
+              "text": "My dev server runs on port 3000 here. Forward it to the server and check the home page with curl"
+            }
+          ]
+        },
+        "ccdt": "From a terminal",
+        "code1": {
+          "label": "Add one and turn forwarding on",
+          "text": "ccdt forward add 8080 127.0.0.1:3000 web\nccdt forward on"
+        },
+        "p3": "`ccdt forward` lists the forwards, `remove` removes one, `off` turns forwarding off. Adding and turning on need a person to confirm in the terminal.",
+        "list1": [
+          "**Starts and stops with the client**: the desktop client offers the forwards while it is open, [ccdt online](#always-online) when it is not; with both gone, forwarding stops.",
+          "**The address stays on this computer**: the service knows only the port and the name.",
+          "**Listens only on the server's loopback**: unreachable from outside, but any program on the server can use the port."
+        ],
+        "note1": {
+          "title": "Consent is a check, not isolation",
+          "text": "Claude can run commands on this computer anyway. Asking you makes every forward your decision and visible; remove the ones you no longer need."
+        }
       }
     },
     "always-online": {
