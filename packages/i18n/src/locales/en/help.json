@@ -333,6 +333,10 @@
           "title": "Bypass permissions",
           "text": "Asks about nothing except the safety checks, including deleting files and running any command on your computer. It isn’t offered until you allow it in [General](settings:general); use it only on a test machine or a virtual machine."
         }
+      },
+      "news": {
+        "list1": "Auto approval knows which computer and folder the project is in",
+        "note1": "Dangerous deletions sent to your computers ask you too, and are refused when no one answers in time"
       }
     },
     "files": {
@@ -588,6 +592,9 @@
           "The browser runs no commands itself: it works with sessions on computers that are online, starts sessions in their existing projects, or starts plain sessions that run on the server, where Claude can still work on your online computers by name.",
           "Keep it off while you don’t use it."
         ]
+      },
+      "news": {
+        "list1": "The web can start sessions in a computer’s existing projects"
       }
     },
     "ccdt": {
@@ -1207,6 +1214,9 @@
           "**Marked in the sidebar**: a muted session has a crossed-out bell beside its name; “Settings → Notifications” lists them all, each unmuted with one click.",
           "**From ccdt too**: `ccdt mute <session>` and `ccdt unmute <session>`, for dispatched sessions that shouldn’t disturb anyone."
         ]
+      },
+      "news": {
+        "mute": "Mute a session; push approvals and finished work to your phone"
       }
     },
     "upgrade": {
