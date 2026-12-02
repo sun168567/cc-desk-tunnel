@@ -119,5 +119,11 @@
   },
   "mute": "免打扰",
   "unmute": "取消免打扰",
-  "muted": "已设免打扰"
+  "muted": "已设免打扰",
+  "deviceActions": "电脑操作 · {{name}}",
+  "quietThisDevice": "这里不提醒",
+  "unquietThisDevice": "恢复这里提醒",
+  "deviceQuiet": "这里不提醒“{{name}}”的会话，点击恢复",
+  "quietDevice": "这里不提醒“{{name}}”的会话",
+  "unquietDevice": "恢复提醒“{{name}}”的会话"
 }

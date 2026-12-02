@@ -848,6 +848,30 @@ dialog:has(.release-notes) {
 .device-state.online::before {
   background: var(--ok);
 }
+.elsewhere-device:hover .row-action,
+.elsewhere-device:focus-within .row-action {
+  display: inline-flex;
+}
+.device-quiet-mark {
+  align-items: center;
+  justify-content: center;
+  margin: -3px 0;
+  padding: 3px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  cursor: pointer;
+}
+.device-quiet-mark:hover,
+.device-quiet-mark:focus-visible {
+  color: var(--text);
+  background: var(--hover);
+}
+@media (hover: none) {
+  .elsewhere-device .row-action {
+    display: inline-flex;
+  }
+}
 .elsewhere-project {
   display: flex;
   align-items: center;
@@ -4149,7 +4173,8 @@ dialog:modal {
     text-align: left;
     margin: 0 8px;
   }
-  .session-more {
+  .session-more,
+  .elsewhere-device .row-action {
     display: inline-flex;
   }
   .project-group > h2 .row-action,

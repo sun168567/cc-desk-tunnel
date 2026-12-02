@@ -88,7 +88,7 @@ import { useNotifications } from './notifications.ts';
 import SyncDialog from './SyncDialog.tsx';
 import { sidesOf } from './instructionsSync.ts';
 import { isInside, isNewer, pathKey, projectName } from './paths.ts';
-import { getPrefs, setPrefs, toggled, usePrefs } from './prefs.ts';
+import { getPrefs, setPrefs, setQuietDevice, toggled, usePrefs } from './prefs.ts';
 import { UPDATE_TICK_MS, lookDue } from './update-check.ts';
 import { actions, comboOf, keyFor, show as comboText } from './shortcuts.ts';
 import type { Action } from './shortcuts.ts';
@@ -132,6 +132,7 @@ type OpenMenu = MenuPosition &
   (
     | { kind: 'session'; sessionId: string }
     | { kind: 'project'; deviceId: string; path: string }
+    | { kind: 'device'; deviceId: string; name: string }
     | { kind: 'move'; sessionId: string }
     | { kind: 'settings' }
     | { kind: 'update' }
@@ -1270,9 +1271,21 @@ export function App({
         setError(error instanceof Error ? error.message : t('common:failed')),
       );
   }
+  function deviceMenu(deviceId: string): MenuItem[] {
+    const quiet = prefs.notify.quietDevices.includes(deviceId);
+    return [
+      {
+        label: quiet ? t('nav:unquietThisDevice') : t('nav:quietThisDevice'),
+        icon: quiet ? <Bell /> : <BellOff />,
+        run: () => setQuietDevice(deviceId, !quiet),
+      },
+    ];
+  }
   function sessionMenu(session: Session): MenuItem[] {
     const idle = connected && !busy;
     const pinned = prefs.pinnedSessions.includes(session.id);
+    const device = session.device;
+    const quietDevice = !!device && prefs.notify.quietDevices.includes(device.id);
     return [
       {
         label: pinned ? t('nav:unpin') : t('nav:pin'),
@@ -1289,6 +1302,17 @@ export function App({
         disabled: !connected,
         run: () => muteSession(session.id, !session.muted),
       },
+      ...(!onThis(session) && device
+        ? [
+            {
+              label: quietDevice
+                ? t('nav:unquietDevice', { name: deviceName(t, device, state.serverDeviceId) })
+                : t('nav:quietDevice', { name: deviceName(t, device, state.serverDeviceId) }),
+              icon: quietDevice ? <Bell /> : <BellOff />,
+              run: () => setQuietDevice(device.id, !quietDevice),
+            },
+          ]
+        : []),
       {
         label: t('session:action.rename'),
         icon: <Pencil />,
@@ -1899,20 +1923,25 @@ export function App({
               label: t('nav:projectActions', { path: menu.path }),
               items: projectMenu(menuProject!),
             }
-          : menu.kind === 'move'
+          : menu.kind === 'device'
             ? {
-                label: t('session:composer.project'),
-                heading: t('session:project.moveHint'),
-                items: moved ? moveMenu(moved) : [],
+                label: t('nav:deviceActions', { name: menu.name }),
+                items: deviceMenu(menu.deviceId),
               }
-            : menu.kind === 'settings'
-              ? { label: t('nav:page.settings'), items: settingsMenu }
-              : menu.kind === 'update'
-                ? { label: t('nav:page.update'), items: updates }
-                : {
-                    label: menu.label,
-                    items: barMenus.find((item) => item.label === menu.label)?.items ?? [],
-                  };
+            : menu.kind === 'move'
+              ? {
+                  label: t('session:composer.project'),
+                  heading: t('session:project.moveHint'),
+                  items: moved ? moveMenu(moved) : [],
+                }
+              : menu.kind === 'settings'
+                ? { label: t('nav:page.settings'), items: settingsMenu }
+                : menu.kind === 'update'
+                  ? { label: t('nav:page.update'), items: updates }
+                  : {
+                      label: menu.label,
+                      items: barMenus.find((item) => item.label === menu.label)?.items ?? [],
+                    };
   const quotaFooter =
     inBrowser && nativeMode ? (
       <QuotaSummary
@@ -2098,6 +2127,9 @@ export function App({
                       path: entry.path,
                       ...position,
                     })
+            }
+            deviceMenu={(device, position) =>
+              setMenu({ kind: 'device', deviceId: device.id, name: device.name, ...position })
             }
             footer={quotaFooter}
           />

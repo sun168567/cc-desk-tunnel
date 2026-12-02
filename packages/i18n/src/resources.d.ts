@@ -2582,6 +2582,12 @@ export type Resources = {
     mute: '免打扰';
     unmute: '取消免打扰';
     muted: '已设免打扰';
+    deviceActions: '电脑操作 · {{name}}';
+    quietThisDevice: '这里不提醒';
+    unquietThisDevice: '恢复这里提醒';
+    deviceQuiet: '这里不提醒“{{name}}”的会话，点击恢复';
+    quietDevice: '这里不提醒“{{name}}”的会话';
+    unquietDevice: '恢复提醒“{{name}}”的会话';
   };
   schedules: {
     file: {
@@ -3669,7 +3675,7 @@ export type Resources = {
       };
       notifications: {
         name: '通知';
-        words: '提醒 完成 失败 审批 提问 定时任务 连接 提示音 免打扰 推送 插件 手机';
+        words: '提醒 完成 失败 审批 提问 定时任务 连接 提示音 免打扰 推送 插件 手机 电脑 设备 不提醒';
       };
       shortcuts: {
         name: '快捷键';
@@ -3788,6 +3794,13 @@ export type Resources = {
       sound: '提示音';
       soundDetail: '弹出系统通知时播放系统的通知声音';
       which: '提醒哪些事';
+      devices: {
+        heading: '提醒哪些电脑';
+        intro: '只影响这里：关掉后不弹提醒也不计未读，列表仍留记录。与会话免打扰不同，手机推送插件不受影响。';
+        thisComputer: '{{name}}（这台电脑）';
+        switch: '这里提醒 {{name}}';
+        none: '还没有已知电脑。';
+      };
       testTitle: '测试通知';
       testBody: '通知工作正常。';
       test: '发送一条测试通知';
@@ -5857,6 +5870,12 @@ export type Messages = {
   'nav:mute': Record<string, never>;
   'nav:unmute': Record<string, never>;
   'nav:muted': Record<string, never>;
+  'nav:deviceActions': { name: Value };
+  'nav:quietThisDevice': Record<string, never>;
+  'nav:unquietThisDevice': Record<string, never>;
+  'nav:deviceQuiet': { name: Value };
+  'nav:quietDevice': { name: Value };
+  'nav:unquietDevice': { name: Value };
   'schedules:file.key': Record<string, never>;
   'schedules:file.guide.intro': Record<string, never>;
   'schedules:file.guide.reload': Record<string, never>;
@@ -6724,6 +6743,11 @@ export type Messages = {
   'settings:notify.sound': Record<string, never>;
   'settings:notify.soundDetail': Record<string, never>;
   'settings:notify.which': Record<string, never>;
+  'settings:notify.devices.heading': Record<string, never>;
+  'settings:notify.devices.intro': Record<string, never>;
+  'settings:notify.devices.thisComputer': { name: Value };
+  'settings:notify.devices.switch': { name: Value };
+  'settings:notify.devices.none': Record<string, never>;
   'settings:notify.testTitle': Record<string, never>;
   'settings:notify.testBody': Record<string, never>;
   'settings:notify.test': Record<string, never>;
