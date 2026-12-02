@@ -830,7 +830,9 @@ function QuietDevices({
   });
   return (
     <>
-      <h2 className="page-heading">{t('settings:notify.devices.heading')}</h2>
+      <SettingsHeading help="background#quiet-devices">
+        {t('settings:notify.devices.heading')}
+      </SettingsHeading>
       <p className="muted page-section-note">{t('settings:notify.devices.intro')}</p>
       {list.length === 0 && <p className="muted">{t('settings:notify.devices.none')}</p>}
       <div className="card" hidden={list.length === 0}>
