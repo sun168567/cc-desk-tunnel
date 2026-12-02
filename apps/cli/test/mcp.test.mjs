@@ -374,6 +374,13 @@ test('ccdt bin runs mcp commands non-interactively without swallowing flags afte
   const agentsHelp = ccdt(['help', 'agents']);
   assert.equal(agentsHelp.status, 0);
   assert.match(agentsHelp.stderr, /ccdt mcp add/);
+  assert.match(agentsHelp.stderr, /--all-services/);
+  assert.match(agentsHelp.stderr, /--server/);
+
+  const mcpHelp = ccdt(['mcp', '--help']);
+  assert.equal(mcpHelp.status, 0);
+  assert.match(mcpHelp.stderr, /--server/);
+  assert.match(mcpHelp.stderr, /--all-services/);
 });
 
 test('edits made via ccdt mcp take effect immediately on a running McpHub via file watching', async (t_) => {
@@ -504,6 +511,24 @@ test('ccdt mcp list and get display live status from a running shared hub holder
   const getBadJson = JSON.parse((await run(base, ['get', 'bad', '--json'])).printed);
   assert.equal(getBadJson.state, 'error');
   assert.ok(getBadJson.error.includes(missingBin));
+
+  // Scoped to a service where a running entry is not open: live JSON reports disabled, matching text output.
+  assert.equal(
+    (
+      await run(base, ['disable', 'good'], '', {
+        serverUrl: 'wss://b.example/ws',
+        knownServices: () => ['wss://a.example/ws', 'wss://b.example/ws'],
+      })
+    ).code,
+    0,
+  );
+  const scopedListB = JSON.parse(
+    (await run(base, ['list', '--json'], '', { serverUrl: 'wss://b.example/ws' })).printed,
+  );
+  const goodOnB = scopedListB.find((item) => item.name === 'good');
+  assert.equal(goodOnB.open, false);
+  assert.equal(goodOnB.state, 'disabled');
+  assert.equal(goodOnB.tools, undefined);
 });
 
 test('ccdt mcp get displays the server-assigned Claude MCP name per service', async (t_) => {

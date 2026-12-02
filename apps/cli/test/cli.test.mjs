@@ -899,6 +899,26 @@ test('target follows CC_DESK_TUNNEL_SERVICE when signed in, keeps --server/-s hi
   );
   assert.equal(again.url, 'wss://tokyo.example.net/ws');
   assert.equal(warns.length, 1);
+
+  // When the desktop client has a name for the unsigned-in caller service, the warning uses that name.
+  mkdirSync(join(paths.desktop, 'connections', 'osaka-conn'), { recursive: true });
+  writeFileSync(
+    join(paths.desktop, 'connections', 'osaka-conn', 'settings.json'),
+    JSON.stringify({ login: { url: 'wss://osaka.example.net/ws', fingerprint: '' } }),
+  );
+  writeFileSync(
+    join(paths.desktop, 'shared', 'connections.json'),
+    JSON.stringify([
+      { id: '', name: '公司' },
+      { id: 'osaka-conn', name: '大阪' },
+    ]),
+  );
+  const namedWarns = [];
+  await target(config, {}, { CC_DESK_TUNNEL_SERVICE: 'wss://osaka.example.net/ws' }, (msg) =>
+    namedWarns.push(msg),
+  );
+  assert.equal(namedWarns.length, 1);
+  assert.match(namedWarns[0], /ccdt 没有登录 大阪，改用 tokyo\.example\.net/);
 });
 
 test('ccdt bin follows CC_DESK_TUNNEL_SERVICE without overwriting current, respects --server, and warns on fallback', async (t) => {
