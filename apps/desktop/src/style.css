@@ -2060,10 +2060,12 @@ dialog:has(.picture-view) {
 .tool > summary::-webkit-details-marker {
   display: none;
 }
-.turn-process > summary:hover,
-.work > summary:hover,
-.tool > summary:hover {
-  color: var(--text);
+@media (hover: hover) {
+  .turn-process > summary:hover,
+  .work > summary:hover,
+  .tool > summary:hover {
+    color: var(--text);
+  }
 }
 .turn-process > .message {
   font-size: 14px;
