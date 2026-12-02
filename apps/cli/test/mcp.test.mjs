@@ -84,7 +84,10 @@ test('ccdt mcp add, add-json, list, get, enable, disable, and remove work non-in
     '-h',
   ]);
   assert.equal(addPlaywright.code, 0, addPlaywright.said.join('\n'));
-  assert.equal(addPlaywright.said[0], t('cli:mcp.added', { name: 'playwright' }));
+  assert.equal(
+    addPlaywright.said[0],
+    t('cli:mcp.added', { name: 'playwright', scope: t('cli:mcp.scopeAll') }),
+  );
   assert.deepEqual(getMcpServer(base, 'playwright'), {
     type: 'stdio',
     command: 'npx',
@@ -134,7 +137,10 @@ test('ccdt mcp add, add-json, list, get, enable, disable, and remove work non-in
     'http://127.0.0.1:4021/mcp',
   ]);
   assert.equal(updateStreamable.code, 0);
-  assert.equal(updateStreamable.said[0], t('cli:mcp.updated', { name: 'stream-srv' }));
+  assert.equal(
+    updateStreamable.said[0],
+    t('cli:mcp.updated', { name: 'stream-srv', scope: t('cli:mcp.scopeAll') }),
+  );
   assert.equal(getMcpServer(base, 'stream-srv')?.url, 'http://127.0.0.1:4021/mcp');
 
   // `add-json` inline and from stdin (`-`).
@@ -292,6 +298,8 @@ test('ccdt bin runs mcp commands non-interactively without swallowing flags afte
     HOME: root,
     USERPROFILE: root,
     CCDT_CONFIG_DIR: join(root, 'ccdt'),
+    // Run from a command of a service, ccdt would open what it adds to that service.
+    CC_DESK_TUNNEL_SERVICE: '',
   };
   const desktopBase = directories(env, process.platform, root).desktop;
   assert.ok(desktopBase.startsWith(root), `Expected desktopBase under ${root}, got ${desktopBase}`);
@@ -542,4 +550,61 @@ test('ccdt mcp get displays the server-assigned Claude MCP name per service', as
   saveMcpClaudeNames(base, 'wss://s1.example/ws', {});
   assert.equal(readMcpClaudeName(base, 'e2e', 'wss://s1.example/ws'), null);
   assert.equal(readMcpClaudeName(base, 'e2e'), 'pc-a1b2c3-e2e-9f1a');
+});
+
+test('ccdt mcp opens what it adds to the current service alone and enables or disables it there', async (t_) => {
+  const base = makeBase(t_);
+  const here = 'wss://one.example.com';
+  const other = 'wss://two.example.com/';
+  const scoped = { serverUrl: here, knownServices: () => [here, other] };
+
+  const added = await run(base, ['add', 'notes', 'node', 'notes.js'], '', scoped);
+  assert.equal(added.code, 0, added.said.join('\n'));
+  assert.equal(
+    added.said[0],
+    t('cli:mcp.added', {
+      name: 'notes',
+      scope: t('cli:mcp.scopeHere', { service: 'one.example.com' }),
+    }),
+  );
+  assert.deepEqual(getMcpServer(base, 'notes')?.services, ['wss://one.example.com/']);
+
+  const pasted = await run(
+    base,
+    ['add-json', '--all-services', 'docs', JSON.stringify({ url: 'https://docs.example.com/mcp' })],
+    '',
+    scoped,
+  );
+  assert.equal(pasted.code, 0, pasted.said.join('\n'));
+  assert.equal(getMcpServer(base, 'docs')?.services, undefined);
+
+  // Disabled here, an entry open to every service stays open to the others.
+  const off = await run(base, ['disable', 'docs'], '', scoped);
+  assert.equal(off.code, 0);
+  assert.equal(
+    off.said[0],
+    t('cli:mcp.disabledHere', { name: 'docs', service: 'one.example.com' }),
+  );
+  assert.deepEqual(getMcpServer(base, 'docs')?.services, [other]);
+  assert.equal(getMcpServer(base, 'docs')?.enabled, true);
+
+  const listed = await run(base, ['list', '--json'], '', scoped);
+  const byName = Object.fromEntries(JSON.parse(listed.printed).map((item) => [item.name, item]));
+  assert.equal(byName.notes.open, true);
+  assert.equal(byName.docs.open, false);
+
+  const shown = await run(base, ['get', 'notes'], '', { serverUrl: other });
+  assert.match(shown.printed, new RegExp(`${t('cli:mcp.fieldServices')}: one\\.example\\.com`));
+  assert.match(shown.printed, new RegExp(t('settings:mcp.state.disabled')));
+
+  // --all-services turns an entry on for every service, and off everywhere.
+  const all = await run(base, ['enable', '--all-services', 'notes'], '', scoped);
+  assert.equal(all.code, 0);
+  assert.equal(getMcpServer(base, 'notes')?.services, undefined);
+  await run(base, ['disable', '--all-services', 'notes'], '', scoped);
+  assert.equal(getMcpServer(base, 'notes')?.enabled, false);
+  const back = await run(base, ['enable', 'notes'], '', scoped);
+  assert.equal(back.code, 0);
+  assert.equal(getMcpServer(base, 'notes')?.enabled, true);
+  assert.deepEqual(getMcpServer(base, 'notes')?.services, ['wss://one.example.com/']);
 });

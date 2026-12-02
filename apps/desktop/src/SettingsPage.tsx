@@ -1292,7 +1292,7 @@ export default function SettingsPage({
               </Page>
             ) : (
               <Page title={sectionName(t, 'mcp')} intro={t('settings:mcp.scope')}>
-                <McpSettings client={client} />
+                <McpSettings client={client} url={form.url} />
               </Page>
             )
           ) : section === 'notifications' ? (

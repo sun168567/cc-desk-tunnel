@@ -12,11 +12,11 @@ import { createI18n, wordsText } from '@cc-desk-tunnel/i18n';
 const zh = createI18n('zh-CN').t;
 
 type McpIpcController = {
-  load: () => unknown;
-  save: (name: string, server: unknown) => unknown;
+  load: (url: string) => unknown;
+  save: (url: string, name: string, server: unknown) => unknown;
   previewJson: (text: string, singleName?: string) => unknown;
-  importJson: (text: string, singleName?: string) => unknown;
-  setEnabled: (name: string, enabled: boolean) => boolean;
+  importJson: (url: string, text: string, singleName?: string) => unknown;
+  setOpen: (url: string, name: string, open: boolean) => boolean;
   remove: (name: string) => boolean;
   dispose: () => void;
 };
@@ -77,18 +77,18 @@ async function mountDesktopMcpSettings(
     notifyDebounceMs: 0,
   });
 
-  await page.exposeFunction('__mcpLoad', () => invokeIpc(() => ipc.load()));
-  await page.exposeFunction('__mcpSave', (name: string, server: unknown) =>
-    invokeIpc(() => ipc.save(name, server)),
+  await page.exposeFunction('__mcpLoad', (url: string) => invokeIpc(() => ipc.load(url)));
+  await page.exposeFunction('__mcpSave', (url: string, name: string, server: unknown) =>
+    invokeIpc(() => ipc.save(url, name, server)),
   );
   await page.exposeFunction('__mcpPreview', (text: string, singleName?: string) =>
     invokeIpc(() => ipc.previewJson(text, singleName)),
   );
-  await page.exposeFunction('__mcpImport', (text: string, singleName?: string) =>
-    invokeIpc(() => ipc.importJson(text, singleName)),
+  await page.exposeFunction('__mcpImport', (url: string, text: string, singleName?: string) =>
+    invokeIpc(() => ipc.importJson(url, text, singleName)),
   );
-  await page.exposeFunction('__mcpEnable', (name: string, enabled: boolean) =>
-    invokeIpc(() => ipc.setEnabled(name, enabled)),
+  await page.exposeFunction('__mcpEnable', (url: string, name: string, open: boolean) =>
+    invokeIpc(() => ipc.setOpen(url, name, open)),
   );
   await page.exposeFunction('__mcpRemove', (name: string) => invokeIpc(() => ipc.remove(name)));
 
@@ -203,11 +203,12 @@ async function mountDesktopMcpSettings(
         onChanged: () => () => {},
       },
       mcp: {
-        load: () => w.__mcpLoad(),
-        save: (name: string, server: unknown) => w.__mcpSave(name, server),
+        load: (url: string) => w.__mcpLoad(url),
+        save: (url: string, name: string, server: unknown) => w.__mcpSave(url, name, server),
         previewJson: (text: string, singleName?: string) => w.__mcpPreview(text, singleName),
-        importJson: (text: string, singleName?: string) => w.__mcpImport(text, singleName),
-        setEnabled: (name: string, enabled: boolean) => w.__mcpEnable(name, enabled),
+        importJson: (url: string, text: string, singleName?: string) =>
+          w.__mcpImport(url, text, singleName),
+        setOpen: (url: string, name: string, open: boolean) => w.__mcpEnable(url, name, open),
         remove: (name: string) => w.__mcpRemove(name),
         onChanged: (callback: () => void) => {
           listeners.add(callback);
@@ -362,18 +363,27 @@ test('desktop MCP settings: add stdio/URL/JSON, live status, toggle, remove, and
     expect(saved.mcpServers.playwright.env.API_KEY).toBe('ultra-secret-env-999');
     expect(saved.mcpServers.figma.headers.Authorization).toBe('Bearer header-secret-666');
     expect(saved.mcpServers.docs.headers['X-Api-Key']).toBe('json-secret-555');
+    // What the window adds is for its service alone, however it was added.
+    const service = saved.mcpServers.playwright.services;
+    expect(service).toHaveLength(1);
+    expect(saved.mcpServers.figma.services).toEqual(service);
+    expect(saved.mcpServers.docs.services).toEqual(service);
+    await expect(page.locator('.mcp-services')).toHaveCount(0);
 
-    // 4. Toggle playwright off and back on.
-    const toggle = page.getByRole('switch', { name: '启用 playwright', exact: true });
+    // 4. Toggle playwright off and back on for this window's service.
+    const toggle = page.getByRole('switch', { name: '在这个服务端启用 playwright', exact: true });
     await expect(toggle).toHaveAttribute('aria-checked', 'true');
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-checked', 'false');
     await expect(page.locator('.mcp-row', { hasText: 'playwright' })).toContainText('已停用');
-    expect(JSON.parse(readFileSync(fixture.configFile, 'utf8')).mcpServers.playwright.enabled).toBe(
-      false,
-    );
+    expect(
+      JSON.parse(readFileSync(fixture.configFile, 'utf8')).mcpServers.playwright.services,
+    ).toEqual([]);
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-checked', 'true');
+    expect(
+      JSON.parse(readFileSync(fixture.configFile, 'utf8')).mcpServers.playwright.services,
+    ).toEqual(service);
     await expect(page.locator('.mcp-row', { hasText: 'playwright' })).toContainText(
       '在 Claude 里：desktop-uud4btt-playwright',
     );
@@ -548,18 +558,18 @@ test('desktop MCP failure notification obeys notification settings and jumps to 
   const base = mkdtempSync(resolve(tmpdir(), 'ccdt-mcp-notify-'));
   const ipc = createMcpIpc({ base, getHub: () => null, notifyDebounceMs: 0 });
 
-  await page.exposeFunction('__mcpNotifyLoad', () => invokeIpc(() => ipc.load()));
-  await page.exposeFunction('__mcpNotifySave', (name: string, server: unknown) =>
-    invokeIpc(() => ipc.save(name, server)),
+  await page.exposeFunction('__mcpNotifyLoad', (url: string) => invokeIpc(() => ipc.load(url)));
+  await page.exposeFunction('__mcpNotifySave', (url: string, name: string, server: unknown) =>
+    invokeIpc(() => ipc.save(url, name, server)),
   );
   await page.exposeFunction('__mcpNotifyPreview', (text: string, singleName?: string) =>
     invokeIpc(() => ipc.previewJson(text, singleName)),
   );
-  await page.exposeFunction('__mcpNotifyImport', (text: string, singleName?: string) =>
-    invokeIpc(() => ipc.importJson(text, singleName)),
+  await page.exposeFunction('__mcpNotifyImport', (url: string, text: string, singleName?: string) =>
+    invokeIpc(() => ipc.importJson(url, text, singleName)),
   );
-  await page.exposeFunction('__mcpNotifyEnable', (name: string, enabled: boolean) =>
-    invokeIpc(() => ipc.setEnabled(name, enabled)),
+  await page.exposeFunction('__mcpNotifyEnable', (url: string, name: string, open: boolean) =>
+    invokeIpc(() => ipc.setOpen(url, name, open)),
   );
   await page.exposeFunction('__mcpNotifyRemove', (name: string) =>
     invokeIpc(() => ipc.remove(name)),
@@ -680,11 +690,12 @@ test('desktop MCP failure notification obeys notification settings and jumps to 
         onChanged: () => () => {},
       },
       mcp: {
-        load: () => w.__mcpNotifyLoad(),
-        save: (name: string, server: unknown) => w.__mcpNotifySave(name, server),
+        load: (url: string) => w.__mcpNotifyLoad(url),
+        save: (url: string, name: string, server: unknown) => w.__mcpNotifySave(url, name, server),
         previewJson: (text: string, singleName?: string) => w.__mcpNotifyPreview(text, singleName),
-        importJson: (text: string, singleName?: string) => w.__mcpNotifyImport(text, singleName),
-        setEnabled: (name: string, enabled: boolean) => w.__mcpNotifyEnable(name, enabled),
+        importJson: (url: string, text: string, singleName?: string) =>
+          w.__mcpNotifyImport(url, text, singleName),
+        setOpen: (url: string, name: string, open: boolean) => w.__mcpNotifyEnable(url, name, open),
         remove: (name: string) => w.__mcpNotifyRemove(name),
         onChanged: () => () => {},
         onFailed: (callback: (info: { name: string; error?: string }) => void) => {

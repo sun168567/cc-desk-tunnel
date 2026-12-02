@@ -857,6 +857,18 @@ async function commandFor(context, values, command, rest) {
   return await AGENT_COMMANDS[command](context, values, ref);
 }
 
+// The service `ccdt mcp` opens and closes entries for: the one that runs the command here, else the current one; and
+// the other services this computer signs in to.
+function mcpService(config) {
+  return {
+    serverUrl: process.env.CC_DESK_TUNNEL_SERVICE || config.server()?.url,
+    knownServices: () => [
+      ...config.servers.map((server) => server.url),
+      ...config.desktopLogins().map((login) => login.url),
+    ],
+  };
+}
+
 export async function main(argv) {
   const config = new Config();
   useLanguage(config.language);
@@ -868,7 +880,7 @@ export async function main(argv) {
         say,
         out: (text) => process.stdout.write(text),
         input: process.stdin,
-        serverUrl: config.server()?.url,
+        ...mcpService(config),
       });
     } catch (error) {
       say(failureText(error));
@@ -938,7 +950,7 @@ export async function main(argv) {
         say,
         out: (text) => process.stdout.write(text),
         input: process.stdin,
-        serverUrl: config.server()?.url,
+        ...mcpService(config),
       });
     if (command === 'online') {
       let ended;

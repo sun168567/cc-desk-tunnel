@@ -104,11 +104,11 @@ contextBridge.exposeInMainWorld('desktop', {
     },
   },
   mcp: {
-    load: () => invoke('mcp:load'),
-    save: (name, server) => invoke('mcp:save', name, server),
+    load: (url) => invoke('mcp:load', url),
+    save: (url, name, server) => invoke('mcp:save', url, name, server),
     previewJson: (text, singleName) => invoke('mcp:preview', text, singleName),
-    importJson: (text, singleName) => invoke('mcp:import', text, singleName),
-    setEnabled: (name, enabled) => invoke('mcp:enable', name, enabled),
+    importJson: (url, text, singleName) => invoke('mcp:import', url, text, singleName),
+    setOpen: (url, name, open) => invoke('mcp:open', url, name, open),
     remove: (name) => invoke('mcp:remove', name),
     onChanged: (callback) => {
       const listener = () => callback();

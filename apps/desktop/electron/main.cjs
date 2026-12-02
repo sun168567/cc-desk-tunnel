@@ -613,6 +613,7 @@ async function mcpIpc() {
     mcpIpcController = createMcpIpc({
       base,
       getHub: () => mcpLease?.hub ?? null,
+      knownServices,
       onChanged: () => {
         if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('mcp:changed');
       },
@@ -625,15 +626,33 @@ async function mcpIpc() {
   }
   return mcpIpcController;
 }
-handle('mcp:load', async () => (await mcpIpc()).load());
-handle('mcp:save', async (_event, name, server) => (await mcpIpc()).save(name, server));
+// The services this computer signs in to, by the desktop client's connections or by ccdt.
+function knownServices() {
+  const urls = connections.accounts(base).map((entry) => entry.url);
+  try {
+    const saved = JSON.parse(
+      readFileSync(path.join(connections.ccdtConfigDir(), 'config.json'), 'utf8'),
+    );
+    if (Array.isArray(saved.servers))
+      for (const server of saved.servers)
+        if (typeof server?.url === 'string') urls.push(server.url);
+  } catch {}
+  return urls.filter(Boolean);
+}
+// Each call names the window's service (`url`): what the page shows and changes is the entries as it has them.
+handle('mcp:load', async (_event, url) => (await mcpIpc()).load(String(url)));
+handle('mcp:save', async (_event, url, name, server) =>
+  (await mcpIpc()).save(String(url), name, server),
+);
 handle('mcp:preview', async (_event, text, singleName) =>
   (await mcpIpc()).previewJson(text, singleName),
 );
-handle('mcp:import', async (_event, text, singleName) =>
-  (await mcpIpc()).importJson(text, singleName),
+handle('mcp:import', async (_event, url, text, singleName) =>
+  (await mcpIpc()).importJson(String(url), text, singleName),
 );
-handle('mcp:enable', async (_event, name, enabled) => (await mcpIpc()).setEnabled(name, enabled));
+handle('mcp:open', async (_event, url, name, open) =>
+  (await mcpIpc()).setOpen(String(url), name, open),
+);
 handle('mcp:remove', async (_event, name) => (await mcpIpc()).remove(name));
 handle('proxy:connect', async (event, config) => {
   if (!config || typeof config.url !== 'string' || typeof config.fingerprint !== 'string')
