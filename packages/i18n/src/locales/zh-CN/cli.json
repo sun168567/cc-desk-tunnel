@@ -368,7 +368,11 @@
     "mcpIgnored": "ccdt acp 暂不连接客户端传来的 MCP 服务（{{names, series}}）。",
     "noOption": "没有这个选项：{{id}}",
     "noValue": "{{option}}没有这个值：{{value}}",
-    "noText": "提示里没有文字。",
+    "noText": "提示里没有内容。",
+    "badImageType": "不支持的图片格式：{{type}}，只支持 PNG、JPEG、GIF、WebP 和 BMP。",
+    "emptyImage": "图片内容为空。",
+    "badImage": "图片数据无效。",
+    "imageTooLarge": "图片不能超过 20 MB。",
     "unsupported": "不支持 {{method}}",
     "notJson": "不是 JSON。",
     "inputEnded": "输入已结束。"

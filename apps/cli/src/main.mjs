@@ -791,6 +791,7 @@ function agentContext(config, values) {
   return {
     here,
     version,
+    pastedDir: join(config.paths.cli, 'pasted'),
     out: (text) => process.stdout.write(`${text}\n`),
     err: say,
     newest,
