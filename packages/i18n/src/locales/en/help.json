@@ -583,7 +583,7 @@
           "**New ones are for the current service only**: one added in a service’s window is for that service; one Claude adds is for the service it runs on.",
           "**Switches act on the current service**: each switch in settings turns the entry on or off for this window’s service; entries note “All services” or “Also N other services”.",
           "**Earlier entries are for every service**: turned off on one service, they stay on for the others.",
-          "**In a terminal**: `ccdt mcp add`, `add-json`, `enable` and `disable` act on the current service; add `--all-services` to act on every service."
+          "**In a terminal**: `ccdt mcp add`, `add-json`, `enable` and `disable` act on the current service by default; add `--server <name>` to target another service (`list` and `get` also show that service’s on/off state), or `--all-services` to act on every service."
         ],
         "status": "Status and troubleshooting",
         "list1": [

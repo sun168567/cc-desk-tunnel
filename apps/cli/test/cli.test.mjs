@@ -20,6 +20,7 @@ import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
 import { Config, directories, sameService, serviceKey } from '../src/config.mjs';
 import { proxyFor } from '../src/connection.mjs';
+import { target } from '../src/main.mjs';
 import { RESTORE, relay } from '../src/terminal.mjs';
 import { readKeys } from '../src/keys.mjs';
 import { fit } from '../src/picker.mjs';
@@ -305,7 +306,12 @@ test('naming a service none or several answer, or choosing one away from a termi
     spawnSync(process.execPath, ['apps/cli/bin/ccdt.mjs', ...args], {
       encoding: 'utf8',
       input: '',
-      env: { ...process.env, CCDT_CONFIG_DIR: paths.cli, APPDATA: join(paths.desktop, '..') },
+      env: {
+        ...process.env,
+        CCDT_CONFIG_DIR: paths.cli,
+        APPDATA: join(paths.desktop, '..'),
+        CC_DESK_TUNNEL_SERVICE: '',
+      },
     });
   const none = ccdt('sessions', '--server', 'osaka');
   assert.equal(none.status, 1);
@@ -818,4 +824,281 @@ test('a window of ccdt uses the channel of ccdt online while that runs, for the 
   assert.equal(onlineAt(path, url), false);
   mark(false);
   assert.equal(existsSync(path), true);
+});
+
+test('target follows CC_DESK_TUNNEL_SERVICE when signed in, keeps --server/-s higher, and fails when not signed in', async (t) => {
+  const paths = signedIn(t);
+  const config = new Config(paths);
+
+  // Unset or blank env uses the current server.
+  assert.equal((await target(config, {}, {})).url, 'wss://tokyo.example.net/ws');
+  assert.equal(
+    (await target(config, {}, { CC_DESK_TUNNEL_SERVICE: '  ' })).url,
+    'wss://tokyo.example.net/ws',
+  );
+
+  // Matching CC_DESK_TUNNEL_SERVICE (compared with sameService: case + default port) is chosen without changing current.
+  const followed = await target(
+    config,
+    {},
+    { CC_DESK_TUNNEL_SERVICE: 'wss://TUNNEL.example.com:443/ws' },
+  );
+  assert.equal(followed.url, 'wss://tunnel.example.com/ws');
+  assert.equal(config.current, 'wss://tokyo.example.net/ws');
+
+  // Explicit --server and -s still take precedence over CC_DESK_TUNNEL_SERVICE (signed in or not).
+  assert.equal(
+    (
+      await target(
+        config,
+        { server: 'tokyo-2' },
+        { CC_DESK_TUNNEL_SERVICE: 'wss://tunnel.example.com/ws' },
+      )
+    ).url,
+    'wss://tokyo-2.example.net/ws',
+  );
+  assert.equal(
+    (
+      await target(
+        config,
+        { server: 'tokyo-2' },
+        { CC_DESK_TUNNEL_SERVICE: 'wss://osaka.example.net/ws' },
+      )
+    ).url,
+    'wss://tokyo-2.example.net/ws',
+  );
+
+  if (!process.stdin.isTTY) {
+    await assert.rejects(
+      target(config, { select: true }, { CC_DESK_TUNNEL_SERVICE: 'wss://tunnel.example.com/ws' }),
+      /选服务端需要在终端里运行/,
+    );
+    await assert.rejects(
+      target(config, { select: true }, { CC_DESK_TUNNEL_SERVICE: 'wss://osaka.example.net/ws' }),
+      /选服务端需要在终端里运行/,
+    );
+  }
+
+  // Unsigned-in CC_DESK_TUNNEL_SERVICE fails directly without falling back to current.
+  await assert.rejects(
+    target(config, {}, { CC_DESK_TUNNEL_SERVICE: 'wss://osaka.example.net/ws' }),
+    /ccdt 没有登录 osaka\.example\.net：用 --server 指定要用的服务端/,
+  );
+
+  // When the desktop client has a name for the unsigned-in caller service, the error uses that name.
+  mkdirSync(join(paths.desktop, 'connections', 'osaka-conn'), { recursive: true });
+  writeFileSync(
+    join(paths.desktop, 'connections', 'osaka-conn', 'settings.json'),
+    JSON.stringify({ login: { url: 'wss://osaka.example.net/ws', fingerprint: '' } }),
+  );
+  writeFileSync(
+    join(paths.desktop, 'shared', 'connections.json'),
+    JSON.stringify([
+      { id: '', name: '公司' },
+      { id: 'osaka-conn', name: '大阪' },
+    ]),
+  );
+  await assert.rejects(
+    target(config, {}, { CC_DESK_TUNNEL_SERVICE: 'wss://osaka.example.net/ws' }),
+    /ccdt 没有登录 大阪：用 --server 指定要用的服务端/,
+  );
+});
+
+test('ccdt bin follows CC_DESK_TUNNEL_SERVICE without overwriting current, respects --server, and fails when caller is not signed in', async (t) => {
+  const { X509Certificate, randomUUID } = await import('node:crypto');
+  const { once } = await import('node:events');
+  const { createServer: createHttpsServer } = await import('node:https');
+  const { WebSocketServer } = await import('ws');
+  const { PROTOCOL_VERSION } = await import('@cc-desk-tunnel/protocol');
+  const { defaultCertificate } = await import('../../server/test/fixtures/web-certificates.ts');
+
+  const fingerprint = new X509Certificate(defaultCertificate.cert).fingerprint256;
+
+  async function startMock(label) {
+    const https = createHttpsServer(defaultCertificate);
+    const wss = new WebSocketServer({ server: https, path: '/ws' });
+    https.listen(0, '127.0.0.1');
+    await once(https, 'listening');
+    const port = https.address().port;
+    const url = `wss://127.0.0.1:${port}/ws`;
+    const hits = [];
+    wss.on('connection', (socket) => {
+      hits.push(label);
+      socket.once('message', () => {
+        socket.send(
+          JSON.stringify({
+            type: 'ready',
+            protocolVersion: PROTOCOL_VERSION,
+            connectionId: randomUUID(),
+            adapter: 'claude-code',
+            version: '0.3.25',
+            sessions: [
+              {
+                id: randomUUID(),
+                title: `session-${label}`,
+                projectPath: '/work',
+                createdAt: '2026-12-01T00:00:00.000Z',
+                updatedAt: '2026-12-01T00:00:00.000Z',
+                activeRun: null,
+              },
+            ],
+            projects: [],
+            serverDeviceId: randomUUID(),
+          }),
+        );
+      });
+    });
+    t.after(async () => {
+      for (const client of wss.clients) client.terminate();
+      await new Promise((resolve) => wss.close(resolve));
+      await new Promise((resolve) => https.close(resolve));
+    });
+    return { url, port, hits };
+  }
+
+  const serverA = await startMock('alpha');
+  const serverB = await startMock('beta');
+
+  const root = mkdtempSync(join(tmpdir(), 'ccdt-follow-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const paths = directories(
+    { APPDATA: root, XDG_CONFIG_HOME: root, CCDT_CONFIG_DIR: join(root, 'ccdt') },
+    process.platform,
+    root,
+  );
+  mkdirSync(paths.cli, { recursive: true });
+  mkdirSync(join(paths.desktop, 'connections', 'conn-b'), { recursive: true });
+  mkdirSync(join(paths.desktop, 'shared'), { recursive: true });
+  writeFileSync(
+    join(paths.desktop, 'settings.json'),
+    JSON.stringify({ login: { url: serverA.url, fingerprint } }),
+  );
+  writeFileSync(
+    join(paths.desktop, 'connections', 'conn-b', 'settings.json'),
+    JSON.stringify({ login: { url: serverB.url, fingerprint } }),
+  );
+  writeFileSync(
+    join(paths.desktop, 'shared', 'connections.json'),
+    JSON.stringify([
+      { id: '', name: 'alpha-srv' },
+      { id: 'conn-b', name: 'beta-srv' },
+    ]),
+  );
+  writeFileSync(
+    join(paths.cli, 'config.json'),
+    JSON.stringify({
+      servers: [
+        { url: serverA.url, fingerprint, token: { store: 'file', data: 'tok-a' } },
+        { url: serverB.url, fingerprint, token: { store: 'file', data: 'tok-b' } },
+      ],
+      current: serverA.url,
+      language: 'zh-CN',
+    }),
+  );
+
+  const runCcdt = (args, extraEnv = {}) =>
+    new Promise((resolve) => {
+      const child = spawn(process.execPath, ['apps/cli/bin/ccdt.mjs', ...args], {
+        stdio: ['ignore', 'pipe', 'pipe'],
+        env: {
+          ...process.env,
+          APPDATA: root,
+          XDG_CONFIG_HOME: root,
+          HOME: root,
+          USERPROFILE: root,
+          CCDT_CONFIG_DIR: paths.cli,
+          CC_DESK_TUNNEL_SERVICE: '',
+          ...extraEnv,
+        },
+      });
+      let stdout = '';
+      let stderr = '';
+      child.stdout.on('data', (chunk) => (stdout += chunk));
+      child.stderr.on('data', (chunk) => (stderr += chunk));
+      child.on('exit', (status) => resolve({ status, stdout, stderr }));
+    });
+
+  const savedCurrent = () =>
+    JSON.parse(readFileSync(join(paths.cli, 'config.json'), 'utf8')).current;
+
+  // 1. Without CC_DESK_TUNNEL_SERVICE: connects to current (A).
+  const plain = await runCcdt(['sessions', '--all', '--json']);
+  assert.equal(plain.status, 0, plain.stderr);
+  assert.equal(JSON.parse(plain.stdout)[0].title, 'session-alpha');
+  assert.equal(plain.stderr, '');
+  assert.equal(savedCurrent(), serverA.url);
+
+  // 2. With CC_DESK_TUNNEL_SERVICE=B (signed in): connects to B and does NOT overwrite current (stays A).
+  const followB = await runCcdt(['sessions', '--all', '--json'], {
+    CC_DESK_TUNNEL_SERVICE: `WSS://127.0.0.1:${serverB.port}/ws`,
+  });
+  assert.equal(followB.status, 0, followB.stderr);
+  assert.equal(JSON.parse(followB.stdout)[0].title, 'session-beta');
+  assert.equal(followB.stderr, '');
+  assert.equal(savedCurrent(), serverA.url);
+
+  // 3. With CC_DESK_TUNNEL_SERVICE=B and explicit --server alpha-srv: --server wins, current stays A.
+  const overrideA = await runCcdt(['--server', 'alpha-srv', 'sessions', '--all', '--json'], {
+    CC_DESK_TUNNEL_SERVICE: serverB.url,
+  });
+  assert.equal(overrideA.status, 0, overrideA.stderr);
+  assert.equal(JSON.parse(overrideA.stdout)[0].title, 'session-alpha');
+  assert.equal(overrideA.stderr, '');
+  assert.equal(savedCurrent(), serverA.url);
+
+  // 4. With CC_DESK_TUNNEL_SERVICE=A and explicit --server beta-srv: connects to B, current still stays A.
+  const overrideB = await runCcdt(['--server', 'beta-srv', 'sessions', '--all', '--json'], {
+    CC_DESK_TUNNEL_SERVICE: serverA.url,
+  });
+  assert.equal(overrideB.status, 0, overrideB.stderr);
+  assert.equal(JSON.parse(overrideB.stdout)[0].title, 'session-beta');
+  assert.equal(overrideB.stderr, '');
+  assert.equal(savedCurrent(), serverA.url);
+
+  // 5. With unsigned-in CC_DESK_TUNNEL_SERVICE: fails directly without connecting or touching config.json.
+  const configBefore = readFileSync(join(paths.cli, 'config.json'), 'utf8');
+  const hitsABefore = serverA.hits.length;
+  const hitsBBefore = serverB.hits.length;
+
+  const unlogged = await runCcdt(['sessions', '--all', '--json'], {
+    CC_DESK_TUNNEL_SERVICE: 'wss://unlogged.example.net/ws',
+  });
+  assert.equal(unlogged.status, 1);
+  assert.equal(unlogged.stdout, '');
+  assert.match(
+    unlogged.stderr,
+    /ccdt 没有登录 unlogged\.example\.net：用 --server 指定要用的服务端/,
+  );
+  assert.equal(serverA.hits.length, hitsABefore);
+  assert.equal(serverB.hits.length, hitsBBefore);
+  assert.equal(readFileSync(join(paths.cli, 'config.json'), 'utf8'), configBefore);
+
+  // Agent commands exit with code 5 (EXIT.connection), matching cli:server.noneLogin, and make no connection.
+  const unloggedAgent = await runCcdt(['status', 'abcd1234'], {
+    CC_DESK_TUNNEL_SERVICE: 'wss://unlogged.example.net/ws',
+  });
+  assert.equal(unloggedAgent.status, 5);
+  assert.equal(unloggedAgent.stdout, '');
+  assert.match(
+    unloggedAgent.stderr,
+    /ccdt 没有登录 unlogged\.example\.net：用 --server 指定要用的服务端/,
+  );
+  assert.equal(serverA.hits.length, hitsABefore);
+  assert.equal(serverB.hits.length, hitsBBefore);
+  assert.equal(readFileSync(join(paths.cli, 'config.json'), 'utf8'), configBefore);
+
+  // Explicit --server still works when CC_DESK_TUNNEL_SERVICE is unsigned-in, without touching config.json.
+  const overrideUnlogged = await runCcdt(['--server', 'alpha-srv', 'sessions', '--all', '--json'], {
+    CC_DESK_TUNNEL_SERVICE: 'wss://unlogged.example.net/ws',
+  });
+  assert.equal(overrideUnlogged.status, 0, overrideUnlogged.stderr);
+  assert.equal(JSON.parse(overrideUnlogged.stdout)[0].title, 'session-alpha');
+  assert.equal(overrideUnlogged.stderr, '');
+  assert.equal(readFileSync(join(paths.cli, 'config.json'), 'utf8'), configBefore);
+
+  // 6. Without CC_DESK_TUNNEL_SERVICE and with --server beta-srv: normal terminal behavior updates current to B.
+  const normalSwitch = await runCcdt(['--server', 'beta-srv', 'sessions', '--all', '--json']);
+  assert.equal(normalSwitch.status, 0, normalSwitch.stderr);
+  assert.equal(JSON.parse(normalSwitch.stdout)[0].title, 'session-beta');
+  assert.equal(savedCurrent(), serverB.url);
 });

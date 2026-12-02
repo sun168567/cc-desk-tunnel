@@ -132,6 +132,23 @@ async function readLine(prompt, text = '') {
 
 // What a service is called here: the desktop client's name for the connection to it, else its host.
 const called = (server, names) => names.get(serviceKey(server.url)) ?? hostOf(server.url);
+// The service that ran this command through the execution channel, if any.
+const callerService = (env = process.env) => env.CC_DESK_TUNNEL_SERVICE?.trim() || undefined;
+
+// Resolves `--server <name>` to one signed-in service, or fails with why.
+function findServer(config, wanted, names = config.names()) {
+  if (!config.servers.length) throw new Error(t('cli:server.noneLogin'));
+  const found = config.find(wanted, names);
+  if (found.length > 1)
+    throw new Error(
+      t('cli:server.ambiguous', {
+        name: wanted,
+        found: found.map((other) => called(other, names)),
+      }),
+    );
+  if (!found.length) throw new Error(t('cli:server.unknown', { name: wanted }));
+  return found[0];
+}
 // The services signed in to, the one connected to last first, each line its name, when it was last used and its
 // address; the one used when none is named is marked.
 function serverLines(config, names) {
@@ -145,27 +162,20 @@ function serverLines(config, names) {
   };
 }
 
-// The service a command goes to: the one `--server` names, one chosen with -s, else the one connected to last. It is
+// The service a command goes to: the one `--server` names, one chosen with -s, else the service that ran this
+// command (`CC_DESK_TUNNEL_SERVICE`; fails if ccdt is not signed in to it), else the one connected to last. It is
 // chosen once and kept in `values`, for connecting again after a lost connection to go back to it.
-async function target(config, values) {
+export async function target(config, values, env = process.env) {
   if (!config.servers.length) {
-    if (values.server || !process.stdin.isTTY) throw new Error(t('cli:server.noneLogin'));
+    if (values.server || callerService(env) || !process.stdin.isTTY)
+      throw new Error(t('cli:server.noneLogin'));
     say(t('cli:server.noneFirst'));
     await login(config, values);
   }
   const names = config.names();
   let server = config.server();
   if (values.server) {
-    const found = config.find(values.server, names);
-    if (found.length > 1)
-      throw new Error(
-        t('cli:server.ambiguous', {
-          name: values.server,
-          found: found.map((other) => called(other, names)),
-        }),
-      );
-    if (!found.length) throw new Error(t('cli:server.unknown', { name: values.server }));
-    server = found[0];
+    server = findServer(config, values.server, names);
   } else if (values.select) {
     if (!process.stdin.isTTY) throw new Error(t('cli:server.pickNotTty'));
     const { servers, lines } = serverLines(config, names);
@@ -176,6 +186,15 @@ async function target(config, values) {
     });
     if (chosen === undefined) throw new Error(t('cli:cancelled'));
     server = servers[chosen];
+  } else {
+    const caller = callerService(env);
+    if (caller) {
+      server = config.server(caller);
+      if (!server)
+        throw new Error(
+          t('cli:server.callerNotSignedIn', { caller: called({ url: caller }, names) }),
+        );
+    }
   }
   values.server = server.url;
   values.select = false;
@@ -202,9 +221,10 @@ const onlinePath = (config) => join(config.paths.cli, 'online.json');
 // connected to it, or else `ccdt online`. One execution channel serves them all.
 const carriedHere = (config, url) =>
   desktopCarries(config.paths.desktop, url) || onlineAt(onlinePath(config), url);
-// A service connected to becomes the one used when none is named. The connection opens an execution channel for
-// Claude's commands as `tunnel` says, or a function of the service's address says; by default it does unless
-// another program of this computer carries them already (`carriedHere`).
+// A service connected to becomes the one used when none is named, unless this command came from a service through
+// the execution channel (`CC_DESK_TUNNEL_SERVICE`), in which case the user's default server stays untouched. The
+// connection opens an execution channel for Claude's commands as `tunnel` says, or a function of the service's
+// address says; by default it does unless another program of this computer carries them already (`carriedHere`).
 async function signIn(
   config,
   values,
@@ -229,7 +249,7 @@ async function signIn(
         : (tunnel ?? !carriedHere(config, server.url)),
     log,
   });
-  config.use(server.url);
+  if (!callerService()) config.use(server.url);
   return service;
 }
 
@@ -857,11 +877,39 @@ async function commandFor(context, values, command, rest) {
   return await AGENT_COMMANDS[command](context, values, ref);
 }
 
-// The service `ccdt mcp` opens and closes entries for: the one that runs the command here, else the current one; and
-// the other services this computer signs in to.
-function mcpService(config) {
+// Recognizes `ccdt mcp …` and `ccdt --server <name> mcp …` before top-level `parseArgs`, so `mcp`'s own flags
+// (such as `-t`, `-e`, `-H`, `--cwd`, `--all-services`, `--json` and anything after `--`) pass through untouched.
+export function extractMcp(argv) {
+  let server;
+  for (let i = 0; i < argv.length; i++) {
+    const token = argv[i];
+    if (token === '--server') {
+      if (i + 1 >= argv.length) return undefined;
+      server = argv[++i];
+    } else if (token.startsWith('--server=')) {
+      server = token.slice('--server='.length);
+    } else if (token === 'mcp') {
+      return { server, args: argv.slice(i + 1) };
+    } else {
+      return undefined;
+    }
+  }
+  return undefined;
+}
+
+// The service `ccdt mcp` opens and closes entries for: the one that runs the command here, else the current one; how
+// `--server <name>` is resolved against signed-in services; and the other services this computer signs in to.
+function mcpService(config, server) {
   return {
-    serverUrl: process.env.CC_DESK_TUNNEL_SERVICE || config.server()?.url,
+    server,
+    serverUrl: callerService() || config.server()?.url,
+    resolveServer: (wanted) => {
+      try {
+        return findServer(config, wanted).url;
+      } catch (error) {
+        throw Object.assign(error, { exit: 1 });
+      }
+    },
     knownServices: () => [
       ...config.servers.map((server) => server.url),
       ...config.desktopLogins().map((login) => login.url),
@@ -874,13 +922,14 @@ export async function main(argv) {
   useLanguage(config.language);
   // `ccdt mcp` parses its own flags (such as `-t`, `-e`, `-H`, `--cwd` and anything after `--`) so
   // upstream command arguments like `npx -y` are never swallowed by top-level `parseArgs`.
-  if (argv[0] === 'mcp') {
+  const mcp = extractMcp(argv);
+  if (mcp) {
     try {
-      return await mcpCommand(config.paths.desktop, argv.slice(1), {
+      return await mcpCommand(config.paths.desktop, mcp.args, {
         say,
         out: (text) => process.stdout.write(text),
         input: process.stdin,
-        ...mcpService(config),
+        ...mcpService(config, mcp.server),
       });
     } catch (error) {
       say(failureText(error));
@@ -946,12 +995,16 @@ export async function main(argv) {
         input: process.stdin,
       });
     if (command === 'mcp')
-      return await mcpCommand(config.paths.desktop, rest, {
-        say,
-        out: (text) => process.stdout.write(text),
-        input: process.stdin,
-        ...mcpService(config),
-      });
+      return await mcpCommand(
+        config.paths.desktop,
+        values.json && !rest.includes('--json') ? [...rest, '--json'] : rest,
+        {
+          say,
+          out: (text) => process.stdout.write(text),
+          input: process.stdin,
+          ...mcpService(config, values.server),
+        },
+      );
     if (command === 'online') {
       let ended;
       const stop = new Promise((resolve) => (ended = resolve));
@@ -1001,7 +1054,7 @@ export async function main(argv) {
           },
           say,
           stop,
-          mark: (on) => markOnline(onlinePath(config), config.current)(on),
+          mark: (on) => markOnline(onlinePath(config), values.server)(on),
           watch: shared,
         });
       } finally {
