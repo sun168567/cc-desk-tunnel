@@ -595,7 +595,7 @@ test('ccdt mcp opens what it adds to the current service alone and enables or di
 
   const shown = await run(base, ['get', 'notes'], '', { serverUrl: other });
   assert.match(shown.printed, new RegExp(`${t('cli:mcp.fieldServices')}: one\\.example\\.com`));
-  assert.match(shown.printed, new RegExp(t('settings:mcp.state.disabled')));
+  assert.match(shown.printed, new RegExp(`: ${t('cli:mcp.disabled')}\n`));
 
   // --all-services turns an entry on for every service, and off everywhere.
   const all = await run(base, ['enable', '--all-services', 'notes'], '', scoped);

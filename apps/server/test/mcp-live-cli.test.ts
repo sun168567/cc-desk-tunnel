@@ -86,17 +86,17 @@ test(
   async () => {
     const home = mkdtempSync(join(tmpdir(), 'mcp-live-'));
     const probe = await probeMcp();
-    // Claude runs a command, and once it is done says so.
+    // Claude writes a file, which the user is asked about, and once it is written says so.
     const model = await scriptedModel((request) =>
       turns(request) === 0
-        ? [{ tool: 'Bash', input: { command: 'echo hi', description: 'Say hi' } }]
+        ? [{ tool: 'Write', input: { file_path: join(home, 'hi.txt'), content: 'hi\n' } }]
         : [{ text: '完成。' }],
     );
     const sessionId = randomUUID();
     const events: EventPayload[] = [];
     const failed: string[][] = [];
     const input = new NativeInput(sessionId, (event) => events.push(event));
-    input.submit(randomUUID(), '说 hi。');
+    input.submit(randomUUID(), '写一个 hi.txt。');
     const controls: ClaudeRun['controls'] = {};
     let updated = false;
     try {
@@ -117,7 +117,7 @@ test(
           resume: false,
           signal: new AbortController().signal,
           emit: (event) => events.push(event),
-          // The computer offers the server while Claude's command waits for the user.
+          // The computer offers the server while Claude's write waits for the user.
           approve: async () => {
             assert.ok(controls.setMcpServers);
             const servers = { 'pc-probe': { type: 'http' as const, url: probe.url } };
