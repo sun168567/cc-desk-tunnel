@@ -2849,6 +2849,7 @@ export type Resources = {
       lostConfig: '它自己的配置（~/.claude.json）的改动';
       terminalCommand: '在终端里执行了 {{command}}';
       terminalCommandOutput: '在终端里执行了 {{command}}：{{output}}';
+      mcpFailed: '会话所在电脑的 MCP 没连上：{{names, series}}。';
     };
     update: {
       untracked: '此服务未启用版本跟踪。';
@@ -6086,6 +6087,7 @@ export type Messages = {
   'service:notice.lostConfig': Record<string, never>;
   'service:notice.terminalCommand': { command: Value };
   'service:notice.terminalCommandOutput': { command: Value; output: Value };
+  'service:notice.mcpFailed': { names: ListValue };
   'service:update.untracked': Record<string, never>;
   'service:update.upgrading': Record<string, never>;
   'service:update.held': { reasons: ListValue };

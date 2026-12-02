@@ -14,6 +14,7 @@ import type {
   DevicePlatform,
   ForwardOffer,
   DeviceShell,
+  McpServerSummary,
   ServerMessage,
   TunnelCredentials,
 } from '@cc-desk-tunnel/protocol';
@@ -29,6 +30,8 @@ export type TunnelOptions = {
   probe?: (configPath: string, host: string) => Promise<void>;
   // How long a command started while its device is away waits for the device to come back.
   holdMs?: number;
+  // How long an MCP HTTP connection started while its device is away waits for reconnect before failing fast.
+  mcpHoldMs?: number;
 };
 // `bin`, for a session, holds the `ssh`, `scp` and `sftp` its CLI finds first on its PATH.
 export type SshConnection = { configPath: string; bin?: string };
@@ -340,7 +343,7 @@ export function sshConfig(
 // end (FIN) as the stream's end (END_STREAM) and the reverse, each way on its own, and a reset either way as a
 // reset (RST_STREAM, RST). The socket was accepted paused; nothing is read from it before the device answers that
 // its target is connected. HTTP/2 keeps the order, the ends and the flow control; nothing here buffers or frames.
-function forward(socket: Socket, stream: ClientHttp2Stream) {
+function forward(socket: Socket, stream: ClientHttp2Stream, immediateClose = false) {
   let joined = false;
   const reset = () => {
     if (!socket.destroyed) socket.resetAndDestroy();
@@ -362,9 +365,11 @@ function forward(socket: Socket, stream: ClientHttp2Stream) {
   // Node's `close(code)` would end the stream in order before resetting it; `destroy` resets it straight away.
   socket.on('error', (error) => stream.destroy(error));
   // Once the connection here is over, whatever is still on its way has nowhere to go: a stream that does not end
-  // as well is cut after a while.
+  // as well is cut after a while. For HTTP/MCP (`immediateClose`), closing the client socket is how request
+  // cancellation and SSE disconnect are signalled, so reset the stream right away rather than waiting `CLOSING_MS`.
   socket.once('close', () => {
     if (stream.closed) return;
+    if (immediateClose) return void stream.destroy();
     const cut = setTimeout(() => stream.destroy(), CLOSING_MS);
     stream.once('close', () => clearTimeout(cut));
   });
@@ -385,14 +390,18 @@ export class Tunnel {
   credentials?: TunnelCredentials;
   platform: DevicePlatform = 'win32';
   shells: DeviceShell[] = ['pwsh'];
+  // Enabled local MCP servers last reported by the device over `mcp.offer`.
+  mcps: McpServerSummary[] = [];
   private secret = randomBytes(32).toString('base64url');
   private pairMs: number;
   private probe: NonNullable<TunnelOptions['probe']>;
   private listener?: Server;
   private carrier?: { socket: WebSocket; session: ClientHttp2Session };
-  // Connections waiting for a carrier, with where they go, and those joined to a stream: SSH's, and the forwards'.
+  // Connections waiting for a carrier, with where they go, and those joined to a stream: SSH's, local MCP's,
+  // and the user forwards' each keep an independent budget so none can crowd out another.
   private waiting = new Map<Socket, { timer: NodeJS.Timeout; target: string }>();
   private streams = new Set<Socket>();
+  private mcpStreams = new Set<Socket>();
   private forwarded = new Set<Socket>();
   // The device's forwards: a listener on the loopback for each, whose connections go to it over the carrier.
   private forwards = new Map<string, { port: number; listener: Server }>();
@@ -431,11 +440,16 @@ export class Tunnel {
     const digest = (value: string) => createHash('sha256').update(value).digest();
     return timingSafeEqual(digest(secret), digest(this.secret));
   }
-  // Takes one connection, paused, onto the carrier, to the device's SSH service or one of its forwards (`target`);
-  // while there is no carrier it waits for one, for `pairMs`.
+  private bucket(target: string) {
+    if (target === TUNNEL_TARGETS.ssh) return this.streams;
+    if (target === TUNNEL_TARGETS.mcp) return this.mcpStreams;
+    return this.forwarded;
+  }
+  // Takes one connection, paused, onto the carrier, to the device's SSH service, built-in MCP hub, or one of
+  // its forwards (`target`); while there is no carrier it waits for one, for `pairMs`.
   carry(socket: Socket, target: string = TUNNEL_TARGETS.ssh) {
     socket.on('error', () => socket.destroy());
-    const open = target === TUNNEL_TARGETS.ssh ? this.streams : this.forwarded;
+    const open = this.bucket(target);
     if (this.controller.signal.aborted || open.size >= MAX_CHANNELS) {
       socket.destroy();
       return;
@@ -453,7 +467,7 @@ export class Tunnel {
     });
   }
   private open(socket: Socket, target: string) {
-    const open = target === TUNNEL_TARGETS.ssh ? this.streams : this.forwarded;
+    const open = this.bucket(target);
     open.add(socket);
     socket.once('close', () => open.delete(socket));
     let stream: ClientHttp2Stream;
@@ -466,7 +480,7 @@ export class Tunnel {
       socket.destroy();
       return;
     }
-    forward(socket, stream);
+    forward(socket, stream, target === TUNNEL_TARGETS.mcp);
   }
   // Takes the connection the device opened to carry its channel, in place of any before it. Its frames are read
   // from now on, in this same tick, so that none is missed. False once the tunnel has ended.
@@ -594,8 +608,10 @@ export class Tunnel {
         : undefined;
       for (const { listener } of this.forwards.values()) listener.close();
       this.forwards.clear();
+      this.mcps = [];
       for (const socket of this.waiting.keys()) socket.destroy();
       for (const socket of this.streams) socket.destroy();
+      for (const socket of this.mcpStreams) socket.destroy();
       for (const socket of this.forwarded) socket.destroy();
       this.carrier?.socket.terminate();
       this.carrier?.session.destroy();
@@ -619,6 +635,9 @@ export class Tunnel {
 export class Door {
   directory: string;
   ssh?: SshConnection;
+  // Fixed loopback port forwarding to the device's built-in MCP hub (`TUNNEL_TARGETS.mcp`). Stays constant
+  // across reconnects so long-lived terminal sessions keep working without rewriting `--mcp-config`.
+  mcpPort = 0;
   // The same configuration and keys for the file panel, whose SSH runs as the service, unconfined, in a directory
   // Claude Code and the plugins cannot reach: the one above is theirs to change, and an SSH configuration can name
   // commands to run.
@@ -626,7 +645,9 @@ export class Door {
   private filesDirectory: string;
   private port = 0;
   private holdMs: number;
+  private mcpHoldMs: number;
   private listener?: Server;
+  private mcpListener?: Server;
   private tunnel?: Tunnel;
   // What the configuration was last written with, for `hosts`.
   private reach?: {
@@ -636,6 +657,7 @@ export class Door {
     shells: DeviceShell[];
   };
   private held = new Map<Socket, NodeJS.Timeout>();
+  private heldMcp = new Map<Socket, NodeJS.Timeout>();
   // Every connection taken here and not over yet, held or handed to a tunnel: a closed door ends them all, as a
   // connection whose other end stays open would otherwise keep the listener from closing.
   private taken = new Set<Socket>();
@@ -644,22 +666,35 @@ export class Door {
     this.directory = join(dataDir, 'devices', device);
     this.filesDirectory = join(dataDir, DEVICE_FILES, device);
     this.holdMs = options.holdMs ?? 60000;
+    this.mcpHoldMs = options.mcpHoldMs ?? 5000;
   }
   async start() {
     mkdirSync(this.directory, { recursive: true, mode: 0o700 });
-    const listener = createServer({ pauseOnConnect: true, allowHalfOpen: true }, (socket) =>
-      this.incoming(socket),
-    );
-    this.listener = listener;
-    await new Promise<void>((resolve, reject) => {
-      listener.once('error', reject);
-      listener.listen(0, '127.0.0.1', () => {
-        listener.off('error', reject);
-        resolve();
+    const listen = (allowHalfOpen: boolean, handler: (socket: Socket) => void) =>
+      new Promise<Server>((resolve, reject) => {
+        const server = createServer({ pauseOnConnect: true, allowHalfOpen }, handler);
+        server.once('error', reject);
+        server.listen(0, '127.0.0.1', () => {
+          server.off('error', reject);
+          server.on('error', () => {});
+          resolve(server);
+        });
       });
-    });
-    listener.on('error', () => {});
+    const listener = await listen(true, (socket) => this.incoming(socket));
+    this.listener = listener;
     this.port = (listener.address() as AddressInfo).port;
+    try {
+      // MCP traffic is HTTP/1.1, which does not use TCP half-close: closing the client socket on abort or
+      // disconnect must close the server-side socket promptly so cancellation reaches the device's MCP hub.
+      const mcpListener = await listen(false, (socket) => this.incomingMcp(socket));
+      this.mcpListener = mcpListener;
+      this.mcpPort = (mcpListener.address() as AddressInfo).port;
+    } catch (error) {
+      await new Promise<void>((resolve) => listener.close(() => resolve()));
+      this.listener = undefined;
+      this.port = 0;
+      throw error;
+    }
   }
   private incoming(socket: Socket) {
     this.taken.add(socket);
@@ -676,6 +711,26 @@ export class Door {
       socket.once('close', () => {
         clearTimeout(this.held.get(socket));
         this.held.delete(socket);
+      });
+    }
+  }
+  // MCP requests during a brief disconnect wait up to `mcpHoldMs` (short, 5 s by default) so transient
+  // network drops heal transparently while offline devices fail fast instead of hanging the CLI.
+  private incomingMcp(socket: Socket) {
+    this.taken.add(socket);
+    socket.once('close', () => this.taken.delete(socket));
+    if (this.closed) socket.destroy();
+    else if (this.tunnel) this.tunnel.carry(socket, TUNNEL_TARGETS.mcp);
+    else if (this.heldMcp.size >= MAX_WAITING) socket.destroy();
+    else {
+      socket.on('error', () => socket.destroy());
+      this.heldMcp.set(
+        socket,
+        setTimeout(() => socket.destroy(), this.mcpHoldMs),
+      );
+      socket.once('close', () => {
+        clearTimeout(this.heldMcp.get(socket));
+        this.heldMcp.delete(socket);
       });
     }
   }
@@ -717,6 +772,11 @@ export class Door {
       this.held.delete(socket);
       tunnel.carry(socket);
     }
+    for (const [socket, timer] of this.heldMcp) {
+      clearTimeout(timer);
+      this.heldMcp.delete(socket);
+      tunnel.carry(socket, TUNNEL_TARGETS.mcp);
+    }
   }
   // The configuration that reaches the device by this door under another host name, for the sessions of the
   // user's other computers; none before it was first ready.
@@ -743,6 +803,10 @@ export class Door {
   forwards() {
     return this.tunnel?.listening() ?? [];
   }
+  // The device's enabled local MCP servers, as reported by the tunnel it uses.
+  mcps(): McpServerSummary[] {
+    return this.tunnel?.mcps ?? [];
+  }
   // Whether a command reaches the device now, rather than waiting for it to come back.
   get ready() {
     return !!this.tunnel?.ssh;
@@ -751,10 +815,13 @@ export class Door {
     if (this.closed) return;
     this.closed = true;
     this.tunnel = undefined;
-    const listener = this.listener;
-    const closed = listener?.listening
-      ? new Promise<void>((resolve) => listener.close(() => resolve()))
-      : undefined;
+    const closeListener = (server?: Server) =>
+      server?.listening ? new Promise<void>((resolve) => server.close(() => resolve())) : undefined;
+    const closed = Promise.all([closeListener(this.listener), closeListener(this.mcpListener)]);
+    for (const timer of this.held.values()) clearTimeout(timer);
+    this.held.clear();
+    for (const timer of this.heldMcp.values()) clearTimeout(timer);
+    this.heldMcp.clear();
     for (const socket of this.taken) socket.destroy();
     await closed;
     rmSync(this.directory, { recursive: true, force: true });

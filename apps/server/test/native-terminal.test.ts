@@ -193,9 +193,22 @@ test('a terminal launches the official CLI directly with remote guidance and no 
   assert.ok(args.some((arg) => arg.includes('ssh device-pwsh')));
   assert.ok(args.includes('provider'));
   assert.ok(args.includes('high'));
+  // Without an explicit device MCP config, no `--mcp-config` flag is passed; never pass `--strict-mcp-config`.
+  const promptAt = args.indexOf('--append-system-prompt');
+  const flags = args.filter((_, index) => index !== promptAt + 1);
   assert.ok(
-    !args.some((arg) => arg.includes('bypass') || arg.includes('mcp') || arg.includes('sdk-ts')),
+    !flags.some((arg) => arg.includes('bypass') || arg.includes('mcp') || arg.includes('sdk-ts')),
   );
+  const withMcp = terminalArguments(
+    { executable: '/native/claude' },
+    { id: 's', projectPath: 'D:\\test', permissionMode: 'auto' } as Session,
+    { ...own, mcpConfigPath: '/data/terminals/t1.mcp.json' },
+  );
+  assert.deepEqual(
+    withMcp.slice(withMcp.indexOf('--mcp-config'), withMcp.indexOf('--mcp-config') + 2),
+    ['--mcp-config', '/data/terminals/t1.mcp.json'],
+  );
+  assert.ok(!withMcp.includes('--strict-mcp-config'));
   const mode = (permissionMode: Session['permissionMode']) => {
     const launched = terminalArguments(
       { executable: 'claude' },

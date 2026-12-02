@@ -360,6 +360,13 @@ test('browser controls an existing device session but cannot claim a device or i
   const closed = once(client.socket, 'close');
   client.send({ type: 'device', id: randomUUID(), platform: 'linux' });
   assert.equal((await closed)[0], 4003);
+
+  // Authenticated browser sending any `mcp.*` frame is rejected with 4003.
+  const { client: mcpBrowser } = await f.browser(signed.cookie);
+  const mcpClosed = once(mcpBrowser.socket, 'close');
+  mcpBrowser.send({ type: 'mcp.offer', servers: [] });
+  assert.equal((await mcpClosed)[0], 4003);
+
   const channel = new Client(f.url, { cookie: signed.cookie });
   f.clients.push(channel);
   await once(channel.socket, 'open');

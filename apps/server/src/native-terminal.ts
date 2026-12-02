@@ -4,6 +4,7 @@ import type { Session, TerminalActivity } from '@cc-desk-tunnel/protocol';
 import type { ClaudeOptions } from './claude.ts';
 import { cliDefaults, sshPath } from './claude.ts';
 import { sessionPrompt } from './session-prompt.ts';
+import type { SessionMcpPrompt } from './session-prompt.ts';
 import type { Execution } from './device-terms.ts';
 import type { SshConnection } from './tunnel.ts';
 import { readFileSync } from 'node:fs';
@@ -63,8 +64,16 @@ export function terminalArguments(
   {
     resume,
     settingsPath,
+    mcpConfigPath,
+    mcpPrompt,
     execution,
-  }: { resume: boolean; settingsPath: string; execution?: Execution },
+  }: {
+    resume: boolean;
+    settingsPath: string;
+    mcpConfigPath?: string;
+    mcpPrompt?: SessionMcpPrompt;
+    execution?: Execution;
+  },
 ) {
   return [
     resume ? '--resume' : '--session-id',
@@ -72,12 +81,14 @@ export function terminalArguments(
     '--permission-mode',
     session.permissionMode === 'default' ? 'manual' : session.permissionMode,
     '--append-system-prompt',
-    sessionPrompt(session.projectPath, session.id, execution, options.help),
+    sessionPrompt(session.projectPath, session.id, execution, options.help, mcpPrompt),
     ...(options.help ? ['--add-dir', options.help] : []),
     ...((session.model ?? options.model) ? ['--model', session.model ?? options.model!] : []),
     ...(session.effort ? ['--effort', session.effort] : []),
     '--settings',
     settingsPath,
+    // Device-local MCP servers coexist with server-side MCPs (never pass --strict-mcp-config).
+    ...(mcpConfigPath ? ['--mcp-config', mcpConfigPath] : []),
   ];
 }
 

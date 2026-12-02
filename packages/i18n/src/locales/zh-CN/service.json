@@ -127,7 +127,8 @@
     "lostTranscript": "会话记录缺了一部分，之后继续这个会话时 Claude 可能看不到这段对话",
     "lostConfig": "它自己的配置（~/.claude.json）的改动",
     "terminalCommand": "在终端里执行了 {{command}}",
-    "terminalCommandOutput": "在终端里执行了 {{command}}：{{output}}"
+    "terminalCommandOutput": "在终端里执行了 {{command}}：{{output}}",
+    "mcpFailed": "会话所在电脑的 MCP 没连上：{{names, series}}。"
   },
   "update": {
     "untracked": "此服务未启用版本跟踪。",

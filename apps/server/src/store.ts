@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { chmodSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -115,6 +115,9 @@ export class SessionStore {
       );
       CREATE TABLE IF NOT EXISTS device_shells (
         device_id TEXT PRIMARY KEY, shells TEXT NOT NULL, preferred TEXT
+      );
+      CREATE TABLE IF NOT EXISTS device_mcp_keys (
+        device_id TEXT PRIMARY KEY, mcp_key TEXT UNIQUE NOT NULL
       );
       CREATE TABLE IF NOT EXISTS projects (
         device_id TEXT NOT NULL, path_key TEXT NOT NULL, path TEXT NOT NULL, device TEXT NOT NULL,
@@ -947,6 +950,56 @@ export class SessionStore {
         "INSERT INTO device_shells VALUES (?, '[]', ?) ON CONFLICT(device_id) DO UPDATE SET preferred = excluded.preferred",
       )
       .run(deviceId, shell);
+  }
+  // Stable, lowercase ASCII device prefix for Claude Code MCP server names (`<deviceKey>-<mcpName>`).
+  // Assigned once per device ID and persisted forever so renaming a computer or connecting another computer
+  // with the same name never invalidates Claude Code's per-server permission rules.
+  mcpKey(device: Pick<Device, 'id' | 'name'>): string {
+    const existing = this.database
+      .prepare('SELECT mcp_key FROM device_mcp_keys WHERE device_id = ?')
+      .get(device.id);
+    if (existing) return String(existing.mcp_key);
+    const slug = device.name
+      .normalize('NFKD')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 16)
+      .replace(/-+$/g, '');
+    const cleanId = device.id.replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+    const tail =
+      cleanId.length >= 6
+        ? cleanId.slice(0, 6)
+        : createHash('sha256').update(device.id).digest('hex').slice(0, 6);
+    // When a computer's hostname contains no ASCII letters/digits (e.g. pure CJK), prefix with
+    // `pc-` so humans and Claude still recognize the prefix as a computer rather than bare hex.
+    const fallbackKey = `pc-${tail}`;
+    const candidates: string[] = [slug || fallbackKey];
+    if (slug) {
+      const prefix = slug.slice(0, 9).replace(/-+$/g, '');
+      candidates.push(prefix ? `${prefix}-${tail}` : fallbackKey);
+    }
+    const taken = this.database.prepare('SELECT 1 FROM device_mcp_keys WHERE mcp_key = ?');
+    const insert = this.database.prepare(
+      'INSERT OR IGNORE INTO device_mcp_keys (device_id, mcp_key) VALUES (?, ?)',
+    );
+    const trySave = (candidate: string): string | undefined => {
+      if (taken.get(candidate)) return undefined;
+      insert.run(device.id, candidate);
+      const saved = this.database
+        .prepare('SELECT mcp_key FROM device_mcp_keys WHERE device_id = ?')
+        .get(device.id);
+      return saved ? String(saved.mcp_key) : undefined;
+    };
+    for (const candidate of candidates) {
+      const saved = trySave(candidate);
+      if (saved) return saved;
+    }
+    for (let attempt = 0; ; attempt++) {
+      const fallback = `pc-${createHash('sha256').update(`${device.id}\0${attempt}`).digest('hex').slice(0, 12)}`;
+      const saved = trySave(fallback);
+      if (saved) return saved;
+    }
   }
   // A prompt from before shells were named in it names, from its first run on, those its computer has then.
   private nameShells(session: Session) {
