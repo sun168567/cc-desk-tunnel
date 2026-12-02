@@ -13,11 +13,16 @@ import http from 'node:http';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
 import path, { join, resolve } from 'node:path';
-import { readMcpConfig, redactMcpServer } from './mcp-config.mjs';
+import { isMcpOpenTo, readMcpConfig, redactMcpServer } from './mcp-config.mjs';
 
-export const SHARED_HUB_VERSION = 1;
+export const SHARED_HUB_VERSION = 2;
+// The service whose requests come over a connection to the hub, which reach only the servers open to it.
+export const MCP_SERVICE = Symbol('ccdt.mcpService');
 
 const STATE_PATH = '/_ccdt/hub/state';
+// Says which service the rest of a borrower's forwarded connection comes from.
+const SCOPE_PATH = '/_ccdt/hub/scope';
+const MAX_SCOPE_RESPONSE = 4096;
 const RELOAD_PATH = '/_ccdt/hub/reload';
 const BYE_PATH = '/_ccdt/hub/bye';
 const AUTH_HEADER = 'x-ccdt-hub-auth';
@@ -324,7 +329,7 @@ function diskSnapshot(base) {
   const statuses = [];
   for (const [name, config] of Object.entries(mcpServers)) {
     const safeConfig = redactMcpServer(config);
-    if (config.enabled === false) {
+    if (!isMcpOpenTo(config)) {
       statuses.push({
         name,
         transport: config.type,
@@ -450,15 +455,18 @@ export class SharedMcpHub {
     return this.#endpointInfo.endpoint;
   }
 
-  hasEnabled() {
+  hasEnabled(service) {
     if (this.#closed) return false;
-    if (this.#localHub) return this.#localHub.hasEnabled();
-    return this.#cached.hasEnabled;
+    if (this.#localHub) return this.#localHub.hasEnabled(service);
+    if (service === undefined) return this.#cached.hasEnabled;
+    return this.getOffer(service).length > 0;
   }
 
-  getOffer() {
-    if (this.#localHub) return this.#localHub.getOffer();
-    return this.#cached.offer;
+  getOffer(service) {
+    if (this.#localHub) return this.#localHub.getOffer(service);
+    if (service === undefined) return this.#cached.offer;
+    const configs = new Map(this.#cached.statuses.map((item) => [item.name, item.config]));
+    return this.#cached.offer.filter((item) => isMcpOpenTo(configs.get(item.name), service));
   }
 
   getStatuses() {
@@ -497,22 +505,23 @@ export class SharedMcpHub {
     this.#cached = diskSnapshot(this.#base);
   }
 
-  accept(stream) {
+  accept(stream, options = {}) {
     if (this.#closed || stream.closed || stream.destroyed) {
       stream.destroy();
       return;
     }
     if (this.#localHub) {
-      this.#localHub.accept(stream);
+      this.#localHub.accept(stream, options);
       return;
     }
     if (this.#mode === 'borrower') {
-      this.#forwardToHolder(stream);
+      this.#forwardToHolder(stream, options.service);
       return;
     }
     // Election or failover is in flight: hold the stream briefly until a holder/borrower is ready.
     const pending = {
       stream,
+      options,
       timer: setTimeout(() => {
         this.#pendingStreams.delete(pending);
         if (!stream.destroyed) stream.destroy();
@@ -637,7 +646,7 @@ export class SharedMcpHub {
 
     if (result.outcome === 'borrower') {
       // Keep `#mode === 'starting'` until the first `/_ccdt/hub/state` handshake completes mutual
-      // HMAC authentication and verifies `v === 1`, so queued `accept()` streams are never
+      // HMAC authentication and verifies `v`, so queued `accept()` streams are never
       // forwarded to an unauthenticated or incompatible peer.
       this.#borrowerActive = true;
       this.#borrowerSecret = null;
@@ -685,7 +694,7 @@ export class SharedMcpHub {
         if (!item.stream.destroyed) item.stream.destroy();
         continue;
       }
-      this.accept(item.stream);
+      this.accept(item.stream, item.options);
     }
   }
 
@@ -802,6 +811,7 @@ export class SharedMcpHub {
     }
 
     const isInternalPath =
+      parsedUrl.pathname === SCOPE_PATH ||
       parsedUrl.pathname === STATE_PATH ||
       parsedUrl.pathname === RELOAD_PATH ||
       parsedUrl.pathname === BYE_PATH;
@@ -865,6 +875,16 @@ export class SharedMcpHub {
         this.#pollWaiters.add(waiter);
         req.once('close', onClose);
         res.once('close', onClose);
+        return;
+      }
+
+      if (parsedUrl.pathname === SCOPE_PATH && req.method === 'POST') {
+        const service = parsedUrl.searchParams.get('service');
+        if (service) req.socket[MCP_SERVICE] = service;
+        if (!res.destroyed && !res.writableEnded) {
+          res.writeHead(204);
+          res.end();
+        }
         return;
       }
 
@@ -952,7 +972,9 @@ export class SharedMcpHub {
 
   // --- Borrower implementation ---
 
-  #forwardToHolder(stream) {
+  // Pipes the stream's bytes to the holder; one of a service first says which, and its bytes follow once the holder
+  // has taken that in.
+  #forwardToHolder(stream, service) {
     const proxy = this.#wrapStream(stream);
     const pipe = net.createConnection({
       path: this.#endpointInfo.endpoint,
@@ -979,8 +1001,44 @@ export class SharedMcpHub {
       }
     });
 
-    proxy.pipe(pipe);
-    pipe.pipe(proxy);
+    const join = () => {
+      proxy.pipe(pipe);
+      pipe.pipe(proxy);
+    };
+    if (!service) {
+      join();
+      return;
+    }
+    const secret = this.#borrowerSecret;
+    if (!secret) {
+      cleanup();
+      return;
+    }
+    const nonce = randomBytes(16).toString('hex');
+    pipe.write(
+      `POST ${SCOPE_PATH}?nonce=${nonce}&service=${encodeURIComponent(service)} HTTP/1.1\r\n` +
+        `Host: mcp.local\r\n${AUTH_HEADER}: ${hmacHex(secret, `borrower:${nonce}`)}\r\n` +
+        'Content-Length: 0\r\n\r\n',
+    );
+    let head = Buffer.alloc(0);
+    const answered = (chunk) => {
+      head = Buffer.concat([head, chunk]);
+      const end = head.indexOf('\r\n\r\n');
+      if (end < 0) {
+        if (head.length > MAX_SCOPE_RESPONSE) cleanup();
+        return;
+      }
+      pipe.off('data', answered);
+      pipe.pause();
+      if (!head.subarray(0, end).toString('latin1').startsWith('HTTP/1.1 204 ')) {
+        cleanup();
+        return;
+      }
+      const rest = head.subarray(end + 4);
+      if (rest.length) proxy.write(rest);
+      join();
+    };
+    pipe.on('data', answered);
   }
 
   #sendBorrowerPost(reqPath, timeoutMs = 500) {

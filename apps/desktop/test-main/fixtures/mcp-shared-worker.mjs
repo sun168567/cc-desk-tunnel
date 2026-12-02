@@ -61,7 +61,8 @@ hub.subscribe((offer) => {
 
 // Bridges a temporary test-only loopback TCP port through a real WebSocket + HTTP/2 CONNECT
 // carrier into `hub.accept(stream)` so tool calls exercise the exact production transport path.
-async function withCarrierBridge(fn) {
+// A stream of the service at `service`, when one is given, reaches only the servers open to it.
+async function withCarrierBridge(fn, service) {
   const wss = new WebSocketServer({ port: 0, host: '127.0.0.1' });
   await once(wss, 'listening');
   let h2Client;
@@ -78,7 +79,9 @@ async function withCarrierBridge(fn) {
   const carrier = openCarrier(
     { connectionId: randomUUID(), secret: 's'.repeat(43) },
     (authority) =>
-      authority === 'mcp.invalid:1' ? { accept: (stream) => hub.accept(stream) } : undefined,
+      authority === 'mcp.invalid:1'
+        ? { accept: (stream) => hub.accept(stream, service ? { service } : undefined) }
+        : undefined,
     async () => {
       const ws = new WebSocket(`ws://127.0.0.1:${wss.address().port}`);
       await once(ws, 'open');
@@ -137,7 +140,7 @@ async function withCarrierBridge(fn) {
   }
 }
 
-async function callToolOverCarrier(serverName, toolName, toolArgs = {}) {
+async function callToolOverCarrier(serverName, toolName, toolArgs = {}, service) {
   return await withCarrierBridge(async (baseUrl) => {
     const transport = new HttpClientV2(new URL(`${baseUrl}/mcp/${serverName}`));
     const client = new ClientV2({ name: 'shared-worker-test', version: '1.0.0' });
@@ -147,17 +150,17 @@ async function callToolOverCarrier(serverName, toolName, toolArgs = {}) {
     } finally {
       await client.close().catch(() => {});
     }
-  });
+  }, service);
 }
 
-async function rawFetchOverCarrier(reqPath, method = 'GET') {
+async function rawFetchOverCarrier(reqPath, method = 'GET', service) {
   return await withCarrierBridge(async (baseUrl) => {
     const response = await fetch(`${baseUrl}${reqPath}`, { method });
     return {
       status: response.status,
       body: await response.text(),
     };
-  });
+  }, service);
 }
 
 process.on('message', async (message) => {
@@ -175,6 +178,12 @@ process.on('message', async (message) => {
           endpoint: hub.endpoint,
           hasEnabled: hub.hasEnabled(),
           offer: hub.getOffer(),
+          ...(message.service
+            ? {
+                offerFor: hub.getOffer(message.service),
+                hasEnabledFor: hub.hasEnabled(message.service),
+              }
+            : {}),
           statuses: hub.getStatuses(),
           logs: [...logs],
           tcpListeners: countTcpListeners(),
@@ -193,12 +202,17 @@ process.on('message', async (message) => {
       return;
     }
     if (op === 'call') {
-      const result = await callToolOverCarrier(message.server, message.tool, message.args);
+      const result = await callToolOverCarrier(
+        message.server,
+        message.tool,
+        message.args,
+        message.service,
+      );
       sendEvent({ type: 'reply', id, ok: true, result });
       return;
     }
     if (op === 'rawHttp') {
-      const result = await rawFetchOverCarrier(message.path, message.method);
+      const result = await rawFetchOverCarrier(message.path, message.method, message.service);
       sendEvent({ type: 'reply', id, ok: true, result });
       return;
     }

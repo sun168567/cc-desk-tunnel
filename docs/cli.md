@@ -172,7 +172,9 @@ ccdt forward remove web                       # 按名称或端口删除
 
 ## 本机 MCP
 
-管理这台电脑上的本机 MCP 服务，配置文件与图形客户端共用同一份（`mcp.json`，不按服务端分开）。修改后，运行中的图形客户端或 `ccdt online` 会通过文件监视即时重载并上报给服务端，无需重启。命令写法照 `claude mcp`，不要求交互式终端，Claude 可经 SSH 直接在设备上代用户配置。
+管理这台电脑上的本机 MCP 服务，配置文件与图形客户端共用同一份（`mcp.json`，一台电脑一份，每项记着给哪些服务端用）。修改后，运行中的图形客户端或 `ccdt online` 会通过文件监视即时重载并上报给服务端，无需重启。
+
+新加的只给当前服务端用：经服务端在这台电脑上运行时是那个服务端（环境变量 `CC_DESK_TUNNEL_SERVICE`），否则是 `ccdt` 当前的服务端。`enable` / `disable` 同样只作用于当前服务端；加 `--all-services` 则作用于所有服务端。没有 `services` 的旧条目对所有服务端开放。命令写法照 `claude mcp`，不要求交互式终端，Claude 可经 SSH 直接在设备上代用户配置。
 
 ```bash
 ccdt mcp                                                           # 列出已配置的本机 MCP（运行中一并显示状态，密钥已打码）
@@ -182,7 +184,9 @@ ccdt mcp add playwright -- npx -y @playwright/mcp@latest           # 添加 stdi
 ccdt mcp add -e DISPLAY=:0 --cwd /work demo -- node server.js      # 带环境变量与工作目录
 ccdt mcp add -t http -H "Authorization: Bearer ${TOKEN}" figma http://127.0.0.1:3845/mcp
 ccdt mcp add-json demo '{"type":"http","url":"http://127.0.0.1:3845/mcp"}'
-ccdt mcp disable playwright                                        # 停用；enable 重新启用
+ccdt mcp add --all-services figma http://127.0.0.1:3845/mcp        # 给所有服务端用
+ccdt mcp disable playwright                                        # 在当前服务端停用；enable 重新启用
+ccdt mcp disable --all-services playwright                         # 在所有服务端停用
 ccdt mcp remove playwright                                         # 删除（别名 rm）
 ```
 

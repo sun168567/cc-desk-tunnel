@@ -2,14 +2,16 @@ import {
   MAX_MCP_NAME_LENGTH,
   MAX_MCP_SERVERS,
   importMcpJson,
+  isMcpOpenTo,
   mcpFile,
+  mcpServiceKey,
   parseMcpJson,
   readMcpConfig,
   redactMcpServer,
   removeMcpServer,
   sanitizeMcpError,
   saveMcpServer,
-  setMcpServerEnabled,
+  setMcpServerOpen,
   watchMcpConfig,
 } from './mcp-config.mjs';
 import { failure } from './failure.cjs';
@@ -17,10 +19,16 @@ import { failure } from './failure.cjs';
 // Projects a validated server definition plus optional live hub status into a renderer-safe view
 // object. Every secret (env values, HTTP header values, URL userinfo/query/hash) is stripped via
 // `redactMcpServer` before crossing IPC; only env/header key names and redacted targets leave the
-// main process.
-function projectServer(name, rawConfig, live) {
+// main process. `enabled` says whether the service at `service` may use it, and `otherServices` how many other
+// services may, when it is not open to every service.
+function projectServer(name, rawConfig, live, service) {
   const safe = redactMcpServer(rawConfig);
-  const enabled = safe.enabled !== false;
+  const enabled = isMcpOpenTo(rawConfig, service);
+  const key = mcpServiceKey(service);
+  const others =
+    rawConfig.enabled !== false && Array.isArray(rawConfig.services)
+      ? rawConfig.services.filter((other) => other !== key).length
+      : undefined;
   const state = enabled ? (live?.state ?? 'idle') : 'disabled';
   const error =
     enabled && live?.error ? sanitizeMcpError(live.error, rawConfig) || undefined : undefined;
@@ -28,6 +36,8 @@ function projectServer(name, rawConfig, live) {
     name,
     transport: safe.type,
     enabled,
+    ...(others === undefined && rawConfig.enabled !== false ? { allServices: true } : {}),
+    ...(others !== undefined ? { otherServices: others } : {}),
     state,
     ...(enabled && live?.tools !== undefined ? { tools: live.tools } : {}),
     ...(error ? { error } : {}),
@@ -181,6 +191,9 @@ export function createMcpFailureTracker() {
 export function createMcpIpc({
   base,
   getHub = () => null,
+  // The addresses of the services this computer signs in to, which an entry open to all stays open to when it is
+  // closed to one of them.
+  knownServices = () => [],
   onChanged,
   onFailed,
   shouldNotify = () => true,
@@ -255,26 +268,28 @@ export function createMcpIpc({
     return map;
   }
 
-  function load() {
+  // The entries as the service at `service`, the window's, has them.
+  function load(service) {
     ensureWatching();
     syncHub();
     const { mcpServers } = readMcpConfig(base);
     const live = liveStatusMap();
     const servers = Object.entries(mcpServers).map(([name, config]) =>
-      projectServer(name, config, live.get(name)),
+      projectServer(name, config, live.get(name), service),
     );
     return { file: mcpFile(base), servers };
   }
 
-  function save(name, rawServer) {
+  // A new entry is open to the window's service alone.
+  function save(service, name, rawServer) {
     try {
       const serverName = cleanName(name);
-      const saved = saveMcpServer(base, serverName, rawServer);
+      const saved = saveMcpServer(base, serverName, rawServer, { service });
       const hub = getHub?.();
       hub?.reload();
       scheduleNotify();
       const live = liveStatusMap().get(serverName);
-      return projectServer(serverName, saved, live);
+      return projectServer(serverName, saved, live, service);
     } catch (error) {
       throw translateMcpError(error);
     }
@@ -294,10 +309,11 @@ export function createMcpIpc({
     }
   }
 
-  function importJson(text, singleName) {
+  function importJson(service, text, singleName) {
     try {
       const result = importMcpJson(base, String(text ?? ''), {
         singleName: optionalName(singleName),
+        service,
       });
       getHub?.()?.reload();
       scheduleNotify();
@@ -311,9 +327,16 @@ export function createMcpIpc({
     }
   }
 
-  function setEnabled(name, enabled) {
+  // Opens the entry to the window's service or closes it there.
+  function setOpen(service, name, open) {
     try {
-      const updated = setMcpServerEnabled(base, cleanName(name), enabled === true);
+      const updated = setMcpServerOpen(
+        base,
+        cleanName(name),
+        service,
+        open === true,
+        knownServices(),
+      );
       if (updated) {
         getHub?.()?.reload();
         scheduleNotify();
@@ -353,7 +376,7 @@ export function createMcpIpc({
     save,
     previewJson,
     importJson,
-    setEnabled,
+    setOpen,
     remove,
     syncHub,
     dispose,

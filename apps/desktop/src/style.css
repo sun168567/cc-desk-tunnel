@@ -5089,6 +5089,10 @@ dialog:has(.ccdt-dialog) {
   font-size: 11.5px;
   color: var(--muted);
 }
+.mcp-services {
+  font-size: 11.5px;
+  color: var(--muted);
+}
 .mcp-error,
 .setting-row small.mcp-error {
   color: var(--danger-text);

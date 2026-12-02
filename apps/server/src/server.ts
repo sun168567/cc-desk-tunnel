@@ -70,7 +70,7 @@ import {
   quotas,
   readNativeStatus,
 } from './claude.ts';
-import type { ClaudeOptions, PlanDecision, Unanswered } from './claude.ts';
+import type { ClaudeOptions, ClaudeRun, PlanDecision, Unanswered } from './claude.ts';
 import { Countdowns } from './approval-countdown.ts';
 import { autoModeRules } from './auto-mode.ts';
 import { ClientReleases } from './client-release.ts';
@@ -215,11 +215,7 @@ export type Run = {
   // Output still arriving in pieces: sent on as it comes, recorded once it is whole.
   open?: Fragment;
   input?: NativeInput;
-  controls: {
-    refresh?: (asked?: boolean) => Promise<void>;
-    stopTask?: (taskId: string) => Promise<void>;
-    backgroundTask?: (toolId: string) => Promise<boolean>;
-  };
+  controls: ClaudeRun['controls'];
   // Turn figures are reported one after another, so a later report for the same question never lands before an earlier one.
   stats: ReturnType<typeof inOrder>;
 };
@@ -335,6 +331,8 @@ export function createProxyServer(options: ServerOptions) {
   const seats = new Map<string, Seat>();
   // Last notified set of failed injected device MCP servers per session, to avoid repeating notices on every turn.
   const mcpFailureNotified = new Map<string, string>();
+  // The connections that have said which local MCP servers their computer offers.
+  const mcpOffered = new WeakSet<Tunnel>();
   const files =
     options.files === false ? undefined : new FileService(options.dataDir, options.files);
   // The file panel's connections of each control connection, which end with it.
@@ -870,6 +868,15 @@ export function createProxyServer(options: ServerOptions) {
             };
       const mcp = own ? deviceMcpInjection(run.device, session.projectPath) : undefined;
       if (!mcp) mcpFailureNotified.delete(run.sessionId);
+      // A run of the user's computer may take up MCP servers the computer offers later (`refreshRunMcps`).
+      const onMcpFailed = (failed: string[]) => {
+        const notice = trackMcpFailures(mcpFailureNotified, run.sessionId, failed);
+        if (notice)
+          emit(run, {
+            type: 'native.notice',
+            text: phrase('service:notice.mcpFailed', { names: notice }),
+          });
+      };
       const said = store.promptValues(run.sessionId);
       const status = await runClaude(options.claude!, {
         sessionId: run.sessionId,
@@ -884,16 +891,9 @@ export function createProxyServer(options: ServerOptions) {
                 deviceKey: mcp.deviceKey,
                 deviceName: seats.get(run.device)?.place.name ?? session.device?.name,
               },
-              onMcpFailed: (failed) => {
-                const notice = trackMcpFailures(mcpFailureNotified, run.sessionId, failed);
-                if (notice)
-                  emit(run, {
-                    type: 'native.notice',
-                    text: phrase('service:notice.mcpFailed', { names: notice }),
-                  });
-              },
             }
           : {}),
+        ...(own ? { onMcpFailed } : {}),
         permissionMode: session.permissionMode,
         model: session.model,
         effort: session.effort,
@@ -2406,7 +2406,31 @@ export function createProxyServer(options: ServerOptions) {
       return;
     }
     tunnel.mcps = servers;
+    mcpOffered.add(tunnel);
     announce();
+    const seat = peer.device && seats.get(peer.device.id);
+    if (seat?.door?.uses(tunnel)) refreshRunMcps(seat.device);
+  }
+  // The runs of a computer take up the local MCP servers it offers now, through the connection its commands go by,
+  // without waiting for the CLI to start again; a terminal keeps those it started with.
+  function refreshRunMcps(device: string) {
+    for (const run of runs.values()) {
+      if (run.device !== device || !run.controls.setMcpServers) continue;
+      let projectPath: string;
+      try {
+        projectPath = store.get(run.sessionId).session.projectPath;
+      } catch {
+        continue;
+      }
+      const mcp = deviceMcpInjection(device, projectPath);
+      track(
+        run.controls
+          .setMcpServers(mcp?.servers ?? {}, mcp?.displayNames ?? {})
+          .catch((error: Error) => {
+            console.warn(`MCP servers of session ${run.sessionId} not updated: ${error.message}`);
+          }),
+      );
+    }
   }
   // Claude's forward requests waiting for the user's answer, by request ID, one per computer at a time; and where
   // the service takes them (forward-command.ts).
@@ -2605,6 +2629,8 @@ export function createProxyServer(options: ServerOptions) {
     await seat.opening;
     if (peers.has(peer) && seat.peers.has(peer)) seat.door.use(peer.tunnel);
     announce();
+    // One that has not said yet does so once it is ready, and the runs take its servers up then.
+    if (mcpOffered.has(peer.tunnel)) refreshRunMcps(seat.device);
   }
   // Nothing more is kept for a computer: its runs end and its door closes.
   function vacate(seat: Seat, reason: Words) {

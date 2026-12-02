@@ -322,7 +322,7 @@
     }
   },
   "mcp": {
-    "scope": "Kept on this computer and shared with ccdt; available on every service.",
+    "scope": "Kept on this computer and shared with ccdt. New ones are for this service only.",
     "intro": "Changes take effect right away. You can also manage them with ccdt mcp or ask Claude to add one.",
     "list": "Configured MCP servers",
     "empty": "No MCP servers yet.",
@@ -330,6 +330,9 @@
     "envKeys": "Env: {{keys}}",
     "headerKeys": "Headers: {{keys}}",
     "inClaude": "In Claude: {{name}}",
+    "allServices": "All services",
+    "otherServices_one": "Also {{count}} other service",
+    "otherServices_other": "Also {{count}} other services",
     "state": {
       "ready": "Connected",
       "readyTools_one": "Connected · {{count}} tool",
@@ -339,7 +342,7 @@
       "error": "Failed",
       "disabled": "Disabled"
     },
-    "toggle": "Enable {{name}}",
+    "toggle": "Use {{name}} on this service",
     "remove": "Remove {{name}}",
     "add": "Add MCP",
     "addConfirm": "Add",

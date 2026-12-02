@@ -320,7 +320,7 @@
     }
   },
   "mcp": {
-    "scope": "保存在这台电脑，桌面客户端与 ccdt 共用，所有服务端都能用。",
+    "scope": "保存在这台电脑，桌面客户端与 ccdt 共用。新加的只给这个服务端用。",
     "intro": "改动立即生效。也可以用 ccdt mcp 管理，或让 Claude 代为添加。",
     "list": "已配置的 MCP",
     "empty": "还没有配置 MCP。",
@@ -328,6 +328,8 @@
     "envKeys": "环境变量：{{keys}}",
     "headerKeys": "请求头：{{keys}}",
     "inClaude": "在 Claude 里：{{name}}",
+    "allServices": "所有服务端",
+    "otherServices_other": "另有 {{count}} 个服务端",
     "state": {
       "ready": "已连接",
       "readyTools_other": "已连接 · {{count}} 个工具",
@@ -336,7 +338,7 @@
       "error": "连接失败",
       "disabled": "已停用"
     },
-    "toggle": "启用 {{name}}",
+    "toggle": "在这个服务端启用 {{name}}",
     "remove": "删除 {{name}}",
     "add": "添加 MCP",
     "addConfirm": "添加",

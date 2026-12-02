@@ -232,15 +232,21 @@ export type Resources = {
       turnOn: '打开';
     };
     mcp: {
-      usage: '用法：ccdt mcp [list] [--json]\n      ccdt mcp get <名称> [--json]\n      ccdt mcp add [-t stdio|http|sse] [-e KEY=VALUE]... [-H "Name: Value"]... [--cwd <目录>] <名称> <命令|URL> [-- 参数…]\n      ccdt mcp add-json <名称> <JSON|->\n      ccdt mcp remove <名称>\n      ccdt mcp enable|disable <名称>';
+      usage: '用法：ccdt mcp [list] [--json]\n      ccdt mcp get <名称> [--json]\n      ccdt mcp add [-t stdio|http|sse] [-e KEY=VALUE]... [-H "Name: Value"]... [--cwd <目录>] [--all-services] <名称> <命令|URL> [-- 参数…]\n      ccdt mcp add-json [--all-services] <名称> <JSON|->\n      ccdt mcp remove <名称>\n      ccdt mcp enable|disable [--all-services] <名称>\n新加的只给当前服务端用；enable、disable 只改当前服务端。加 --all-services 则对所有服务端。';
       none: '尚未配置本机 MCP 服务。运行 ccdt mcp add 添加。';
       disabled: '已停用';
       enabledState: '已启用';
-      added: '已添加 {{name}}。运行中的桌面客户端或 ccdt online 会立即生效。';
-      updated: '已更新 {{name}}。运行中的桌面客户端或 ccdt online 会立即生效。';
+      added: '已添加 {{name}}。{{scope}}运行中的桌面客户端或 ccdt online 会立即生效。';
+      updated: '已更新 {{name}}。{{scope}}运行中的桌面客户端或 ccdt online 会立即生效。';
       removed: '已删除 {{name}}。';
       enabled: '已启用 {{name}}。';
       disabledDone: '已停用 {{name}}。';
+      enabledHere: '已在 {{service}} 启用 {{name}}。';
+      disabledHere: '已在 {{service}} 停用 {{name}}。';
+      scopeAll: '所有服务端都可用。';
+      scopeHere: '只给 {{service}} 用。';
+      scopeHereAndOthers_other: '{{service}} 和另外 {{count}} 个服务端可用。';
+      scopeElsewhere: '当前服务端不可用。';
       unknown: '没有名为 {{name}} 的 MCP 服务。运行 ccdt mcp list 查看已有服务。';
       fieldType: '类型';
       fieldStatus: '状态';
@@ -252,6 +258,8 @@ export type Resources = {
       fieldFile: '配置文件';
       fieldError: '错误';
       fieldClaudeName: '在 Claude 里';
+      fieldServices: '服务端';
+      noServices: '无';
       invalidName: '服务名 {{name}} 无效：只能用 ASCII 字母、数字、- 和单个 _，以字母或数字开头，最长 48 个字符且不能含 __。';
       unsupportedTransport: '不支持传输类型 {{transport}}：请使用 stdio、http 或 sse。';
       tooMany: '这台电脑最多配置 {{limit}} 个 MCP 服务。';
@@ -1676,7 +1684,7 @@ export type Resources = {
       mcp: {
         title: '电脑上的 MCP';
         lead: '让服务端上的 Claude 用上电脑里的 MCP 工具——浏览器、设计工具、本地数据库等；会话在哪台电脑，就自动接入哪台的 MCP。';
-        words: 'MCP 本机 本地 工具 stdio HTTP SSE Playwright 浏览器 Figma 数据库 ccdt mcp mcp.json 端口转发 安全软件';
+        words: 'MCP 本机 本地 工具 stdio HTTP SSE Playwright 浏览器 Figma 数据库 ccdt mcp mcp.json 端口转发 安全软件 服务端';
         blocks: {
           p1: '桌面客户端或 [ccdt online](#always-online) 会在电脑里直接托管你配置的 MCP，经已有的加密通道接给服务端上的 Claude；同一台电脑上的多个桌面窗口与 `ccdt` 自动共用同一套 MCP 进程，不会重复启动。聊天会话和 [ccdt](#ccdt) 终端都能直接用，不改服务器上的全局 Claude Code 配置。';
           add: '在设置里添加';
@@ -1692,7 +1700,7 @@ export type Resources = {
             },
             {
               title: '即时生效';
-              text: '保存后立即启动，列表里显示“已连接”和工具数；聊天会话下一轮即可使用，无需重启。';
+              text: '保存后立即启动，列表里显示“已连接”和工具数；正在进行的聊天会话也随即接上，无需重启。';
             },
           ];
           claude: '直接让 Claude 代加';
@@ -1713,9 +1721,18 @@ export type Resources = {
             text: 'ccdt mcp add playwright -- npx -y @playwright/mcp@latest\nccdt mcp add -t http figma http://127.0.0.1:3845/mcp\nccdt mcp list';
           };
           p3: '写法同 `claude mcp`：`add-json` 用 JSON 添加，`enable` / `disable` 开关，`remove` 删除，`get` 查看（密钥自动打码）。无界面机器配合 [ccdt online](#always-online) 同样可用。';
+          servers: '连着几个服务端时';
+          p4: '配置一台电脑一份，每项分别记着给哪些服务端用：';
+          list2: readonly [
+            '**新加的只给当前服务端**：在哪个服务端的窗口里加，就只给那个服务端；让 Claude 代加的，只给它所在的服务端。',
+            '**开关管当前服务端**：设置页每项的开关只开关当前窗口的服务端；条目下注明“所有服务端”或“另有 N 个服务端”。',
+            '**早先加的给所有服务端**：在某个服务端关掉后，其他服务端照常可用。',
+            '**终端里**：`ccdt mcp add`、`add-json`、`enable`、`disable` 都只作用于当前服务端，加 `--all-services` 则作用于所有服务端。',
+          ];
           status: '状态与排错';
           list1: readonly [
             '**只在电脑在线时可用**：MCP 跑在会话所在的那台电脑上；电脑离线时工具不可用，连回来后自动恢复。',
+            '**终端会话沿用打开时的 MCP**：[ccdt](#ccdt) 终端里新加的 MCP 要下次打开才接上；聊天会话随时接上。',
             '**连不上时看通知和设置页**：这台电脑上的 MCP 启动或运行失败时，桌面端会发出通知，点开即可跳到设置页查看具体原因；会话里也会有一条简短提醒。',
             '**网页和手机只读查看**：在浏览器或手机的“各电脑 MCP”可看各台在线电脑的 MCP 状态；增删请在对应电脑的桌面客户端、终端 `ccdt mcp` 或让 Claude 代劳。',
             '**安全软件**：客户端和 `ccdt` 直接托管上游进程，不在电脑上开监听端口。若安全软件拦截了某个 MCP 命令，查看保护历史记录；公司电脑先问 IT。',
@@ -3895,7 +3912,7 @@ export type Resources = {
       };
     };
     mcp: {
-      scope: '保存在这台电脑，桌面客户端与 ccdt 共用，所有服务端都能用。';
+      scope: '保存在这台电脑，桌面客户端与 ccdt 共用。新加的只给这个服务端用。';
       intro: '改动立即生效。也可以用 ccdt mcp 管理，或让 Claude 代为添加。';
       list: '已配置的 MCP';
       empty: '还没有配置 MCP。';
@@ -3903,6 +3920,8 @@ export type Resources = {
       envKeys: '环境变量：{{keys}}';
       headerKeys: '请求头：{{keys}}';
       inClaude: '在 Claude 里：{{name}}';
+      allServices: '所有服务端';
+      otherServices_other: '另有 {{count}} 个服务端';
       state: {
         ready: '已连接';
         readyTools_other: '已连接 · {{count}} 个工具';
@@ -3911,7 +3930,7 @@ export type Resources = {
         error: '连接失败';
         disabled: '已停用';
       };
-      toggle: '启用 {{name}}';
+      toggle: '在这个服务端启用 {{name}}';
       remove: '删除 {{name}}';
       add: '添加 MCP';
       addConfirm: '添加';
@@ -4505,11 +4524,17 @@ export type Messages = {
   'cli:mcp.none': Record<string, never>;
   'cli:mcp.disabled': Record<string, never>;
   'cli:mcp.enabledState': Record<string, never>;
-  'cli:mcp.added': { name: Value };
-  'cli:mcp.updated': { name: Value };
+  'cli:mcp.added': { name: Value; scope: Value };
+  'cli:mcp.updated': { name: Value; scope: Value };
   'cli:mcp.removed': { name: Value };
   'cli:mcp.enabled': { name: Value };
   'cli:mcp.disabledDone': { name: Value };
+  'cli:mcp.enabledHere': { service: Value; name: Value };
+  'cli:mcp.disabledHere': { service: Value; name: Value };
+  'cli:mcp.scopeAll': Record<string, never>;
+  'cli:mcp.scopeHere': { service: Value };
+  'cli:mcp.scopeHereAndOthers': { count: number; service: Value };
+  'cli:mcp.scopeElsewhere': Record<string, never>;
   'cli:mcp.unknown': { name: Value };
   'cli:mcp.fieldType': Record<string, never>;
   'cli:mcp.fieldStatus': Record<string, never>;
@@ -4521,6 +4546,8 @@ export type Messages = {
   'cli:mcp.fieldFile': Record<string, never>;
   'cli:mcp.fieldError': Record<string, never>;
   'cli:mcp.fieldClaudeName': Record<string, never>;
+  'cli:mcp.fieldServices': Record<string, never>;
+  'cli:mcp.noServices': Record<string, never>;
   'cli:mcp.invalidName': { name: Value };
   'cli:mcp.unsupportedTransport': { transport: Value };
   'cli:mcp.tooMany': { limit: Value };
@@ -5530,11 +5557,18 @@ export type Messages = {
   'help:articles.mcp.blocks.code1.label': Record<string, never>;
   'help:articles.mcp.blocks.code1.text': Record<string, never>;
   'help:articles.mcp.blocks.p3': Record<string, never>;
+  'help:articles.mcp.blocks.servers': Record<string, never>;
+  'help:articles.mcp.blocks.p4': Record<string, never>;
+  'help:articles.mcp.blocks.list2.0': Record<string, never>;
+  'help:articles.mcp.blocks.list2.1': Record<string, never>;
+  'help:articles.mcp.blocks.list2.2': Record<string, never>;
+  'help:articles.mcp.blocks.list2.3': Record<string, never>;
   'help:articles.mcp.blocks.status': Record<string, never>;
   'help:articles.mcp.blocks.list1.0': Record<string, never>;
   'help:articles.mcp.blocks.list1.1': Record<string, never>;
   'help:articles.mcp.blocks.list1.2': Record<string, never>;
   'help:articles.mcp.blocks.list1.3': Record<string, never>;
+  'help:articles.mcp.blocks.list1.4': Record<string, never>;
   'help:articles.mcp.blocks.where': Record<string, never>;
   'help:articles.mcp.blocks.table1.head.0': Record<string, never>;
   'help:articles.mcp.blocks.table1.head.1': Record<string, never>;
@@ -7016,6 +7050,8 @@ export type Messages = {
   'settings:mcp.envKeys': { keys: Value };
   'settings:mcp.headerKeys': { keys: Value };
   'settings:mcp.inClaude': { name: Value };
+  'settings:mcp.allServices': Record<string, never>;
+  'settings:mcp.otherServices': { count: number };
   'settings:mcp.state.ready': Record<string, never>;
   'settings:mcp.state.readyTools': { count: number };
   'settings:mcp.state.connecting': Record<string, never>;

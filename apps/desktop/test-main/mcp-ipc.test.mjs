@@ -8,6 +8,9 @@ import { createMcpFailureTracker, createMcpIpc } from '../electron/mcp-ipc.mjs';
 import { mcpFile, saveMcpServer } from '../electron/mcp-config.mjs';
 import { McpHub } from '../electron/mcp-hub.mjs';
 
+// The service of the window the settings page is in.
+const SERVICE = 'wss://one.example.com/';
+
 function makeBase() {
   return mkdtempSync(join(tmpdir(), 'ccdt-mcp-ipc-'));
 }
@@ -32,19 +35,19 @@ test('createMcpIpc redacts every secret across load, save, previewJson, and impo
   const base = makeBase();
   const ipc = createMcpIpc({ base, notifyDebounceMs: 0 });
   try {
-    const savedStdio = ipc.save('notes', {
+    const savedStdio = ipc.save(SERVICE, 'notes', {
       type: 'stdio',
       command: 'node',
       args: ['server.js'],
       env: { API_TOKEN: 'secret-env-value-111' },
     });
-    const savedHttp = ipc.save('remote', {
+    const savedHttp = ipc.save(SERVICE, 'remote', {
       type: 'http',
       url: 'https://alice:secret-pass-222@mcp.example.com/v1?api_key=secret-query-333#secret-frag-444',
       headers: { Authorization: 'Bearer secret-header-555' },
     });
 
-    const loaded = ipc.load();
+    const loaded = ipc.load(SERVICE);
     assert.equal(loaded.file, mcpFile(base));
     assert.equal(loaded.servers.length, 2);
 
@@ -72,6 +75,7 @@ test('createMcpIpc redacts every secret across load, save, previewJson, and impo
     ]);
 
     const imported = ipc.importJson(
+      SERVICE,
       JSON.stringify({
         mcpServers: {
           docs: {
@@ -90,7 +94,7 @@ test('createMcpIpc redacts every secret across load, save, previewJson, and impo
       loaded,
       preview,
       imported,
-      ipc.load(),
+      ipc.load(SERVICE),
     ]);
     for (const secret of [
       'secret-env-value-111',
@@ -169,16 +173,16 @@ test('createMcpIpc overlays live hub statuses, sanitizes errors, and reacts to h
   });
 
   try {
-    ipc.save('ok', { type: 'stdio', command: 'node', args: ['ok.js'] });
-    ipc.save('broken', {
+    ipc.save(SERVICE, 'ok', { type: 'stdio', command: 'node', args: ['ok.js'] });
+    ipc.save(SERVICE, 'broken', {
       type: 'http',
       url: 'https://u:pass-leak@host.local/mcp?token=query-leak',
       headers: { Authorization: 'Bearer header-leak-secret' },
     });
-    ipc.save('off', { type: 'stdio', command: 'node', enabled: false });
+    ipc.save(SERVICE, 'off', { type: 'stdio', command: 'node', enabled: false });
 
     // Before a hub exists, enabled servers fall back to idle and disabled stay disabled.
-    const beforeHub = ipc.load();
+    const beforeHub = ipc.load(SERVICE);
     assert.equal(beforeHub.servers.find((s) => s.name === 'ok')?.state, 'idle');
     assert.equal(beforeHub.servers.find((s) => s.name === 'off')?.state, 'disabled');
 
@@ -188,7 +192,7 @@ test('createMcpIpc overlays live hub statuses, sanitizes errors, and reacts to h
     ipc.syncHub();
     assert.ok(changes > beforeAttachChanges);
 
-    const withHub = ipc.load();
+    const withHub = ipc.load(SERVICE);
     const ok = withHub.servers.find((s) => s.name === 'ok');
     const broken = withHub.servers.find((s) => s.name === 'broken');
     assert.equal(ok?.state, 'ready');
@@ -204,13 +208,13 @@ test('createMcpIpc overlays live hub statuses, sanitizes errors, and reacts to h
     assert.equal(changes, beforePush + 1);
 
     // Toggle and remove trigger hub.reload() and update state.
-    assert.equal(ipc.setEnabled('ok', false), true);
+    assert.equal(ipc.setOpen(SERVICE, 'ok', false), true);
     assert.equal(mockHub.reloads, 1);
-    assert.equal(ipc.load().servers.find((s) => s.name === 'ok')?.state, 'disabled');
+    assert.equal(ipc.load(SERVICE).servers.find((s) => s.name === 'ok')?.state, 'disabled');
     assert.equal(ipc.remove('broken'), true);
     assert.equal(mockHub.reloads, 2);
     assert.equal(
-      ipc.load().servers.some((s) => s.name === 'broken'),
+      ipc.load(SERVICE).servers.some((s) => s.name === 'broken'),
       false,
     );
 
@@ -246,22 +250,25 @@ test('createMcpIpc translates validation errors into localized desktop phrases i
   };
 
   try {
-    expectPhrase(() => ipc.save('bad__name', { command: 'node' }), 'desktop:mcp.invalidName');
     expectPhrase(
-      () => ipc.save('demo', { type: 'http', url: 'ftp://x' }),
+      () => ipc.save(SERVICE, 'bad__name', { command: 'node' }),
+      'desktop:mcp.invalidName',
+    );
+    expectPhrase(
+      () => ipc.save(SERVICE, 'demo', { type: 'http', url: 'ftp://x' }),
       'desktop:mcp.invalidUrl',
     );
     expectPhrase(
-      () => ipc.save('demo', { type: 'stdio', command: '' }),
+      () => ipc.save(SERVICE, 'demo', { type: 'stdio', command: '' }),
       'desktop:mcp.commandRequired',
     );
     expectPhrase(
-      () => ipc.save('demo', { type: 'stdio', command: 'node', env: { 'BAD=KEY': '1' } }),
+      () => ipc.save(SERVICE, 'demo', { type: 'stdio', command: 'node', env: { 'BAD=KEY': '1' } }),
       'desktop:mcp.invalidEnv',
     );
     expectPhrase(
       () =>
-        ipc.save('demo', {
+        ipc.save(SERVICE, 'demo', {
           type: 'http',
           url: 'http://127.0.0.1:3000/mcp',
           headers: { 'Bad Header': '1' },
@@ -269,12 +276,12 @@ test('createMcpIpc translates validation errors into localized desktop phrases i
       'desktop:mcp.invalidHeader',
     );
     expectPhrase(
-      () => ipc.save('demo', { type: 'ws', url: 'ws://127.0.0.1:9000' }),
+      () => ipc.save(SERVICE, 'demo', { type: 'ws', url: 'ws://127.0.0.1:9000' }),
       'desktop:mcp.unsupportedTransport',
     );
     expectPhrase(() => ipc.previewJson('{not-json'), 'desktop:mcp.invalidJson');
     expectPhrase(() => ipc.previewJson('{"command":"node"}'), 'desktop:mcp.jsonNeedName');
-    expectPhrase(() => ipc.importJson('{"mcpServers":{}}'), 'desktop:mcp.noServers');
+    expectPhrase(() => ipc.importJson(SERVICE, '{"mcpServers":{}}'), 'desktop:mcp.noServers');
   } finally {
     ipc.dispose();
     rmSync(base, { recursive: true, force: true });
@@ -296,13 +303,13 @@ test('createMcpIpc notifies on external mcp.json edits and syncs a real McpHub',
 
   try {
     // Load starts directory watch and hub subscription.
-    assert.deepEqual(ipc.load().servers, []);
+    assert.deepEqual(ipc.load(SERVICE).servers, []);
 
     // External edit (simulating `ccdt mcp add`) triggers reload and change notification.
     saveMcpServer(base, 'ext', { type: 'stdio', command: 'node', args: ['-v'] });
-    await waitFor(() => changes > 0 && ipc.load().servers.some((s) => s.name === 'ext'));
+    await waitFor(() => changes > 0 && ipc.load(SERVICE).servers.some((s) => s.name === 'ext'));
 
-    const snapshot = ipc.load();
+    const snapshot = ipc.load(SERVICE);
     assert.equal(snapshot.servers.length, 1);
     assert.equal(snapshot.servers[0].name, 'ext');
     assert.equal(snapshot.servers[0].state, 'idle');
@@ -474,6 +481,51 @@ test('two desktop MCP IPC controllers deduplicate notifications via shouldNotify
   } finally {
     ipc1.dispose();
     ipc2.dispose();
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('createMcpIpc opens what a window adds to its service alone and switches it per service', () => {
+  const base = makeBase();
+  const other = 'wss://two.example.com:8443/';
+  const third = 'wss://three.example.com/';
+  const ipc = createMcpIpc({
+    base,
+    notifyDebounceMs: 0,
+    knownServices: () => [SERVICE, other, third],
+  });
+  try {
+    // An entry from before scopes is open to every service.
+    saveMcpServer(base, 'legacy', { type: 'stdio', command: 'node' });
+    const added = ipc.save(SERVICE, 'mine', { type: 'stdio', command: 'node' });
+    assert.equal(added.enabled, true);
+    assert.equal(added.otherServices, 0);
+    ipc.importJson(SERVICE, JSON.stringify({ pasted: { url: 'https://mcp.example.com/' } }));
+
+    const here = (url) =>
+      Object.fromEntries(ipc.load(url).servers.map((item) => [item.name, item]));
+    assert.equal(here(SERVICE).legacy.allServices, true);
+    assert.equal(here(SERVICE).pasted.enabled, true);
+    assert.equal(here(other).mine.enabled, false);
+    assert.equal(here(other).mine.state, 'disabled');
+    assert.equal(here(other).mine.otherServices, 1);
+    assert.equal(here(other).legacy.enabled, true);
+
+    // Closed on one service, an entry open to all stays open to the other services this computer knows.
+    assert.equal(ipc.setOpen(other, 'legacy', false), true);
+    const onDisk = () => JSON.parse(readFileSync(mcpFile(base), 'utf8')).mcpServers;
+    assert.deepEqual(onDisk().legacy.services, [SERVICE, third]);
+    assert.equal(here(other).legacy.enabled, false);
+    assert.equal(here(SERVICE).legacy.otherServices, 1);
+
+    // Saving an entry again keeps where it is open.
+    ipc.save(other, 'mine', { type: 'stdio', command: 'node', args: ['v2'] });
+    assert.deepEqual(onDisk().mine.services, [SERVICE]);
+    assert.equal(ipc.setOpen(other, 'mine', true), true);
+    assert.deepEqual(onDisk().mine.services, [SERVICE, other]);
+    assert.equal(ipc.setOpen(SERVICE, 'missing', true), false);
+  } finally {
+    ipc.dispose();
     rmSync(base, { recursive: true, force: true });
   }
 });

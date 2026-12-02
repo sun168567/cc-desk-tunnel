@@ -13,7 +13,11 @@ export type McpState = 'idle' | 'connecting' | 'ready' | 'error' | 'disabled';
 export type McpServerItem = {
   name: string;
   transport: McpTransport;
+  // Whether this window's service may use it.
   enabled: boolean;
+  // Open to every service, or else to how many services besides this window's.
+  allServices?: boolean;
+  otherServices?: number;
   state: McpState;
   tools?: number;
   error?: string;
@@ -221,14 +225,15 @@ function parseHeaderLines(
 
 // Local MCP servers and live statuses from the main process, refreshed whenever the user, ccdt, or
 // an upstream changes state.
-function useLocalMcps() {
+// The entries as the service at `url` has them.
+function useLocalMcps(url: string) {
   const [kept, setKept] = useState<McpSnapshot | null>(null);
   useEffect(() => {
     const mcp = window.desktop?.mcp;
     if (!mcp) return;
     let live = true;
     const load = () =>
-      void mcp.load().then(
+      void mcp.load(url).then(
         (value) => live && setKept(value),
         () => {},
       );
@@ -238,15 +243,15 @@ function useLocalMcps() {
       live = false;
       stop();
     };
-  }, []);
+  }, [url]);
   return kept;
 }
 
 // Desktop settings page for MCP servers running on this computer: lists redacted entries with live
 // status from the resident McpHub, toggles, removal, and an Add modal for command, URL, or JSON.
-export default function McpSettings({ client }: { client: ProxyClient }) {
+export default function McpSettings({ client, url }: { client: ProxyClient; url: string }) {
   const t = useT();
-  const kept = useLocalMcps();
+  const kept = useLocalMcps(url);
   const devices = useSyncExternalStore(client.subscribe, () => client.getSnapshot().devices);
   const [selfDeviceId, setSelfDeviceId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -312,6 +317,13 @@ export default function McpSettings({ client }: { client: ProxyClient }) {
                     <span className="mcp-tag">{transportLabel(server.transport)}</span>
                   </strong>
                   {summary && <small className="mcp-target">{summary}</small>}
+                  {(server.allServices || !!server.otherServices) && (
+                    <small className="mcp-services">
+                      {server.allServices
+                        ? t('settings:mcp.allServices')
+                        : t('settings:mcp.otherServices', { count: server.otherServices ?? 0 })}
+                    </small>
+                  )}
                   {claudeName && (
                     <small className="mcp-claude-name">
                       {t('settings:mcp.inClaude', { name: claudeName })}
@@ -328,7 +340,7 @@ export default function McpSettings({ client }: { client: ProxyClient }) {
                   <Switch
                     label={t('settings:mcp.toggle', { name: server.name })}
                     checked={server.enabled}
-                    onChange={(on) => void run(() => mcp.setEnabled(server.name, on))}
+                    onChange={(on) => void run(() => mcp.setOpen(url, server.name, on))}
                   />
                   <IconButton
                     title={t('settings:mcp.remove', { name: server.name })}
@@ -354,12 +366,13 @@ export default function McpSettings({ client }: { client: ProxyClient }) {
           <code className="setting-path">{kept.file}</code>
         </p>
       )}
-      {adding && <AddMcpDialog close={() => setAdding(false)} />}
+      {adding && <AddMcpDialog service={url} close={() => setAdding(false)} />}
     </>
   );
 }
 
-function AddMcpDialog({ close }: { close: () => void }) {
+// What it adds is for `service`, the window's service, alone.
+function AddMcpDialog({ service, close }: { service: string; close: () => void }) {
   const t = useT();
   const [mode, setMode] = useState<AddMode>('stdio');
   const [busy, setBusy] = useState(false);
@@ -426,7 +439,7 @@ function AddMcpDialog({ close }: { close: () => void }) {
       const trimmedCwd = cwd.trim();
       setBusy(true);
       try {
-        await mcp.save(stdioName.trim(), {
+        await mcp.save(service, stdioName.trim(), {
           type: 'stdio',
           command: command.trim(),
           ...(args.length > 0 ? { args } : {}),
@@ -450,7 +463,7 @@ function AddMcpDialog({ close }: { close: () => void }) {
       }
       setBusy(true);
       try {
-        await mcp.save(urlName.trim(), {
+        await mcp.save(service, urlName.trim(), {
           type: urlTransport,
           url: url.trim(),
           ...(parsedHeaders.headers ? { headers: parsedHeaders.headers } : {}),
@@ -466,7 +479,7 @@ function AddMcpDialog({ close }: { close: () => void }) {
 
     setBusy(true);
     try {
-      await mcp.importJson(jsonText.trim(), jsonName.trim() || undefined);
+      await mcp.importJson(service, jsonText.trim(), jsonName.trim() || undefined);
       close();
     } catch (failure) {
       setError(message(failure));

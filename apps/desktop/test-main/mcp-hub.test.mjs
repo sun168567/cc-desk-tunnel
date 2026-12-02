@@ -28,7 +28,12 @@ import {
 } from '@modelcontextprotocol/sdk/types.js';
 import { build as viteBuild } from 'vite';
 import { WebSocket, WebSocketServer, createWebSocketStream } from 'ws';
-import { removeMcpServer, saveMcpServer, setMcpServerEnabled } from '../electron/mcp-config.mjs';
+import {
+  removeMcpServer,
+  saveMcpServer,
+  setMcpServerEnabled,
+  setMcpServerOpen,
+} from '../electron/mcp-config.mjs';
 import { acquireMcpHub, createMcpHub } from '../electron/mcp-hub.mjs';
 import { commandExists, decodeStderrBytes } from '../electron/mcp-upstream.mjs';
 import { openCarrier } from '../electron/tunnel-carrier.mjs';
@@ -73,7 +78,8 @@ function countTcpListeners() {
 // Bridges a test-only loopback port through a real WebSocket + HTTP/2 CONNECT carrier into
 // `hub.accept(stream)` so tests exercise the exact execution-channel transport while the hub
 // itself listens on zero ports.
-async function bridgeHubViaCarrier(t, hub) {
+// Streams reach the hub as those of the service at `service`, when one is given.
+async function bridgeHubViaCarrier(t, hub, service) {
   const wss = new WebSocketServer({ port: 0, host: '127.0.0.1' });
   await once(wss, 'listening');
   let h2Client;
@@ -89,7 +95,9 @@ async function bridgeHubViaCarrier(t, hub) {
   const carrier = openCarrier(
     { connectionId: randomUUID(), secret: 's'.repeat(43) },
     (authority) =>
-      authority === 'mcp.invalid:1' ? { accept: (stream) => hub.accept(stream) } : undefined,
+      authority === 'mcp.invalid:1'
+        ? { accept: (stream) => hub.accept(stream, service ? { service } : undefined) }
+        : undefined,
     async () => {
       const ws = new WebSocket(`ws://127.0.0.1:${wss.address().port}`);
       await once(ws, 'open');
@@ -140,6 +148,42 @@ async function bridgeHubViaCarrier(t, hub) {
     carrier,
   };
 }
+
+test('the hub offers and serves each service only the servers open to it, and runs none open to no service', async (t) => {
+  const base = makeDir(t);
+  const one = 'wss://one.example.com/';
+  const two = 'wss://two.example.com/';
+  const fixture = { type: 'stdio', command: process.execPath, args: [fixtureServerPath] };
+  saveMcpServer(base, 'mine', fixture, { service: one });
+  saveMcpServer(base, 'everyone', fixture);
+  saveMcpServer(base, 'nowhere', { ...fixture, services: [] });
+
+  const hub = createMcpHub(base, { eager: false, watch: false });
+  t.after(() => hub.close());
+  const names = (service) => hub.getOffer(service).map((item) => item.name);
+  assert.deepEqual(names(one), ['mine', 'everyone']);
+  assert.deepEqual(names(two), ['everyone']);
+  assert.deepEqual(names(), ['mine', 'everyone']);
+  assert.equal(hub.getStatuses().find((item) => item.name === 'nowhere')?.state, 'disabled');
+
+  const { baseUrl } = await bridgeHubViaCarrier(t, hub, two);
+  const refused = await fetch(`${baseUrl}/mcp/mine`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' }),
+  });
+  assert.equal(refused.status, 404);
+  await refused.body?.cancel();
+  const client = new ClientV2({ name: 'scope-client', version: '1.0.0' });
+  await client.connect(new HttpClientV2(new URL(`${baseUrl}/mcp/everyone`)));
+  assert.ok((await client.listTools()).tools.length > 0);
+  await client.close();
+
+  // Opened to the service later, the entry is there for it at once.
+  setMcpServerOpen(base, 'mine', two, true);
+  hub.reload();
+  assert.deepEqual(names(two), ['mine', 'everyone']);
+});
 
 // Starts a legacy 1.x Streamable HTTP MCP server for testing HTTP upstreams and 404 session-expiry recovery.
 async function startLegacyHttpUpstream(t) {

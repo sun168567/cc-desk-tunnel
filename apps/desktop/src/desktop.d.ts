@@ -161,8 +161,10 @@ declare global {
       // Local MCP servers on this computer (McpSettings.tsx), kept once per computer and shared with ccdt.
       // Only redacted configs and live hub statuses cross IPC; secrets never enter the renderer.
       mcp: {
-        load: () => Promise<import('./McpSettings.tsx').McpSnapshot>;
+        // Each call but the preview names the window's service, whose view of the entries it is.
+        load: (url: string) => Promise<import('./McpSettings.tsx').McpSnapshot>;
         save: (
+          url: string,
           name: string,
           server: import('./McpSettings.tsx').McpServerInput,
         ) => Promise<import('./McpSettings.tsx').McpServerItem>;
@@ -171,10 +173,11 @@ declare global {
           singleName?: string,
         ) => Promise<import('./McpSettings.tsx').McpJsonPreview>;
         importJson: (
+          url: string,
           text: string,
           singleName?: string,
         ) => Promise<import('./McpSettings.tsx').McpImportResult>;
-        setEnabled: (name: string, enabled: boolean) => Promise<boolean>;
+        setOpen: (url: string, name: string, open: boolean) => Promise<boolean>;
         remove: (name: string) => Promise<boolean>;
         onChanged: (callback: () => void) => () => void;
         onFailed?: (callback: (failure: { name: string; error?: string }) => void) => () => void;
