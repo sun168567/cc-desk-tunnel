@@ -80,6 +80,7 @@
     "question": "Claude has a question for you",
     "approval": "Waiting for approval",
     "taskFailed": "Task failed",
+    "mcpFailed": "MCP “{{name}}” failed",
     "failedBody": "{{title}}: {{error}}",
     "disconnected": "Connection lost",
     "scheduleNotSent": "Scheduled task not sent",

@@ -175,6 +175,13 @@
       "channel": "Encrypted channel",
       "reaches": "An address this computer reaches",
       "session": "Debug the sign-up page"
+    },
+    "mcp": {
+      "server": "Server",
+      "session": "Session on this computer",
+      "auto": "Attaches this computer’s MCPs automatically",
+      "channel": "Encrypted channel",
+      "hosted": "Hosted by the client; no port forward needed"
     }
   },
   "articles": {
@@ -527,21 +534,73 @@
           "text": "Claude can run commands on this computer anyway. Asking you makes every forward your decision and visible; remove the ones you no longer need."
         },
         "mcp": "Use an MCP server on this computer",
-        "p4": "An MCP server running over HTTP on this computer: forward its port, add it to Claude Code on the server, and new sessions can use its tools. `--scope user` makes it available to every session.",
-        "code2": {
-          "label": "On the server (port 8931 forwarded, for example)",
-          "text": "claude mcp add --scope user --transport http mytools http://127.0.0.1:8931/mcp"
-        },
-        "prompts2": {
+        "p4": "You don’t need port forwarding for MCP servers on this computer—use [MCP on your computer](#mcp) instead (supports stdio, HTTP and SSE, taking effect right away)."
+      }
+    },
+    "mcp": {
+      "title": "MCP on your computer",
+      "lead": "Let Claude on the server use MCP tools on your computer—browsers, design tools, local databases and more; each session automatically gets the MCP servers on its own computer.",
+      "words": "MCP local tools stdio HTTP SSE Playwright browser Figma database ccdt mcp mcp.json port forwarding security software",
+      "blocks": {
+        "p1": "The desktop client or [ccdt online](#always-online) hosts your configured MCP servers right on the computer and bridges them to Claude on the server over the existing encrypted channel; multiple desktop windows and `ccdt` on the same computer automatically share one set of MCP processes instead of starting duplicates. Both chat sessions and [ccdt](#ccdt) terminals use them without changing the server’s global Claude Code config.",
+        "add": "Add in settings",
+        "steps1": [
+          {
+            "title": "Open MCP in settings",
+            "text": "The desktop client opens “MCP (this computer)”; a browser or phone opens the read-only “Computer MCPs” view.",
+            "action": "Open MCP settings"
+          },
+          {
+            "title": "Add a server",
+            "text": "Choose Command (stdio), URL (HTTP / SSE), or Paste JSON (`{ \"mcpServers\": … }` or a single server). Env vars and headers support `${VAR}` and stay on this computer."
+          },
+          {
+            "title": "Active right away",
+            "text": "It starts as soon as you save and shows Connected with its tool count. Chat sessions pick it up on the next turn without restarting."
+          }
+        ],
+        "claude": "Ask Claude to add one",
+        "p2": "You can also just tell Claude: it runs `ccdt mcp add` on the session’s computer for you, and changes take effect immediately.",
+        "prompts1": {
           "items": [
             {
-              "text": "An MCP server on my computer listens on port 8931 at /mcp. Forward it to the server and add it to Claude Code."
+              "text": "Add a Playwright MCP on this computer so you can control my local browser"
+            },
+            {
+              "text": "Figma’s MCP is running on port 3845 here (http://127.0.0.1:3845/mcp)—add it for me"
             }
           ]
         },
-        "note2": {
-          "title": "Coming: dedicated MCP support",
-          "text": "For now only MCP servers that speak HTTP work; ones started as a command (stdio) don’t yet. A later version will manage this computer’s MCP servers right in the client, with no forward or setup of your own."
+        "ccdt": "Manage from a terminal",
+        "code1": {
+          "label": "Command and URL examples",
+          "text": "ccdt mcp add playwright -- npx -y @playwright/mcp@latest\nccdt mcp add -t http figma http://127.0.0.1:3845/mcp\nccdt mcp list"
+        },
+        "p3": "The syntax mirrors `claude mcp`: `add-json` adds from JSON, `enable` / `disable` toggles, `remove` deletes and `get` inspects (with secrets redacted). Headless machines work the same way with [ccdt online](#always-online).",
+        "status": "Status and troubleshooting",
+        "list1": [
+          "**Available only while that computer is online**: MCP servers run on the session’s own computer; tools are unavailable while it is offline and recover once it reconnects.",
+          "**Check notifications and settings if one fails**: when an MCP on this computer fails to start or drops out, the desktop client notifies you—click it to open settings and see the reason; the chat also posts a short notice.",
+          "**Read-only on browser and phone**: “Computer MCPs” shows each online computer’s status; add or edit servers in that computer’s desktop client, with `ccdt mcp`, or by asking Claude.",
+          "**Security software**: the client and `ccdt` host upstream processes directly and open no listening port on the computer. If antivirus or a firewall blocks an MCP command, check its protection history; on a work computer, ask your IT first."
+        ],
+        "where": "On your computer vs. on the server",
+        "table1": {
+          "head": ["Where", "Best for"],
+          "rows": [
+            [
+              "**On your computer** (here)",
+              "Browser automation, design tools, local apps, intranet services only this computer reaches, or tools needing local secrets."
+            ],
+            [
+              "**On the server** (`claude mcp add`)",
+              "Public APIs, Linux CLI tools, and services background sessions still need while your computer is off."
+            ]
+          ]
+        },
+        "note1": {
+          "title": "How this differs from port forwarding",
+          "text": "Local MCP servers **don’t** need [port forwarding](#forwards) and work even when port forwarding is off—just add them here. Use [port forwarding](#forwards) only when other programs on the server (such as `curl` or a database client) need a TCP port on this computer."
         }
       }
     },

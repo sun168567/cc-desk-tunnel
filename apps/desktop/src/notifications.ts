@@ -11,14 +11,16 @@ export type Notice = {
   title: string;
   body: string;
   sessionId?: string;
+  settingsSection?: 'mcp';
   at: number;
   read: boolean;
 };
 export type Notifications = {
   notices: Notice[];
   unread: number;
-  // Reports something that happened outside the session list: a lost connection, a task that was not sent.
-  push: (notice: Pick<Notice, 'kind' | 'title' | 'body' | 'sessionId'>) => void;
+  // Reports something that happened outside the session list: a lost connection, a task that was not sent,
+  // or a local MCP failure on this computer.
+  push: (notice: Pick<Notice, 'kind' | 'title' | 'body' | 'sessionId' | 'settingsSection'>) => void;
   markRead: () => void;
   clear: () => void;
   // Mutes a session in every window and for the service's plugins, or lets it be heard again.
@@ -102,6 +104,7 @@ export function useNotifications(client: ProxyClient, viewing: () => string | nu
           title: notice.title,
           body: notice.body,
           sessionId: notice.sessionId ?? null,
+          ...(notice.settingsSection ? { settingsSection: notice.settingsSection } : {}),
           silent: !prefs.sound,
           attention: notice.kind === 'approval' || notice.kind === 'question',
         });

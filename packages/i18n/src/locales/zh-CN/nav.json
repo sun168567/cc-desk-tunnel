@@ -78,6 +78,7 @@
     "question": "Claude 有问题要问你",
     "approval": "等待审批",
     "taskFailed": "任务失败",
+    "mcpFailed": "MCP「{{name}}」连接失败",
     "failedBody": "{{title}}：{{error}}",
     "disconnected": "连接中断",
     "scheduleNotSent": "定时任务未发出",

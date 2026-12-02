@@ -19,9 +19,11 @@ const names = {
 export default function NoticeBell({
   notifications,
   open: openSession,
+  openSettings,
 }: {
   notifications: Notifications;
   open: (sessionId: string) => void;
+  openSettings?: (section: 'mcp') => void;
 }) {
   const t = useT();
   const [open, setOpen] = useState(false);
@@ -72,10 +74,11 @@ export default function NoticeBell({
               <button
                 type="button"
                 className={`notice ${notice.kind}`}
-                disabled={!notice.sessionId}
+                disabled={!notice.sessionId && !notice.settingsSection}
                 onClick={() => {
                   setOpen(false);
-                  openSession(notice.sessionId!);
+                  if (notice.settingsSection) openSettings?.(notice.settingsSection);
+                  else if (notice.sessionId) openSession(notice.sessionId);
                 }}
               >
                 <span>

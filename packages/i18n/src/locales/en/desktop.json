@@ -87,6 +87,25 @@
     "portUsed": "Server port {{port}} already has a forward.",
     "tooMany": "At most {{count}} forwards per service."
   },
+  "mcp": {
+    "invalidName": "Use letters, digits, _ or -, starting with a letter or digit, no __, max {{max}} chars.",
+    "tooMany": "At most {{count}} MCP servers can be configured.",
+    "unsupportedTransport": "Transport {{transport}} isn’t supported (use stdio, http or sse).",
+    "invalidJson": "Invalid JSON.",
+    "noServers": "No valid MCP servers found in the JSON.",
+    "invalidUrl": "Enter a valid http(s) URL.",
+    "commandRequired": "Enter a command.",
+    "invalidHeader": "Invalid header: one “Name: Value” per line.",
+    "invalidEnv": "Invalid env: one KEY=VALUE per line.",
+    "jsonNeedName": "Add a name for a single server, or use { \"mcpServers\": … }.",
+    "invalidConfig": "Invalid MCP configuration; check the fields.",
+    "commandNotFound": "Command not found: {{command}}",
+    "cwdNotFound": "Working directory not found: {{cwd}}",
+    "exitedWithCode": "Process exited during startup (code {{code}})",
+    "exitedEarly": "Process exited during startup",
+    "connectTimeout": "Timed out waiting for MCP initialization",
+    "disconnected": "Disconnected"
+  },
   "connect": {
     "lines": "{{what}}\n{{check}}",
     "via": "\nThis connection went through the system proxy {{proxy}}; make sure the proxy works too.",

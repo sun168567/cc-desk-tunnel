@@ -158,6 +158,27 @@ declare global {
         remove: (url: string, id: string) => Promise<boolean>;
         onChanged: (callback: () => void) => () => void;
       };
+      // Local MCP servers on this computer (McpSettings.tsx), kept once per computer and shared with ccdt.
+      // Only redacted configs and live hub statuses cross IPC; secrets never enter the renderer.
+      mcp: {
+        load: () => Promise<import('./McpSettings.tsx').McpSnapshot>;
+        save: (
+          name: string,
+          server: import('./McpSettings.tsx').McpServerInput,
+        ) => Promise<import('./McpSettings.tsx').McpServerItem>;
+        previewJson: (
+          text: string,
+          singleName?: string,
+        ) => Promise<import('./McpSettings.tsx').McpJsonPreview>;
+        importJson: (
+          text: string,
+          singleName?: string,
+        ) => Promise<import('./McpSettings.tsx').McpImportResult>;
+        setEnabled: (name: string, enabled: boolean) => Promise<boolean>;
+        remove: (name: string) => Promise<boolean>;
+        onChanged: (callback: () => void) => () => void;
+        onFailed?: (callback: (failure: { name: string; error?: string }) => void) => () => void;
+      };
       windowSettings: () => Promise<{ closeToTray: boolean }>;
       setWindowSettings: (values: { closeToTray: boolean }) => Promise<void>;
       // A system notification, shown unless the window is in front (`always` shows it regardless). `attention`
@@ -166,11 +187,14 @@ declare global {
         title: string;
         body: string;
         sessionId: string | null;
+        settingsSection?: string | null;
         silent: boolean;
         always?: boolean;
         attention?: boolean;
       }) => Promise<void>;
-      onNotifyClicked: (callback: (sessionId: string | null) => void) => () => void;
+      onNotifyClicked: (
+        callback: (sessionId: string | null, settingsSection?: string | null) => void,
+      ) => () => void;
       // 1 and -1 step the interface size, 0 restores it.
       zoom: (direction: number) => void;
       quit: () => Promise<void>;

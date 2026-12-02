@@ -6,6 +6,7 @@ import { languageChoices, languageNames } from '@cc-desk-tunnel/i18n';
 import {
   ArrowLeft,
   Bell,
+  Blocks,
   Cable,
   FileText,
   Globe,
@@ -45,6 +46,7 @@ import { useShared } from './shared.ts';
 import type { Account } from './shared.ts';
 import ShellSettings from './ShellSettings.tsx';
 import ForwardSettings from './ForwardSettings.tsx';
+import McpSettings, { DeviceMcpSettings } from './McpSettings.tsx';
 import ShortcutSettings from './ShortcutSettings.tsx';
 import HelpLink from './HelpLink.tsx';
 import { IconButton, Page, PageHelp, Row, SettingsHeading, Switch } from './ui.tsx';
@@ -55,6 +57,7 @@ export type Section =
   | 'appearance'
   | 'connection'
   | 'forwards'
+  | 'mcp'
   | 'notifications'
   | 'shortcuts'
   | 'context'
@@ -75,6 +78,7 @@ export const sections: { id: Section; group: Group; icon: typeof Bell }[] = [
   { id: 'appearance', group: 'local', icon: Palette },
   { id: 'connection', group: 'local', icon: Cable },
   { id: 'forwards', group: 'local', icon: Waypoints },
+  { id: 'mcp', group: 'local', icon: Blocks },
   { id: 'notifications', group: 'local', icon: Bell },
   { id: 'shortcuts', group: 'local', icon: Keyboard },
   { id: 'context', group: 'server', icon: Hourglass },
@@ -87,13 +91,18 @@ export const sections: { id: Section; group: Group; icon: typeof Bell }[] = [
   { id: 'install', group: 'other', icon: Smartphone },
   { id: 'about', group: 'other', icon: Info },
 ];
-export const sectionName = (t: T, id: Section) => t(`settings:section.${id}.name`);
+const groupOrder: Record<Group, number> = { local: 0, server: 1, claude: 2, other: 3 };
+export const sectionName = (t: T, id: Section, browser = false) =>
+  browser && id === 'mcp'
+    ? t('settings:section.mcpBrowser.name')
+    : t(`settings:section.${id}.name`);
 const sectionWords = (t: T, id: Section) => t(`settings:section.${id}.words`);
 // The heading of the settings guide (help-content.ts) that tells about a page.
 // The help each settings page's "?" opens: the article on what its settings are for.
 const pageHelp: Partial<Record<Section, string>> = {
   connection: 'execution#waits',
   forwards: 'forwards',
+  mcp: 'mcp',
   notifications: 'background',
   shortcuts: 'conversation',
   context: 'context',
@@ -1134,10 +1143,20 @@ export default function SettingsPage({
   const shown = sections
     .map((item) => {
       const usage = browser && item.id === 'account';
+      const browserMcp = browser && item.id === 'mcp';
       return {
         ...item,
-        name: usage ? t('settings:section.usage.name') : sectionName(t, item.id),
-        words: usage ? t('settings:section.usage.words') : sectionWords(t, item.id),
+        group: browserMcp ? ('server' as Group) : item.group,
+        name: usage
+          ? t('settings:section.usage.name')
+          : browserMcp
+            ? t('settings:section.mcpBrowser.name')
+            : sectionName(t, item.id),
+        words: usage
+          ? t('settings:section.usage.words')
+          : browserMcp
+            ? t('settings:section.mcpBrowser.words')
+            : sectionWords(t, item.id),
       };
     })
     .filter(
@@ -1145,6 +1164,7 @@ export default function SettingsPage({
         (!back || item.group === 'local') &&
         (item.id !== 'connection' || window.desktop) &&
         (item.id !== 'forwards' || (!!window.desktop?.forwards && native && !back)) &&
+        (item.id !== 'mcp' || ((!!window.desktop?.mcp || !!browser) && native && !back)) &&
         (item.id !== 'install' ||
           (browser && /Android.*Mobile|iPhone|iPod/i.test(navigator.userAgent))) &&
         (!browser || !['context', 'claude', 'instructions'].includes(item.id)) &&
@@ -1153,7 +1173,17 @@ export default function SettingsPage({
         (item.id !== 'shell' || (native && !browser && !!here && platformOf(here) === 'win32')) &&
         (item.id !== 'web' || native || browser) &&
         `${item.name} ${item.words}`.toLowerCase().includes(term),
-    );
+    )
+    .sort((a, b) => {
+      const byGroup = groupOrder[a.group] - groupOrder[b.group];
+      if (byGroup !== 0) return byGroup;
+      // In browser/mobile mode the read-only MCP view lives at the end of the server group.
+      if (browser && a.group === 'server') {
+        if (a.id === 'mcp') return 1;
+        if (b.id === 'mcp') return -1;
+      }
+      return 0;
+    });
   return (
     <>
       <aside className="sidebar">
@@ -1255,6 +1285,16 @@ export default function SettingsPage({
             <Page title={sectionName(t, 'forwards')} intro={t('settings:forwards.scope')}>
               <ForwardSettings client={client} url={form.url} />
             </Page>
+          ) : section === 'mcp' ? (
+            browser ? (
+              <Page title={sectionName(t, 'mcp', true)} intro={t('settings:mcp.readonlyScope')}>
+                <DeviceMcpSettings client={client} />
+              </Page>
+            ) : (
+              <Page title={sectionName(t, 'mcp')} intro={t('settings:mcp.scope')}>
+                <McpSettings client={client} />
+              </Page>
+            )
           ) : section === 'notifications' ? (
             <Notices client={client} plugins={plugins} browser={browser} server={!back} go={go} />
           ) : section === 'shortcuts' ? (

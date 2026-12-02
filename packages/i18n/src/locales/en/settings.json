@@ -224,6 +224,14 @@
       "name": "Port forwarding",
       "words": "forward port tunnel local service dev server database SSH Claude access loopback"
     },
+    "mcp": {
+      "name": "MCP (this computer)",
+      "words": "MCP tools stdio HTTP SSE local Playwright browser server ccdt"
+    },
+    "mcpBrowser": {
+      "name": "Computer MCPs",
+      "words": "MCP tools computers status local read-only ccdt"
+    },
     "notifications": {
       "name": "Notifications",
       "words": "alert done failed approval question scheduled task connection sound mute push plugin phone computer device quiet"
@@ -312,6 +320,62 @@
       "decline": "Decline",
       "accept": "Allow"
     }
+  },
+  "mcp": {
+    "scope": "Kept on this computer and shared with ccdt; available on every service.",
+    "intro": "Changes take effect right away. You can also manage them with ccdt mcp or ask Claude to add one.",
+    "list": "Configured MCP servers",
+    "empty": "No MCP servers yet.",
+    "configFile": "Config file",
+    "envKeys": "Env: {{keys}}",
+    "headerKeys": "Headers: {{keys}}",
+    "inClaude": "In Claude: {{name}}",
+    "state": {
+      "ready": "Connected",
+      "readyTools_one": "Connected · {{count}} tool",
+      "readyTools_other": "Connected · {{count}} tools",
+      "connecting": "Connecting",
+      "idle": "Not started",
+      "error": "Failed",
+      "disabled": "Disabled"
+    },
+    "toggle": "Enable {{name}}",
+    "remove": "Remove {{name}}",
+    "add": "Add MCP",
+    "addConfirm": "Add",
+    "mode": {
+      "label": "Add method",
+      "stdio": "Command",
+      "url": "URL",
+      "json": "Paste JSON"
+    },
+    "name": "Name",
+    "nameDetail": "Letters, digits, _ or -, starting with a letter or digit, no __, max 48 chars.",
+    "command": "Command",
+    "args": "Arguments (optional)",
+    "cwd": "Working directory (optional)",
+    "env": "Environment variables (optional)",
+    "envDetail": "One KEY=VALUE per line; ${VAR} works.",
+    "transport": "Transport",
+    "url": "URL",
+    "headers": "Headers (optional)",
+    "headersDetail": "One Name: Value per line; ${VAR} works.",
+    "json": "JSON configuration",
+    "jsonDetail": "{ \"mcpServers\": … } or a single server.",
+    "jsonName": "Name (only for a single server object)",
+    "jsonPreview": "Will add or update",
+    "jsonSkipped": "Skipped",
+    "skip": {
+      "INVALID_NAME": "Invalid name",
+      "UNSUPPORTED_TRANSPORT": "Unsupported transport",
+      "INVALID_CONFIG": "Invalid configuration"
+    },
+    "badEnvLine": "Environment variable on line {{line}} must be KEY=VALUE.",
+    "badHeaderLine": "Header on line {{line}} must be Name: Value.",
+    "readonlyScope": "Local MCP servers reported by online computers (read-only).",
+    "readonlyIntro": "Manage them in that computer’s desktop client or with ccdt mcp, or ask Claude to add one.",
+    "noComputers": "No computers are online right now.",
+    "deviceEmpty": "No MCP servers configured."
   },
   "notify": {
     "done": {
