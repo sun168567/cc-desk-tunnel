@@ -65,7 +65,11 @@ export function useDrafts() {
     };
   }, [change, flush]);
   const setDraft = useCallback(
-    (sessionId: string, text: string) => change((current) => ({ ...current, [sessionId]: text })),
+    (sessionId: string, text: string | ((current: string) => string)) =>
+      change((current) => ({
+        ...current,
+        [sessionId]: typeof text === 'string' ? text : text(current[sessionId] ?? ''),
+      })),
     [change],
   );
   return [drafts, setDraft] as const;
