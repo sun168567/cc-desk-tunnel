@@ -67,6 +67,7 @@ export default function Sidebar({
   refreshing,
   notifications,
   select,
+  openSettingsSection,
   newSession,
   addProject,
   createInProject,
@@ -97,6 +98,7 @@ export default function Sidebar({
 
   notifications: Notifications;
   select: (sessionId: string) => void;
+  openSettingsSection?: (section: 'mcp') => void;
   newSession: () => void;
   addProject: () => void;
   createInProject: (path: string) => void;
@@ -338,7 +340,11 @@ export default function Sidebar({
     <aside className="sidebar" ref={aside}>
       <div className="sidebar-brand">
         <span className="brand">CC Desk Tunnel</span>
-        <NoticeBell notifications={notifications} open={select} />
+        <NoticeBell
+          notifications={notifications}
+          open={select}
+          openSettings={openSettingsSection}
+        />
         <IconButton
           title={searching ? t('nav:closeSearch') : t('nav:search')}
           onClick={() => {

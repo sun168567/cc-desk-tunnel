@@ -134,7 +134,8 @@
     "lostTranscript": "part of the session record (when the session goes on, Claude may not see this conversation)",
     "lostConfig": "changes to its own configuration (~/.claude.json)",
     "terminalCommand": "Ran {{command}} in the terminal",
-    "terminalCommandOutput": "Ran {{command}} in the terminal: {{output}}"
+    "terminalCommandOutput": "Ran {{command}} in the terminal: {{output}}",
+    "mcpFailed": "MCP on this session's computer didn't connect: {{names, series}}."
   },
   "update": {
     "untracked": "This service does not track versions.",

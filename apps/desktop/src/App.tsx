@@ -1132,7 +1132,35 @@ export function App({
   const notifications = useNotifications(client, () =>
     place.page === 'chat' ? client.state.selectedId : null,
   );
-  useEffect(() => window.desktop?.onNotifyClicked((sessionId) => sessionId && show(sessionId)));
+  const placeRef = useRef(place);
+  placeRef.current = place;
+  useEffect(() =>
+    window.desktop?.onNotifyClicked((sessionId, settingsSection) => {
+      if (settingsSection === 'mcp') {
+        open('settings', 'mcp');
+        return;
+      }
+      if (sessionId) show(sessionId);
+    }),
+  );
+  useEffect(
+    () =>
+      window.desktop?.mcp?.onFailed?.(({ name, error }) => {
+        const viewingMcp =
+          placeRef.current.page === 'settings' &&
+          placeRef.current.section === 'mcp' &&
+          document.hasFocus() &&
+          document.visibilityState !== 'hidden';
+        if (viewingMcp) return;
+        notifications.push({
+          kind: 'failed',
+          title: t('nav:notice.mcpFailed', { name }),
+          body: error || t('settings:mcp.state.error'),
+          settingsSection: 'mcp',
+        });
+      }),
+    [notifications.push, t],
+  );
   const schedules = useSchedules(
     async (task, due) => {
       const { status, sessions, selectedId, device } = client.state;
@@ -1971,7 +1999,7 @@ export function App({
                   ? t('nav:bar.settings')
                   : inBrowser && place.section === 'account'
                     ? t('nav:title.usage')
-                    : sectionName(t, place.section)
+                    : sectionName(t, place.section, inBrowser)
         }
         back={
           !inBrowser && narrow() && place.page === 'settings'
@@ -2101,6 +2129,7 @@ export function App({
             refreshing={refreshing}
             notifications={notifications}
             select={show}
+            openSettingsSection={(section) => open('settings', section)}
             newSession={() => {
               void newSession();
             }}

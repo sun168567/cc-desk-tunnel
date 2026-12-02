@@ -222,6 +222,14 @@
       "name": "端口转发",
       "words": "转发 端口 隧道 本机服务 开发服务器 数据库 SSH Claude 访问 回环"
     },
+    "mcp": {
+      "name": "MCP（这台电脑）",
+      "words": "MCP 工具 stdio HTTP SSE 本地 Playwright 浏览器 服务器 ccdt"
+    },
+    "mcpBrowser": {
+      "name": "各电脑 MCP",
+      "words": "MCP 工具 各台电脑 状态 本地 只读 ccdt"
+    },
     "notifications": {
       "name": "通知",
       "words": "提醒 完成 失败 审批 提问 定时任务 连接 提示音 免打扰 推送 插件 手机 电脑 设备 不提醒"
@@ -310,6 +318,61 @@
       "decline": "拒绝",
       "accept": "同意"
     }
+  },
+  "mcp": {
+    "scope": "保存在这台电脑，桌面客户端与 ccdt 共用，所有服务端都能用。",
+    "intro": "改动立即生效。也可以用 ccdt mcp 管理，或让 Claude 代为添加。",
+    "list": "已配置的 MCP",
+    "empty": "还没有配置 MCP。",
+    "configFile": "配置文件",
+    "envKeys": "环境变量：{{keys}}",
+    "headerKeys": "请求头：{{keys}}",
+    "inClaude": "在 Claude 里：{{name}}",
+    "state": {
+      "ready": "已连接",
+      "readyTools_other": "已连接 · {{count}} 个工具",
+      "connecting": "连接中",
+      "idle": "未启动",
+      "error": "连接失败",
+      "disabled": "已停用"
+    },
+    "toggle": "启用 {{name}}",
+    "remove": "删除 {{name}}",
+    "add": "添加 MCP",
+    "addConfirm": "添加",
+    "mode": {
+      "label": "添加方式",
+      "stdio": "命令",
+      "url": "网址",
+      "json": "粘贴 JSON"
+    },
+    "name": "名称",
+    "nameDetail": "字母、数字、_ 或 -，以字母或数字开头，不含 __，最多 48 字符。",
+    "command": "命令",
+    "args": "参数（可选）",
+    "cwd": "工作目录（可选）",
+    "env": "环境变量（可选）",
+    "envDetail": "每行一条 KEY=VALUE，可用 ${VAR}。",
+    "transport": "协议",
+    "url": "地址",
+    "headers": "请求头（可选）",
+    "headersDetail": "每行一条 名称: 值，可用 ${VAR}。",
+    "json": "JSON 配置",
+    "jsonDetail": "{ \"mcpServers\": … } 或单条定义。",
+    "jsonName": "名称（仅粘贴单条定义时填写）",
+    "jsonPreview": "将添加或更新",
+    "jsonSkipped": "已跳过",
+    "skip": {
+      "INVALID_NAME": "名称无效",
+      "UNSUPPORTED_TRANSPORT": "不支持的传输类型",
+      "INVALID_CONFIG": "配置无效"
+    },
+    "badEnvLine": "环境变量第 {{line}} 行格式有误，请按 KEY=VALUE 填写。",
+    "badHeaderLine": "请求头第 {{line}} 行格式有误，请按“名称: 值”填写。",
+    "readonlyScope": "各在线电脑上报的本地 MCP（只读）。",
+    "readonlyIntro": "在对应电脑的桌面客户端或用 ccdt mcp 管理，也可以让 Claude 代为添加。",
+    "noComputers": "当前没有在线的电脑。",
+    "deviceEmpty": "未配置 MCP。"
   },
   "notify": {
     "done": {

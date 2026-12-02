@@ -13,8 +13,10 @@ import { discard, protect, revealLater } from './secret.mjs';
 import { bundled, desktop, releasePage, version } from './runtime.mjs';
 import { relay } from './terminal.mjs';
 import { offeredFor, watchForwards } from '../../desktop/electron/forward-rules.mjs';
+import { acquireMcpHub } from '../../desktop/electron/mcp-hub.mjs';
 import { desktopCarries, markOnline, onlineAt, stayOnline } from './online.mjs';
 import { forwardCommand } from './forward.mjs';
+import { mcpCommand } from './mcp.mjs';
 import { FIRST_UPGRADABLE, download, install } from './upgrade.mjs';
 import { EXIT } from './agent.mjs';
 import { serveAcp } from './acp.mjs';
@@ -203,7 +205,14 @@ const carriedHere = (config, url) =>
 // A service connected to becomes the one used when none is named. The connection opens an execution channel for
 // Claude's commands as `tunnel` says, or a function of the service's address says; by default it does unless
 // another program of this computer carries them already (`carriedHere`).
-async function signIn(config, values, quiet = false, tunnel = undefined, forwards = undefined) {
+async function signIn(
+  config,
+  values,
+  quiet = false,
+  tunnel = undefined,
+  forwards = undefined,
+  mcp = { base: config.paths.desktop, eager: false },
+) {
   const server = await target(config, values);
   const token = credentials(server);
   if (!quiet) say(dim(t('cli:server.connecting', { name: called(server, config.names()) })));
@@ -213,6 +222,7 @@ async function signIn(config, values, quiet = false, tunnel = undefined, forward
     deviceId: config.device(),
     waits: config.waits,
     forwards: forwards && (() => forwards(server.url)),
+    mcp,
     tunnel:
       typeof tunnel === 'function'
         ? tunnel(server.url)
@@ -850,6 +860,21 @@ async function commandFor(context, values, command, rest) {
 export async function main(argv) {
   const config = new Config();
   useLanguage(config.language);
+  // `ccdt mcp` parses its own flags (such as `-t`, `-e`, `-H`, `--cwd` and anything after `--`) so
+  // upstream command arguments like `npx -y` are never swallowed by top-level `parseArgs`.
+  if (argv[0] === 'mcp') {
+    try {
+      return await mcpCommand(config.paths.desktop, argv.slice(1), {
+        say,
+        out: (text) => process.stdout.write(text),
+        input: process.stdin,
+        serverUrl: config.server()?.url,
+      });
+    } catch (error) {
+      say(failureText(error));
+      return error.exit ?? 1;
+    }
+  }
   let parsed;
   try {
     parsed = parseArgs({
@@ -908,6 +933,13 @@ export async function main(argv) {
         out: (text) => process.stdout.write(text),
         input: process.stdin,
       });
+    if (command === 'mcp')
+      return await mcpCommand(config.paths.desktop, rest, {
+        say,
+        out: (text) => process.stdout.write(text),
+        input: process.stdin,
+        serverUrl: config.server()?.url,
+      });
     if (command === 'online') {
       let ended;
       const stop = new Promise((resolve) => (ended = resolve));
@@ -917,22 +949,54 @@ export async function main(argv) {
       // and offers them again when they change.
       let latest;
       const unwatch = watchForwards(config.paths.desktop, () => latest?.bridge.offerForwards());
-      const code = await stayOnline({
-        // The desktop client comes first: while it carries this computer's commands, this one opens no channel.
-        connect: async (again, own) =>
-          (latest = await signIn(
-            config,
-            values,
-            again,
-            own || ((url) => !desktopCarries(config.paths.desktop, url)),
-            (url) => offeredFor(config.paths.desktop, url),
-          )),
-        say,
-        stop,
-        mark: (on) => markOnline(onlinePath(config), config.current)(on),
-        watch: shared,
-      });
-      unwatch();
+      // Resident MCP hub owned by `ccdt online` for its entire run (borrowed by each bridge so reconnects never
+      // tear down stateful upstreams).
+      let mcpLease = null;
+      let stoppingMcp = false;
+      const ensureMcpHub = () => {
+        if (stoppingMcp) return undefined;
+        if (!mcpLease)
+          mcpLease = acquireMcpHub(config.paths.desktop, {
+            eager: true,
+            log: (message) => {
+              log(`[mcp-hub] ${message}`);
+              console.warn(`[mcp-hub] ${message}`);
+            },
+          });
+        return mcpLease.hub;
+      };
+      const releaseMcpHub = async () => {
+        const lease = mcpLease;
+        mcpLease = null;
+        await lease?.release();
+      };
+      let code;
+      try {
+        code = await stayOnline({
+          // The desktop client comes first: while it carries this computer's commands, this one opens no channel.
+          connect: async (again, own) => {
+            const service = await signIn(
+              config,
+              values,
+              again,
+              own || ((url) => !desktopCarries(config.paths.desktop, url)),
+              (url) => offeredFor(config.paths.desktop, url),
+              { base: config.paths.desktop, getHub: ensureMcpHub },
+            );
+            // If desktop resumed carrying the channel while reconnecting, release our hub to avoid duplicate upstreams.
+            if (service.tunnel === false) await releaseMcpHub();
+            return (latest = service);
+          },
+          say,
+          stop,
+          mark: (on) => markOnline(onlinePath(config), config.current)(on),
+          watch: shared,
+        });
+      } finally {
+        stoppingMcp = true;
+        unwatch();
+        await releaseMcpHub();
+      }
       process.exit(code);
     }
     if (command === 'acp') {

@@ -144,7 +144,7 @@ export default function WebGate() {
             )}
             {!session.totpEnabled && <p className="muted">{t('connection:web.totpAdvice')}</p>}
             {error && (
-              <p className="error" role="alert">
+              <p className="error-text" role="alert">
                 {error}
               </p>
             )}

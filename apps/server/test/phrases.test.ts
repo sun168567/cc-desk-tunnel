@@ -99,6 +99,10 @@ const said: [ReturnType<typeof phrase>, string][] = [
     `在终端里执行了 ${'/model'}${`：${'Set model'}`}`,
   ],
   [
+    phrase('service:notice.mcpFailed', { names: ['figma', 'playwright'] }),
+    '会话所在电脑的 MCP 没连上：figma、playwright。',
+  ],
+  [
     phrase('service:update.held', {
       reasons: [
         phrase('service:update.running', { titles: ['甲'], count: 1 }),

@@ -1,5 +1,6 @@
 import {
   BellRing,
+  Blocks,
   Bot,
   Brain,
   CalendarClock,
@@ -97,7 +98,8 @@ export type Figure =
   | 'tasks'
   | 'notify'
   | 'forward'
-  | 'forward-request';
+  | 'forward-request'
+  | 'mcp';
 export type Article = {
   id: string;
   group: GroupId;
@@ -488,7 +490,6 @@ const shapes: ArticleShape[] = [
     ],
     related: ['devices', 'always-online', 'approval'],
   },
-  // Sources: mcp (claude mcp add, --transport http, --scope user)
   {
     id: 'forwards',
     group: 'devices',
@@ -509,11 +510,31 @@ const shapes: ArticleShape[] = [
       { kind: 'callout', key: 'note1', tone: 'note' },
       { kind: 'heading', id: 'mcp' },
       { kind: 'p', key: 'p4' },
-      { kind: 'code', key: 'code2' },
-      { kind: 'prompts', key: 'prompts2' },
-      { kind: 'callout', key: 'note2', tone: 'note' },
     ],
-    related: ['remote-ops', 'always-online', 'safety'],
+    related: ['mcp', 'remote-ops', 'always-online', 'safety'],
+  },
+  {
+    id: 'mcp',
+    group: 'devices',
+    icon: Blocks,
+    blocks: [
+      { kind: 'p', key: 'p1' },
+      { kind: 'figure', name: 'mcp' },
+      { kind: 'heading', id: 'add' },
+      { kind: 'steps', key: 'steps1', targets: [{ settings: 'mcp' }, null, null] },
+      { kind: 'heading', id: 'claude' },
+      { kind: 'p', key: 'p2' },
+      { kind: 'prompts', key: 'prompts1' },
+      { kind: 'heading', id: 'ccdt' },
+      { kind: 'code', key: 'code1' },
+      { kind: 'p', key: 'p3' },
+      { kind: 'heading', id: 'status' },
+      { kind: 'list', key: 'list1' },
+      { kind: 'heading', id: 'where' },
+      { kind: 'table', key: 'table1' },
+      { kind: 'callout', key: 'note1', tone: 'note' },
+    ],
+    related: ['forwards', 'devices', 'always-online', 'ccdt'],
   },
   {
     id: 'always-online',

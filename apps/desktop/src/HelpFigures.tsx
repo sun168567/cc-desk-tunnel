@@ -2,6 +2,7 @@ import {
   ArrowRight,
   Bell,
   BellOff,
+  Blocks,
   Bot,
   Brain,
   FileText,
@@ -385,6 +386,44 @@ export default function Figure({
           <div className="fig-range fig-answer">
             <span>{t('settings:forwards.request.decline')}</span>
             <span className="current">{t('settings:forwards.request.accept')}</span>
+          </div>
+        </div>
+      );
+    // Claude on the server calling local MCP servers hosted by this computer's client over the channel.
+    case 'mcp':
+      return (
+        <div className="fig fig-sync" aria-hidden="true">
+          <div className="fig-sync-side server">
+            <p>
+              <Server /> {t('help:figures.mcp.server')}
+            </p>
+            <ul className="fig-files">
+              <li>
+                <Bot />
+                <span>{t('help:figures.mcp.session')}</span>
+              </li>
+            </ul>
+            <small>{t('help:figures.mcp.auto')}</small>
+          </div>
+          <div className="fig-sync-arrow">
+            <ArrowRight />
+            <span>{t('help:figures.mcp.channel')}</span>
+          </div>
+          <div className="fig-sync-side">
+            <p>
+              <Laptop /> {browser ? other : here}
+            </p>
+            <ul className="fig-files">
+              <li>
+                <Blocks />
+                <code>playwright</code>
+              </li>
+              <li>
+                <Globe />
+                <code>figma</code>
+              </li>
+            </ul>
+            <small>{t('help:figures.mcp.hosted')}</small>
           </div>
         </div>
       );

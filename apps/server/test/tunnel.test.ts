@@ -705,6 +705,7 @@ test('every session knows what else CC Desk Tunnel lets it do, and its help wher
       prompt,
       /forward asks the user for a new one, which they approve on that computer/,
     );
+    assert.match(prompt, /local MCP servers configured on this session's computer.*ccdt mcp/);
     // The server is a place to work as well, not only somewhere the project is not; a change to a project on a
     // computer is still done only there.
     assert.match(
@@ -875,4 +876,69 @@ test('forwards end with the tunnel', async (t) => {
   assert.equal(error.code, 'ECONNREFUSED');
   // Offered after its end, nothing opens.
   assert.deepEqual(await h.tunnel.offer([{ id: 'web', port }]), []);
+});
+
+test('a door exposes a fixed loopback mcpPort with a short away-hold and independent MCP target', async (t) => {
+  const first = await harness(t);
+  const directory = mkdtempSync(join(tmpdir(), 'claude-door-mcp-'));
+  const door = new Door({ holdMs: 2000, mcpHoldMs: 180 }, directory, randomUUID());
+  await door.start();
+  t.after(async () => {
+    await door.close();
+    rmSync(directory, { recursive: true, force: true });
+  });
+  assert.ok(door.mcpPort > 0);
+  const credentials = (name: string) => ({
+    type: 'tunnel.credentials' as const,
+    connectionId: randomUUID(),
+    username: 'tester',
+    hostPublicKey: `ssh-ed25519 ${name}`,
+    privateKey: `private ${name}\n`,
+    shells: ['pwsh' as const],
+  });
+  first.tunnel.credentials = credentials('first');
+  door.use(first.tunnel);
+  const firstCarrier = await first.carrier();
+
+  // Traffic arriving on Door.mcpPort reaches the carrier with TUNNEL_TARGETS.mcp, and a client closing its
+  // HTTP socket cleanly (`end()`) resets the device-side CONNECT stream promptly so MCP cancellations fire.
+  const conn = connect(door.mcpPort, '127.0.0.1');
+  const arrival = await firstCarrier.next();
+  assert.equal(arrival.headers[':authority'], TUNNEL_TARGETS.mcp);
+  const reached = accept(arrival.stream);
+  conn.write('hello-mcp');
+  assert.equal(((await once(reached, 'data')) as [Buffer])[0].toString(), 'hello-mcp');
+  const closeBegan = Date.now();
+  const streamClosed = once(reached, 'close');
+  conn.end();
+  await streamClosed;
+  assert.ok(
+    Date.now() - closeBegan < 1000,
+    'expected MCP stream to close promptly on client end()',
+  );
+
+  // While the device is away, MCP connections wait briefly and succeed if the next tunnel arrives in time.
+  door.use(undefined);
+  const waiting = connect(door.mcpPort, '127.0.0.1');
+  await once(waiting, 'connect');
+  await delay(40);
+  const second = await harness(t);
+  second.tunnel.credentials = credentials('second');
+  door.use(second.tunnel);
+  const secondCarrier = await second.carrier();
+  const resumed = await secondCarrier.next();
+  assert.equal(resumed.headers[':authority'], TUNNEL_TARGETS.mcp);
+  const resumedStream = accept(resumed.stream);
+  waiting.write('after-reconnect');
+  assert.equal(((await once(resumedStream, 'data')) as [Buffer])[0].toString(), 'after-reconnect');
+  waiting.destroy();
+
+  // If the device stays away longer than `mcpHoldMs`, MCP connections fail fast (much sooner than `holdMs`).
+  door.use(undefined);
+  const lost = connect(door.mcpPort, '127.0.0.1');
+  await once(lost, 'connect');
+  const began = Date.now();
+  await closed(lost);
+  const elapsed = Date.now() - began;
+  assert.ok(elapsed >= 120 && elapsed < 1000, `expected fast mcpHoldMs timeout, got ${elapsed}ms`);
 });

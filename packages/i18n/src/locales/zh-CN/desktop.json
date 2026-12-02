@@ -87,6 +87,25 @@
     "portUsed": "服务器端口 {{port}} 已有转发。",
     "tooMany": "每个服务端最多 {{count}} 条转发。"
   },
+  "mcp": {
+    "invalidName": "名称仅限字母、数字、_ 或 -，以字母或数字开头，不含 __，最多 {{max}} 字符。",
+    "tooMany": "最多配置 {{count}} 个 MCP。",
+    "unsupportedTransport": "暂不支持传输类型 {{transport}}（支持 stdio、http、sse）。",
+    "invalidJson": "JSON 格式无效。",
+    "noServers": "JSON 中没有可用的 MCP 配置。",
+    "invalidUrl": "请填写有效的 http(s) 地址。",
+    "commandRequired": "请填写命令。",
+    "invalidHeader": "请求头格式有误，每行一条“名称: 值”。",
+    "invalidEnv": "环境变量格式有误，每行一条 KEY=VALUE。",
+    "jsonNeedName": "单条定义请填名称，或改用 { \"mcpServers\": … }。",
+    "invalidConfig": "MCP 配置无效，请检查字段。",
+    "commandNotFound": "找不到命令：{{command}}",
+    "cwdNotFound": "工作目录不存在：{{cwd}}",
+    "exitedWithCode": "进程启动后立即退出（退出码 {{code}}）",
+    "exitedEarly": "进程启动后立即退出",
+    "connectTimeout": "启动超时，未完成 MCP 初始化",
+    "disconnected": "连接已断开"
+  },
   "connect": {
     "lines": "{{what}}\n{{check}}",
     "via": "\n本次连接经系统代理 {{proxy}} 发出，请一并确认代理可用。",

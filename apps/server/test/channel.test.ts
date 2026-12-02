@@ -442,3 +442,55 @@ test('a forward request finds no one to ask on a computer without the desktop cl
   assert.equal(usage.code, 2);
   assert.match(usage.stderr, /^Usage: forward/);
 });
+
+test('mcp.offer broadcasts devices[].mcps once the channel is ready and closes out-of-turn connections with 4002', async (t) => {
+  const f = await fixture(t);
+  const device = await f.device();
+
+  // A connection without a ready execution channel cannot offer MCP servers.
+  const unready = await f.signIn(false);
+  unready.control.send(JSON.stringify({ type: 'mcp.offer', servers: [] }));
+  assert.equal(await f.closeCode(unready.control), 4002);
+
+  // Ready carrier connection reports MCP summaries -> broadcast in `devices` with server-assigned `ccName`.
+  const viewer = await f.signIn(false);
+  const offered = [
+    { name: 'playwright', transport: 'stdio', state: 'ready', tools: 8 },
+    { name: 'legacy-sse', transport: 'sse', state: 'idle' },
+  ];
+  device.control.send(JSON.stringify({ type: 'mcp.offer', servers: offered }));
+  const nextDevices = async () =>
+    (await viewer.next('devices')) as unknown as {
+      devices: Array<{
+        id: string;
+        mcps?: Array<{
+          name: string;
+          transport: string;
+          state: string;
+          tools?: number;
+          ccName?: string;
+        }>;
+      }>;
+    };
+  let announced;
+  for (let i = 0; i < 5; i++) {
+    announced = await nextDevices();
+    if (announced.devices.find((item) => item.id === device.deviceId)?.mcps) break;
+  }
+  const announcedDevice = announced?.devices.find((item) => item.id === device.deviceId);
+  assert.equal(announcedDevice?.mcps?.length, 2);
+  const [firstMcp, secondMcp] = announcedDevice?.mcps ?? [];
+  assert.match(firstMcp?.ccName ?? '', /^pc-[a-f0-9]{6}-playwright$/);
+  const prefix = (firstMcp?.ccName ?? '').slice(0, -'-playwright'.length);
+  assert.equal(secondMcp?.ccName, `${prefix}-legacy-sse`);
+  assert.deepEqual(
+    announcedDevice?.mcps?.map(({ ccName: _ccName, ...rest }) => rest),
+    offered,
+  );
+
+  // Clearing the offered MCP list updates `devices` and omits `mcps`.
+  device.control.send(JSON.stringify({ type: 'mcp.offer', servers: [] }));
+  const cleared = await nextDevices();
+  const clearedDevice = cleared.devices.find((item) => item.id === device.deviceId);
+  assert.equal(clearedDevice?.mcps, undefined);
+});

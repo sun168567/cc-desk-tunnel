@@ -42,7 +42,17 @@ const { promisify } = require('node:util');
 let bridge;
 // The last connection, kept for its installer download after a service refused this client's version.
 let lastBridge;
+// Resident local MCP hub owned by this desktop process while connected; individual bridge reconnects borrow it
+// so transient network drops never tear down stateful MCP upstreams.
+let mcpLease = null;
+let mcpIpcController = null;
 let connectionGeneration = 0;
+async function releaseMcpHub() {
+  const lease = mcpLease;
+  mcpLease = null;
+  mcpIpcController?.syncHub();
+  await lease?.release();
+}
 const connections = require('./connections.cjs');
 // See file-links.cjs: the address that pictures on this computer reach the page by.
 protocol.registerSchemesAsPrivileged([
@@ -593,6 +603,38 @@ handle('forwards:save', async (_event, url, forward) => {
 handle('forwards:remove', async (_event, url, id) =>
   (await forwardRules()).removeForward(base, String(url), String(id)),
 );
+// Local MCP servers on this computer (`mcp-ipc.mjs`), for the settings page: all secrets stay in the main process
+// and only redacted definitions plus live hub statuses cross IPC.
+async function mcpIpc() {
+  if (!mcpIpcController) {
+    const { createMcpIpc } = await import(
+      pathToFileURL(path.join(__dirname, 'proxy-bridge.mjs')).href
+    );
+    mcpIpcController = createMcpIpc({
+      base,
+      getHub: () => mcpLease?.hub ?? null,
+      onChanged: () => {
+        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('mcp:changed');
+      },
+      shouldNotify: () => connections.isPrimaryDesktop(base, connectionId),
+      onFailed: (failureInfo) => {
+        if (mainWindow && !mainWindow.isDestroyed())
+          mainWindow.webContents.send('mcp:failed', failureInfo);
+      },
+    });
+  }
+  return mcpIpcController;
+}
+handle('mcp:load', async () => (await mcpIpc()).load());
+handle('mcp:save', async (_event, name, server) => (await mcpIpc()).save(name, server));
+handle('mcp:preview', async (_event, text, singleName) =>
+  (await mcpIpc()).previewJson(text, singleName),
+);
+handle('mcp:import', async (_event, text, singleName) =>
+  (await mcpIpc()).importJson(text, singleName),
+);
+handle('mcp:enable', async (_event, name, enabled) => (await mcpIpc()).setEnabled(name, enabled));
+handle('mcp:remove', async (_event, name) => (await mcpIpc()).remove(name));
 handle('proxy:connect', async (event, config) => {
   if (!config || typeof config.url !== 'string' || typeof config.fingerprint !== 'string')
     throw new Error('Invalid proxy configuration');
@@ -601,9 +643,11 @@ handle('proxy:connect', async (event, config) => {
   bridge = null;
   await previous?.close();
   if (generation !== connectionGeneration) throw new Error('Connection cancelled');
-  const { openProxyBridge, forwardRules: rules } = await import(
-    pathToFileURL(path.join(__dirname, 'proxy-bridge.mjs')).href
-  );
+  const {
+    openProxyBridge,
+    forwardRules: rules,
+    mcpHub: mcpHubModule,
+  } = await import(pathToFileURL(path.join(__dirname, 'proxy-bridge.mjs')).href);
   const vendor =
     process.env.PROXY_VENDOR_DIR ??
     (app.isPackaged
@@ -627,6 +671,21 @@ handle('proxy:connect', async (event, config) => {
       resolveProxy: (url) => session.defaultSession.resolveProxy(url),
       // The user's forwards for this service, while forwarding is on (see forward-rules.mjs).
       forwards: () => rules.offeredFor(base, config.url),
+      // Local MCP hub owned by the desktop process (borrowed by each bridge so reconnects keep upstreams alive).
+      mcp: {
+        base,
+        getHub: () => {
+          if (quitting) return undefined;
+          if (!mcpLease) {
+            mcpLease = mcpHubModule.acquireMcpHub(base, { eager: true, log });
+            void mcpIpc().then(
+              (controller) => controller.syncHub(),
+              () => {},
+            );
+          }
+          return mcpLease.hub;
+        },
+      },
       // This window asks the user about the forwards Claude requests.
       forwardConsent: true,
       carrying: (on) => {
@@ -996,8 +1055,11 @@ handle('release:notes', async (_event, version) => {
   return String((await response.json()).body ?? '').slice(0, 100_000);
 });
 // Which of the user's computers this is to the service: an ID made once and kept, under the computer's name.
+// If ccdt ran here before the desktop client's first launch, adopt its UUID so both share one device record.
 handle('device:get', () => ({
-  id: readComputer().deviceId ?? writeComputer({ deviceId: randomUUID() }).deviceId,
+  id:
+    readComputer().deviceId ??
+    writeComputer({ deviceId: connections.readCcdtDeviceId() ?? randomUUID() }).deviceId,
   name: hostname(),
 }));
 // A connection is named in its window and on its tray icon by its name or its service, and in its notifications
@@ -1233,7 +1295,11 @@ handle('notify:show', (event, notice) => {
     toasts.delete(toast);
     showWindow();
     if (!event.sender.isDestroyed())
-      event.sender.send('notify:clicked', notice?.sessionId ? String(notice.sessionId) : null);
+      event.sender.send(
+        'notify:clicked',
+        notice?.sessionId ? String(notice.sessionId) : null,
+        notice?.settingsSection ? String(notice.settingsSection) : null,
+      );
   });
   toast.show();
   // What waits for the user also asks for attention in the taskbar or the Dock, from a window left open
@@ -1285,6 +1351,7 @@ async function closeBridge() {
   const previous = bridge;
   bridge = null;
   await previous?.close();
+  await releaseMcpHub();
 }
 ipcMain.handle('proxy:disconnect', closeBridge);
 
@@ -1504,10 +1571,15 @@ let exiting = false;
 let closing = false;
 app.on('before-quit', (event) => {
   quitting = true;
-  if (exiting || !bridge) return;
+  mcpIpcController?.dispose();
+  if (exiting || (!bridge && !mcpLease)) return;
   event.preventDefault();
   exiting = true;
-  bridge.close().finally(() => app.quit());
+  Promise.resolve(bridge?.close())
+    .catch(() => {})
+    .then(() => releaseMcpHub())
+    .catch(() => {})
+    .finally(() => app.quit());
 });
 app.on('window-all-closed', () => app.quit());
 app.on('quit', () => {

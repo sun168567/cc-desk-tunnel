@@ -11,6 +11,8 @@
   "dependencies": {
     "@cc-desk-tunnel/i18n": "0.0.0",
     "@cc-desk-tunnel/protocol": "0.0.0",
+    "@modelcontextprotocol/client": "2.4.0",
+    "@modelcontextprotocol/server": "2.4.0",
     "ws": "8.22.0"
   }
 }

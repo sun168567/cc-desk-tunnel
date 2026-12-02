@@ -1335,12 +1335,23 @@ dialog:has(.release-notes) {
 .page-header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 6px;
   margin-bottom: 22px;
 }
 .page-header .page-title {
   margin: 0;
+}
+/* On wide screens the help "?" stays beside the title and page actions sit at the far right;
+   on narrow screens `.page-bar-actions` moves into the mobile titlebar's right slot. */
+.page-bar-actions {
+  display: contents;
+}
+.page-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  flex-shrink: 0;
 }
 .page-heading {
   font-size: 14px;
@@ -4133,17 +4144,38 @@ dialog:modal {
     width: 44px;
     height: 44px;
   }
-  /* Keep the same page action, aligned with the mobile titlebar's empty right slot. */
-  .page-settings .page-header:has(> .quota-page-refresh) {
+  /* Keep every page's help "?" and page actions aligned with the mobile titlebar's right slot. */
+  .page-settings .page-header {
     display: contents;
   }
-  .page-settings .quota-page-refresh {
+  .page-settings .page-bar-actions {
     position: fixed;
     top: calc(8px + env(safe-area-inset-top));
     right: 12px;
     z-index: 3;
+    display: flex;
+    align-items: center;
+    height: 44px;
+  }
+  .page-settings .page-header-actions {
+    display: contents;
+  }
+  .page-settings .page-bar-actions .icon-button,
+  .page-settings .page-bar-actions .help-link {
     width: 44px;
     height: 44px;
+    border-radius: var(--radius-s);
+    color: var(--muted);
+  }
+  .page-settings .page-bar-actions .help-link:hover {
+    color: var(--text);
+  }
+  .page-settings .page-bar-actions .icon-button svg {
+    width: 16px;
+    height: 16px;
+  }
+  .page-settings .page-intro {
+    margin-top: 0;
   }
   .page-settings:not([data-settings-index]) > .sidebar,
   .page-settings[data-settings-index] > .workspace {
@@ -4735,6 +4767,9 @@ dialog:has(.web-settings-form) {
   font-family: monospace;
   font-size: 12px;
 }
+.web-settings-form > .error-text {
+  margin-top: 14px;
+}
 .web-settings-form .dialog-actions {
   margin-top: 24px;
 }
@@ -4789,6 +4824,9 @@ dialog:has(.web-settings-form) {
 .web-expiry {
   color: var(--danger);
   font-size: 12px;
+}
+.web-access-settings > .error-text {
+  margin: 12px 0;
 }
 @media (max-width: 700px) {
   .web-access-settings .setting-row {
@@ -5017,4 +5055,110 @@ dialog:has(.ccdt-dialog) {
 }
 .plugin-bad {
   color: var(--danger-text);
+}
+
+/* Local MCP settings list and add modal. */
+.mcp-title {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mcp-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+.mcp-target {
+  overflow-wrap: anywhere;
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 12px;
+}
+.mcp-claude-name {
+  overflow-wrap: anywhere;
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.mcp-error,
+.setting-row small.mcp-error {
+  color: var(--danger-text);
+  overflow-wrap: anywhere;
+}
+.mcp-state-ready {
+  color: var(--ok-text);
+}
+.mcp-state-connecting {
+  color: var(--accent);
+}
+.mcp-state-error {
+  color: var(--danger-text);
+}
+.mcp-mode-chips {
+  margin: 0 0 18px;
+}
+.mcp-form textarea {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--surface);
+  color: inherit;
+  line-height: 1.5;
+}
+.mcp-field-group {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+}
+.mcp-field-group > span {
+  font-weight: 500;
+}
+.mcp-inline-chips {
+  margin-top: 0;
+}
+.mcp-preview {
+  display: grid;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--surface-2);
+  font-size: 12.5px;
+}
+.mcp-preview-group strong {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.mcp-preview ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.mcp-preview li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+@media (max-width: 700px) {
+  .mcp-devices .mcp-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+  .mcp-devices .mcp-row .mcp-state {
+    text-align: left;
+  }
 }

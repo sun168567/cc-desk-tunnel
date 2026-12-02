@@ -46,16 +46,11 @@
 .help-link.setting-help {
   margin: -2px 0 0 2px;
 }
-.page-title-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.page-title-row .help-link {
+.page-bar-actions > .help-link {
   width: 24px;
   height: 24px;
 }
-.page-title-row .help-link svg {
+.page-bar-actions > .help-link svg {
   width: 16px;
   height: 16px;
 }

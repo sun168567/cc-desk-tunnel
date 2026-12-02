@@ -188,7 +188,7 @@ function AddForward({ url, enabled, close }: { url: string; enabled: boolean; cl
           {!enabled && <small className="muted">{t('settings:forwards.whenOn')}</small>}
         </fieldset>
         {error && (
-          <p className="error" role="alert">
+          <p className="error-text" role="alert">
             {error}
           </p>
         )}
@@ -261,7 +261,7 @@ export function ForwardRequestDialog({ client, url }: { client: ProxyClient; url
         <p className="muted">{t('settings:forwards.request.note')}</p>
         {!enabled && <p className="muted">{t('settings:forwards.request.turnsOn')}</p>}
         {error && (
-          <p className="error" role="alert">
+          <p className="error-text" role="alert">
             {error}
           </p>
         )}
