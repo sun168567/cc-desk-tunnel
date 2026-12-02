@@ -226,7 +226,7 @@
     },
     "mcp": {
       "name": "MCP (this computer)",
-      "words": "MCP tools stdio HTTP SSE local Playwright browser server ccdt"
+      "words": "MCP tools stdio Streamable HTTP SSE local Playwright browser server ccdt"
     },
     "mcpBrowser": {
       "name": "Computer MCPs",
@@ -348,21 +348,18 @@
     "addConfirm": "Add",
     "mode": {
       "label": "Add method",
-      "stdio": "Command",
-      "url": "URL",
       "json": "Paste JSON"
     },
     "name": "Name",
-    "nameDetail": "Letters, digits, _ or -, starting with a letter or digit, no __, max 48 chars.",
-    "command": "Command",
-    "args": "Arguments (optional)",
+    "command": "Start command",
+    "moreOptions": "More options",
     "cwd": "Working directory (optional)",
     "env": "Environment variables (optional)",
-    "envDetail": "One KEY=VALUE per line; ${VAR} works.",
-    "transport": "Transport",
+    "envDetail": "One KEY=VALUE per line; ${NAME} expands from this computer’s environment.",
     "url": "URL",
     "headers": "Headers (optional)",
-    "headersDetail": "One Name: Value per line; ${VAR} works.",
+    "headersPlaceholder": "Name: Value",
+    "headersDetail": "One Name: Value per line; ${NAME} expands from this computer’s environment.",
     "json": "JSON configuration",
     "jsonDetail": "{ \"mcpServers\": … } or a single server.",
     "jsonName": "Name (only for a single server object)",

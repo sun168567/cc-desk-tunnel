@@ -224,7 +224,7 @@
     },
     "mcp": {
       "name": "MCP（这台电脑）",
-      "words": "MCP 工具 stdio HTTP SSE 本地 Playwright 浏览器 服务器 ccdt"
+      "words": "MCP 工具 stdio Streamable HTTP SSE 本地 Playwright 浏览器 服务器 ccdt"
     },
     "mcpBrowser": {
       "name": "各电脑 MCP",
@@ -344,21 +344,18 @@
     "addConfirm": "添加",
     "mode": {
       "label": "添加方式",
-      "stdio": "命令",
-      "url": "网址",
       "json": "粘贴 JSON"
     },
     "name": "名称",
-    "nameDetail": "字母、数字、_ 或 -，以字母或数字开头，不含 __，最多 48 字符。",
-    "command": "命令",
-    "args": "参数（可选）",
+    "command": "启动命令",
+    "moreOptions": "更多选项",
     "cwd": "工作目录（可选）",
     "env": "环境变量（可选）",
-    "envDetail": "每行一条 KEY=VALUE，可用 ${VAR}。",
-    "transport": "协议",
+    "envDetail": "每行一条 KEY=VALUE；${名字} 会换成这台电脑上的环境变量。",
     "url": "地址",
     "headers": "请求头（可选）",
-    "headersDetail": "每行一条 名称: 值，可用 ${VAR}。",
+    "headersPlaceholder": "名称: 值",
+    "headersDetail": "每行一条 名称: 值；${名字} 会换成这台电脑上的环境变量。",
     "json": "JSON 配置",
     "jsonDetail": "{ \"mcpServers\": … } 或单条定义。",
     "jsonName": "名称（仅粘贴单条定义时填写）",

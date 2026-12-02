@@ -1680,14 +1680,29 @@ export type Resources = {
             text: 'Claude 本就能在这台电脑上执行命令。弹窗确认让每条转发由你决定、看得见，用不着的转发及时删掉。';
           };
           mcp: '接入电脑上的 MCP 服务';
-          p4: '接电脑上的 MCP 服务不需要自己配端口转发，请直接使用[电脑上的 MCP](#mcp)（支持 stdio、HTTP 和 SSE，改完即时生效）。';
+          p4: '接电脑上的 MCP 服务不需要自己配端口转发，请直接使用[电脑上的 MCP](#mcp)（支持 stdio、Streamable HTTP 和 SSE，改完即时生效）。';
         };
       };
       mcp: {
         title: '电脑上的 MCP';
-        lead: '让服务端上的 Claude 用上电脑里的 MCP 工具——浏览器、设计工具、本地数据库等；会话在哪台电脑，就自动接入哪台的 MCP。';
-        words: 'MCP 本机 本地 工具 stdio HTTP SSE Playwright 浏览器 Figma 数据库 ccdt mcp mcp.json 端口转发 安全软件 服务端';
+        lead: 'Claude Code 运行在服务端：服务端连得到的 MCP 一直可以直接配在服务器上用；只在你电脑上或内网里的 MCP，交给那台电脑接过来。';
+        words: 'MCP 本机 本地 工具 stdio Streamable HTTP SSE JSON Playwright 浏览器 Figma 数据库 ccdt mcp mcp.json 端口转发 安全软件 服务端 服务器 云端 公网';
         blocks: {
+          where: '两种放法';
+          table1: {
+            head: readonly ['放哪边', '放什么'];
+            rows: readonly [
+              readonly [
+                '**服务器上**（`claude mcp add`）',
+                '服务端直接连得到的：公网 MCP 服务、装在服务器上的程序。电脑关机时后台会话也能用。',
+              ],
+              readonly [
+                '**电脑上**（本篇）',
+                '只有你的电脑连得到的：本机程序（浏览器、设计工具）、内网服务、依赖本机密钥的工具。会话在哪台电脑，就接入哪台的。',
+              ],
+            ];
+          };
+          p0: '没有这项时，Claude 只能经 ssh 在电脑上跑命令间接用这类工具；接成 MCP 后，它们就是 Claude 自己的工具，审批、图片、进度都和平常一样。';
           p1: '桌面客户端或 [ccdt online](#always-online) 会在电脑里直接托管你配置的 MCP，经已有的加密通道接给服务端上的 Claude；同一台电脑上的多个桌面窗口与 `ccdt` 自动共用同一套 MCP 进程，不会重复启动。聊天会话和 [ccdt](#ccdt) 终端都能直接用，不改服务器上的全局 Claude Code 配置。';
           add: '在设置里添加';
           steps1: readonly [
@@ -1698,13 +1713,39 @@ export type Resources = {
             },
             {
               title: '添加服务';
-              text: '支持命令（stdio）、网址（HTTP / SSE）或粘贴 JSON（`{ "mcpServers": … }` 或单条定义）。环境变量和请求头支持 `${VAR}`，只保存在这台电脑。';
+              text: '按手头的配置选“粘贴 JSON”、“stdio”、“Streamable HTTP”或“SSE”（见下方[添加时选哪种](#mcp#kinds)）。环境变量和请求头支持用 `${名字}` 引用这台电脑上的环境变量，密钥只留在本机。';
             },
             {
               title: '即时生效';
               text: '保存后立即启动，列表里显示“已连接”和工具数；正在进行的聊天会话也随即接上，无需重启。';
             },
           ];
+          kinds: '添加时选哪种';
+          table2: {
+            head: readonly ['方式', '什么时候用与示例'];
+            rows: readonly [
+              readonly [
+                '**粘贴 JSON**（默认）',
+                'MCP 文档通常直接给一段 `mcpServers` 配置，原样粘贴即可（也支持单条定义，另填名称），见下方示例。',
+              ],
+              readonly [
+                '**stdio**',
+                '由这台电脑启动的程序，文档里通常写作 `npx …`、`uvx …` 或可执行文件路径；启动命令整行填写，例如 `npx -y @playwright/mcp@latest`。',
+              ],
+              readonly [
+                '**Streamable HTTP**',
+                '已经在运行的 MCP 服务的地址，本机或网上的都行，现在大多数远程 MCP 用这种；例如地址填 `http://127.0.0.1:3845/mcp`，需要密钥时在请求头写 `Authorization: Bearer ${TOKEN}`（`${名字}` 会换成这台电脑上的环境变量）。',
+              ],
+              readonly [
+                '**SSE**',
+                '较早的写法，只有服务方说明明确写 SSE 时才选；例如 `http://127.0.0.1:3845/sse`。',
+              ],
+            ];
+          };
+          code2: {
+            label: '粘贴 JSON 示例';
+            text: '{\n  "mcpServers": {\n    "playwright": {\n      "command": "npx",\n      "args": ["-y", "@playwright/mcp@latest"]\n    }\n  }\n}';
+          };
           claude: '直接让 Claude 代加';
           p2: '不用自己动手，可以直接跟 Claude 说，它会在会话所在的电脑上运行 `ccdt mcp add` 帮你配好，改完立刻生效。';
           prompts1: {
@@ -1739,20 +1780,6 @@ export type Resources = {
             '**网页和手机只读查看**：在浏览器或手机的“各电脑 MCP”可看各台在线电脑的 MCP 状态；增删请在对应电脑的桌面客户端、终端 `ccdt mcp` 或让 Claude 代劳。',
             '**安全软件**：客户端和 `ccdt` 直接托管上游进程，不在电脑上开监听端口。若安全软件拦截了某个 MCP 命令，查看保护历史记录；公司电脑先问 IT。',
           ];
-          where: '放电脑上还是放服务器上';
-          table1: {
-            head: readonly ['放哪边', '适合什么'];
-            rows: readonly [
-              readonly [
-                '**电脑上的 MCP**（这里）',
-                '浏览器自动化、设计工具、本机软件、只有这台电脑内网能连的服务，或依赖本机密钥的工具。',
-              ],
-              readonly [
-                '**服务器上的 MCP**（`claude mcp add`）',
-                '公网 API、Linux 命令行工具，以及电脑关机后后台会话仍要用的服务。',
-              ],
-            ];
-          };
           note1: {
             title: '和端口转发的区别';
             text: '接本地 MCP **不需要**配[端口转发](#forwards)，也不依赖端口转发开关，直接在这里添加即可。只有需要让服务器上的其他程序（如 `curl`、数据库客户端）访问本机端口时，才用[端口转发](#forwards)。';
@@ -3818,7 +3845,7 @@ export type Resources = {
       };
       mcp: {
         name: 'MCP（这台电脑）';
-        words: 'MCP 工具 stdio HTTP SSE 本地 Playwright 浏览器 服务器 ccdt';
+        words: 'MCP 工具 stdio Streamable HTTP SSE 本地 Playwright 浏览器 服务器 ccdt';
       };
       mcpBrowser: {
         name: '各电脑 MCP';
@@ -3938,21 +3965,18 @@ export type Resources = {
       addConfirm: '添加';
       mode: {
         label: '添加方式';
-        stdio: '命令';
-        url: '网址';
         json: '粘贴 JSON';
       };
       name: '名称';
-      nameDetail: '字母、数字、_ 或 -，以字母或数字开头，不含 __，最多 48 字符。';
-      command: '命令';
-      args: '参数（可选）';
+      command: '启动命令';
+      moreOptions: '更多选项';
       cwd: '工作目录（可选）';
       env: '环境变量（可选）';
-      envDetail: '每行一条 KEY=VALUE，可用 ${VAR}。';
-      transport: '协议';
+      envDetail: '每行一条 KEY=VALUE；${名字} 会换成这台电脑上的环境变量。';
       url: '地址';
       headers: '请求头（可选）';
-      headersDetail: '每行一条 名称: 值，可用 ${VAR}。';
+      headersPlaceholder: '名称: 值';
+      headersDetail: '每行一条 名称: 值；${名字} 会换成这台电脑上的环境变量。';
       json: 'JSON 配置';
       jsonDetail: '{ "mcpServers": … } 或单条定义。';
       jsonName: '名称（仅粘贴单条定义时填写）';
@@ -5544,6 +5568,14 @@ export type Messages = {
   'help:articles.mcp.title': Record<string, never>;
   'help:articles.mcp.lead': Record<string, never>;
   'help:articles.mcp.words': Record<string, never>;
+  'help:articles.mcp.blocks.where': Record<string, never>;
+  'help:articles.mcp.blocks.table1.head.0': Record<string, never>;
+  'help:articles.mcp.blocks.table1.head.1': Record<string, never>;
+  'help:articles.mcp.blocks.table1.rows.0.0': Record<string, never>;
+  'help:articles.mcp.blocks.table1.rows.0.1': Record<string, never>;
+  'help:articles.mcp.blocks.table1.rows.1.0': Record<string, never>;
+  'help:articles.mcp.blocks.table1.rows.1.1': Record<string, never>;
+  'help:articles.mcp.blocks.p0': Record<string, never>;
   'help:articles.mcp.blocks.p1': Record<string, never>;
   'help:articles.mcp.blocks.add': Record<string, never>;
   'help:articles.mcp.blocks.steps1.0.title': Record<string, never>;
@@ -5553,6 +5585,19 @@ export type Messages = {
   'help:articles.mcp.blocks.steps1.1.text': Record<string, never>;
   'help:articles.mcp.blocks.steps1.2.title': Record<string, never>;
   'help:articles.mcp.blocks.steps1.2.text': Record<string, never>;
+  'help:articles.mcp.blocks.kinds': Record<string, never>;
+  'help:articles.mcp.blocks.table2.head.0': Record<string, never>;
+  'help:articles.mcp.blocks.table2.head.1': Record<string, never>;
+  'help:articles.mcp.blocks.table2.rows.0.0': Record<string, never>;
+  'help:articles.mcp.blocks.table2.rows.0.1': Record<string, never>;
+  'help:articles.mcp.blocks.table2.rows.1.0': Record<string, never>;
+  'help:articles.mcp.blocks.table2.rows.1.1': Record<string, never>;
+  'help:articles.mcp.blocks.table2.rows.2.0': Record<string, never>;
+  'help:articles.mcp.blocks.table2.rows.2.1': Record<string, never>;
+  'help:articles.mcp.blocks.table2.rows.3.0': Record<string, never>;
+  'help:articles.mcp.blocks.table2.rows.3.1': Record<string, never>;
+  'help:articles.mcp.blocks.code2.label': Record<string, never>;
+  'help:articles.mcp.blocks.code2.text': Record<string, never>;
   'help:articles.mcp.blocks.claude': Record<string, never>;
   'help:articles.mcp.blocks.p2': Record<string, never>;
   'help:articles.mcp.blocks.prompts1.items.0.text': Record<string, never>;
@@ -5573,13 +5618,6 @@ export type Messages = {
   'help:articles.mcp.blocks.list1.2': Record<string, never>;
   'help:articles.mcp.blocks.list1.3': Record<string, never>;
   'help:articles.mcp.blocks.list1.4': Record<string, never>;
-  'help:articles.mcp.blocks.where': Record<string, never>;
-  'help:articles.mcp.blocks.table1.head.0': Record<string, never>;
-  'help:articles.mcp.blocks.table1.head.1': Record<string, never>;
-  'help:articles.mcp.blocks.table1.rows.0.0': Record<string, never>;
-  'help:articles.mcp.blocks.table1.rows.0.1': Record<string, never>;
-  'help:articles.mcp.blocks.table1.rows.1.0': Record<string, never>;
-  'help:articles.mcp.blocks.table1.rows.1.1': Record<string, never>;
   'help:articles.mcp.blocks.note1.title': Record<string, never>;
   'help:articles.mcp.blocks.note1.text': Record<string, never>;
   'help:articles.always-online.title': Record<string, never>;
@@ -7067,19 +7105,16 @@ export type Messages = {
   'settings:mcp.add': Record<string, never>;
   'settings:mcp.addConfirm': Record<string, never>;
   'settings:mcp.mode.label': Record<string, never>;
-  'settings:mcp.mode.stdio': Record<string, never>;
-  'settings:mcp.mode.url': Record<string, never>;
   'settings:mcp.mode.json': Record<string, never>;
   'settings:mcp.name': Record<string, never>;
-  'settings:mcp.nameDetail': Record<string, never>;
   'settings:mcp.command': Record<string, never>;
-  'settings:mcp.args': Record<string, never>;
+  'settings:mcp.moreOptions': Record<string, never>;
   'settings:mcp.cwd': Record<string, never>;
   'settings:mcp.env': Record<string, never>;
   'settings:mcp.envDetail': Record<string, never>;
-  'settings:mcp.transport': Record<string, never>;
   'settings:mcp.url': Record<string, never>;
   'settings:mcp.headers': Record<string, never>;
+  'settings:mcp.headersPlaceholder': Record<string, never>;
   'settings:mcp.headersDetail': Record<string, never>;
   'settings:mcp.json': Record<string, never>;
   'settings:mcp.jsonDetail': Record<string, never>;

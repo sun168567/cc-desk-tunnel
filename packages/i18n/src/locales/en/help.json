@@ -534,14 +534,29 @@
           "text": "Claude can run commands on this computer anyway. Asking you makes every forward your decision and visible; remove the ones you no longer need."
         },
         "mcp": "Use an MCP server on this computer",
-        "p4": "You don’t need port forwarding for MCP servers on this computer—use [MCP on your computer](#mcp) instead (supports stdio, HTTP and SSE, taking effect right away)."
+        "p4": "You don’t need port forwarding for MCP servers on this computer—use [MCP on your computer](#mcp) instead (supports stdio, Streamable HTTP and SSE, taking effect right away)."
       }
     },
     "mcp": {
       "title": "MCP on your computer",
-      "lead": "Let Claude on the server use MCP tools on your computer—browsers, design tools, local databases and more; each session automatically gets the MCP servers on its own computer.",
-      "words": "MCP local tools stdio HTTP SSE Playwright browser Figma database ccdt mcp mcp.json port forwarding security software services",
+      "lead": "Claude Code runs on the server: any MCP server the server can reach has always worked when configured on the server; MCP servers that live only on your computer or its network are bridged in by that computer.",
+      "words": "MCP local tools stdio Streamable HTTP SSE JSON Playwright browser Figma database ccdt mcp mcp.json port forwarding security software services server cloud public",
       "blocks": {
+        "where": "Two places for an MCP server",
+        "table1": {
+          "head": ["Where", "For"],
+          "rows": [
+            [
+              "**On the server** (`claude mcp add`)",
+              "What the server reaches directly: public MCP services and programs installed on the server. Background sessions keep them while your computer is off."
+            ],
+            [
+              "**On your computer** (this article)",
+              "What only your computer reaches: local programs (browsers, design tools), intranet services, tools that need local secrets. Each session gets those of its own computer."
+            ]
+          ]
+        },
+        "p0": "Without it, Claude could reach such tools only by running commands on your computer over ssh; bridged as MCP servers they become Claude’s own tools, with approvals, images and progress as usual.",
         "p1": "The desktop client or [ccdt online](#always-online) hosts your configured MCP servers right on the computer and bridges them to Claude on the server over the existing encrypted channel; multiple desktop windows and `ccdt` on the same computer automatically share one set of MCP processes instead of starting duplicates. Both chat sessions and [ccdt](#ccdt) terminals use them without changing the server’s global Claude Code config.",
         "add": "Add in settings",
         "steps1": [
@@ -552,13 +567,39 @@
           },
           {
             "title": "Add a server",
-            "text": "Choose Command (stdio), URL (HTTP / SSE), or Paste JSON (`{ \"mcpServers\": … }` or a single server). Env vars and headers support `${VAR}` and stay on this computer."
+            "text": "Choose Paste JSON, stdio, Streamable HTTP or SSE for the config you have (see [Which kind to pick](#mcp#kinds) below). Environment variables and headers can reference this computer’s variables with `${NAME}`; secrets stay on this computer."
           },
           {
             "title": "Active right away",
             "text": "It starts as soon as you save and shows Connected with its tool count. Chat sessions already under way pick it up at once, without restarting."
           }
         ],
+        "kinds": "Which kind to pick",
+        "table2": {
+          "head": ["Method", "When to use and example"],
+          "rows": [
+            [
+              "**Paste JSON** (default)",
+              "Most MCP docs give an `mcpServers` JSON snippet—paste it as is (a single server object works too with a name). See the example below."
+            ],
+            [
+              "**stdio**",
+              "A program started by this computer, usually written as `npx …`, `uvx …` or an executable path in docs; enter the full command on one line, e.g. `npx -y @playwright/mcp@latest`."
+            ],
+            [
+              "**Streamable HTTP**",
+              "The URL of an already running MCP service, local or remote—what most remote MCP servers use today; e.g. `http://127.0.0.1:3845/mcp`, with secrets in headers such as `Authorization: Bearer ${TOKEN}` (`${NAME}` expands from this computer’s environment)."
+            ],
+            [
+              "**SSE**",
+              "An older transport—pick it only when the provider’s docs specifically say SSE; e.g. `http://127.0.0.1:3845/sse`."
+            ]
+          ]
+        },
+        "code2": {
+          "label": "Paste JSON example",
+          "text": "{\n  \"mcpServers\": {\n    \"playwright\": {\n      \"command\": \"npx\",\n      \"args\": [\"-y\", \"@playwright/mcp@latest\"]\n    }\n  }\n}"
+        },
         "claude": "Ask Claude to add one",
         "p2": "You can also just tell Claude: it runs `ccdt mcp add` on the session’s computer for you, and changes take effect immediately.",
         "prompts1": {
@@ -593,20 +634,6 @@
           "**Read-only on browser and phone**: “Computer MCPs” shows each online computer’s status; add or edit servers in that computer’s desktop client, with `ccdt mcp`, or by asking Claude.",
           "**Security software**: the client and `ccdt` host upstream processes directly and open no listening port on the computer. If antivirus or a firewall blocks an MCP command, check its protection history; on a work computer, ask your IT first."
         ],
-        "where": "On your computer vs. on the server",
-        "table1": {
-          "head": ["Where", "Best for"],
-          "rows": [
-            [
-              "**On your computer** (here)",
-              "Browser automation, design tools, local apps, intranet services only this computer reaches, or tools needing local secrets."
-            ],
-            [
-              "**On the server** (`claude mcp add`)",
-              "Public APIs, Linux CLI tools, and services background sessions still need while your computer is off."
-            ]
-          ]
-        },
         "note1": {
           "title": "How this differs from port forwarding",
           "text": "Local MCP servers **don’t** need [port forwarding](#forwards) and work even when port forwarding is off—just add them here. Use [port forwarding](#forwards) only when other programs on the server (such as `curl` or a database client) need a TCP port on this computer."
