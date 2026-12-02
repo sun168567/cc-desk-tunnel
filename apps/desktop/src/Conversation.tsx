@@ -1128,6 +1128,8 @@ export default function Conversation({
     }
     if (anchor) return;
     if (follow.current && !findOpen) toEnd();
+    else if (!follow.current && !findOpen && scroll.current && fromEnd(scroll.current) >= 40)
+      setAway(true);
   }, [events, history?.loadingEarlier, session?.id]);
   // Heights keep changing after that scroll with nothing new said: a reply's Markdown drawn late, messages the page
   // had only estimated until they came into view (`content-visibility`), a resized window. While following, the
@@ -1281,7 +1283,7 @@ export default function Conversation({
           // pulled back while output comes in fast. Moving up away from it leaves, by touch as well: heights that
           // settle or shrink keep the view at the end, where the reader never is after scrolling up.
           if (end && top > lastTop.current) rejoin();
-          else if (!end && top < lastTop.current && follow.current) leave();
+          else if (!end && top < lastTop.current && (follow.current || !away)) leave();
           // Reading on upwards past what is loaded brings the page before it; a failed load waits for the button.
           if (top < lastTop.current && top < 240 && !loadError) loadMore();
           lastTop.current = top;
@@ -1306,8 +1308,9 @@ export default function Conversation({
         }}
         onPointerDown={(event) => {
           touched.current = event.pointerType === 'touch';
-          // Steps opened or closed are being read where they are.
-          if ((event.target as HTMLElement).closest('summary')) leave();
+          // Steps opened or closed are being read where they are: stop following without mounting
+          // the to-end button mid-tap, where it can intercept the upcoming click.
+          if ((event.target as HTMLElement).closest('summary')) follow.current = false;
         }}
         onKeyDown={(event) => {
           if ((event.target as HTMLElement).closest('input, textarea, [contenteditable="true"]'))
