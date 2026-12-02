@@ -39,7 +39,10 @@ const KNOWN_SERVER_KEYS = new Set([
   'url',
   'headers',
   'enabled',
+  'services',
 ]);
+// How many services one entry may name as those it is open to.
+const MAX_MCP_SERVICES = 64;
 
 const sleepBuffer =
   typeof SharedArrayBuffer === 'function' ? new Int32Array(new SharedArrayBuffer(4)) : null;
@@ -184,6 +187,8 @@ export function normalizeMcpServer(raw) {
 
   const enabled = raw.enabled ?? true;
   const extras = extractExtraFields(raw);
+  const services = normalizeServices(raw.services);
+  if (services.error) return { error: services.error };
 
   if (transport === 'stdio') {
     if (typeof raw.command !== 'string') {
@@ -228,6 +233,7 @@ export function normalizeMcpServer(raw) {
     if (env.value) server.env = env.value;
     if (cwd) server.cwd = cwd;
     server.enabled = enabled;
+    if (services.value) server.services = services.value;
     return { server };
   }
 
@@ -244,7 +250,47 @@ export function normalizeMcpServer(raw) {
   const server = { ...extras, type: transport, url: raw.url.trim() };
   if (headers.value) server.headers = headers.value;
   server.enabled = enabled;
+  if (services.value) server.services = services.value;
   return { server };
+}
+
+// The services an entry is open to, by address (`mcpServiceKey`); none written means every service.
+function normalizeServices(raw) {
+  if (raw === undefined) return {};
+  if (!Array.isArray(raw) || raw.length > MAX_MCP_SERVICES) {
+    return { error: configError('INVALID_CONFIG', 'services must be a list of service addresses') };
+  }
+  const value = [];
+  for (const item of raw) {
+    if (typeof item !== 'string' || !item.trim()) {
+      return {
+        error: configError('INVALID_CONFIG', 'services must be a list of service addresses'),
+      };
+    }
+    const key = mcpServiceKey(item);
+    if (!value.includes(key)) value.push(key);
+  }
+  return { value };
+}
+
+// One service whatever way its address is written, as connections and forwards key it.
+export function mcpServiceKey(url) {
+  const text = String(url ?? '').trim();
+  if (!text) return '';
+  try {
+    return new URL(text).href;
+  } catch {
+    return text;
+  }
+}
+
+// Whether the service at `service` may use the entry: it is on, and open to every service or to that one. Without a
+// service, whether any service may.
+export function isMcpOpenTo(server, service) {
+  if (!server || server.enabled === false) return false;
+  if (!Array.isArray(server.services)) return true;
+  if (service === undefined || service === null) return server.services.length > 0;
+  return server.services.includes(mcpServiceKey(service));
 }
 
 // Single-pass `${VAR}` and `${VAR:-default}` expansion matching Claude Code's `.mcp.json` syntax.
@@ -546,9 +592,22 @@ export function checkMcpServer(base, name, raw) {
   return validateForSave(mcpServers, name, raw);
 }
 
-export function saveMcpServer(base, name, raw) {
+// Where an entry saved without `services` is open: a new one to `service` alone when one is given, else to every
+// service; one already there stays as open as it was. `allServices` opens it to every service either way.
+function scoped(server, previous, { service, allServices } = {}) {
+  if (allServices) {
+    const { services: _all, ...open } = server;
+    return open;
+  }
+  if (server.services) return server;
+  if (previous) return previous.services ? { ...server, services: previous.services } : server;
+  const key = mcpServiceKey(service);
+  return key ? { ...server, services: [key] } : server;
+}
+
+export function saveMcpServer(base, name, raw, scope) {
   const { mcpServers } = readMcpConfig(base);
-  const server = validateForSave(mcpServers, name, raw);
+  const server = scoped(validateForSave(mcpServers, name, raw), mcpServers[name], scope);
   mcpServers[name] = server;
   writeMcpServers(base, mcpServers);
   return server;
@@ -568,6 +627,32 @@ export function setMcpServerEnabled(base, name, enabled) {
   const { mcpServers } = readMcpConfig(base);
   if (!Object.hasOwn(mcpServers, name)) return undefined;
   const updated = { ...mcpServers[name], enabled: !!enabled };
+  mcpServers[name] = updated;
+  writeMcpServers(base, mcpServers);
+  return updated;
+}
+
+// Opens the entry to the service at `service` or closes it there. One open to every service and closed here stays
+// open to the other services in `known`; one that was off is turned on for this service alone.
+export function setMcpServerOpen(base, name, service, open, known = []) {
+  if (!isValidMcpName(name)) return undefined;
+  const key = mcpServiceKey(service);
+  if (!key) return undefined;
+  const { mcpServers } = readMcpConfig(base);
+  if (!Object.hasOwn(mcpServers, name)) return undefined;
+  const current = mcpServers[name];
+  const updated = { ...current };
+  if (open) {
+    if (current.enabled === false) {
+      updated.enabled = true;
+      updated.services = [key];
+    } else if (current.services && !current.services.includes(key)) {
+      updated.services = [...current.services, key];
+    }
+  } else {
+    const others = current.services ?? known.map(mcpServiceKey);
+    updated.services = [...new Set(others)].filter((other) => other && other !== key);
+  }
   mcpServers[name] = updated;
   writeMcpServers(base, mcpServers);
   return updated;
@@ -639,7 +724,7 @@ export function parseMcpJson(input, { singleName } = {}) {
   return { servers, skipped };
 }
 
-export function importMcpJson(base, input, { singleName } = {}) {
+export function importMcpJson(base, input, { singleName, service, allServices } = {}) {
   const { servers, skipped } = parseMcpJson(input, { singleName });
   const names = Object.keys(servers);
   if (names.length === 0) {
@@ -657,7 +742,8 @@ export function importMcpJson(base, input, { singleName } = {}) {
       count: MAX_MCP_SERVERS,
     });
   }
-  for (const name of names) mcpServers[name] = servers[name];
+  for (const name of names)
+    mcpServers[name] = scoped(servers[name], mcpServers[name], { service, allServices });
   writeMcpServers(base, mcpServers);
   return { added, updated, skipped, servers };
 }
@@ -688,15 +774,7 @@ const MCP_CC_NAME_PATTERN = /^[a-z0-9][A-Za-z0-9_-]{0,59}$/;
 
 export const mcpNamesFile = (base) => join(base, 'mcp-names.json');
 
-function serviceKeyOf(url) {
-  const text = String(url ?? '').trim();
-  if (!text) return '';
-  try {
-    return new URL(text).href;
-  } catch {
-    return text;
-  }
-}
+const serviceKeyOf = mcpServiceKey;
 
 function isValidCcMcpName(value) {
   return typeof value === 'string' && MCP_CC_NAME_PATTERN.test(value) && !value.includes('__');

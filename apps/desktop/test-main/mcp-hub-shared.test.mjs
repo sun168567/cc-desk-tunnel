@@ -16,8 +16,13 @@ import {
   StreamableHTTPClientTransport as HttpClientV2,
 } from '@modelcontextprotocol/client';
 import { WebSocket, WebSocketServer, createWebSocketStream } from 'ws';
-import { saveMcpServer, setMcpServerEnabled } from '../electron/mcp-config.mjs';
-import { acquireMcpHub, hubKeyPath, ipcEndpointOf } from '../electron/mcp-hub.mjs';
+import { saveMcpServer, setMcpServerEnabled, setMcpServerOpen } from '../electron/mcp-config.mjs';
+import {
+  SHARED_HUB_VERSION,
+  acquireMcpHub,
+  hubKeyPath,
+  ipcEndpointOf,
+} from '../electron/mcp-hub.mjs';
 import { openCarrier } from '../electron/tunnel-carrier.mjs';
 
 const fixtureServerPath = fileURLToPath(new URL('./fixtures/mcp-test-server.mjs', import.meta.url));
@@ -173,11 +178,11 @@ async function spawnWorker(t, base, { eager = true, pollTimeoutMs, borrowerGrace
     child,
     pid: child.pid,
     changes,
-    state: () => request({ op: 'state' }),
+    state: (service) => request({ op: 'state', service }),
     setEager: (value) => request({ op: 'setEager', eager: value }),
     reload: () => request({ op: 'reload' }),
-    call: (server, tool, args) => request({ op: 'call', server, tool, args }),
-    rawHttp: (path, method = 'GET') => request({ op: 'rawHttp', path, method }),
+    call: (server, tool, args, service) => request({ op: 'call', server, tool, args, service }),
+    rawHttp: (path, method = 'GET', service) => request({ op: 'rawHttp', path, method, service }),
     release: () => request({ op: 'release' }),
     killHard: async () => {
       killPidBestEffort(child.pid);
@@ -668,7 +673,7 @@ test('impostor holding the shared pipe without the secret key is rejected and re
       seedKey: false,
       respond: (_req, res) => {
         const body = JSON.stringify({
-          v: 1,
+          v: SHARED_HUB_VERSION,
           rev: 1,
           hasEnabled: true,
           offer: [{ name: 'legit', transport: 'stdio', state: 'ready' }],
@@ -687,7 +692,7 @@ test('impostor holding the shared pipe without the secret key is rejected and re
         // separation (`borrower:<nonce>` vs `holder:<nonce>`) must reject the spoofed proof.
         const reflected = String(req.headers['x-ccdt-hub-auth'] ?? '');
         const body = JSON.stringify({
-          v: 1,
+          v: SHARED_HUB_VERSION,
           rev: 1,
           hasEnabled: true,
           offer: [{ name: 'legit', transport: 'stdio', state: 'ready' }],
@@ -821,3 +826,54 @@ test(
     assert.equal(readPids(pidFile).length, 1);
   },
 );
+
+test('a borrower forwards each service only to the servers open to it', async (t) => {
+  const base = makeDir(t, 'mcp-shared-scope-');
+  const one = 'wss://one.example.com/';
+  const two = 'wss://two.example.com/';
+  saveMcpServer(
+    base,
+    'mine',
+    { type: 'stdio', command: process.execPath, args: [fixtureServerPath] },
+    {
+      service: one,
+    },
+  );
+  saveMcpServer(base, 'everyone', {
+    type: 'stdio',
+    command: process.execPath,
+    args: [fixtureServerPath],
+  });
+
+  const holder = await spawnWorker(t, base, { eager: true });
+  await waitUntil(async () => (await holder.state()).role === 'holder', 'holder');
+  const borrower = await spawnWorker(t, base, { eager: true });
+  await waitUntil(async () => {
+    const s = await borrower.state();
+    return s.role === 'borrower' && s.offer.length === 2;
+  }, 'borrower sees both servers');
+
+  for (const worker of [holder, borrower]) {
+    const forOne = await worker.state(one);
+    const forTwo = await worker.state(two);
+    assert.deepEqual(forOne.offerFor.map((item) => item.name).sort(), ['everyone', 'mine']);
+    assert.deepEqual(
+      forTwo.offerFor.map((item) => item.name),
+      ['everyone'],
+    );
+    assert.equal(forTwo.hasEnabledFor, true);
+
+    const mine = await worker.call('mine', 'count', {}, one);
+    assert.equal(mine.isError ?? false, false);
+    const refused = await worker.rawHttp('/mcp/mine', 'POST', two);
+    assert.equal(refused.status, 404);
+    const shared = await worker.call('everyone', 'count', {}, two);
+    assert.equal(shared.isError ?? false, false);
+  }
+
+  // Closed to a service, the entry leaves its offer as soon as the borrower hears of it.
+  setMcpServerOpen(base, 'everyone', two, false, [one, two]);
+  await borrower.reload();
+  await waitUntil(async () => (await borrower.state(two)).hasEnabledFor === false, 'closed to two');
+  assert.equal((await borrower.rawHttp('/mcp/everyone', 'POST', two)).status, 404);
+});

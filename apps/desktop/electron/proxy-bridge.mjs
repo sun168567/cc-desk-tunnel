@@ -183,7 +183,7 @@ export async function openProxyBridge(
     if (!mcpHub || !carried || pair?.remote.readyState !== WebSocket.OPEN) return;
     const payload = JSON.stringify({
       type: 'mcp.offer',
-      servers: mcpHub.getOffer(),
+      servers: mcpHub.getOffer(address.href),
     });
     if (payload === lastMcpOffer) return;
     lastMcpOffer = payload;
@@ -416,7 +416,11 @@ export async function openProxyBridge(
         const startSsh = binaries.startSsh ?? startLocalSsh;
         current.preparing = startSsh(
           message.connectionId,
-          binaries,
+          // A command the service runs here knows which service it is, as `ccdt mcp` does to open what it adds to it.
+          {
+            ...binaries,
+            environment: { ...binaries.environment, CC_DESK_TUNNEL_SERVICE: address.href },
+          },
           current.controller.signal,
           fail,
           waits.ssh,
@@ -447,8 +451,8 @@ export async function openProxyBridge(
                 if (authority === TUNNEL_TARGETS.ssh) return { host: '127.0.0.1', port: ssh.port };
                 // Built-in MCP target is independent of user port-forwarding rules and its on/off toggle.
                 if (authority === TUNNEL_TARGETS.mcp) {
-                  return mcpHub?.hasEnabled()
-                    ? { accept: (stream) => mcpHub.accept(stream) }
+                  return mcpHub?.hasEnabled(address.href)
+                    ? { accept: (stream) => mcpHub.accept(stream, { service: address.href }) }
                     : undefined;
                 }
                 return reachable.get(authority);

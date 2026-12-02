@@ -4,8 +4,15 @@ import { basename, isAbsolute } from 'node:path';
 import { Duplex } from 'node:stream';
 import { pathToFileURL } from 'node:url';
 import { Server, createMcpHandler } from '@modelcontextprotocol/server';
-import { isValidMcpName, readMcpConfig, sanitizeMcpError, watchMcpConfig } from './mcp-config.mjs';
 import {
+  isMcpOpenTo,
+  isValidMcpName,
+  readMcpConfig,
+  sanitizeMcpError,
+  watchMcpConfig,
+} from './mcp-config.mjs';
+import {
+  MCP_SERVICE,
   SHARED_HUB_VERSION,
   canonicalBase,
   createSharedMcpHub,
@@ -15,7 +22,7 @@ import {
 } from './mcp-hub-shared.mjs';
 import { McpUpstream } from './mcp-upstream.mjs';
 
-export { SHARED_HUB_VERSION, hubKeyPath, ipcEndpointOf, querySharedMcpHub };
+export { MCP_SERVICE, SHARED_HUB_VERSION, hubKeyPath, ipcEndpointOf, querySharedMcpHub };
 
 const MAX_BODY_BYTES = 4 * 1024 * 1024;
 const MAX_ROOTS_PER_UPSTREAM = 32;
@@ -361,26 +368,34 @@ export class McpHub {
     return this.#httpServer.listening;
   }
 
-  hasEnabled() {
-    return !this.#closed && this.#entries.size > 0;
+  // Whether a server is there for the service at `service`, or for any service without one.
+  hasEnabled(service) {
+    if (this.#closed) return false;
+    for (const entry of this.#entries.values())
+      if (isMcpOpenTo(entry.rawConfig, service)) return true;
+    return false;
   }
 
   // Feeds an execution-channel CONNECT stream (or test Duplex) into the unlistening HTTP server
-  // through `bridgeStream()` without opening any listening port or socket.
-  accept(stream) {
+  // through `bridgeStream()` without opening any listening port or socket. A stream of the service at
+  // `service` reaches only the servers open to it.
+  accept(stream, { service } = {}) {
     if (this.#closed || stream.closed || stream.destroyed) {
       stream.destroy();
       return;
     }
     const proxy = bridgeStream(stream);
+    if (service) proxy[MCP_SERVICE] = service;
     this.#streams.add(proxy);
     proxy.once('close', () => this.#streams.delete(proxy));
     this.#httpServer.emit('connection', proxy);
   }
 
-  // Wire-safe summary list for `mcp.offer` (enabled servers only).
-  getOffer() {
-    return [...this.#entries.values()].map((entry) => entry.upstream.summary);
+  // Wire-safe summary list for `mcp.offer`: the servers open to the service at `service`, or to any without one.
+  getOffer(service) {
+    return [...this.#entries.values()]
+      .filter((entry) => isMcpOpenTo(entry.rawConfig, service))
+      .map((entry) => entry.upstream.summary);
   }
 
   // Local diagnostic list for desktop Settings IPC and ccdt (includes disabled servers).
@@ -428,7 +443,7 @@ export class McpHub {
     let changed = JSON.stringify(mcpServers) !== prevAll;
 
     for (const [name, config] of Object.entries(mcpServers)) {
-      if (config.enabled === false) continue;
+      if (!isMcpOpenTo(config)) continue;
       activeNames.add(name);
       const signature = configSignature(config);
       const existing = this.#entries.get(name);
@@ -677,7 +692,7 @@ export class McpHub {
       return;
     }
     const entry = this.#entries.get(name);
-    if (!entry) {
+    if (!entry || !isMcpOpenTo(entry.rawConfig, req.socket?.[MCP_SERVICE])) {
       jsonRpcError(res, 404, -32000, `MCP server not found: ${name}`);
       return;
     }
