@@ -100,6 +100,8 @@ ccdt login
 | `ccdt new [标题]` | 新建会话 |
 | `ccdt sessions [--all] [--json]` | 列出这个项目的会话，或全部会话 |
 | `ccdt online` | 不开终端，让这台电脑保持在线（见[保持在线](#保持在线)） |
+| `ccdt forward` | 端口转发：列出、添加、删除、开关（见[端口转发](#端口转发)） |
+| `ccdt mcp` | 管理这台电脑的本机 MCP 服务（见[本机 MCP](#本机-mcp)） |
 | `ccdt -p "任务"` 等 | 供程序和其他 agent 派发任务、跟进、审批（见[供程序和其他 agent 使用](#供程序和其他-agent-使用)） |
 | `ccdt acp` | 作为 ACP agent 运行，供 Zed、JetBrains、acpx 等接入（见 [ACP](#acp)） |
 | `ccdt usage` | 订阅额度的已用比例、重置时间与调用统计 |
@@ -167,6 +169,24 @@ ccdt forward remove web                       # 按名称或端口删除
 ```
 
 添加和打开要在终端里由人确认，从脚本或经 ssh 调用会被拒绝。Claude 要转发时在服务器上运行 `forward`，由用户在图形客户端的弹窗里同意，见帮助里的“端口转发”。
+
+## 本机 MCP
+
+管理这台电脑上的本机 MCP 服务，配置文件与图形客户端共用同一份（`mcp.json`，不按服务端分开）。修改后，运行中的图形客户端或 `ccdt online` 会通过文件监视即时重载并上报给服务端，无需重启。命令写法照 `claude mcp`，不要求交互式终端，Claude 可经 SSH 直接在设备上代用户配置。
+
+```bash
+ccdt mcp                                                           # 列出已配置的本机 MCP（运行中一并显示状态，密钥已打码）
+ccdt mcp list --json                                               # 以 JSON 列出（环境变量、请求头与 URL 密钥均打码）
+ccdt mcp get playwright [--json]                                   # 查看一项配置与实时状态
+ccdt mcp add playwright -- npx -y @playwright/mcp@latest           # 添加 stdio MCP（-- 后为命令与参数）
+ccdt mcp add -e DISPLAY=:0 --cwd /work demo -- node server.js      # 带环境变量与工作目录
+ccdt mcp add -t http -H "Authorization: Bearer ${TOKEN}" figma http://127.0.0.1:3845/mcp
+ccdt mcp add-json demo '{"type":"http","url":"http://127.0.0.1:3845/mcp"}'
+ccdt mcp disable playwright                                        # 停用；enable 重新启用
+ccdt mcp remove playwright                                         # 删除（别名 rm）
+```
+
+名称仅允许 ASCII 字母、数字、`-` 和单个 `_`（以字母或数字开头，最长 48 字符，禁止连续 `__`），每台电脑最多 32 个；`${VAR}` 与 `${VAR:-default}` 占位符原样保存，仅在启动上游时于本机展开。
 
 ## 供程序和其他 agent 使用
 
