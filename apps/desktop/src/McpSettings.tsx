@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useId, useState, useSyncExternalStore } from 'react';
 import { ChevronRight, Plus, Trash2 } from 'lucide-react';
 import { type T, useT } from './i18n.ts';
 import type { ProxyClient } from './client.ts';
@@ -331,6 +331,7 @@ export default function McpSettings({ client, url }: { client: ProxyClient; url:
 // What it adds is for `service`, the window's service, alone.
 function AddMcpDialog({ service, close }: { service: string; close: () => void }) {
   const t = useT();
+  const nameErrorId = useId();
   const [mode, setMode] = useState<AddMode>('json');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -521,20 +522,23 @@ function AddMcpDialog({ service, close }: { service: string; close: () => void }
                 />
                 <small className="muted">{t('settings:mcp.jsonDetail')}</small>
               </label>
-              <label>
-                {t('settings:mcp.jsonName')}
-                <input
-                  maxLength={MAX_MCP_NAME_LENGTH}
-                  value={jsonName}
-                  aria-invalid={jsonNameInvalid || undefined}
-                  onChange={(event) => setJsonName(event.target.value)}
-                />
+              <div className="mcp-field">
+                <label>
+                  {t('settings:mcp.jsonName')}
+                  <input
+                    maxLength={MAX_MCP_NAME_LENGTH}
+                    value={jsonName}
+                    aria-invalid={jsonNameInvalid || undefined}
+                    aria-describedby={jsonNameInvalid ? nameErrorId : undefined}
+                    onChange={(event) => setJsonName(event.target.value)}
+                  />
+                </label>
                 {jsonNameInvalid && (
-                  <small className="mcp-error" role="alert">
+                  <small id={nameErrorId} className="mcp-error" role="alert">
                     {invalidNameText}
                   </small>
                 )}
-              </label>
+              </div>
               {previewError && <small className="mcp-error">{previewError}</small>}
               {preview && (preview.servers.length > 0 || preview.skipped.length > 0) && (
                 <div className="mcp-preview" aria-live="polite">
@@ -588,25 +592,28 @@ function AddMcpDialog({ service, close }: { service: string; close: () => void }
                   }}
                 />
               </label>
-              <label>
-                {t('settings:mcp.name')}
-                <input
-                  required
-                  maxLength={MAX_MCP_NAME_LENGTH}
-                  value={stdioName}
-                  aria-invalid={stdioNameInvalid || undefined}
-                  onChange={(event) => {
-                    const next = event.target.value;
-                    setStdioName(next);
-                    setStdioNameEdited(next.trim() !== '');
-                  }}
-                />
+              <div className="mcp-field">
+                <label>
+                  {t('settings:mcp.name')}
+                  <input
+                    required
+                    maxLength={MAX_MCP_NAME_LENGTH}
+                    value={stdioName}
+                    aria-invalid={stdioNameInvalid || undefined}
+                    aria-describedby={stdioNameInvalid ? nameErrorId : undefined}
+                    onChange={(event) => {
+                      const next = event.target.value;
+                      setStdioName(next);
+                      setStdioNameEdited(next.trim() !== '');
+                    }}
+                  />
+                </label>
                 {stdioNameInvalid && (
-                  <small className="mcp-error" role="alert">
+                  <small id={nameErrorId} className="mcp-error" role="alert">
                     {invalidNameText}
                   </small>
                 )}
-              </label>
+              </div>
               <label>
                 {t('settings:mcp.env')}
                 <textarea
@@ -649,25 +656,28 @@ function AddMcpDialog({ service, close }: { service: string; close: () => void }
                   }}
                 />
               </label>
-              <label>
-                {t('settings:mcp.name')}
-                <input
-                  required
-                  maxLength={MAX_MCP_NAME_LENGTH}
-                  value={urlName}
-                  aria-invalid={urlNameInvalid || undefined}
-                  onChange={(event) => {
-                    const next = event.target.value;
-                    setUrlName(next);
-                    setUrlNameEdited(next.trim() !== '');
-                  }}
-                />
+              <div className="mcp-field">
+                <label>
+                  {t('settings:mcp.name')}
+                  <input
+                    required
+                    maxLength={MAX_MCP_NAME_LENGTH}
+                    value={urlName}
+                    aria-invalid={urlNameInvalid || undefined}
+                    aria-describedby={urlNameInvalid ? nameErrorId : undefined}
+                    onChange={(event) => {
+                      const next = event.target.value;
+                      setUrlName(next);
+                      setUrlNameEdited(next.trim() !== '');
+                    }}
+                  />
+                </label>
                 {urlNameInvalid && (
-                  <small className="mcp-error" role="alert">
+                  <small id={nameErrorId} className="mcp-error" role="alert">
                     {invalidNameText}
                   </small>
                 )}
-              </label>
+              </div>
               <label>
                 {t('settings:mcp.headers')}
                 <textarea

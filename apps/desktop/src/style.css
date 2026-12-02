@@ -5121,6 +5121,10 @@ dialog:has(.ccdt-dialog) {
 .mcp-form input[aria-invalid='true'] {
   border-color: var(--danger-text);
 }
+.mcp-field {
+  display: grid;
+  gap: 6px;
+}
 .mcp-more {
   border-top: 1px solid var(--line-soft);
   padding-top: 12px;
