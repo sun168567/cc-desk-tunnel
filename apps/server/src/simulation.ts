@@ -50,7 +50,9 @@ const created = new Map<string, number>();
 
 export async function simulate(
   run: Run,
-  command: Extract<Command, { type: 'message.send' }>,
+  command: Pick<Extract<Command, { type: 'message.send' }>, 'text' | 'scenario'> & {
+    compact: boolean;
+  },
   { stepMs, projectPath, permissionMode, emit, finish }: Host,
 ) {
   const pause = () => delay(stepMs, undefined, { signal: run.controller.signal });
@@ -62,6 +64,12 @@ export async function simulate(
     }
   };
   try {
+    if (command.compact) {
+      await pause();
+      emit({ type: 'native.compact', trigger: 'manual', previousTokens: null });
+      finish('completed');
+      return;
+    }
     await stream(`已收到：${command.text}\n\n`);
     if (command.scenario === 'error') {
       await pause();

@@ -50,6 +50,7 @@ Linux 上的代理服务：认证客户端、管理会话、驱动官方 Claude 
 - `src/landlock-run.py`：在 Landlock 规则集里启动一个程序：列出的路径读写不了，`--open` 放开其中的一部分，`--read-only` 只能读。文件面板的 `sftp-server`、Claude Code 和插件命令都经它运行。
 - `src/files.ts`：文件面板的服务端。一条文件连接（首帧 `files.attach`）交给 ssh2 的 SSH 服务端，SFTP 子系统按环境变量 `CC_DESK_TUNNEL_FILES` 接到容器自己的 `sftp-server`（镜像装 `openssh-sftp-server`），或经设备入口的配置运行 `ssh -s device sftp`。Linux 上先用 `landlock-run.py --probe` 试内核的 Landlock，可用时 `sftp-server` 经这个启动器运行，受保护的路径见[部署与安全边界](../../docs/deployment.md)。连接或通道结束时结束子进程。Windows 开发时用 Git for Windows 带的 `sftp-server`（Windows 自带的那个不能接在管道上）。
 - `src/server.ts`：认证、请求、连接归属和广播；每类命令一个处理函数，`execute` 只做分发。模拟器在 `src/simulation.ts`。三种场景为聊天、一次 PowerShell 审批、上游错误。PowerShell 仅显示固定 `Get-Location` 和模拟结果，从不创建命令进程。
+- `src/message-queue.ts`：按会话保存排队消息和压缩请求，每轮结束后提交一条。停止、失败或服务重启后暂停，恢复后继续。
 - `src/store.ts`：Node 24 内置 SQLite / WAL，摘要与原始事件分表、每事件事务落盘，不逐 token 重写整份历史。旧 UTF-8 JSON 一次性事务导入、原文件保留作迁移备份；日后备份以 SQLite 和原生 CLI 存储为准。启动恢复未结束轮次，不重放。
 - 状态读取不改变会话的最近使用时间。升级时修正旧的活动时间和用量周期边界，原始事件与调用记录保留。提前重置的时间靠额度读数推断，历史读数缺失时不能精确恢复。
 - 登录只发会话目录，打开会话取最近页且仅订阅当前会话；向上加载完整轮次。1000 事件 / 512 KiB（UTF-8 字节）软预算，单个大轮次不切断；重连小差量按游标补齐，大差量回到最近页。客户端缓存读过的历史：`ready` 带持久的 `historyId`（改写历史的迁移在同一事务里换新），订阅可带最后一条的时间供核对，对不上回最近页并标 `reset`；向上翻页可带 `afterSequence` 只取客户端没有的一段。分页用现有索引寻找轮次，只统计填满当前页所需的正文大小；原生状态刷新不阻挡订阅和翻页，改名、删除、分叉期间仍互斥。
