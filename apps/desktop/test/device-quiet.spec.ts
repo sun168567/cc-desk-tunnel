@@ -312,6 +312,27 @@ test('device quiet: all three entry points, quiet bell recording as read, saniti
   pushRun(testSession, true);
   await expect(bell).toHaveAccessibleName('通知（1 条未读）');
 
+  // 6) Silencing a computer marks its existing unread notices as read (without deleting them),
+  // while leaving other computers' unread notices untouched; resuming does not restore unread.
+  pushRun(buildSession, false);
+  await expect(bell).toHaveAccessibleName('通知（2 条未读）');
+  await testHeading.click({ button: 'right' });
+  await page.getByRole('menuitem', { name: '这里不提醒', exact: true }).click();
+  await expect(testBell).toBeVisible();
+  // 测试机's unread notice was marked read; 构建机's unread notice remains unread -> 1 unread left.
+  await expect(bell).toHaveAccessibleName('通知（1 条未读）');
+  await expect(page.locator('.notice-badge')).toHaveText('1');
+  // Open bell: both the newly read 测试机 entry and 构建机 entry are still in the list.
+  await bell.click();
+  await expect(list.locator('.notice').first()).toContainText('夜间构建');
+  await expect(list.locator('.notice').nth(1)).toContainText('高频调试任务');
+  await page.keyboard.press('Escape');
+  await expect(bell).toHaveAccessibleName('通知');
+  // Resuming 测试机 leaves existing read entries alone and does not resurrect unread count.
+  await testBell.click();
+  await expect(testBell).toHaveCount(0);
+  await expect(bell).toHaveAccessibleName('通知');
+
   // Restore focus for settings & help checks.
   await page.evaluate(() => {
     document.hasFocus = () => true;

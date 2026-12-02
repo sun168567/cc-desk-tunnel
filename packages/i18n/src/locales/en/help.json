@@ -1235,7 +1235,7 @@
         ],
         "quiet-devices": "Silence a computer here",
         "list3": [
-          "**Quiet one computer on this client**: right-click its heading under “Other computers” in the sidebar, use its session menu, or switch it off in [Settings → Notifications](settings:notifications). No alert pops up here and the unread count doesn’t rise, while entries stay in the notification list.",
+          "**Quiet one computer on this client**: right-click its name under “Other computers” in the sidebar, toggle it from its session menu, or switch it off in [Settings → Notifications](settings:notifications). No alert pops up here and the unread count doesn’t rise, while entries stay in the notification list.",
           "**Unlike session mute**: this preference stays on the current client (shared across this desktop’s windows, separate per browser) and affects only here; other clients and server-side phone push plugins are unaffected. Click the crossed-out bell beside the computer’s name to resume."
         ]
       },

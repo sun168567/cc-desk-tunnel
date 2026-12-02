@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Session } from '@cc-desk-tunnel/protocol';
 import type { ProxyClient } from './client.ts';
 import { say, t } from './i18n.ts';
-import { getPrefs } from './prefs.ts';
+import { getPrefs, onPrefs } from './prefs.ts';
 import type { NotifyKind, Prefs } from './prefs.ts';
 
 export type Notice = {
@@ -47,6 +47,26 @@ export function decideNotice(
   if (!away && notice.sessionId && notice.sessionId === viewing) return 'drop';
   if (session?.device?.id && prefs.quietDevices.includes(session.device.id)) return 'quiet';
   return 'notify';
+}
+
+// Marks existing unread notices of silenced computers as read, keeping them in the list.
+export function markQuietDeviceNoticesRead(
+  notices: Notice[],
+  sessions: readonly Session[],
+  quietDevices: readonly string[],
+): Notice[] {
+  if (!quietDevices.length) return notices;
+  const quiet = new Set(quietDevices);
+  const belongsToQuiet = (sessionId?: string) => {
+    if (!sessionId) return false;
+    const session = sessions.find((item) => item.id === sessionId);
+    return !!session?.device?.id && quiet.has(session.device.id);
+  };
+  return notices.some((notice) => !notice.read && belongsToQuiet(notice.sessionId))
+    ? notices.map((notice) =>
+        !notice.read && belongsToQuiet(notice.sessionId) ? { ...notice, read: true } : notice,
+      )
+    : notices;
 }
 
 // Watches every session's run for the moments that need the user — it ended, or it waits for an answer — and
@@ -135,6 +155,19 @@ export function useNotifications(client: ProxyClient, viewing: () => string | nu
       document.removeEventListener('visibilitychange', read);
     };
   }, [seen]);
+  // Silencing a computer here marks its existing unread notices as read too, without removing them;
+  // restoring alerts leaves existing entries alone.
+  useEffect(() => {
+    const quietRead = () => {
+      const { quietDevices } = getPrefs().notify;
+      if (!quietDevices.length) return;
+      setNotices((current) =>
+        markQuietDeviceNoticesRead(current, client.state.sessions, quietDevices),
+      );
+    };
+    quietRead();
+    return onPrefs(quietRead);
+  }, [client]);
 
   useEffect(() => {
     let previous = new Map<string, Session['activeRun']>();

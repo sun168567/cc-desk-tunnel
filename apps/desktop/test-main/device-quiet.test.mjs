@@ -8,7 +8,7 @@ import {
   sanitizeQuietDevices,
   setQuietDevice,
 } from '../src/prefs.ts';
-import { decideNotice } from '../src/notifications.ts';
+import { decideNotice, markQuietDeviceNoticesRead } from '../src/notifications.ts';
 import { knownDevices } from '../src/device.ts';
 
 const baseNotify = () => readPrefs({}).notify;
@@ -169,6 +169,57 @@ test('decideNotice quiets silenced computers without mixing with session mute or
     }),
     'drop',
   );
+});
+
+test('markQuietDeviceNoticesRead marks only silenced computer unread notices as read without deleting them', () => {
+  const pcA = { id: 'dev-a', name: 'PC-A' };
+  const pcB = { id: 'dev-b', name: 'PC-B' };
+  const sessions = [
+    session('s-a', { device: pcA }),
+    session('s-b', { device: pcB }),
+    session('s-legacy'),
+  ];
+  const initial = [
+    {
+      id: 'n1',
+      kind: 'approval',
+      title: '等待审批',
+      body: 'B1',
+      sessionId: 's-b',
+      at: 1,
+      read: false,
+    },
+    { id: 'n2', kind: 'done', title: '任务完成', body: 'B2', sessionId: 's-b', at: 2, read: true },
+    { id: 'n3', kind: 'done', title: '任务完成', body: 'A1', sessionId: 's-a', at: 3, read: false },
+    {
+      id: 'n4',
+      kind: 'done',
+      title: '任务完成',
+      body: 'L1',
+      sessionId: 's-legacy',
+      at: 4,
+      read: false,
+    },
+    { id: 'n5', kind: 'connection', title: '连接中断', body: 'err', at: 5, read: false },
+  ];
+
+  // Silencing dev-b marks n1 as read while keeping all 5 entries intact and leaving other notices unread.
+  const afterQuiet = markQuietDeviceNoticesRead(initial, sessions, ['dev-b']);
+  assert.equal(afterQuiet.length, 5);
+  assert.deepEqual(
+    afterQuiet.map((item) => [item.id, item.read]),
+    [
+      ['n1', true],
+      ['n2', true],
+      ['n3', false],
+      ['n4', false],
+      ['n5', false],
+    ],
+  );
+  // Running again with no matching unread entries returns the same reference (no-op).
+  assert.equal(markQuietDeviceNoticesRead(afterQuiet, sessions, ['dev-b']), afterQuiet);
+  // Restoring notifications (removing dev-b) leaves existing read entries untouched.
+  assert.equal(markQuietDeviceNoticesRead(afterQuiet, sessions, []), afterQuiet);
 });
 
 test('knownDevices merges connected, session and project devices with this computer first', () => {
