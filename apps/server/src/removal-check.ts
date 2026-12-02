@@ -146,7 +146,7 @@ function serverExpand(body: string, assigned: Set<string>, depth = 0): string {
   let text = '';
   for (let i = 0; i < body.length; i++) {
     const c = body[i];
-    if (c === '\\' && '$`\\'.includes(body[i + 1] ?? '')) text += body[++i];
+    if (c === '\\' && i + 1 < body.length && '$`\\'.includes(body[i + 1]!)) text += body[++i];
     else if (c === '$' && body[i + 1] === '(') {
       i = closing(body, i + 1);
       text += UNKNOWN;
@@ -1174,7 +1174,7 @@ function lexSh(src: string): ShCommand[] {
       } else if (c === '"') {
         i++;
         while (i < src.length && src[i] !== '"') {
-          if (src[i] === '\\' && '$`"\\\n'.includes(src[i + 1] ?? '')) {
+          if (src[i] === '\\' && i + 1 < src.length && '$`"\\\n'.includes(src[i + 1]!)) {
             if (src[i + 1] !== '\n') text(src[i + 1], true);
             i += 2;
           } else if (src[i] === '$' || src[i] === '`') {
@@ -1556,7 +1556,7 @@ function lexCmd(src: string): Word[][] {
       i += (c === '&' || c === '|') && src[i + 1] === c ? 2 : 1;
     } else if (c === '<' || c === '>') {
       endWord();
-      while ('<>&'.includes(src[i] ?? '') || /\d/.test(src[i] ?? '')) i++;
+      while (i < src.length && ('<>&'.includes(src[i]!) || /\d/.test(src[i]!))) i++;
       while (src[i] === ' ') i++;
       while (i < src.length && !' \t\r\n&|()'.includes(src[i])) i++;
     } else {

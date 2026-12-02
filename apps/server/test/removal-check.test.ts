@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { deviceRemoval } from '../src/removal-check.ts';
 
@@ -428,4 +429,35 @@ test('does not hang or throw on broken scripts', () => {
     '$(((((',
   ])
     deviceRemoval(command, PROJECT);
+});
+
+// A redirection at the very end of a line once kept the check reading past it for good, which held the service's
+// only thread. Each command is read in a process of its own, so that one that never ends fails here.
+test('a redirection that ends the command is read to its end', () => {
+  const check = new URL('../src/removal-check.ts', import.meta.url).href;
+  const commands = [
+    bare('"ls -la /tmp/x.log 2>&1"'),
+    bare('"ls >"'),
+    bare('"echo hi >2"'),
+    bare('"cat file <"'),
+    bare('ls 2>&1'),
+    bare('"echo \\"'),
+    bash('echo "a\\'),
+    `ssh device <<'CMD'\ndir 2>&1\nCMD`,
+  ];
+  const read = spawnSync(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      `const { deviceRemoval } = await import(${JSON.stringify(check)});
+for (const command of ${JSON.stringify(commands)}) deviceRemoval(command, ${JSON.stringify(PROJECT)});
+process.stdout.write('done');`,
+    ],
+    { encoding: 'utf8', timeout: 20_000 },
+  );
+  assert.equal(read.stdout, 'done', read.error?.message ?? read.stderr);
+  // A removal followed by a redirection is still asked about.
+  assert.ok(deviceRemoval(bare(String.raw`"rd /s /q d:\\ 2>&1"`), PROJECT));
+  assert.ok(deviceRemoval(bare('"rm -rf / 2>&1"'), PROJECT));
 });
