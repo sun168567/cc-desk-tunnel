@@ -26,10 +26,11 @@ export type Shared = {
   busy: { name: string; runs: Run[] }[];
 };
 
-const boot = window.desktop?.boot;
+const desktop = typeof window === 'undefined' ? undefined : window.desktop;
+const boot = desktop?.boot;
 const values: Shared = { connections: [], busy: [], ...boot?.shared };
 const listeners = new Set<() => void>();
-window.desktop?.onSharedChanged((key, value) => {
+desktop?.onSharedChanged((key, value) => {
   values[key] = value as never;
   for (const listener of listeners) listener();
 });
@@ -41,7 +42,7 @@ function onShared(listener: () => void) {
 }
 // Tells of a value another window changed, not of this window's own changes.
 export function onSharedChange<K extends keyof Shared>(key: K, take: (value: Shared[K]) => void) {
-  return window.desktop?.onSharedChanged((changed, value) => {
+  return desktop?.onSharedChanged((changed, value) => {
     if (changed === key) take(value as Shared[K]);
   });
 }
@@ -50,7 +51,7 @@ export const useShared = <K extends keyof Shared>(key: K) =>
   useSyncExternalStore(onShared, () => values[key]);
 export function saveShared(key: 'prefs', value: unknown) {
   values[key] = value;
-  void window.desktop?.saveShared(key, value).catch(() => {});
+  void desktop?.saveShared(key, value).catch(() => {});
 }
 // A connection had these values to itself before they were shared, and brings them along: the first to start, an
 // earlier version's first connection after its move (see `adopt` in electron/connections.cjs). A sign-in window
