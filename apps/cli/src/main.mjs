@@ -880,11 +880,39 @@ async function commandFor(context, values, command, rest) {
   return await AGENT_COMMANDS[command](context, values, ref);
 }
 
-// The service `ccdt mcp` opens and closes entries for: the one that runs the command here, else the current one; and
-// the other services this computer signs in to.
-function mcpService(config) {
+// Recognizes `ccdt mcp …` and `ccdt --server <name> mcp …` before top-level `parseArgs`, so `mcp`'s own flags
+// (such as `-t`, `-e`, `-H`, `--cwd`, `--all-services`, `--json` and anything after `--`) pass through untouched.
+export function extractMcp(argv) {
+  let server;
+  for (let i = 0; i < argv.length; i++) {
+    const token = argv[i];
+    if (token === '--server') {
+      if (i + 1 >= argv.length) return undefined;
+      server = argv[++i];
+    } else if (token.startsWith('--server=')) {
+      server = token.slice('--server='.length);
+    } else if (token === 'mcp') {
+      return { server, args: argv.slice(i + 1) };
+    } else {
+      return undefined;
+    }
+  }
+  return undefined;
+}
+
+// The service `ccdt mcp` opens and closes entries for: the one that runs the command here, else the current one; how
+// `--server <name>` is resolved against signed-in services; and the other services this computer signs in to.
+function mcpService(config, server) {
   return {
-    serverUrl: process.env.CC_DESK_TUNNEL_SERVICE || config.server()?.url,
+    server,
+    serverUrl: callerService() || config.server()?.url,
+    resolveServer: (wanted) => {
+      try {
+        return findServer(config, wanted).url;
+      } catch (error) {
+        throw Object.assign(error, { exit: 1 });
+      }
+    },
     knownServices: () => [
       ...config.servers.map((server) => server.url),
       ...config.desktopLogins().map((login) => login.url),
@@ -897,13 +925,14 @@ export async function main(argv) {
   useLanguage(config.language);
   // `ccdt mcp` parses its own flags (such as `-t`, `-e`, `-H`, `--cwd` and anything after `--`) so
   // upstream command arguments like `npx -y` are never swallowed by top-level `parseArgs`.
-  if (argv[0] === 'mcp') {
+  const mcp = extractMcp(argv);
+  if (mcp) {
     try {
-      return await mcpCommand(config.paths.desktop, argv.slice(1), {
+      return await mcpCommand(config.paths.desktop, mcp.args, {
         say,
         out: (text) => process.stdout.write(text),
         input: process.stdin,
-        ...mcpService(config),
+        ...mcpService(config, mcp.server),
       });
     } catch (error) {
       say(failureText(error));
@@ -969,12 +998,16 @@ export async function main(argv) {
         input: process.stdin,
       });
     if (command === 'mcp')
-      return await mcpCommand(config.paths.desktop, rest, {
-        say,
-        out: (text) => process.stdout.write(text),
-        input: process.stdin,
-        ...mcpService(config),
-      });
+      return await mcpCommand(
+        config.paths.desktop,
+        values.json && !rest.includes('--json') ? [...rest, '--json'] : rest,
+        {
+          say,
+          out: (text) => process.stdout.write(text),
+          input: process.stdin,
+          ...mcpService(config, values.server),
+        },
+      );
     if (command === 'online') {
       let ended;
       const stop = new Promise((resolve) => (ended = resolve));

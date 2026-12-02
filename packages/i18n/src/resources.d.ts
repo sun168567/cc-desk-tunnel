@@ -275,6 +275,7 @@ export type Resources = {
       missingTarget: '请提供名称和命令或 URL。';
       missingName: '请提供 MCP 服务名称。';
       missingJson: '请提供名称和 JSON 配置（或用 - 从标准输入读取）。';
+      serverAndAll: '--server 和 --all-services 不能同时使用。';
     };
     picker: {
       hint: '↑↓ 选择 · Enter 打开 · Esc 取消';
@@ -4564,6 +4565,7 @@ export type Messages = {
   'cli:mcp.missingTarget': Record<string, never>;
   'cli:mcp.missingName': Record<string, never>;
   'cli:mcp.missingJson': Record<string, never>;
+  'cli:mcp.serverAndAll': Record<string, never>;
   'cli:picker.hint': Record<string, never>;
   'cli:picker.notTty': Record<string, never>;
   'cli:upgrade.noPackage': { system: Value };

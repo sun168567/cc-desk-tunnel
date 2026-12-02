@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
@@ -18,6 +18,7 @@ import {
 import { acquireMcpHub, createMcpHub } from '../../desktop/electron/mcp-hub.mjs';
 import { directories } from '../src/config.mjs';
 import { t } from '../src/i18n.mjs';
+import { extractMcp } from '../src/main.mjs';
 import { mcpCommand } from '../src/mcp.mjs';
 
 function makeBase(t_) {
@@ -607,4 +608,257 @@ test('ccdt mcp opens what it adds to the current service alone and enables or di
   assert.equal(back.code, 0);
   assert.equal(getMcpServer(base, 'notes')?.enabled, true);
   assert.deepEqual(getMcpServer(base, 'notes')?.services, ['wss://one.example.com/']);
+});
+
+test('extractMcp recognizes ccdt mcp and ccdt --server x mcp without stealing other commands', () => {
+  assert.deepEqual(extractMcp(['mcp', 'list']), { server: undefined, args: ['list'] });
+  assert.deepEqual(extractMcp(['--server', 'tokyo', 'mcp', 'add', 'a', '--', 'npx', '-y']), {
+    server: 'tokyo',
+    args: ['add', 'a', '--', 'npx', '-y'],
+  });
+  assert.deepEqual(extractMcp(['--server=tokyo', 'mcp', '--json']), {
+    server: 'tokyo',
+    args: ['--json'],
+  });
+  assert.equal(extractMcp(['--server', 'mcp', 'sessions']), undefined);
+  assert.equal(extractMcp(['--server', 'tokyo', '-p', 'mcp']), undefined);
+  assert.equal(extractMcp(['--server']), undefined);
+  assert.equal(extractMcp(['sessions']), undefined);
+});
+
+test('ccdt mcp --server targets a named service for add/add-json/enable/disable/list/get, rejects --all-services, and matches top-level errors', (t_) => {
+  const root = mkdtempSync(join(tmpdir(), 'ccdt-mcp-server-'));
+  t_.after(() => rmSync(root, { recursive: true, force: true }));
+  const baseEnv = {
+    ...process.env,
+    APPDATA: root,
+    XDG_CONFIG_HOME: root,
+    HOME: root,
+    USERPROFILE: root,
+    CCDT_CONFIG_DIR: join(root, 'ccdt'),
+    CC_DESK_TUNNEL_SERVICE: '',
+  };
+  const paths = directories(baseEnv, process.platform, root);
+  mkdirSync(paths.cli, { recursive: true });
+  mkdirSync(join(paths.desktop, 'shared'), { recursive: true });
+
+  const workUrl = 'wss://tunnel.example.com/ws';
+  const tokyo1Url = 'wss://tokyo.example.net/ws';
+  const tokyo2Url = 'wss://tokyo-2.example.net/ws';
+
+  writeFileSync(
+    join(paths.desktop, 'settings.json'),
+    JSON.stringify({ login: { url: workUrl, fingerprint: '' } }),
+  );
+  writeFileSync(
+    join(paths.desktop, 'shared', 'connections.json'),
+    JSON.stringify([{ id: '', name: '公司' }]),
+  );
+  writeFileSync(
+    join(paths.cli, 'config.json'),
+    JSON.stringify({
+      servers: [
+        { url: workUrl, fingerprint: '' },
+        { url: tokyo1Url, fingerprint: '' },
+        { url: tokyo2Url, fingerprint: '' },
+      ],
+      current: tokyo1Url,
+      language: 'zh-CN',
+    }),
+  );
+
+  const ccdt = (args, { input = '', env = {} } = {}) =>
+    spawnSync(process.execPath, ['apps/cli/bin/ccdt.mjs', ...args], {
+      encoding: 'utf8',
+      input,
+      env: { ...baseEnv, ...env },
+    });
+
+  // 1. add with --server (desktop connection name) and `--` passthrough (including `--server` after `--`).
+  const addWork = ccdt([
+    'mcp',
+    'add',
+    '--server',
+    '公司',
+    '-e',
+    'K=V',
+    'browser',
+    '--',
+    'npx',
+    '-y',
+    '@pkg/mcp',
+    '--server',
+    '9999',
+  ]);
+  assert.equal(addWork.status, 0, addWork.stderr);
+  assert.deepEqual(getMcpServer(paths.desktop, 'browser'), {
+    type: 'stdio',
+    command: 'npx',
+    args: ['-y', '@pkg/mcp', '--server', '9999'],
+    env: { K: 'V' },
+    enabled: true,
+    services: [workUrl],
+  });
+
+  // 2. Top-level `ccdt --server x mcp add` matches `ccdt mcp add --server x` and preserves flags & `--`.
+  const addTop = ccdt([
+    '--server',
+    'tokyo-2',
+    'mcp',
+    'add',
+    '-e',
+    'A=1',
+    'from-top',
+    '--',
+    'node',
+    'srv.js',
+    '-y',
+  ]);
+  assert.equal(addTop.status, 0, addTop.stderr);
+  assert.deepEqual(getMcpServer(paths.desktop, 'from-top'), {
+    type: 'stdio',
+    command: 'node',
+    args: ['srv.js', '-y'],
+    env: { A: '1' },
+    enabled: true,
+    services: [tokyo2Url],
+  });
+
+  // 3. add-json with --server (both subcommand `--server=` and top-level `--server` + stdin `-`), overriding CC_DESK_TUNNEL_SERVICE.
+  const addJsonSub = ccdt(
+    [
+      'mcp',
+      'add-json',
+      '--server=公司',
+      'design',
+      JSON.stringify({ url: 'http://127.0.0.1:3845/mcp' }),
+    ],
+    { env: { CC_DESK_TUNNEL_SERVICE: tokyo1Url } },
+  );
+  assert.equal(addJsonSub.status, 0, addJsonSub.stderr);
+  assert.deepEqual(getMcpServer(paths.desktop, 'design')?.services, [workUrl]);
+
+  const addJsonTop = ccdt(['--server', 'tokyo-2', 'mcp', 'add-json', 'stdin-srv', '-'], {
+    input: JSON.stringify({ url: 'http://127.0.0.1:3846/mcp' }),
+  });
+  assert.equal(addJsonTop.status, 0, addJsonTop.stderr);
+  assert.deepEqual(getMcpServer(paths.desktop, 'stdin-srv')?.services, [tokyo2Url]);
+
+  // 4. list and get reflect open state and per-service claudeName for the named service.
+  saveMcpClaudeNames(paths.desktop, workUrl, { browser: 'pc-work-browser' });
+  saveMcpClaudeNames(paths.desktop, tokyo2Url, { browser: 'pc-tokyo2-browser' });
+
+  const listWork = ccdt(['mcp', 'list', '--json', '--server', '公司']);
+  assert.equal(listWork.status, 0, listWork.stderr);
+  const workByName = Object.fromEntries(
+    JSON.parse(listWork.stdout).map((item) => [item.name, item]),
+  );
+  assert.equal(workByName.browser.open, true);
+  assert.equal(workByName['from-top'].open, false);
+
+  // Top-level `--server x mcp list --json` and `--json --server x mcp list` (second entry) give the same result.
+  const listWorkTop = ccdt(['--server', '公司', 'mcp', 'list', '--json']);
+  assert.equal(listWorkTop.status, 0, listWorkTop.stderr);
+  assert.equal(listWorkTop.stdout, listWork.stdout);
+
+  const listWorkSecondEntry = ccdt(['--json', '--server', '公司', 'mcp', 'list']);
+  assert.equal(listWorkSecondEntry.status, 0, listWorkSecondEntry.stderr);
+  assert.equal(listWorkSecondEntry.stdout, listWork.stdout);
+
+  const listTokyo2Text = ccdt(['mcp', '--server', 'tokyo-2']);
+  assert.equal(listTokyo2Text.status, 0, listTokyo2Text.stderr);
+  assert.match(listTokyo2Text.stdout, /browser.*\[已停用\]/);
+
+  const getWork = JSON.parse(ccdt(['mcp', 'get', 'browser', '--json', '--server', '公司']).stdout);
+  assert.equal(getWork.open, true);
+  assert.equal(getWork.claudeName, 'pc-work-browser');
+
+  const getTokyo2 = JSON.parse(
+    ccdt(['--server', 'tokyo-2', 'mcp', 'get', 'browser', '--json']).stdout,
+  );
+  assert.equal(getTokyo2.open, false);
+  assert.equal(getTokyo2.claudeName, undefined);
+
+  // 5. enable and disable with --server (both subcommand and top-level forms).
+  const enableTokyo2 = ccdt(['mcp', 'enable', '--server', 'tokyo-2', 'browser']);
+  assert.equal(enableTokyo2.status, 0, enableTokyo2.stderr);
+  assert.deepEqual(getMcpServer(paths.desktop, 'browser')?.services, [workUrl, tokyo2Url]);
+
+  const getTokyo2After = JSON.parse(
+    ccdt(['mcp', 'get', 'browser', '--json', '--server', 'tokyo-2']).stdout,
+  );
+  assert.equal(getTokyo2After.open, true);
+  assert.equal(getTokyo2After.claudeName, 'pc-tokyo2-browser');
+
+  const disableWork = ccdt(['--server', '公司', 'mcp', 'disable', 'browser']);
+  assert.equal(disableWork.status, 0, disableWork.stderr);
+  assert.deepEqual(getMcpServer(paths.desktop, 'browser')?.services, [tokyo2Url]);
+
+  // 6. Combining --server and --all-services fails with exit code 2 on every write action and both flag positions.
+  for (const badArgs of [
+    ['mcp', 'add', '--server', '公司', '--all-services', 'bad', 'http://127.0.0.1:3000/mcp'],
+    ['--server', '公司', 'mcp', 'add', '--all-services', 'bad', 'http://127.0.0.1:3000/mcp'],
+    [
+      'mcp',
+      'add-json',
+      '--server',
+      '公司',
+      '--all-services',
+      'bad',
+      JSON.stringify({ url: 'http://127.0.0.1:3000/mcp' }),
+    ],
+    [
+      '--server',
+      '公司',
+      'mcp',
+      'add-json',
+      '--all-services',
+      'bad',
+      JSON.stringify({ url: 'http://127.0.0.1:3000/mcp' }),
+    ],
+    ['mcp', 'enable', '--server', '公司', '--all-services', 'browser'],
+    ['--server', '公司', 'mcp', 'enable', '--all-services', 'browser'],
+    ['mcp', 'disable', '--server', '公司', '--all-services', 'browser'],
+    ['--server', '公司', 'mcp', 'disable', '--all-services', 'browser'],
+  ]) {
+    const res = ccdt(badArgs);
+    assert.equal(
+      res.status,
+      2,
+      `Expected exit 2 for ${badArgs.join(' ')}, got ${res.status}: ${res.stderr}`,
+    );
+    assert.match(res.stderr, /--server.*--all-services/);
+  }
+
+  // `remove` does not take `--server` (neither subcommand nor top-level).
+  assert.equal(ccdt(['mcp', 'remove', '--server', '公司', 'browser']).status, 2);
+  assert.equal(ccdt(['--server', '公司', 'mcp', 'remove', 'browser']).status, 2);
+  assert.ok(getMcpServer(paths.desktop, 'browser'), 'remove with --server must not delete entry');
+
+  // Missing or empty --server value -> exit 2.
+  assert.equal(ccdt(['mcp', 'list', '--server']).status, 2);
+  assert.equal(ccdt(['mcp', 'list', '--server=']).status, 2);
+  assert.equal(ccdt(['--server=', 'mcp', 'list']).status, 2);
+
+  // 7. Unknown or ambiguous --server matches top-level `--server` errors and exit code 1.
+  for (const args of [
+    ['mcp', 'list', '--server', 'osaka'],
+    ['--server', 'osaka', 'mcp', 'list'],
+    ['mcp', 'add', '--server', 'osaka', 'x', 'http://127.0.0.1:3000/mcp'],
+  ]) {
+    const res = ccdt(args);
+    assert.equal(res.status, 1, res.stderr);
+    assert.match(res.stderr, /没有登录过 osaka/);
+  }
+  for (const args of [
+    ['mcp', 'list', '--server', 'tokyo'],
+    ['--server', 'tokyo', 'mcp', 'enable', 'browser'],
+  ]) {
+    const res = ccdt(args);
+    assert.equal(res.status, 1, res.stderr);
+    assert.match(res.stderr, /有几个服务端都符合 tokyo/);
+  }
+
+  // config.json's current server was never touched.
+  assert.equal(JSON.parse(readFileSync(join(paths.cli, 'config.json'), 'utf8')).current, tokyo1Url);
 });

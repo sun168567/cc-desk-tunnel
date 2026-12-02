@@ -67,6 +67,29 @@ function parseKeyValue(raw, separator, onError) {
   return [key, value];
 }
 
+function matchFlag(token, long, short) {
+  if (token === long || (short && token === short)) return { flag: token, inline: undefined };
+  if (token.startsWith(`${long}=`)) return { flag: long, inline: token.slice(long.length + 1) };
+  if (short && token.startsWith(`${short}=`))
+    return { flag: short, inline: token.slice(short.length + 1) };
+  return undefined;
+}
+
+function readServerFlag(tokens, index) {
+  const matched = matchFlag(tokens[index], '--server');
+  if (!matched) return undefined;
+  let value;
+  let next = index;
+  if (matched.inline !== undefined) value = matched.inline;
+  else {
+    if (index + 1 >= tokens.length)
+      throw mcpError(t('cli:mcp.missingValue', { option: matched.flag }), 2);
+    value = tokens[++next];
+  }
+  if (!value.trim()) throw mcpError(t('cli:mcp.missingValue', { option: matched.flag }), 2);
+  return { value, next };
+}
+
 // Parses `ccdt mcp add [options] <name> <commandOrUrl> [-- args...]` without involving top-level
 // `parseArgs`, so flags after `--` (such as `npx -y`) pass through verbatim to the upstream server.
 function parseAddArgs(args) {
@@ -79,6 +102,7 @@ function parseAddArgs(args) {
   let env;
   let headers;
   let allServices = false;
+  let server;
   const positionals = [];
 
   for (let i = 0; i < before.length; i++) {
@@ -91,21 +115,13 @@ function parseAddArgs(args) {
       return before[++i];
     };
 
-    const matchFlag = (long, short) => {
-      if (token === long || (short && token === short)) return { flag: token, inline: undefined };
-      if (token.startsWith(`${long}=`)) return { flag: long, inline: token.slice(long.length + 1) };
-      if (short && token.startsWith(`${short}=`))
-        return { flag: short, inline: token.slice(short.length + 1) };
-      return undefined;
-    };
-
-    const tFlag = matchFlag('--transport', '-t');
+    const tFlag = matchFlag(token, '--transport', '-t');
     if (tFlag) {
       transport = takeValue(tFlag.flag, tFlag.inline).trim();
       continue;
     }
 
-    const eFlag = matchFlag('--env', '-e');
+    const eFlag = matchFlag(token, '--env', '-e');
     if (eFlag) {
       const raw = takeValue(eFlag.flag, eFlag.inline);
       const [key, value] = parseKeyValue(raw, '=', (bad) => t('cli:mcp.badEnv', { value: bad }));
@@ -114,7 +130,7 @@ function parseAddArgs(args) {
       continue;
     }
 
-    const hFlag = matchFlag('--header', '-H');
+    const hFlag = matchFlag(token, '--header', '-H');
     if (hFlag) {
       const raw = takeValue(hFlag.flag, hFlag.inline);
       const [key, value] = parseKeyValue(raw, ':', (bad) => t('cli:mcp.badHeader', { value: bad }));
@@ -128,7 +144,14 @@ function parseAddArgs(args) {
       continue;
     }
 
-    const cwdFlag = matchFlag('--cwd');
+    const srvFlag = readServerFlag(before, i);
+    if (srvFlag) {
+      server = srvFlag.value;
+      i = srvFlag.next;
+      continue;
+    }
+
+    const cwdFlag = matchFlag(token, '--cwd');
     if (cwdFlag) {
       cwd = takeValue(cwdFlag.flag, cwdFlag.inline);
       continue;
@@ -167,7 +190,7 @@ function parseAddArgs(args) {
     if (cmdArgs.length > 0) raw.args = cmdArgs;
     if (env) raw.env = env;
     if (cwd !== undefined) raw.cwd = cwd;
-    return { name, raw, allServices };
+    return { name, raw, allServices, server };
   }
 
   if (env) throw mcpError(t('cli:mcp.stdioOnlyOption', { option: '--env' }), 2);
@@ -175,49 +198,108 @@ function parseAddArgs(args) {
   if (targets.length > 1) throw mcpError(t('cli:mcp.extraArgs', { arg: targets[1] }), 2);
   const raw = { type: resolvedTransport, url: targets[0] };
   if (headers) raw.headers = headers;
-  return { name, raw, allServices };
+  return { name, raw, allServices, server };
+}
+
+function parseAddJsonArgs(args) {
+  let allServices = false;
+  let server;
+  const positionals = [];
+  for (let i = 0; i < args.length; i++) {
+    const token = args[i];
+    if (HELP_FLAGS.has(token)) return { help: true };
+    if (token === '--all-services') {
+      allServices = true;
+      continue;
+    }
+    const srvFlag = readServerFlag(args, i);
+    if (srvFlag) {
+      server = srvFlag.value;
+      i = srvFlag.next;
+      continue;
+    }
+    if (token.startsWith('-') && token !== '-') {
+      throw mcpError(t('cli:mcp.unknownOption', { option: token }), 2);
+    }
+    positionals.push(token);
+  }
+  const [name, rawJson, ...extra] = positionals;
+  if (!name || rawJson === undefined) {
+    throw mcpError(`${t('cli:mcp.missingJson')}\n\n${t('cli:mcp.usage')}`, 2);
+  }
+  if (extra.length > 0) {
+    throw mcpError(t('cli:mcp.extraArgs', { arg: extra[0] }), 2);
+  }
+  return { name, rawJson, allServices, server };
 }
 
 function parseListFlags(args) {
   let json = false;
-  for (const token of args) {
+  let server;
+  for (let i = 0; i < args.length; i++) {
+    const token = args[i];
     if (HELP_FLAGS.has(token)) return { help: true };
     if (token === '--json') json = true;
-    else if (token.startsWith('-'))
-      throw mcpError(t('cli:mcp.unknownOption', { option: token }), 2);
-    else throw mcpError(t('cli:mcp.extraArgs', { arg: token }), 2);
+    else {
+      const srvFlag = readServerFlag(args, i);
+      if (srvFlag) {
+        server = srvFlag.value;
+        i = srvFlag.next;
+      } else if (token.startsWith('-'))
+        throw mcpError(t('cli:mcp.unknownOption', { option: token }), 2);
+      else throw mcpError(t('cli:mcp.extraArgs', { arg: token }), 2);
+    }
   }
-  return { json };
+  return { json, server };
 }
 
 function parseGetArgs(args) {
   let json = false;
+  let server;
   let name;
-  for (const token of args) {
+  for (let i = 0; i < args.length; i++) {
+    const token = args[i];
     if (HELP_FLAGS.has(token)) return { help: true };
     if (token === '--json') json = true;
-    else if (token.startsWith('-'))
-      throw mcpError(t('cli:mcp.unknownOption', { option: token }), 2);
-    else if (name === undefined) name = token;
-    else throw mcpError(t('cli:mcp.extraArgs', { arg: token }), 2);
+    else {
+      const srvFlag = readServerFlag(args, i);
+      if (srvFlag) {
+        server = srvFlag.value;
+        i = srvFlag.next;
+      } else if (token.startsWith('-'))
+        throw mcpError(t('cli:mcp.unknownOption', { option: token }), 2);
+      else if (name === undefined) name = token;
+      else throw mcpError(t('cli:mcp.extraArgs', { arg: token }), 2);
+    }
   }
   if (!name) throw mcpError(`${t('cli:mcp.missingName')}\n\n${t('cli:mcp.usage')}`, 2);
-  return { name, json };
+  return { name, json, server };
 }
 
-function parseSingleName(args, { allServices: allowed = false } = {}) {
+function parseSingleName(
+  args,
+  { allServices: allowed = false, server: serverAllowed = false } = {},
+) {
   let name;
   let allServices = false;
-  for (const token of args) {
+  let server;
+  for (let i = 0; i < args.length; i++) {
+    const token = args[i];
     if (HELP_FLAGS.has(token)) return { help: true };
     if (allowed && token === '--all-services') allServices = true;
-    else if (token.startsWith('-'))
-      throw mcpError(t('cli:mcp.unknownOption', { option: token }), 2);
-    else if (name === undefined) name = token;
-    else throw mcpError(t('cli:mcp.extraArgs', { arg: token }), 2);
+    else {
+      const srvFlag = serverAllowed ? readServerFlag(args, i) : undefined;
+      if (srvFlag) {
+        server = srvFlag.value;
+        i = srvFlag.next;
+      } else if (token.startsWith('-'))
+        throw mcpError(t('cli:mcp.unknownOption', { option: token }), 2);
+      else if (name === undefined) name = token;
+      else throw mcpError(t('cli:mcp.extraArgs', { arg: token }), 2);
+    }
   }
   if (!name) throw mcpError(`${t('cli:mcp.missingName')}\n\n${t('cli:mcp.usage')}`, 2);
-  return { name, allServices };
+  return { name, allServices, server };
 }
 
 const shownService = (url) =>
@@ -278,7 +360,7 @@ function liveStatusLabel(enabled, live) {
 
 function attachLiveFields(entry, live) {
   if (!live) return entry;
-  const enabled = entry.enabled !== false;
+  const enabled = entry.open ?? entry.enabled !== false;
   return {
     ...entry,
     state: enabled ? (live.state ?? 'idle') : 'disabled',
@@ -340,21 +422,52 @@ function formatServerDetails(base, name, redacted, live, claudeName, enabled) {
 export async function mcpCommand(
   base,
   argv = [],
-  { say, out, input = process.stdin, serverUrl, knownServices = () => [] } = {},
+  {
+    say,
+    out,
+    input = process.stdin,
+    serverUrl,
+    server: topServer,
+    knownServices = () => [],
+    resolveServer,
+  } = {},
 ) {
   try {
-    const [first, ...rest] = argv;
+    let serverName = topServer;
+    let start = 0;
+    while (start < argv.length) {
+      const srv = readServerFlag(argv, start);
+      if (!srv) break;
+      serverName = srv.value;
+      start = srv.next + 1;
+    }
+    const subArgv = argv.slice(start);
+    const [first, ...rest] = subArgv;
     if (first === 'help' || HELP_FLAGS.has(first)) {
       say(t('cli:mcp.usage'));
       return 0;
     }
 
+    const pickService = (named, allServices = false) => {
+      const chosen = named ?? serverName;
+      if (chosen !== undefined && allServices) {
+        throw mcpError(t('cli:mcp.serverAndAll'), 2);
+      }
+      if (chosen === undefined) return serverUrl;
+      if (!String(chosen).trim()) {
+        throw mcpError(t('cli:mcp.missingValue', { option: '--server' }), 2);
+      }
+      if (!resolveServer) throw mcpError(t('cli:server.unknown', { name: chosen }), 1);
+      return resolveServer(chosen);
+    };
+
     const action = !first || first === '--json' ? 'list' : first;
-    const args = first === '--json' ? argv : rest;
+    const args = first === '--json' ? subArgv : rest;
 
     if (action === 'list') {
       const parsed = parseListFlags(args);
       if (parsed.help) return (say(t('cli:mcp.usage')), 0);
+      const targetUrl = pickService(parsed.server);
       const snapshot = await querySharedMcpHub(base);
       const liveByName = snapshot
         ? new Map(snapshot.statuses.map((item) => [item.name, item]))
@@ -363,7 +476,7 @@ export async function mcpCommand(
         const redacted = {
           name,
           ...redactMcpServer(server),
-          ...(serverUrl ? { open: isMcpOpenTo(server, serverUrl) } : {}),
+          ...(targetUrl ? { open: isMcpOpenTo(server, targetUrl) } : {}),
         };
         return liveByName ? attachLiveFields(redacted, liveByName.get(name)) : redacted;
       });
@@ -375,10 +488,10 @@ export async function mcpCommand(
         out(`${t('cli:mcp.none')}\n`);
         return 0;
       }
-      // On or off as the current service has it; with where else it is open.
+      // On or off as the target service has it; with where else it is open.
       const lines = servers.map((server) => {
-        const on = isMcpOpenTo(server, serverUrl);
-        const scope = server.enabled === false ? '' : scopeLabel(server, serverUrl);
+        const on = isMcpOpenTo(server, targetUrl);
+        const scope = server.enabled === false ? '' : scopeLabel(server, targetUrl);
         const where = scope ? `  [${scope}]` : '';
         if (liveByName) {
           const status = liveStatusLabel(on, liveByName.get(server.name));
@@ -394,6 +507,7 @@ export async function mcpCommand(
     if (action === 'get') {
       const parsed = parseGetArgs(args);
       if (parsed.help) return (say(t('cli:mcp.usage')), 0);
+      const targetUrl = pickService(parsed.server);
       const server = getMcpServer(base, parsed.name);
       if (!server) {
         say(t('cli:mcp.unknown', { name: parsed.name }));
@@ -402,13 +516,13 @@ export async function mcpCommand(
       const snapshot = await querySharedMcpHub(base);
       const live = snapshot?.statuses.find((item) => item.name === parsed.name) ?? null;
       const redacted = redactMcpServer(server);
-      const open = isMcpOpenTo(server, serverUrl);
-      const claudeName = open ? readMcpClaudeName(base, parsed.name, serverUrl) : null;
+      const open = isMcpOpenTo(server, targetUrl);
+      const claudeName = open ? readMcpClaudeName(base, parsed.name, targetUrl) : null;
       if (parsed.json) {
         const basePayload = {
           name: parsed.name,
           ...redacted,
-          ...(serverUrl ? { open } : {}),
+          ...(targetUrl ? { open } : {}),
           ...(claudeName ? { claudeName } : {}),
         };
         const payload = live ? attachLiveFields(basePayload, live) : basePayload;
@@ -422,11 +536,12 @@ export async function mcpCommand(
     if (action === 'add') {
       const parsed = parseAddArgs(args);
       if (parsed.help) return (say(t('cli:mcp.usage')), 0);
+      const targetUrl = pickService(parsed.server, parsed.allServices);
       const existed = isValidMcpName(parsed.name) && !!getMcpServer(base, parsed.name);
       let saved;
       try {
         saved = saveMcpServer(base, parsed.name, parsed.raw, {
-          service: serverUrl,
+          service: targetUrl,
           allServices: parsed.allServices,
         });
       } catch (error) {
@@ -435,39 +550,31 @@ export async function mcpCommand(
       say(
         t(existed ? 'cli:mcp.updated' : 'cli:mcp.added', {
           name: parsed.name,
-          scope: scopeNote(saved, serverUrl),
+          scope: scopeNote(saved, targetUrl),
         }),
       );
       return 0;
     }
 
     if (action === 'add-json') {
-      if (args.some((token) => HELP_FLAGS.has(token))) return (say(t('cli:mcp.usage')), 0);
-      const allServices = args.includes('--all-services');
-      const [name, rawJson, ...extra] = args.filter((token) => token !== '--all-services');
-      if (!name || rawJson === undefined) {
-        say(`${t('cli:mcp.missingJson')}\n\n${t('cli:mcp.usage')}`);
-        return 2;
-      }
-      if (extra.length > 0) {
-        say(t('cli:mcp.extraArgs', { arg: extra[0] }));
-        return 2;
-      }
-      const jsonText = rawJson === '-' ? await readStream(input) : rawJson;
+      const parsed = parseAddJsonArgs(args);
+      if (parsed.help) return (say(t('cli:mcp.usage')), 0);
+      const targetUrl = pickService(parsed.server, parsed.allServices);
+      const jsonText = parsed.rawJson === '-' ? await readStream(input) : parsed.rawJson;
       let result;
       try {
         result = importMcpJson(base, jsonText, {
-          singleName: name,
-          service: serverUrl,
-          allServices,
+          singleName: parsed.name,
+          service: targetUrl,
+          allServices: parsed.allServices,
         });
       } catch (error) {
-        throw formatConfigError(error, name);
+        throw formatConfigError(error, parsed.name);
       }
       say(
         t(result.updated.length > 0 ? 'cli:mcp.updated' : 'cli:mcp.added', {
-          name,
-          scope: scopeNote(getMcpServer(base, name), serverUrl),
+          name: parsed.name,
+          scope: scopeNote(getMcpServer(base, parsed.name), targetUrl),
         }),
       );
       return 0;
@@ -476,6 +583,9 @@ export async function mcpCommand(
     if (action === 'remove' || action === 'rm') {
       const parsed = parseSingleName(args);
       if (parsed.help) return (say(t('cli:mcp.usage')), 0);
+      if (serverName !== undefined) {
+        throw mcpError(t('cli:mcp.unknownOption', { option: '--server' }), 2);
+      }
       if (!removeMcpServer(base, parsed.name)) {
         say(t('cli:mcp.unknown', { name: parsed.name }));
         return 1;
@@ -485,19 +595,20 @@ export async function mcpCommand(
     }
 
     if (action === 'enable' || action === 'disable') {
-      // On the current service, as the desktop client's switch is; on every service with --all-services, or when
-      // there is no current service.
-      const parsed = parseSingleName(args, { allServices: true });
+      // On the target service, as the desktop client's switch is; on every service with --all-services, or when
+      // there is no target service.
+      const parsed = parseSingleName(args, { allServices: true, server: true });
       if (parsed.help) return (say(t('cli:mcp.usage')), 0);
+      const targetUrl = pickService(parsed.server, parsed.allServices);
       const enable = action === 'enable';
-      const everywhere = parsed.allServices || !serverUrl;
+      const everywhere = parsed.allServices || !targetUrl;
       let updated;
       if (everywhere) {
         updated = setMcpServerEnabled(base, parsed.name, enable);
         if (updated && enable && updated.services)
           updated = saveMcpServer(base, parsed.name, updated, { allServices: true });
       } else {
-        updated = setMcpServerOpen(base, parsed.name, serverUrl, enable, knownServices());
+        updated = setMcpServerOpen(base, parsed.name, targetUrl, enable, knownServices());
       }
       if (!updated) {
         say(t('cli:mcp.unknown', { name: parsed.name }));
@@ -508,7 +619,7 @@ export async function mcpCommand(
           ? t(enable ? 'cli:mcp.enabled' : 'cli:mcp.disabledDone', { name: parsed.name })
           : t(enable ? 'cli:mcp.enabledHere' : 'cli:mcp.disabledHere', {
               name: parsed.name,
-              service: shownService(serverUrl),
+              service: shownService(targetUrl),
             }),
       );
       return 0;

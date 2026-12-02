@@ -83,7 +83,8 @@
     "extraArgs": "Unexpected argument: {{arg}}",
     "missingTarget": "Provide a name and a command or URL.",
     "missingName": "Provide an MCP server name.",
-    "missingJson": "Provide a name and a JSON configuration (or - to read from standard input)."
+    "missingJson": "Provide a name and a JSON configuration (or - to read from standard input).",
+    "serverAndAll": "--server and --all-services cannot be used together."
   },
   "picker": {
     "hint": "↑↓ select · Enter open · Esc cancel",
