@@ -163,11 +163,12 @@ function serverLines(config, names) {
 }
 
 // The service a command goes to: the one `--server` names, one chosen with -s, else the service that ran this
-// command (`CC_DESK_TUNNEL_SERVICE`, when signed in to it), else the one connected to last. It is chosen once and
-// kept in `values`, for connecting again after a lost connection to go back to it.
-export async function target(config, values, env = process.env, warn = say) {
+// command (`CC_DESK_TUNNEL_SERVICE`; fails if ccdt is not signed in to it), else the one connected to last. It is
+// chosen once and kept in `values`, for connecting again after a lost connection to go back to it.
+export async function target(config, values, env = process.env) {
   if (!config.servers.length) {
-    if (values.server || !process.stdin.isTTY) throw new Error(t('cli:server.noneLogin'));
+    if (values.server || callerService(env) || !process.stdin.isTTY)
+      throw new Error(t('cli:server.noneLogin'));
     say(t('cli:server.noneFirst'));
     await login(config, values);
   }
@@ -188,14 +189,10 @@ export async function target(config, values, env = process.env, warn = say) {
   } else {
     const caller = callerService(env);
     if (caller) {
-      const matched = config.server(caller);
-      if (matched) server = matched;
-      else
-        warn(
-          t('cli:server.callerNotSignedIn', {
-            caller: called({ url: caller }, names),
-            name: called(server, names),
-          }),
+      server = config.server(caller);
+      if (!server)
+        throw new Error(
+          t('cli:server.callerNotSignedIn', { caller: called({ url: caller }, names) }),
         );
     }
   }

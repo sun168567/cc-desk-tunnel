@@ -826,81 +826,66 @@ test('a window of ccdt uses the channel of ccdt online while that runs, for the 
   assert.equal(existsSync(path), true);
 });
 
-test('target follows CC_DESK_TUNNEL_SERVICE when signed in, keeps --server/-s higher, and warns when not signed in', async (t) => {
+test('target follows CC_DESK_TUNNEL_SERVICE when signed in, keeps --server/-s higher, and fails when not signed in', async (t) => {
   const paths = signedIn(t);
   const config = new Config(paths);
 
-  // Unset or blank env uses the current server without warning.
-  const warns = [];
-  const plainValues = {};
+  // Unset or blank env uses the current server.
+  assert.equal((await target(config, {}, {})).url, 'wss://tokyo.example.net/ws');
   assert.equal(
-    (await target(config, plainValues, {}, (msg) => warns.push(msg))).url,
+    (await target(config, {}, { CC_DESK_TUNNEL_SERVICE: '  ' })).url,
     'wss://tokyo.example.net/ws',
   );
-  assert.equal(
-    (await target(config, {}, { CC_DESK_TUNNEL_SERVICE: '  ' }, (msg) => warns.push(msg))).url,
-    'wss://tokyo.example.net/ws',
-  );
-  assert.deepEqual(warns, []);
 
   // Matching CC_DESK_TUNNEL_SERVICE (compared with sameService: case + default port) is chosen without changing current.
-  const followedValues = {};
   const followed = await target(
     config,
-    followedValues,
+    {},
     { CC_DESK_TUNNEL_SERVICE: 'wss://TUNNEL.example.com:443/ws' },
-    (msg) => warns.push(msg),
   );
   assert.equal(followed.url, 'wss://tunnel.example.com/ws');
   assert.equal(config.current, 'wss://tokyo.example.net/ws');
-  assert.deepEqual(warns, []);
 
-  // Explicit --server and -s still take precedence over CC_DESK_TUNNEL_SERVICE.
-  const explicitValues = { server: 'tokyo-2' };
-  const explicit = await target(
-    config,
-    explicitValues,
-    { CC_DESK_TUNNEL_SERVICE: 'wss://tunnel.example.com/ws' },
-    (msg) => warns.push(msg),
+  // Explicit --server and -s still take precedence over CC_DESK_TUNNEL_SERVICE (signed in or not).
+  assert.equal(
+    (
+      await target(
+        config,
+        { server: 'tokyo-2' },
+        { CC_DESK_TUNNEL_SERVICE: 'wss://tunnel.example.com/ws' },
+      )
+    ).url,
+    'wss://tokyo-2.example.net/ws',
   );
-  assert.equal(explicit.url, 'wss://tokyo-2.example.net/ws');
-  assert.deepEqual(warns, []);
+  assert.equal(
+    (
+      await target(
+        config,
+        { server: 'tokyo-2' },
+        { CC_DESK_TUNNEL_SERVICE: 'wss://osaka.example.net/ws' },
+      )
+    ).url,
+    'wss://tokyo-2.example.net/ws',
+  );
 
   if (!process.stdin.isTTY) {
     await assert.rejects(
-      target(
-        config,
-        { select: true },
-        { CC_DESK_TUNNEL_SERVICE: 'wss://tunnel.example.com/ws' },
-        (msg) => warns.push(msg),
-      ),
+      target(config, { select: true }, { CC_DESK_TUNNEL_SERVICE: 'wss://tunnel.example.com/ws' }),
+      /选服务端需要在终端里运行/,
+    );
+    await assert.rejects(
+      target(config, { select: true }, { CC_DESK_TUNNEL_SERVICE: 'wss://osaka.example.net/ws' }),
       /选服务端需要在终端里运行/,
     );
   }
 
-  // Unsigned-in CC_DESK_TUNNEL_SERVICE falls back to current and warns once on the same values object.
-  const fallbackValues = {};
-  const fallback = await target(
-    config,
-    fallbackValues,
-    { CC_DESK_TUNNEL_SERVICE: 'wss://osaka.example.net/ws' },
-    (msg) => warns.push(msg),
+  // Unsigned-in CC_DESK_TUNNEL_SERVICE fails directly without falling back to current.
+  await assert.rejects(
+    target(config, {}, { CC_DESK_TUNNEL_SERVICE: 'wss://osaka.example.net/ws' }),
+    /ccdt 没有登录 osaka\.example\.net：用 --server 指定要用的服务端/,
   );
-  assert.equal(fallback.url, 'wss://tokyo.example.net/ws');
-  assert.equal(warns.length, 1);
-  assert.match(warns[0], /ccdt 没有登录 osaka\.example\.net，改用 tokyo\.example\.net/);
 
-  // Re-calling target on the same values (e.g. reconnect or upgrade) reuses the resolved server without warning again.
-  const again = await target(
-    config,
-    fallbackValues,
-    { CC_DESK_TUNNEL_SERVICE: 'wss://osaka.example.net/ws' },
-    (msg) => warns.push(msg),
-  );
-  assert.equal(again.url, 'wss://tokyo.example.net/ws');
-  assert.equal(warns.length, 1);
-
-  // When the desktop client has a name for the unsigned-in caller service, the warning uses that name.
+  // When the desktop client has a name for the unsigned-in caller service, the error uses that name.
   mkdirSync(join(paths.desktop, 'connections', 'osaka-conn'), { recursive: true });
   writeFileSync(
     join(paths.desktop, 'connections', 'osaka-conn', 'settings.json'),
@@ -913,15 +898,13 @@ test('target follows CC_DESK_TUNNEL_SERVICE when signed in, keeps --server/-s hi
       { id: 'osaka-conn', name: '大阪' },
     ]),
   );
-  const namedWarns = [];
-  await target(config, {}, { CC_DESK_TUNNEL_SERVICE: 'wss://osaka.example.net/ws' }, (msg) =>
-    namedWarns.push(msg),
+  await assert.rejects(
+    target(config, {}, { CC_DESK_TUNNEL_SERVICE: 'wss://osaka.example.net/ws' }),
+    /ccdt 没有登录 大阪：用 --server 指定要用的服务端/,
   );
-  assert.equal(namedWarns.length, 1);
-  assert.match(namedWarns[0], /ccdt 没有登录 大阪，改用 tokyo\.example\.net/);
 });
 
-test('ccdt bin follows CC_DESK_TUNNEL_SERVICE without overwriting current, respects --server, and warns on fallback', async (t) => {
+test('ccdt bin follows CC_DESK_TUNNEL_SERVICE without overwriting current, respects --server, and fails when caller is not signed in', async (t) => {
   const { X509Certificate, randomUUID } = await import('node:crypto');
   const { once } = await import('node:events');
   const { createServer: createHttpsServer } = await import('node:https');
@@ -1072,14 +1055,46 @@ test('ccdt bin follows CC_DESK_TUNNEL_SERVICE without overwriting current, respe
   assert.equal(overrideB.stderr, '');
   assert.equal(savedCurrent(), serverA.url);
 
-  // 5. With unsigned-in CC_DESK_TUNNEL_SERVICE: falls back to current (A), warns on stderr, JSON stdout stays clean.
+  // 5. With unsigned-in CC_DESK_TUNNEL_SERVICE: fails directly without connecting or touching config.json.
+  const configBefore = readFileSync(join(paths.cli, 'config.json'), 'utf8');
+  const hitsABefore = serverA.hits.length;
+  const hitsBBefore = serverB.hits.length;
+
   const unlogged = await runCcdt(['sessions', '--all', '--json'], {
     CC_DESK_TUNNEL_SERVICE: 'wss://unlogged.example.net/ws',
   });
-  assert.equal(unlogged.status, 0, unlogged.stderr);
-  assert.equal(JSON.parse(unlogged.stdout)[0].title, 'session-alpha');
-  assert.match(unlogged.stderr, /ccdt 没有登录 unlogged\.example\.net，改用 alpha-srv/);
-  assert.equal(savedCurrent(), serverA.url);
+  assert.equal(unlogged.status, 1);
+  assert.equal(unlogged.stdout, '');
+  assert.match(
+    unlogged.stderr,
+    /ccdt 没有登录 unlogged\.example\.net：用 --server 指定要用的服务端/,
+  );
+  assert.equal(serverA.hits.length, hitsABefore);
+  assert.equal(serverB.hits.length, hitsBBefore);
+  assert.equal(readFileSync(join(paths.cli, 'config.json'), 'utf8'), configBefore);
+
+  // Agent commands exit with code 5 (EXIT.connection), matching cli:server.noneLogin, and make no connection.
+  const unloggedAgent = await runCcdt(['status', 'abcd1234'], {
+    CC_DESK_TUNNEL_SERVICE: 'wss://unlogged.example.net/ws',
+  });
+  assert.equal(unloggedAgent.status, 5);
+  assert.equal(unloggedAgent.stdout, '');
+  assert.match(
+    unloggedAgent.stderr,
+    /ccdt 没有登录 unlogged\.example\.net：用 --server 指定要用的服务端/,
+  );
+  assert.equal(serverA.hits.length, hitsABefore);
+  assert.equal(serverB.hits.length, hitsBBefore);
+  assert.equal(readFileSync(join(paths.cli, 'config.json'), 'utf8'), configBefore);
+
+  // Explicit --server still works when CC_DESK_TUNNEL_SERVICE is unsigned-in, without touching config.json.
+  const overrideUnlogged = await runCcdt(['--server', 'alpha-srv', 'sessions', '--all', '--json'], {
+    CC_DESK_TUNNEL_SERVICE: 'wss://unlogged.example.net/ws',
+  });
+  assert.equal(overrideUnlogged.status, 0, overrideUnlogged.stderr);
+  assert.equal(JSON.parse(overrideUnlogged.stdout)[0].title, 'session-alpha');
+  assert.equal(overrideUnlogged.stderr, '');
+  assert.equal(readFileSync(join(paths.cli, 'config.json'), 'utf8'), configBefore);
 
   // 6. Without CC_DESK_TUNNEL_SERVICE and with --server beta-srv: normal terminal behavior updates current to B.
   const normalSwitch = await runCcdt(['--server', 'beta-srv', 'sessions', '--all', '--json']);
