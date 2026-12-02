@@ -107,7 +107,7 @@ function DialogForm({
       >
         <fieldset disabled={busy}>{children}</fieldset>
         {error && (
-          <p className="error" role="alert">
+          <p className="error-text" role="alert">
             {error}
           </p>
         )}
@@ -394,7 +394,7 @@ export default function WebAccessSettings({
           </>
         )}
         {error && (
-          <p className="error" role="alert">
+          <p className="error-text" role="alert">
             {error}
           </p>
         )}

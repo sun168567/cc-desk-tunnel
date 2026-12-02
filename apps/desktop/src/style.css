@@ -4735,6 +4735,9 @@ dialog:has(.web-settings-form) {
   font-family: monospace;
   font-size: 12px;
 }
+.web-settings-form > .error-text {
+  margin-top: 14px;
+}
 .web-settings-form .dialog-actions {
   margin-top: 24px;
 }
@@ -4789,6 +4792,9 @@ dialog:has(.web-settings-form) {
 .web-expiry {
   color: var(--danger);
   font-size: 12px;
+}
+.web-access-settings > .error-text {
+  margin: 12px 0;
 }
 @media (max-width: 700px) {
   .web-access-settings .setting-row {
