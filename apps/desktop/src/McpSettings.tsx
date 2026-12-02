@@ -1,11 +1,20 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { ChevronRight, Plus, Trash2 } from 'lucide-react';
 import { type T, useT } from './i18n.ts';
 import type { ProxyClient } from './client.ts';
 import { deviceName } from './device.ts';
+import {
+  MAX_MCP_NAME_LENGTH,
+  type McpTransport,
+  isValidMcpName,
+  splitArgs,
+  suggestNameFromCommand,
+  suggestNameFromUrl,
+  transportLabel,
+} from './mcp-form.ts';
 import { IconButton, Modal, SettingsHeading, Switch } from './ui.tsx';
 
-export type McpTransport = 'stdio' | 'http' | 'sse';
+export type { McpTransport };
 export type McpState = 'idle' | 'connecting' | 'ready' | 'error' | 'disabled';
 
 // A local MCP server as projected across IPC by `electron/mcp-ipc.mjs`: secrets stay in the main
@@ -75,22 +84,11 @@ export type McpImportResult = {
   skipped: McpSkippedItem[];
 };
 
-type AddMode = 'stdio' | 'url' | 'json';
+type AddMode = 'json' | 'stdio' | 'http' | 'sse';
 
-const JSON_PLACEHOLDER = `{
-  "mcpServers": {
-    "playwright": {
-      "command": "npx",
-      "args": ["-y", "@playwright/mcp@latest"]
-    }
-  }
-}`;
+const JSON_PLACEHOLDER = '{ "mcpServers": { … } }';
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
-
-function transportLabel(transport: McpTransport) {
-  return transport === 'stdio' ? 'stdio' : transport === 'sse' ? 'SSE' : 'HTTP';
-}
 
 function stateText(t: T, item: { state: McpState; tools?: number }) {
   switch (item.state) {
@@ -145,47 +143,6 @@ function targetSummary(
     }
   }
   return parts.join(' · ');
-}
-
-// Splits a command-line argument string into tokens, honouring single and double quotes so pasted
-// arguments like `-y @playwright/mcp@latest` or `--dir "C:\My Folder"` keep their boundaries.
-function splitArgs(input: string): string[] {
-  const args: string[] = [];
-  let current = '';
-  let quote: '"' | "'" | null = null;
-  let hasToken = false;
-
-  for (let i = 0; i < input.length; i++) {
-    const ch = input[i];
-    if (quote) {
-      if (ch === quote) {
-        quote = null;
-      } else if (quote === '"' && ch === '\\' && i + 1 < input.length && input[i + 1] === '"') {
-        current += '"';
-        i++;
-      } else {
-        current += ch;
-      }
-      continue;
-    }
-    if (ch === '"' || ch === "'") {
-      quote = ch;
-      hasToken = true;
-      continue;
-    }
-    if (/\s/.test(ch)) {
-      if (hasToken) {
-        args.push(current);
-        current = '';
-        hasToken = false;
-      }
-      continue;
-    }
-    current += ch;
-    hasToken = true;
-  }
-  if (hasToken) args.push(current);
-  return args;
 }
 
 function parseEnvLines(text: string, t: T): { env?: Record<string, string>; error?: string } {
@@ -248,7 +205,7 @@ function useLocalMcps(url: string) {
 }
 
 // Desktop settings page for MCP servers running on this computer: lists redacted entries with live
-// status from the resident McpHub, toggles, removal, and an Add modal for command, URL, or JSON.
+// status from the resident McpHub, toggles, removal, and an Add modal for JSON, stdio, Streamable HTTP, or SSE.
 export default function McpSettings({ client, url }: { client: ProxyClient; url: string }) {
   const t = useT();
   const kept = useLocalMcps(url);
@@ -374,20 +331,21 @@ export default function McpSettings({ client, url }: { client: ProxyClient; url:
 // What it adds is for `service`, the window's service, alone.
 function AddMcpDialog({ service, close }: { service: string; close: () => void }) {
   const t = useT();
-  const [mode, setMode] = useState<AddMode>('stdio');
+  const [mode, setMode] = useState<AddMode>('json');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [submitAttempted, setSubmitAttempted] = useState(false);
 
-  // Command (stdio) state
+  // stdio state
   const [stdioName, setStdioName] = useState('');
-  const [command, setCommand] = useState('');
-  const [argsText, setArgsText] = useState('');
+  const [stdioNameEdited, setStdioNameEdited] = useState(false);
+  const [commandLine, setCommandLine] = useState('');
   const [cwd, setCwd] = useState('');
   const [envText, setEnvText] = useState('');
 
-  // URL (http / sse) state
+  // Streamable HTTP / SSE state (shared so switching between them keeps typed fields)
   const [urlName, setUrlName] = useState('');
-  const [urlTransport, setUrlTransport] = useState<'http' | 'sse'>('http');
+  const [urlNameEdited, setUrlNameEdited] = useState(false);
   const [url, setUrl] = useState('');
   const [headersText, setHeadersText] = useState('');
 
@@ -397,17 +355,26 @@ function AddMcpDialog({ service, close }: { service: string; close: () => void }
   const [preview, setPreview] = useState<McpJsonPreview | null>(null);
   const [previewError, setPreviewError] = useState('');
 
+  const invalidNameText = t('desktop:mcp.invalidName', { max: MAX_MCP_NAME_LENGTH });
+  const stdioNameTrimmed = stdioName.trim();
+  const stdioNameInvalid =
+    (stdioName !== '' || submitAttempted) && !isValidMcpName(stdioNameTrimmed);
+  const urlNameTrimmed = urlName.trim();
+  const urlNameInvalid = (urlName !== '' || submitAttempted) && !isValidMcpName(urlNameTrimmed);
+  const jsonNameTrimmed = jsonName.trim();
+  const jsonNameInvalid = jsonName !== '' && !isValidMcpName(jsonNameTrimmed);
+
   useEffect(() => {
     if (mode !== 'json') return;
     const trimmed = jsonText.trim();
-    if (!trimmed) {
+    if (!trimmed || jsonNameInvalid) {
       setPreview(null);
       setPreviewError('');
       return;
     }
     let active = true;
     const timer = setTimeout(() => {
-      void window.desktop!.mcp.previewJson(trimmed, jsonName.trim() || undefined).then(
+      void window.desktop!.mcp.previewJson(trimmed, jsonNameTrimmed || undefined).then(
         (result) => {
           if (!active) return;
           setPreview(result);
@@ -424,24 +391,30 @@ function AddMcpDialog({ service, close }: { service: string; close: () => void }
       active = false;
       clearTimeout(timer);
     };
-  }, [mode, jsonText, jsonName]);
+  }, [mode, jsonText, jsonNameTrimmed, jsonNameInvalid]);
 
   async function submit() {
     setError('');
+    setSubmitAttempted(true);
     const mcp = window.desktop!.mcp;
     if (mode === 'stdio') {
+      if (!isValidMcpName(stdioNameTrimmed)) return;
+      const [command = '', ...args] = splitArgs(commandLine);
+      if (!command) {
+        setError(t('desktop:mcp.commandRequired'));
+        return;
+      }
       const parsedEnv = parseEnvLines(envText, t);
       if (parsedEnv.error) {
         setError(parsedEnv.error);
         return;
       }
-      const args = splitArgs(argsText);
       const trimmedCwd = cwd.trim();
       setBusy(true);
       try {
-        await mcp.save(service, stdioName.trim(), {
+        await mcp.save(service, stdioNameTrimmed, {
           type: 'stdio',
-          command: command.trim(),
+          command,
           ...(args.length > 0 ? { args } : {}),
           ...(trimmedCwd ? { cwd: trimmedCwd } : {}),
           ...(parsedEnv.env ? { env: parsedEnv.env } : {}),
@@ -455,7 +428,8 @@ function AddMcpDialog({ service, close }: { service: string; close: () => void }
       return;
     }
 
-    if (mode === 'url') {
+    if (mode === 'http' || mode === 'sse') {
+      if (!isValidMcpName(urlNameTrimmed)) return;
       const parsedHeaders = parseHeaderLines(headersText, t);
       if (parsedHeaders.error) {
         setError(parsedHeaders.error);
@@ -463,8 +437,8 @@ function AddMcpDialog({ service, close }: { service: string; close: () => void }
       }
       setBusy(true);
       try {
-        await mcp.save(service, urlName.trim(), {
-          type: urlTransport,
+        await mcp.save(service, urlNameTrimmed, {
+          type: mode,
           url: url.trim(),
           ...(parsedHeaders.headers ? { headers: parsedHeaders.headers } : {}),
         });
@@ -477,9 +451,10 @@ function AddMcpDialog({ service, close }: { service: string; close: () => void }
       return;
     }
 
+    if (jsonNameInvalid) return;
     setBusy(true);
     try {
-      await mcp.importJson(service, jsonText.trim(), jsonName.trim() || undefined);
+      await mcp.importJson(service, jsonText.trim(), jsonNameTrimmed || undefined);
       close();
     } catch (failure) {
       setError(message(failure));
@@ -491,10 +466,11 @@ function AddMcpDialog({ service, close }: { service: string; close: () => void }
   const switchMode = (next: AddMode) => {
     setMode(next);
     setError('');
+    setSubmitAttempted(false);
   };
 
   return (
-    <Modal title={t('settings:mcp.add')} help="mcp" onClose={() => !busy && close()}>
+    <Modal title={t('settings:mcp.add')} help="mcp#kinds" onClose={() => !busy && close()}>
       <form
         className="web-settings-form mcp-form"
         onSubmit={(event) => {
@@ -509,9 +485,10 @@ function AddMcpDialog({ service, close }: { service: string; close: () => void }
         >
           {(
             [
-              ['stdio', t('settings:mcp.mode.stdio')],
-              ['url', t('settings:mcp.mode.url')],
               ['json', t('settings:mcp.mode.json')],
+              ['stdio', transportLabel('stdio')],
+              ['http', transportLabel('http')],
+              ['sse', transportLabel('sse')],
             ] as const
           ).map(([id, label]) => (
             <button
@@ -530,124 +507,6 @@ function AddMcpDialog({ service, close }: { service: string; close: () => void }
         </div>
 
         <fieldset disabled={busy}>
-          {mode === 'stdio' && (
-            <>
-              <label>
-                {t('settings:mcp.name')}
-                <input
-                  required
-                  maxLength={48}
-                  value={stdioName}
-                  placeholder="playwright"
-                  onChange={(event) => setStdioName(event.target.value)}
-                />
-                <small className="muted">{t('settings:mcp.nameDetail')}</small>
-              </label>
-              <label>
-                {t('settings:mcp.command')}
-                <input
-                  required
-                  value={command}
-                  placeholder="npx"
-                  onChange={(event) => setCommand(event.target.value)}
-                />
-              </label>
-              <label>
-                {t('settings:mcp.args')}
-                <input
-                  value={argsText}
-                  placeholder="-y @playwright/mcp@latest"
-                  onChange={(event) => setArgsText(event.target.value)}
-                />
-              </label>
-              <label>
-                {t('settings:mcp.cwd')}
-                <input
-                  value={cwd}
-                  placeholder={
-                    window.desktop?.platform === 'win32' ? 'C:\\Users\\me\\work' : '/path/to/work'
-                  }
-                  onChange={(event) => setCwd(event.target.value)}
-                />
-              </label>
-              <label>
-                {t('settings:mcp.env')}
-                <textarea
-                  rows={3}
-                  autoComplete="off"
-                  spellCheck={false}
-                  value={envText}
-                  placeholder="API_TOKEN=${API_TOKEN}"
-                  onChange={(event) => setEnvText(event.target.value)}
-                />
-                <small className="muted">{t('settings:mcp.envDetail')}</small>
-              </label>
-            </>
-          )}
-
-          {mode === 'url' && (
-            <>
-              <label>
-                {t('settings:mcp.name')}
-                <input
-                  required
-                  maxLength={48}
-                  value={urlName}
-                  placeholder="figma"
-                  onChange={(event) => setUrlName(event.target.value)}
-                />
-                <small className="muted">{t('settings:mcp.nameDetail')}</small>
-              </label>
-              <div className="mcp-field-group">
-                <span>{t('settings:mcp.transport')}</span>
-                <div
-                  className="stat-chips mcp-inline-chips"
-                  role="radiogroup"
-                  aria-label={t('settings:mcp.transport')}
-                >
-                  {(
-                    [
-                      ['http', 'HTTP'],
-                      ['sse', 'SSE'],
-                    ] as const
-                  ).map(([kind, label]) => (
-                    <button
-                      key={kind}
-                      type="button"
-                      role="radio"
-                      aria-checked={urlTransport === kind}
-                      className="stat-chip"
-                      onClick={() => setUrlTransport(kind)}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <label>
-                {t('settings:mcp.url')}
-                <input
-                  required
-                  value={url}
-                  placeholder="http://127.0.0.1:3845/mcp"
-                  onChange={(event) => setUrl(event.target.value)}
-                />
-              </label>
-              <label>
-                {t('settings:mcp.headers')}
-                <textarea
-                  rows={3}
-                  autoComplete="off"
-                  spellCheck={false}
-                  value={headersText}
-                  placeholder="Authorization: Bearer ${TOKEN}"
-                  onChange={(event) => setHeadersText(event.target.value)}
-                />
-                <small className="muted">{t('settings:mcp.headersDetail')}</small>
-              </label>
-            </>
-          )}
-
           {mode === 'json' && (
             <>
               <label>
@@ -665,11 +524,16 @@ function AddMcpDialog({ service, close }: { service: string; close: () => void }
               <label>
                 {t('settings:mcp.jsonName')}
                 <input
-                  maxLength={48}
+                  maxLength={MAX_MCP_NAME_LENGTH}
                   value={jsonName}
-                  placeholder="playwright"
+                  aria-invalid={jsonNameInvalid || undefined}
                   onChange={(event) => setJsonName(event.target.value)}
                 />
+                {jsonNameInvalid && (
+                  <small className="mcp-error" role="alert">
+                    {invalidNameText}
+                  </small>
+                )}
               </label>
               {previewError && <small className="mcp-error">{previewError}</small>}
               {preview && (preview.servers.length > 0 || preview.skipped.length > 0) && (
@@ -706,6 +570,116 @@ function AddMcpDialog({ service, close }: { service: string; close: () => void }
                   )}
                 </div>
               )}
+            </>
+          )}
+
+          {mode === 'stdio' && (
+            <>
+              <label>
+                {t('settings:mcp.command')}
+                <input
+                  required
+                  spellCheck={false}
+                  value={commandLine}
+                  onChange={(event) => {
+                    const next = event.target.value;
+                    setCommandLine(next);
+                    if (!stdioNameEdited) setStdioName(suggestNameFromCommand(next));
+                  }}
+                />
+              </label>
+              <label>
+                {t('settings:mcp.name')}
+                <input
+                  required
+                  maxLength={MAX_MCP_NAME_LENGTH}
+                  value={stdioName}
+                  aria-invalid={stdioNameInvalid || undefined}
+                  onChange={(event) => {
+                    const next = event.target.value;
+                    setStdioName(next);
+                    setStdioNameEdited(next.trim() !== '');
+                  }}
+                />
+                {stdioNameInvalid && (
+                  <small className="mcp-error" role="alert">
+                    {invalidNameText}
+                  </small>
+                )}
+              </label>
+              <label>
+                {t('settings:mcp.env')}
+                <textarea
+                  rows={3}
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={envText}
+                  placeholder="KEY=VALUE"
+                  onChange={(event) => setEnvText(event.target.value)}
+                />
+                <small className="muted">{t('settings:mcp.envDetail')}</small>
+              </label>
+              <details className="mcp-more">
+                <summary>
+                  <ChevronRight aria-hidden="true" />
+                  {t('settings:mcp.moreOptions')}
+                </summary>
+                <div className="mcp-more-body">
+                  <label>
+                    {t('settings:mcp.cwd')}
+                    <input value={cwd} onChange={(event) => setCwd(event.target.value)} />
+                  </label>
+                </div>
+              </details>
+            </>
+          )}
+
+          {(mode === 'http' || mode === 'sse') && (
+            <>
+              <label>
+                {t('settings:mcp.url')}
+                <input
+                  required
+                  spellCheck={false}
+                  value={url}
+                  onChange={(event) => {
+                    const next = event.target.value;
+                    setUrl(next);
+                    if (!urlNameEdited) setUrlName(suggestNameFromUrl(next));
+                  }}
+                />
+              </label>
+              <label>
+                {t('settings:mcp.name')}
+                <input
+                  required
+                  maxLength={MAX_MCP_NAME_LENGTH}
+                  value={urlName}
+                  aria-invalid={urlNameInvalid || undefined}
+                  onChange={(event) => {
+                    const next = event.target.value;
+                    setUrlName(next);
+                    setUrlNameEdited(next.trim() !== '');
+                  }}
+                />
+                {urlNameInvalid && (
+                  <small className="mcp-error" role="alert">
+                    {invalidNameText}
+                  </small>
+                )}
+              </label>
+              <label>
+                {t('settings:mcp.headers')}
+                <textarea
+                  rows={3}
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={headersText}
+                  placeholder={t('settings:mcp.headersPlaceholder')}
+                  onChange={(event) => setHeadersText(event.target.value)}
+                />
+                <small className="muted">{t('settings:mcp.headersDetail')}</small>
+              </label>
             </>
           )}
         </fieldset>
