@@ -229,6 +229,8 @@ test('a carrier the service drops is dialed again; a refused secret ends the con
 });
 test('a carrier that stops answering is given up with its connections and dialed again', async (t) => {
   const silent = await fixture(t, { autoPong: false });
+  // The carrier asks from the moment it opens; setting up the connection below may take most of that time.
+  const started = Date.now();
   const carrier = openCarrier(
     offer,
     sshAt(silent.port),
@@ -243,7 +245,6 @@ test('a carrier that stops answering is given up with its connections and dialed
   await silent.stream(silent.arrivals[0]);
   await silent.until(() => silent.locals.length === 1);
   const localClosed = closed(silent.locals[0]);
-  const started = Date.now();
   await silent.until(() => silent.arrivals[0].closed, 'the silent carrier to be given up');
   // Two unanswered askings are allowed for; the third interval ends it.
   assert.ok(Date.now() - started >= 80, `given up after ${Date.now() - started}ms`);
