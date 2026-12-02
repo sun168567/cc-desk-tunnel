@@ -154,7 +154,7 @@
     "chosen": "From now on, {{name}} is connected to by default.",
     "noneAtAll": "Not signed in to any server.",
     "loggedOut": "Signed out of {{name}}.",
-    "callerNotSignedIn": "ccdt isn't signed in to {{caller}}; name the service to use with --server."
+    "callerNotSignedIn": "ccdt isn’t signed in to {{caller}}; name the service to use with --server."
   },
   "login": {
     "pick": "Sign in to which server:",
