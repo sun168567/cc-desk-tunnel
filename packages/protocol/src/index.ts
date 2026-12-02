@@ -35,7 +35,7 @@ export const PROTOCOL_HISTORY: Readonly<Record<string, number>> = {
   '0.3.18': 29,
   '0.3.22': 30,
   '0.3.23': 31,
-  '0.3.24': 32,
+  '0.3.25': 32,
 };
 export const MAX_FRAME_BYTES = 256 * 1024;
 // The longest global instructions edited here, in characters; it keeps a frame of them within MAX_FRAME_BYTES.
