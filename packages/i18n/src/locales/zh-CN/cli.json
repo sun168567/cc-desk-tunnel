@@ -150,7 +150,8 @@
     "listHint": "↑↓ 选择 · Enter 设为默认 · Esc 退出",
     "chosen": "之后默认连接 {{name}}。",
     "noneAtAll": "没有登录任何服务端。",
-    "loggedOut": "已退出 {{name}}。"
+    "loggedOut": "已退出 {{name}}。",
+    "callerNotSignedIn": "ccdt 没有登录 {{caller}}，改用 {{name}}。"
   },
   "login": {
     "pick": "登录哪个服务端：",

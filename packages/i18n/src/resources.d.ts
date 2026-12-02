@@ -344,6 +344,7 @@ export type Resources = {
       chosen: '之后默认连接 {{name}}。';
       noneAtAll: '没有登录任何服务端。';
       loggedOut: '已退出 {{name}}。';
+      callerNotSignedIn: 'ccdt 没有登录 {{caller}}，改用 {{name}}。';
     };
     login: {
       pick: '登录哪个服务端：';
@@ -4618,6 +4619,7 @@ export type Messages = {
   'cli:server.chosen': { name: Value };
   'cli:server.noneAtAll': Record<string, never>;
   'cli:server.loggedOut': { name: Value };
+  'cli:server.callerNotSignedIn': { caller: Value; name: Value };
   'cli:login.pick': Record<string, never>;
   'cli:login.signedIn': Record<string, never>;
   'cli:login.other': Record<string, never>;

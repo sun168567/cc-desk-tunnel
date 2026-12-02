@@ -152,7 +152,8 @@
     "listHint": "↑↓ select · Enter make default · Esc quit",
     "chosen": "From now on, {{name}} is connected to by default.",
     "noneAtAll": "Not signed in to any server.",
-    "loggedOut": "Signed out of {{name}}."
+    "loggedOut": "Signed out of {{name}}.",
+    "callerNotSignedIn": "ccdt isn’t signed in to {{caller}}; using {{name}} instead."
   },
   "login": {
     "pick": "Sign in to which server:",
