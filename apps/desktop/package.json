@@ -30,7 +30,7 @@
     "remark-gfm": "4.0.1",
     "remark-math": "6.0.0",
     "ssh2": "1.17.0",
-    "ws": "8.22.0"
+    "ws": "8.23.1"
   },
   "devDependencies": {
     "@rolldown/plugin-babel": "0.2.4",
