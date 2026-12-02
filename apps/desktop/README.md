@@ -74,6 +74,7 @@ Electron 选择“远程代理”，输入可信 WSS 地址、代理 token；自
 | `src/ConversationFind.tsx`、`conversationSearch.ts`、`messageTime.ts`、`copy.tsx` | 对话内查找、消息日期与复制 |
 | `src/App.tsx` | 编排：连接与登录、当前会话、所有请求和禁用条件；不含具体界面 |
 | `src/Launcher.tsx`、`LoginPage.tsx` | 登录窗口：选服务、连接、报错与版本升级、本机设置，连上后让位给该服务的窗口 |
+| `src/QueuePanel.tsx` | 从输入框背后探出的消息队列托盘：跟手拖动排序（鼠标和触屏），立即插话、撤回修改和删除；暂停后点输入框右下角的「继续」接着发。 |
 | `src/TitleBar.tsx`、`Rail.tsx`、`Sidebar.tsx`、`QuotaSummary.tsx`、`Conversation.tsx`、`Composer.tsx`、`SessionDialogs.tsx` | 各界面区域，只渲染并上报用户意图：标题栏、图标栏、会话侧栏及额度摘要、会话区、输入区、对话框 |
 | `src/SettingsPage.tsx`、`SettingsPanel.tsx` | 设置页的分类与客户端自身的设置；云端 Claude Code 的设置项 |
 | `src/HelpCenter.tsx`、`help-content.ts`、`HelpFigures.tsx`、`HelpLink.tsx`、`help-nav.ts` | 帮助：目录、搜索与文章的排版；文章内容；示意插图；界面各处的“?”与打开帮助的入口 |
