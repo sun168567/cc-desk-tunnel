@@ -369,3 +369,79 @@ test('a damaged list and a shared value that is not there are passed over', (con
   ]);
   assert.deepEqual(connections.list(base), [{ id: 'abcd1234', name: '好' }]);
 });
+
+test('readCcdtDeviceId resolves ccdt config directories per platform and validates UUIDs', (context) => {
+  const root = profile(context);
+  const ccdtUuid = '11111111-2222-4333-8444-555555555555';
+
+  // Windows APPDATA
+  const winAppData = join(root, 'win-appdata');
+  mkdirSync(join(winAppData, 'ccdt'), { recursive: true });
+  writeFileSync(join(winAppData, 'ccdt', 'config.json'), JSON.stringify({ deviceId: ccdtUuid }));
+  assert.equal(
+    connections.readCcdtDeviceId({ APPDATA: winAppData }, 'win32', join(root, 'home')),
+    ccdtUuid,
+  );
+
+  // Explicit CCDT_CONFIG_DIR overrides platform default
+  const customDir = join(root, 'custom-ccdt');
+  mkdirSync(customDir, { recursive: true });
+  const customUuid = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+  writeFileSync(join(customDir, 'config.json'), JSON.stringify({ deviceId: customUuid }));
+  assert.equal(
+    connections.readCcdtDeviceId(
+      { APPDATA: winAppData, CCDT_CONFIG_DIR: customDir },
+      'win32',
+      join(root, 'home'),
+    ),
+    customUuid,
+  );
+
+  // macOS Library/Application Support/ccdt
+  const macHome = join(root, 'mac-home');
+  mkdirSync(join(macHome, 'Library', 'Application Support', 'ccdt'), { recursive: true });
+  writeFileSync(
+    join(macHome, 'Library', 'Application Support', 'ccdt', 'config.json'),
+    JSON.stringify({ deviceId: ccdtUuid }),
+  );
+  assert.equal(connections.readCcdtDeviceId({}, 'darwin', macHome), ccdtUuid);
+
+  // Linux XDG_CONFIG_HOME and ~/.config fallback
+  const xdg = join(root, 'xdg');
+  mkdirSync(join(xdg, 'ccdt'), { recursive: true });
+  writeFileSync(join(xdg, 'ccdt', 'config.json'), JSON.stringify({ deviceId: customUuid }));
+  assert.equal(
+    connections.readCcdtDeviceId({ XDG_CONFIG_HOME: xdg }, 'linux', join(root, 'linux-home')),
+    customUuid,
+  );
+  assert.equal(
+    connections.ccdtConfigDir({}, 'linux', '/home/alice'),
+    join('/home/alice', '.config', 'ccdt'),
+  );
+
+  // Missing or invalid UUID returns null
+  const invalidDir = join(root, 'invalid-ccdt');
+  mkdirSync(invalidDir, { recursive: true });
+  writeFileSync(join(invalidDir, 'config.json'), JSON.stringify({ deviceId: 'not-a-uuid' }));
+  assert.equal(connections.readCcdtDeviceId({ CCDT_CONFIG_DIR: invalidDir }), null);
+  assert.equal(connections.readCcdtDeviceId({ CCDT_CONFIG_DIR: join(root, 'absent') }), null);
+});
+
+test('isPrimaryDesktop picks exactly one live desktop connection process and hands over when it closes', (context) => {
+  const base = profile(context);
+  const idA = signedIn(base, 'wss://s1.example/ws');
+  const idB = signedIn(base, 'wss://s2.example/ws');
+  connections.mark(base, idA, true);
+  connections.mark(base, idB, true);
+
+  const aPrimary = connections.isPrimaryDesktop(base, idA);
+  const bPrimary = connections.isPrimaryDesktop(base, idB);
+  assert.notEqual(aPrimary, bPrimary, 'exactly one running window must be primary');
+  const winner = aPrimary ? idA : idB;
+  const runnerUp = aPrimary ? idB : idA;
+
+  // Closing the primary window promotes the remaining running window immediately.
+  connections.mark(base, winner, false);
+  assert.equal(connections.isPrimaryDesktop(base, runnerUp), true);
+  assert.equal(connections.isPrimaryDesktop(base, null), false);
+});

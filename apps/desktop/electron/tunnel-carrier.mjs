@@ -6,10 +6,11 @@ import { phrase } from './failure.cjs';
 
 // The device's side of the execution channel: one connection to the service, its carrier, signed in with the
 // tunnel's secret. On it the service opens an HTTP/2 connection (RFC 9113) in which this side is the server, and
-// each connection the service forwards here is one CONNECT stream (§8.5), joined to the address `reach(authority)`
-// gives for the target it names: the local SSH service, or a forward the user set up. A target it gives none for is
-// refused. HTTP/2 carries their bytes, their ends each way, their resets and their flow control as the standard
-// says; nothing here frames or buffers.
+// each connection the service forwards here is one CONNECT stream (§8.5), joined to what `reach(authority)`
+// gives for the target it names: an address (`{ host, port }`, such as the local SSH service or a user forward)
+// or an in-process receiver (`{ accept(stream) }`, such as the local MCP hub, which takes the stream directly
+// without opening a listening port). A target it gives none for is refused. HTTP/2 carries their bytes, their
+// ends each way, their resets and their flow control as the standard says; nothing here frames or buffers.
 //
 // `dial` resolves to an open WebSocket to the service whose certificate has already been judged, so the secret
 // goes nowhere else; an error it marks `fatal` (the certificate is not the service's) ends the whole connection
@@ -93,12 +94,27 @@ export function openCarrier(
     });
   }
   // One forwarded connection, joined as RFC 9113 §8.5 says: bytes both ways, an end each way as an end, and a
-  // reset either way as a reset. A target `reach` does not know is refused.
+  // reset either way as a reset. A target `reach` does not know is refused. An in-process receiver takes the
+  // CONNECT stream directly (`{ accept(stream) }`), avoiding any local TCP socket.
   function serve(stream, headers) {
     stream.on('error', () => {});
     const target = headers[':method'] === 'CONNECT' ? reach(headers[':authority']) : undefined;
     if (!target) {
       stream.respond({ ':status': 404 }, { endStream: true });
+      return;
+    }
+    if (typeof target.accept === 'function') {
+      if (stream.closed || stream.destroyed) return;
+      locals.add(stream);
+      stream.once('close', () => locals.delete(stream));
+      stream.respond({ ':status': 200 });
+      try {
+        const result = target.accept(stream);
+        if (result && typeof result.then === 'function')
+          result.catch((error) => !stream.destroyed && stream.destroy(error));
+      } catch (error) {
+        if (!stream.destroyed) stream.destroy(error);
+      }
       return;
     }
     const local = connect({ port: target.port, host: target.host, allowHalfOpen: true });
