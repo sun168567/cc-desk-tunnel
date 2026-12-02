@@ -28,7 +28,8 @@ import type { ConnectedDevice, ProxyClient } from './client.ts';
 import WebAccessSettings from './WebAccessSettings.tsx';
 import InstallAppSettings from './InstallAppSettings.tsx';
 import type { ConnectionForm } from './LoginPage.tsx';
-import { connectionWaits, setPrefs, themes, usePrefs, waitRange } from './prefs.ts';
+import { connectionWaits, setPrefs, setQuietDevice, themes, usePrefs, waitRange } from './prefs.ts';
+import { knownDevices } from './device.ts';
 import { viewModes } from './transcriptView.ts';
 import type { NotifyKind } from './prefs.ts';
 import { waitFields } from './setting-fields.ts';
@@ -777,6 +778,7 @@ function Notices({
           </Row>
         ))}
       </div>
+      {server && <QuietDevices client={client} browser={browser} disabled={!notify.enabled} />}
       {window.desktop && (
         <button
           type="button"
@@ -801,6 +803,61 @@ function Notices({
         </>
       )}
     </Page>
+  );
+}
+function QuietDevices({
+  client,
+  browser,
+  disabled,
+}: {
+  client: ProxyClient;
+  browser: boolean;
+  disabled: boolean;
+}) {
+  const t = useT();
+  const { notify } = usePrefs();
+  const { device, devices, sessions, projects, serverDeviceId } = useSyncExternalStore(
+    client.subscribe,
+    client.getSnapshot,
+  );
+  const list = knownDevices(t, {
+    here: device,
+    devices,
+    sessions,
+    projects,
+    serverDeviceId,
+    browser,
+  });
+  return (
+    <>
+      <SettingsHeading help="background#quiet-devices">
+        {t('settings:notify.devices.heading')}
+      </SettingsHeading>
+      <p className="muted page-section-note">{t('settings:notify.devices.intro')}</p>
+      {list.length === 0 && <p className="muted">{t('settings:notify.devices.none')}</p>}
+      <div className="card" hidden={list.length === 0}>
+        {list.map((entry) => {
+          const title = entry.here
+            ? t('settings:notify.devices.thisComputer', { name: entry.name })
+            : entry.name;
+          const quiet = notify.quietDevices.includes(entry.id);
+          return (
+            <Row
+              key={entry.id}
+              title={title}
+              detail={entry.online ? t('nav:online') : t('nav:offline')}
+            >
+              <Switch
+                label={t('settings:notify.devices.switch', { name: title })}
+                checked={!quiet}
+                disabled={disabled}
+                onChange={(on) => setQuietDevice(entry.id, !on)}
+              />
+            </Row>
+          );
+        })}
+      </div>
+    </>
   );
 }
 function PushPlugins({

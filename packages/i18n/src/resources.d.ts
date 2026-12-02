@@ -1245,6 +1245,7 @@ export type Resources = {
         phone: '推送到手机';
         muted: '会话乙 · 免打扰';
         nothing: '都不提醒';
+        deviceQuietTo: '仅记列表，仍推手机';
         viewed: '正在看的会话';
         seen: '不重复提醒';
       };
@@ -2274,7 +2275,7 @@ export type Resources = {
       background: {
         title: '后台、通知与断线';
         lead: '关掉窗口不会断开；任务完成或要你处理时会通知你，也能推送到手机。';
-        words: '托盘 后台 通知 断线 重连 睡眠 多个服务端 窗口 推送 手机 免打扰 静音';
+        words: '托盘 后台 通知 断线 重连 睡眠 多个服务端 窗口 推送 手机 免打扰 静音 电脑 不提醒';
         blocks: {
           list1: readonly [
             '**关窗口只是收到托盘**：连接和任务照常进行，托盘图标右键“退出”才断开。连接期间电脑不会自动睡眠。',
@@ -2290,6 +2291,11 @@ export type Resources = {
             '**哪个会话吵就免打扰它**：在会话菜单、“文件”菜单或通知列表里点“免打扰”。所有窗口都不再提醒，插件也不推送，审批和提问也一样。',
             '**侧栏标出**：免打扰的会话名字旁有个划掉的铃铛；“设置 → 通知”里列出全部，可以一键取消。',
             '**ccdt 也能设**：`ccdt mute <会话>`、`ccdt unmute <会话>`，派发出去的会话不想打扰人时用。',
+          ];
+          'quiet-devices': '按电脑不提醒';
+          list3: readonly [
+            '**不想被某台电脑打扰**：在侧栏“其他设备”里右键它的名字，或在它的会话菜单里，或在[设置 → 通知](settings:notifications)关掉它的开关。这里不弹提醒，也不计入未读，通知列表里仍有记录。',
+            '**和会话免打扰不同**：这项只保存在当前客户端（桌面端各窗口共用，浏览器独立），只影响这里的提醒；别的客户端照常，服务端的手机推送插件也不受影响。点侧栏电脑名旁划掉的铃铛即可恢复。',
           ];
         };
         news: {
@@ -2582,6 +2588,12 @@ export type Resources = {
     mute: '免打扰';
     unmute: '取消免打扰';
     muted: '已设免打扰';
+    deviceActions: '电脑操作 · {{name}}';
+    quietThisDevice: '这里不提醒';
+    unquietThisDevice: '恢复这里提醒';
+    deviceQuiet: '这里不提醒“{{name}}”的会话，点击恢复';
+    quietDevice: '这里不提醒“{{name}}”的会话';
+    unquietDevice: '恢复提醒“{{name}}”的会话';
   };
   schedules: {
     file: {
@@ -3669,7 +3681,7 @@ export type Resources = {
       };
       notifications: {
         name: '通知';
-        words: '提醒 完成 失败 审批 提问 定时任务 连接 提示音 免打扰 推送 插件 手机';
+        words: '提醒 完成 失败 审批 提问 定时任务 连接 提示音 免打扰 推送 插件 手机 电脑 设备 不提醒';
       };
       shortcuts: {
         name: '快捷键';
@@ -3788,6 +3800,13 @@ export type Resources = {
       sound: '提示音';
       soundDetail: '弹出系统通知时播放系统的通知声音';
       which: '提醒哪些事';
+      devices: {
+        heading: '提醒哪些电脑';
+        intro: '只影响这里：关掉后不弹提醒也不计未读，列表仍留记录。与会话免打扰不同，手机推送插件不受影响。';
+        thisComputer: '{{name}}（这台电脑）';
+        switch: '这里提醒 {{name}}';
+        none: '还没有已知电脑。';
+      };
       testTitle: '测试通知';
       testBody: '通知工作正常。';
       test: '发送一条测试通知';
@@ -5077,6 +5096,7 @@ export type Messages = {
   'help:figures.notify.phone': Record<string, never>;
   'help:figures.notify.muted': Record<string, never>;
   'help:figures.notify.nothing': Record<string, never>;
+  'help:figures.notify.deviceQuietTo': Record<string, never>;
   'help:figures.notify.viewed': Record<string, never>;
   'help:figures.notify.seen': Record<string, never>;
   'help:figures.forward.server': Record<string, never>;
@@ -5673,6 +5693,9 @@ export type Messages = {
   'help:articles.background.blocks.list2.0': Record<string, never>;
   'help:articles.background.blocks.list2.1': Record<string, never>;
   'help:articles.background.blocks.list2.2': Record<string, never>;
+  'help:articles.background.blocks.quiet-devices': Record<string, never>;
+  'help:articles.background.blocks.list3.0': Record<string, never>;
+  'help:articles.background.blocks.list3.1': Record<string, never>;
   'help:articles.background.news.mute': Record<string, never>;
   'help:articles.upgrade.title': Record<string, never>;
   'help:articles.upgrade.lead': Record<string, never>;
@@ -5857,6 +5880,12 @@ export type Messages = {
   'nav:mute': Record<string, never>;
   'nav:unmute': Record<string, never>;
   'nav:muted': Record<string, never>;
+  'nav:deviceActions': { name: Value };
+  'nav:quietThisDevice': Record<string, never>;
+  'nav:unquietThisDevice': Record<string, never>;
+  'nav:deviceQuiet': { name: Value };
+  'nav:quietDevice': { name: Value };
+  'nav:unquietDevice': { name: Value };
   'schedules:file.key': Record<string, never>;
   'schedules:file.guide.intro': Record<string, never>;
   'schedules:file.guide.reload': Record<string, never>;
@@ -6724,6 +6753,11 @@ export type Messages = {
   'settings:notify.sound': Record<string, never>;
   'settings:notify.soundDetail': Record<string, never>;
   'settings:notify.which': Record<string, never>;
+  'settings:notify.devices.heading': Record<string, never>;
+  'settings:notify.devices.intro': Record<string, never>;
+  'settings:notify.devices.thisComputer': { name: Value };
+  'settings:notify.devices.switch': { name: Value };
+  'settings:notify.devices.none': Record<string, never>;
   'settings:notify.testTitle': Record<string, never>;
   'settings:notify.testBody': Record<string, never>;
   'settings:notify.test': Record<string, never>;

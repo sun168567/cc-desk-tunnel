@@ -1,5 +1,6 @@
 import { platformOf } from '@cc-desk-tunnel/protocol';
-import type { Device, Session } from '@cc-desk-tunnel/protocol';
+import type { Device, Project, Session } from '@cc-desk-tunnel/protocol';
+import type { ConnectedDevice } from './client.ts';
 import { t as now } from './i18n.ts';
 import type { T } from './i18n.ts';
 import { pathKey } from './paths.ts';
@@ -29,4 +30,64 @@ export function isHere(session: Session, device: Device | null, absent?: Readonl
   if (!session.device)
     return platformOf(device) === 'win32' && !absent?.has(pathKey(session.projectPath));
   return session.device.id === device?.id;
+}
+
+export type KnownDevice = {
+  id: string;
+  name: string;
+  here: boolean;
+  online: boolean;
+};
+
+// All computers this client knows of: this one (outside a browser), connected computers, and any seen in
+// sessions or projects. Ordered with this computer first, then online ones, then offline ones.
+export function knownDevices(
+  t: T,
+  {
+    here,
+    devices,
+    sessions,
+    projects,
+    serverDeviceId,
+    browser,
+  }: {
+    here: Device | null;
+    devices: readonly ConnectedDevice[];
+    sessions: readonly Session[];
+    projects: readonly Project[];
+    serverDeviceId: string | null;
+    browser: boolean;
+  },
+): KnownDevice[] {
+  const byId = new Map<string, KnownDevice>();
+  const selfId = browser ? null : (here?.id ?? null);
+  if (!browser && here)
+    byId.set(here.id, {
+      id: here.id,
+      name: deviceName(t, here, serverDeviceId),
+      here: true,
+      online: true,
+    });
+  for (const device of devices) {
+    const isSelf = device.id === selfId;
+    byId.set(device.id, {
+      id: device.id,
+      name: deviceName(t, device, serverDeviceId),
+      here: isSelf,
+      online: device.ready || isSelf,
+    });
+  }
+  const addSeen = (device?: Device) => {
+    if (!device || byId.has(device.id)) return;
+    byId.set(device.id, {
+      id: device.id,
+      name: deviceName(t, device, serverDeviceId),
+      here: device.id === selfId,
+      online: false,
+    });
+  };
+  for (const session of sessions) addSeen(session.device);
+  for (const project of projects) addSeen(project.device);
+  const rank = (entry: KnownDevice) => (entry.here ? 0 : entry.online ? 1 : 2);
+  return [...byId.values()].sort((a, b) => rank(a) - rank(b));
 }

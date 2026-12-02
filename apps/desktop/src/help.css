@@ -1470,7 +1470,7 @@
 .fig-notify {
   display: grid;
   gap: 8px;
-  max-width: 460px;
+  max-width: 500px;
   margin: 0 auto;
   background: var(--surface);
 }
@@ -1506,6 +1506,15 @@
 }
 .fig-notify-row.quiet > span:first-child {
   color: var(--muted);
+}
+.fig-notify-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fig-notify-bell {
+  color: var(--faint);
 }
 .fig-folders {
   max-width: 420px;

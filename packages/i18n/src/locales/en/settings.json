@@ -226,7 +226,7 @@
     },
     "notifications": {
       "name": "Notifications",
-      "words": "alert done failed approval question scheduled task connection sound mute push plugin phone"
+      "words": "alert done failed approval question scheduled task connection sound mute push plugin phone computer device quiet"
     },
     "shortcuts": {
       "name": "Shortcuts",
@@ -345,6 +345,13 @@
     "sound": "Sound",
     "soundDetail": "Plays the system’s notification sound with each system notification",
     "which": "What to notify about",
+    "devices": {
+      "heading": "Which computers to notify about",
+      "intro": "Applies only here: turning one off stops alerts and unread counts while keeping list entries. Unlike session mute, phone push plugins are unaffected.",
+      "thisComputer": "{{name}} (this computer)",
+      "switch": "Notify for {{name}} here",
+      "none": "No known computers yet."
+    },
     "testTitle": "Test notification",
     "testBody": "Notifications work.",
     "test": "Send a test notification",

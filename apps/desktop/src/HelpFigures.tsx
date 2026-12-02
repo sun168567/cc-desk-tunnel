@@ -412,6 +412,17 @@ export default function Figure({
           </div>
           <div className="fig-notify-row quiet">
             <span>
+              <ChevronDown />
+              <span className="fig-notify-name">{other}</span>
+              <BellOff className="fig-notify-bell" />
+            </span>
+            <ArrowRight className="fig-notify-arrow" />
+            <span className="fig-notify-to">
+              <Smartphone /> {t('help:figures.notify.deviceQuietTo')}
+            </span>
+          </div>
+          <div className="fig-notify-row quiet">
+            <span>
               <Eye /> {t('help:figures.notify.viewed')}
             </span>
             <ArrowRight className="fig-notify-arrow" />

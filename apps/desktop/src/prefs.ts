@@ -29,7 +29,10 @@ export type Prefs = {
   // the computer's id, a line break and the folder's pathKey(), and the sessions with no project by the
   // computer's id and a line break.
   collapsedElsewhere: string[];
-  notify: { enabled: boolean; sound: boolean } & Record<NotifyKind, boolean>;
+  notify: { enabled: boolean; sound: boolean; quietDevices: string[] } & Record<
+    NotifyKind,
+    boolean
+  >;
   // `keys` holds only what the user changed, by action; an empty combination means none.
   shortcuts: { enabled: boolean; keys: Record<string, string> };
   connection: ConnectionWaits;
@@ -54,6 +57,21 @@ export type Prefs = {
   filePanel: { open: boolean; width: number };
 };
 
+export const QUIET_DEVICES_MAX = 200;
+
+export function sanitizeQuietDevices(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const kept: string[] = [];
+  const seen = new Set<string>();
+  for (const item of value) {
+    if (typeof item !== 'string' || !item || seen.has(item)) continue;
+    seen.add(item);
+    kept.push(item);
+    if (kept.length >= QUIET_DEVICES_MAX) break;
+  }
+  return kept;
+}
+
 const storageKey = 'proxy-prefs';
 const defaults: Prefs = {
   pinnedSessions: [],
@@ -70,6 +88,7 @@ const defaults: Prefs = {
     question: true,
     schedule: true,
     connection: true,
+    quietDevices: [],
   },
   shortcuts: { enabled: true, keys: {} },
   connection: connectionWaits,
@@ -91,18 +110,26 @@ function stored(): unknown {
     return {};
   }
 }
-function read(saved: any = shared('prefs') ?? stored()): Prefs {
+export function readPrefs(saved: any = shared('prefs') ?? stored()): Prefs {
   try {
     if (!saved || typeof saved !== 'object') return defaults;
     const strings = (value: unknown) =>
       Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
+    const savedNotify =
+      saved.notify && typeof saved.notify === 'object' && !Array.isArray(saved.notify)
+        ? saved.notify
+        : {};
     return {
       pinnedSessions: strings(saved.pinnedSessions),
       pinnedProjects: strings(saved.pinnedProjects),
       collapsedProjects: strings(saved.collapsedProjects),
       elsewhereOpen: saved.elsewhereOpen === true,
       collapsedElsewhere: strings(saved.collapsedElsewhere),
-      notify: { ...defaults.notify, ...(typeof saved.notify === 'object' ? saved.notify : {}) },
+      notify: {
+        ...defaults.notify,
+        ...savedNotify,
+        quietDevices: sanitizeQuietDevices(savedNotify.quietDevices),
+      },
       shortcuts: {
         enabled: saved.shortcuts?.enabled !== false,
         keys: Object.fromEntries(
@@ -159,20 +186,32 @@ function read(saved: any = shared('prefs') ?? stored()): Prefs {
   }
 }
 
-let current = read();
+let current = readPrefs();
 shareOnce('prefs', current);
 const listeners = new Set<() => void>();
 export const getPrefs = () => current;
 function keep(next: Prefs) {
   current = next;
-  localStorage.setItem(storageKey, JSON.stringify(current));
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(current));
+  } catch {
+    // Tests running outside a browser have no localStorage.
+  }
   for (const listener of listeners) listener();
 }
 export function setPrefs(change: (prefs: Prefs) => Prefs) {
   keep(change(current));
   saveShared('prefs', current);
 }
-onSharedChange('prefs', (value) => keep(read(value)));
+export function setQuietDevice(deviceId: string, quiet: boolean) {
+  if (!deviceId) return;
+  setPrefs((prefs) => {
+    const rest = prefs.notify.quietDevices.filter((item) => item !== deviceId);
+    const quietDevices = quiet ? [...rest.slice(-(QUIET_DEVICES_MAX - 1)), deviceId] : rest;
+    return { ...prefs, notify: { ...prefs.notify, quietDevices } };
+  });
+}
+onSharedChange('prefs', (value) => keep(readPrefs(value)));
 export function onPrefs(listener: () => void) {
   listeners.add(listener);
   return () => {
