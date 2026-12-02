@@ -265,6 +265,17 @@
     "label": "任务清单",
     "progress": "任务 {{done}}/{{count}}"
   },
+  "queue": {
+    "label": "排队消息",
+    "itemOptions": "条目操作",
+    "withdraw": "撤回修改",
+    "now": "立即插话",
+    "queue": "排队发送",
+    "noSimulatedNow": "离线模拟不能在运行中插话",
+    "sendHint": "Enter：{{first}}\n{{key}} 或长按：{{second}}",
+    "holdHint": "长按：{{second}}",
+    "compactAfter": "这一轮结束后压缩"
+  },
   "composer": {
     "fileOn": "（在电脑“{{name}}”上）",
     "message": "消息",
@@ -281,7 +292,7 @@
     "placeholder": "随心输入…",
     "addFiles": "添加文件：把文件的路径放进消息",
     "stop": "停止运行",
-    "continue": "接着上一轮继续",
+    "continue": "继续",
     "send": "发送消息",
     "contextUsed": "已使用 {{percent}}%",
     "tooLong": "消息超过 {{limit}} 字，删减后再发送",

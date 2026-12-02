@@ -212,7 +212,7 @@
     },
     "appearance": {
       "name": "外观",
-      "words": "主题 深色 浅色 工作步骤 回复小结 会话栏 输入框 额度 用量 首字 速度 缓存"
+      "words": "主题 深色 浅色 工作步骤 回复小结 会话栏 输入框 排队 插话 Enter 额度 用量 首字 速度 缓存"
     },
     "connection": {
       "name": "连接",
@@ -236,7 +236,7 @@
     },
     "shortcuts": {
       "name": "快捷键",
-      "words": "键盘 组合键 热键 后退 前进 侧栏 缩放"
+      "words": "键盘 组合键 热键 后退 前进 侧栏 缩放 排队 插话"
     },
     "context": {
       "name": "上下文与缓存",
@@ -509,7 +509,10 @@
   "input": {
     "heading": "输入框",
     "quota": "在输入框旁显示额度",
-    "quotaDetail": "5 小时和每周额度用了多少；点它打开账号与额度"
+    "quotaDetail": "5 小时和每周额度用了多少；点它打开账号与额度",
+    "enter": "运行中按 Enter",
+    "enterDetail": "{{key}} 或长按发送键：{{other}}",
+    "enterDetailHold": "长按发送键：{{other}}"
   },
   "signIn": {
     "heading": "登录",
@@ -532,6 +535,7 @@
       "newSession": "新建会话",
       "settings": "打开设置",
       "find": "查找对话内容",
+      "queueSend": "运行中的另一种发送",
       "cycleMode": "切换审批模式",
       "toggleFiles": "打开或关闭文件面板",
       "zoomIn": "放大界面",

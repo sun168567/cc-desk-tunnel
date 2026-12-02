@@ -308,6 +308,8 @@
           "title": "The status dot stops and says how long nothing has come",
           "text": "It only means no new messages arrived in that time, not that something went wrong; long commands often do this."
         },
+        "queue": "Queue messages",
+        "queueUsage": "While Claude works, press [[queueSend]] or hold the send button to queue a message (Appearance in Settings can make Enter queue instead). Each gets its own turn. You can queue compaction too. Queued messages show above the message box. Drag a handle to reorder, or send, edit or delete an item. A stop or error pauses the queue. Click “Continue” at the bottom right of the message box to resume. For a session open in a `ccdt` terminal, queued messages wait until the terminal closes, then pause until you click “Continue”.",
         "tasks": "Task list",
         "p2": "For longer work Claude lists the steps first and ticks them off as it goes. While some are left, the list shows above the message box; click its title to fold it. `ccdt status` and ACP editors show the progress too. Newer models don’t keep a list on their own, so this server turns it on for them; turn off “Task list” in the CLI settings if you don’t want it.",
         "prompts1": {
@@ -322,6 +324,7 @@
         "keys": "Keyboard shortcuts"
       },
       "news": {
+        "queue": "Queue messages and context compaction for separate turns.",
         "p2": "The task list shows above the message box"
       }
     },

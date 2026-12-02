@@ -1532,6 +1532,8 @@ export type Resources = {
             title: '状态点停下、写着多久没有输出';
             text: '只说明这段时间没有新消息传来，不代表出了问题；跑长命令时常这样。';
           };
+          queue: '排队发送';
+          queueUsage: '运行中按 [[queueSend]] 或长按发送键排队（设置的“外观”里可以改成 Enter 排队），每轮发一条，压缩上下文也可排队。排着的消息显示在输入框上方。按住左侧拖动柄排序，也可立即插话、撤回修改或删除。停止或出错后队列暂停，点输入框右下角的「继续」接着发。会话开在 `ccdt` 终端里时，排着的消息等终端关掉后暂停，同样点「继续」接着发。';
           tasks: '任务清单';
           p2: '较长的工作，Claude 会先列出步骤，做完一步勾一步。没做完时清单显示在输入框上方，点标题可以折叠；`ccdt status` 和 ACP 编辑器里也看得到进度。较新的模型本来不列清单，本服务替它打开了；不需要时在 CLI 设置里关掉“任务清单”。';
           prompts1: {
@@ -1546,6 +1548,7 @@ export type Resources = {
           keys: '快捷键';
         };
         news: {
+          queue: '消息和上下文压缩可以排队，每轮发一条。';
           p2: '任务清单显示在输入框上方';
         };
       };
@@ -3115,6 +3118,11 @@ export type Resources = {
       busy: '请先结束这个会话的运行或会话管理，再打开终端。';
       startFailed: '终端启动失败，请检查 Linux PTY 组件与 CLI。';
     };
+    queue: {
+      full: '队列已满，请先删除一些条目。';
+      gone: '这条消息已经发出或已删除。';
+      compact: '压缩上下文只能排队执行。';
+    };
     session: {
       manageRunActive: '请先结束当前运行再管理会话。';
       updateFailed: '原生会话更新失败，代理记录保留。请检查原生存储与权限。';
@@ -3561,6 +3569,17 @@ export type Resources = {
       label: '任务清单';
       progress: '任务 {{done}}/{{count}}';
     };
+    queue: {
+      label: '排队消息';
+      itemOptions: '条目操作';
+      withdraw: '撤回修改';
+      now: '立即插话';
+      queue: '排队发送';
+      noSimulatedNow: '离线模拟不能在运行中插话';
+      sendHint: 'Enter：{{first}}\n{{key}} 或长按：{{second}}';
+      holdHint: '长按：{{second}}';
+      compactAfter: '这一轮结束后压缩';
+    };
     composer: {
       fileOn: '（在电脑“{{name}}”上）';
       message: '消息';
@@ -3577,7 +3596,7 @@ export type Resources = {
       placeholder: '随心输入…';
       addFiles: '添加文件：把文件的路径放进消息';
       stop: '停止运行';
-      continue: '接着上一轮继续';
+      continue: '继续';
       send: '发送消息';
       contextUsed: '已使用 {{percent}}%';
       tooLong: '消息超过 {{limit}} 字，删减后再发送';
@@ -4016,7 +4035,7 @@ export type Resources = {
       };
       appearance: {
         name: '外观';
-        words: '主题 深色 浅色 工作步骤 回复小结 会话栏 输入框 额度 用量 首字 速度 缓存';
+        words: '主题 深色 浅色 工作步骤 回复小结 会话栏 输入框 排队 插话 Enter 额度 用量 首字 速度 缓存';
       };
       connection: {
         name: '连接';
@@ -4040,7 +4059,7 @@ export type Resources = {
       };
       shortcuts: {
         name: '快捷键';
-        words: '键盘 组合键 热键 后退 前进 侧栏 缩放';
+        words: '键盘 组合键 热键 后退 前进 侧栏 缩放 排队 插话';
       };
       context: {
         name: '上下文与缓存';
@@ -4314,6 +4333,9 @@ export type Resources = {
       heading: '输入框';
       quota: '在输入框旁显示额度';
       quotaDetail: '5 小时和每周额度用了多少；点它打开账号与额度';
+      enter: '运行中按 Enter';
+      enterDetail: '{{key}} 或长按发送键：{{other}}';
+      enterDetailHold: '长按发送键：{{other}}';
     };
     signIn: {
       heading: '登录';
@@ -4336,6 +4358,7 @@ export type Resources = {
         newSession: '新建会话';
         settings: '打开设置';
         find: '查找对话内容';
+        queueSend: '运行中的另一种发送';
         cycleMode: '切换审批模式';
         toggleFiles: '打开或关闭文件面板';
         zoomIn: '放大界面';
@@ -5710,12 +5733,15 @@ export type Messages = {
   'help:articles.conversation.blocks.list1.5': Record<string, never>;
   'help:articles.conversation.blocks.note1.title': Record<string, never>;
   'help:articles.conversation.blocks.note1.text': Record<string, never>;
+  'help:articles.conversation.blocks.queue': Record<string, never>;
+  'help:articles.conversation.blocks.queueUsage': Record<string, never>;
   'help:articles.conversation.blocks.tasks': Record<string, never>;
   'help:articles.conversation.blocks.p2': Record<string, never>;
   'help:articles.conversation.blocks.prompts1.title': Record<string, never>;
   'help:articles.conversation.blocks.prompts1.items.0.text': Record<string, never>;
   'help:articles.conversation.blocks.actions1.0': Record<string, never>;
   'help:articles.conversation.blocks.keys': Record<string, never>;
+  'help:articles.conversation.news.queue': Record<string, never>;
   'help:articles.conversation.news.p2': Record<string, never>;
   'help:articles.approval.title': Record<string, never>;
   'help:articles.approval.lead': Record<string, never>;
@@ -6685,6 +6711,9 @@ export type Messages = {
   'service:terminal.endedOrNotOwner': Record<string, never>;
   'service:terminal.busy': Record<string, never>;
   'service:terminal.startFailed': Record<string, never>;
+  'service:queue.full': Record<string, never>;
+  'service:queue.gone': Record<string, never>;
+  'service:queue.compact': Record<string, never>;
   'service:session.manageRunActive': Record<string, never>;
   'service:session.updateFailed': Record<string, never>;
   'service:session.forkRunActive': Record<string, never>;
@@ -7023,6 +7052,15 @@ export type Messages = {
   'session:textMenu': Record<string, never>;
   'session:tasks.label': Record<string, never>;
   'session:tasks.progress': { done: Value; count: Value };
+  'session:queue.label': Record<string, never>;
+  'session:queue.itemOptions': Record<string, never>;
+  'session:queue.withdraw': Record<string, never>;
+  'session:queue.now': Record<string, never>;
+  'session:queue.queue': Record<string, never>;
+  'session:queue.noSimulatedNow': Record<string, never>;
+  'session:queue.sendHint': { first: Value; key: Value; second: Value };
+  'session:queue.holdHint': { second: Value };
+  'session:queue.compactAfter': Record<string, never>;
   'session:composer.fileOn': { name: Value };
   'session:composer.message': Record<string, never>;
   'session:composer.remove': Record<string, never>;
@@ -7541,6 +7579,9 @@ export type Messages = {
   'settings:input.heading': Record<string, never>;
   'settings:input.quota': Record<string, never>;
   'settings:input.quotaDetail': Record<string, never>;
+  'settings:input.enter': Record<string, never>;
+  'settings:input.enterDetail': { key: Value; other: Value };
+  'settings:input.enterDetailHold': { other: Value };
   'settings:signIn.heading': Record<string, never>;
   'settings:signIn.remember': Record<string, never>;
   'settings:signIn.rememberDetail': Record<string, never>;
@@ -7558,6 +7599,7 @@ export type Messages = {
   'settings:shortcut.action.newSession': Record<string, never>;
   'settings:shortcut.action.settings': Record<string, never>;
   'settings:shortcut.action.find': Record<string, never>;
+  'settings:shortcut.action.queueSend': Record<string, never>;
   'settings:shortcut.action.cycleMode': Record<string, never>;
   'settings:shortcut.action.toggleFiles': Record<string, never>;
   'settings:shortcut.action.zoomIn': Record<string, never>;
