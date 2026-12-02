@@ -540,7 +540,7 @@
     "mcp": {
       "title": "MCP on your computer",
       "lead": "Let Claude on the server use MCP tools on your computer—browsers, design tools, local databases and more; each session automatically gets the MCP servers on its own computer.",
-      "words": "MCP local tools stdio HTTP SSE Playwright browser Figma database ccdt mcp mcp.json port forwarding security software",
+      "words": "MCP local tools stdio HTTP SSE Playwright browser Figma database ccdt mcp mcp.json port forwarding security software services",
       "blocks": {
         "p1": "The desktop client or [ccdt online](#always-online) hosts your configured MCP servers right on the computer and bridges them to Claude on the server over the existing encrypted channel; multiple desktop windows and `ccdt` on the same computer automatically share one set of MCP processes instead of starting duplicates. Both chat sessions and [ccdt](#ccdt) terminals use them without changing the server’s global Claude Code config.",
         "add": "Add in settings",
@@ -556,7 +556,7 @@
           },
           {
             "title": "Active right away",
-            "text": "It starts as soon as you save and shows Connected with its tool count. Chat sessions pick it up on the next turn without restarting."
+            "text": "It starts as soon as you save and shows Connected with its tool count. Chat sessions already under way pick it up at once, without restarting."
           }
         ],
         "claude": "Ask Claude to add one",
@@ -577,9 +577,18 @@
           "text": "ccdt mcp add playwright -- npx -y @playwright/mcp@latest\nccdt mcp add -t http figma http://127.0.0.1:3845/mcp\nccdt mcp list"
         },
         "p3": "The syntax mirrors `claude mcp`: `add-json` adds from JSON, `enable` / `disable` toggles, `remove` deletes and `get` inspects (with secrets redacted). Headless machines work the same way with [ccdt online](#always-online).",
+        "servers": "With several services",
+        "p4": "A computer keeps one MCP list, and each entry records which services may use it:",
+        "list2": [
+          "**New ones are for the current service only**: one added in a service’s window is for that service; one Claude adds is for the service it runs on.",
+          "**Switches act on the current service**: each switch in settings turns the entry on or off for this window’s service; entries note “All services” or “Also N other services”.",
+          "**Earlier entries are for every service**: turned off on one service, they stay on for the others.",
+          "**In a terminal**: `ccdt mcp add`, `add-json`, `enable` and `disable` act on the current service; add `--all-services` to act on every service."
+        ],
         "status": "Status and troubleshooting",
         "list1": [
           "**Available only while that computer is online**: MCP servers run on the session’s own computer; tools are unavailable while it is offline and recover once it reconnects.",
+          "**Terminal sessions keep the MCP servers they opened with**: one added later reaches a [ccdt](#ccdt) terminal the next time it opens; chat sessions pick it up at once.",
           "**Check notifications and settings if one fails**: when an MCP on this computer fails to start or drops out, the desktop client notifies you—click it to open settings and see the reason; the chat also posts a short notice.",
           "**Read-only on browser and phone**: “Computer MCPs” shows each online computer’s status; add or edit servers in that computer’s desktop client, with `ccdt mcp`, or by asking Claude.",
           "**Security software**: the client and `ccdt` host upstream processes directly and open no listening port on the computer. If antivirus or a firewall blocks an MCP command, check its protection history; on a work computer, ask your IT first."

@@ -1684,7 +1684,7 @@ export type Resources = {
       mcp: {
         title: '电脑上的 MCP';
         lead: '让服务端上的 Claude 用上电脑里的 MCP 工具——浏览器、设计工具、本地数据库等；会话在哪台电脑，就自动接入哪台的 MCP。';
-        words: 'MCP 本机 本地 工具 stdio HTTP SSE Playwright 浏览器 Figma 数据库 ccdt mcp mcp.json 端口转发 安全软件';
+        words: 'MCP 本机 本地 工具 stdio HTTP SSE Playwright 浏览器 Figma 数据库 ccdt mcp mcp.json 端口转发 安全软件 服务端';
         blocks: {
           p1: '桌面客户端或 [ccdt online](#always-online) 会在电脑里直接托管你配置的 MCP，经已有的加密通道接给服务端上的 Claude；同一台电脑上的多个桌面窗口与 `ccdt` 自动共用同一套 MCP 进程，不会重复启动。聊天会话和 [ccdt](#ccdt) 终端都能直接用，不改服务器上的全局 Claude Code 配置。';
           add: '在设置里添加';
@@ -1700,7 +1700,7 @@ export type Resources = {
             },
             {
               title: '即时生效';
-              text: '保存后立即启动，列表里显示“已连接”和工具数；聊天会话下一轮即可使用，无需重启。';
+              text: '保存后立即启动，列表里显示“已连接”和工具数；正在进行的聊天会话也随即接上，无需重启。';
             },
           ];
           claude: '直接让 Claude 代加';
@@ -1721,9 +1721,18 @@ export type Resources = {
             text: 'ccdt mcp add playwright -- npx -y @playwright/mcp@latest\nccdt mcp add -t http figma http://127.0.0.1:3845/mcp\nccdt mcp list';
           };
           p3: '写法同 `claude mcp`：`add-json` 用 JSON 添加，`enable` / `disable` 开关，`remove` 删除，`get` 查看（密钥自动打码）。无界面机器配合 [ccdt online](#always-online) 同样可用。';
+          servers: '连着几个服务端时';
+          p4: '配置一台电脑一份，每项分别记着给哪些服务端用：';
+          list2: readonly [
+            '**新加的只给当前服务端**：在哪个服务端的窗口里加，就只给那个服务端；让 Claude 代加的，只给它所在的服务端。',
+            '**开关管当前服务端**：设置页每项的开关只开关当前窗口的服务端；条目下注明“所有服务端”或“另有 N 个服务端”。',
+            '**早先加的给所有服务端**：在某个服务端关掉后，其他服务端照常可用。',
+            '**终端里**：`ccdt mcp add`、`add-json`、`enable`、`disable` 都只作用于当前服务端，加 `--all-services` 则作用于所有服务端。',
+          ];
           status: '状态与排错';
           list1: readonly [
             '**只在电脑在线时可用**：MCP 跑在会话所在的那台电脑上；电脑离线时工具不可用，连回来后自动恢复。',
+            '**终端会话沿用打开时的 MCP**：[ccdt](#ccdt) 终端里新加的 MCP 要下次打开才接上；聊天会话随时接上。',
             '**连不上时看通知和设置页**：这台电脑上的 MCP 启动或运行失败时，桌面端会发出通知，点开即可跳到设置页查看具体原因；会话里也会有一条简短提醒。',
             '**网页和手机只读查看**：在浏览器或手机的“各电脑 MCP”可看各台在线电脑的 MCP 状态；增删请在对应电脑的桌面客户端、终端 `ccdt mcp` 或让 Claude 代劳。',
             '**安全软件**：客户端和 `ccdt` 直接托管上游进程，不在电脑上开监听端口。若安全软件拦截了某个 MCP 命令，查看保护历史记录；公司电脑先问 IT。',
@@ -5548,11 +5557,18 @@ export type Messages = {
   'help:articles.mcp.blocks.code1.label': Record<string, never>;
   'help:articles.mcp.blocks.code1.text': Record<string, never>;
   'help:articles.mcp.blocks.p3': Record<string, never>;
+  'help:articles.mcp.blocks.servers': Record<string, never>;
+  'help:articles.mcp.blocks.p4': Record<string, never>;
+  'help:articles.mcp.blocks.list2.0': Record<string, never>;
+  'help:articles.mcp.blocks.list2.1': Record<string, never>;
+  'help:articles.mcp.blocks.list2.2': Record<string, never>;
+  'help:articles.mcp.blocks.list2.3': Record<string, never>;
   'help:articles.mcp.blocks.status': Record<string, never>;
   'help:articles.mcp.blocks.list1.0': Record<string, never>;
   'help:articles.mcp.blocks.list1.1': Record<string, never>;
   'help:articles.mcp.blocks.list1.2': Record<string, never>;
   'help:articles.mcp.blocks.list1.3': Record<string, never>;
+  'help:articles.mcp.blocks.list1.4': Record<string, never>;
   'help:articles.mcp.blocks.where': Record<string, never>;
   'help:articles.mcp.blocks.table1.head.0': Record<string, never>;
   'help:articles.mcp.blocks.table1.head.1': Record<string, never>;
