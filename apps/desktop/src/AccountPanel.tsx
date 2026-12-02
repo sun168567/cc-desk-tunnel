@@ -124,7 +124,6 @@ export default function AccountPanel({
       actions={
         <IconButton
           title={usageOnly ? t('account:refreshUsage') : t('account:refreshInfo')}
-          className={usageOnly ? 'quota-page-refresh' : undefined}
           disabled={disabled}
           onClick={refresh}
         >

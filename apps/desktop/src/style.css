@@ -1335,12 +1335,23 @@ dialog:has(.release-notes) {
 .page-header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 6px;
   margin-bottom: 22px;
 }
 .page-header .page-title {
   margin: 0;
+}
+/* On wide screens the help "?" stays beside the title and page actions sit at the far right;
+   on narrow screens `.page-bar-actions` moves into the mobile titlebar's right slot. */
+.page-bar-actions {
+  display: contents;
+}
+.page-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  flex-shrink: 0;
 }
 .page-heading {
   font-size: 14px;
@@ -4133,17 +4144,38 @@ dialog:modal {
     width: 44px;
     height: 44px;
   }
-  /* Keep the same page action, aligned with the mobile titlebar's empty right slot. */
-  .page-settings .page-header:has(> .quota-page-refresh) {
+  /* Keep every page's help "?" and page actions aligned with the mobile titlebar's right slot. */
+  .page-settings .page-header {
     display: contents;
   }
-  .page-settings .quota-page-refresh {
+  .page-settings .page-bar-actions {
     position: fixed;
     top: calc(8px + env(safe-area-inset-top));
     right: 12px;
     z-index: 3;
+    display: flex;
+    align-items: center;
+    height: 44px;
+  }
+  .page-settings .page-header-actions {
+    display: contents;
+  }
+  .page-settings .page-bar-actions .icon-button,
+  .page-settings .page-bar-actions .help-link {
     width: 44px;
     height: 44px;
+    border-radius: var(--radius-s);
+    color: var(--muted);
+  }
+  .page-settings .page-bar-actions .help-link:hover {
+    color: var(--text);
+  }
+  .page-settings .page-bar-actions .icon-button svg {
+    width: 16px;
+    height: 16px;
+  }
+  .page-settings .page-intro {
+    margin-top: 0;
   }
   .page-settings:not([data-settings-index]) > .sidebar,
   .page-settings[data-settings-index] > .workspace {
