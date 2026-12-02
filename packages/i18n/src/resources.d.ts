@@ -1678,7 +1678,7 @@ export type Resources = {
             text: 'Claude 本就能在这台电脑上执行命令。弹窗确认让每条转发由你决定、看得见，用不着的转发及时删掉。';
           };
           mcp: '接入电脑上的 MCP 服务';
-          p4: '接电脑上的 MCP 服务不需要自己配端口转发，请直接使用[电脑上的 MCP](#mcp)（支持 stdio、HTTP 和 SSE，改完即时生效）。';
+          p4: '接电脑上的 MCP 服务不需要自己配端口转发，请直接使用[电脑上的 MCP](#mcp)（支持 stdio、Streamable HTTP 和 SSE，改完即时生效）。';
         };
       };
       mcp: {

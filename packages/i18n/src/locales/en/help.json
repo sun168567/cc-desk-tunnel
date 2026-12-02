@@ -534,7 +534,7 @@
           "text": "Claude can run commands on this computer anyway. Asking you makes every forward your decision and visible; remove the ones you no longer need."
         },
         "mcp": "Use an MCP server on this computer",
-        "p4": "You don’t need port forwarding for MCP servers on this computer—use [MCP on your computer](#mcp) instead (supports stdio, HTTP and SSE, taking effect right away)."
+        "p4": "You don’t need port forwarding for MCP servers on this computer—use [MCP on your computer](#mcp) instead (supports stdio, Streamable HTTP and SSE, taking effect right away)."
       }
     },
     "mcp": {
