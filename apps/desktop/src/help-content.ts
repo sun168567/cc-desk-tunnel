@@ -285,6 +285,13 @@ const shapes: ArticleShape[] = [
       },
       {
         kind: 'heading',
+        id: 'queue',
+        since: '0.3.29',
+        news: true,
+      },
+      { kind: 'p', key: 'queueUsage', since: '0.3.29' },
+      {
+        kind: 'heading',
         id: 'tasks',
         since: '0.3.22',
       },
