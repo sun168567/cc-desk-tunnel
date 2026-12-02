@@ -2415,6 +2415,7 @@ export type Resources = {
         };
         news: {
           mute: '会话可设免打扰，审批和完成可推送到手机';
+          'quiet-devices': '某台电脑的会话可以在这里不弹提醒、不计未读';
         };
       };
       upgrade: {
@@ -5963,6 +5964,7 @@ export type Messages = {
   'help:articles.background.blocks.list3.0': Record<string, never>;
   'help:articles.background.blocks.list3.1': Record<string, never>;
   'help:articles.background.news.mute': Record<string, never>;
+  'help:articles.background.news.quiet-devices': Record<string, never>;
   'help:articles.upgrade.title': Record<string, never>;
   'help:articles.upgrade.lead': Record<string, never>;
   'help:articles.upgrade.words': Record<string, never>;

@@ -517,6 +517,7 @@ const shapes: ArticleShape[] = [
     id: 'mcp',
     group: 'devices',
     icon: Blocks,
+    since: '0.3.24',
     blocks: [
       { kind: 'p', key: 'p1' },
       { kind: 'figure', name: 'mcp' },
@@ -1273,8 +1274,8 @@ const shapes: ArticleShape[] = [
       { kind: 'heading', id: 'mute', since: '0.3.23', news: true },
       { kind: 'figure', name: 'notify', since: '0.3.23' },
       { kind: 'list', key: 'list2', since: '0.3.23' },
-      { kind: 'heading', id: 'quiet-devices' },
-      { kind: 'list', key: 'list3' },
+      { kind: 'heading', id: 'quiet-devices', since: '0.3.24', news: true },
+      { kind: 'list', key: 'list3', since: '0.3.24' },
       {
         kind: 'actions',
         key: 'actions1',

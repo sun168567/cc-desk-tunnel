@@ -1299,7 +1299,8 @@
         ]
       },
       "news": {
-        "mute": "Mute a session; push approvals and finished work to your phone"
+        "mute": "Mute a session; push approvals and finished work to your phone",
+        "quiet-devices": "Stop one computer’s sessions from alerting or counting as unread here"
       }
     },
     "upgrade": {
