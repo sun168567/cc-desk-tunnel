@@ -80,7 +80,7 @@ ccdt login
 
 ### 多个服务端
 
-可以登录几个服务端，凭据各自保存；登录新的不会替换已有的。不指定时，`ccdt` 连接**上一次连接的**服务端，连接时会显示它的名字（图形客户端里的连接名，没有时是主机名）。
+可以登录几个服务端，凭据各自保存；登录新的不会替换已有的。不指定时，`ccdt` 连接**上一次连接的**服务端，连接时会显示它的名字（图形客户端里的连接名，没有时是主机名）。从服务端经执行通道在这台电脑上运行的命令带有环境变量 `CC_DESK_TUNNEL_SERVICE`：`ccdt` 已登录这个服务端时默认跟随它，且不改写用户的“当前服务端”（`--server`、`-s` 仍然优先）；没有登录那个服务端时照旧连接当前服务端，并在标准错误里说明。
 
 | 命令 | 作用 |
 | --- | --- |
@@ -174,16 +174,18 @@ ccdt forward remove web                       # 按名称或端口删除
 
 管理这台电脑上的本机 MCP 服务，配置文件与图形客户端共用同一份（`mcp.json`，一台电脑一份，每项记着给哪些服务端用）。修改后，运行中的图形客户端或 `ccdt online` 会通过文件监视即时重载并上报给服务端，无需重启。
 
-新加的只给当前服务端用：经服务端在这台电脑上运行时是那个服务端（环境变量 `CC_DESK_TUNNEL_SERVICE`），否则是 `ccdt` 当前的服务端。`enable` / `disable` 同样只作用于当前服务端；加 `--all-services` 则作用于所有服务端。没有 `services` 的旧条目对所有服务端开放。命令写法照 `claude mcp`，不要求交互式终端，Claude 可经 SSH 直接在设备上代用户配置。
+新加的只给当前服务端用：经服务端在这台电脑上运行时是那个服务端（环境变量 `CC_DESK_TUNNEL_SERVICE`），否则是 `ccdt` 当前的服务端。`enable` / `disable` 同样只作用于当前服务端。加 `--server <名称>` 可指定服务端（与顶层 `--server` 同一套匹配，`list`、`get` 也按该服务端显示开关状态，`ccdt --server x mcp …` 与 `ccdt mcp … --server x` 效果相同）；加 `--all-services` 则作用于所有服务端（不能与 `--server` 同时使用）。没有 `services` 的旧条目对所有服务端开放。命令写法照 `claude mcp`，不要求交互式终端，Claude 可经 SSH 直接在设备上代用户配置。
 
 ```bash
 ccdt mcp                                                           # 列出已配置的本机 MCP（运行中一并显示状态，密钥已打码）
 ccdt mcp list --json                                               # 以 JSON 列出（环境变量、请求头与 URL 密钥均打码）
+ccdt mcp list --server tokyo                                       # 按指定服务端查看开关状态
 ccdt mcp get playwright [--json]                                   # 查看一项配置与实时状态
 ccdt mcp add playwright -- npx -y @playwright/mcp@latest           # 添加 stdio MCP（-- 后为命令与参数）
 ccdt mcp add -e DISPLAY=:0 --cwd /work demo -- node server.js      # 带环境变量与工作目录
 ccdt mcp add -t http -H "Authorization: Bearer ${TOKEN}" figma http://127.0.0.1:3845/mcp
 ccdt mcp add-json demo '{"type":"http","url":"http://127.0.0.1:3845/mcp"}'
+ccdt mcp add --server tokyo figma http://127.0.0.1:3845/mcp        # 指定给某个服务端用
 ccdt mcp add --all-services figma http://127.0.0.1:3845/mcp        # 给所有服务端用
 ccdt mcp disable playwright                                        # 在当前服务端停用；enable 重新启用
 ccdt mcp disable --all-services playwright                         # 在所有服务端停用
@@ -223,6 +225,7 @@ ccdt -p "…" --permission-mode acceptEdits --model sonnet --effort high
 - **审批交给调用方**：Claude 请求批准或提问时，`ccdt -p` 和 `ccdt wait` 停下来（退出码 2），把要批准什么、为什么一并输出，由调用方用 `approve`、`deny`、`answer` 处理。这三个命令回复后像 `ccdt -p` 一样接着等到 Claude 再停下，输出和退出码相同，等待期间提供这台电脑的执行通道；加 `--bg` 只回复不等。图形客户端里同时也能处理，谁先回答算谁的。不想被问，派发时带 `--permission-mode`。
 - **长任务**：调用方把 `ccdt -p` 放进自己的后台任务里运行，结束时它的工具就会通知它；或者用 `--bg` 发出，之后 `ccdt wait`。Claude 这一轮结束、只剩它启动的后台任务时，状态是 `background`：后台任务结束后 Claude 会自动接着做，`ccdt wait` 可以等到那时。
 - **执行通道**：任务在会话所在的电脑上执行，新建的会话就是运行 `ccdt` 的这台。`ccdt -p`、`wait`、`tell` 等待期间自己提供这台电脑的执行通道；用 `--bg` 发出后就退出的，要有图形客户端或 `ccdt online` 开着，否则服务端只等 5 分钟。
+- **多个服务端**：从服务端发到这台电脑的命令里，`ccdt` 已登录那个服务端时默认连接它，且不改写用户的当前服务端；`--server` 仍可指定其他服务端。未登录来源服务端时照旧连接当前服务端，并在标准错误里说明。
 
 ### ACP
 
@@ -280,6 +283,7 @@ Windows 上 acpx 只接受可执行文件，写 `ccdt` 自带的 node 和脚本�
 | `CCDT_TOKEN` | 服务凭据，代替保存的凭据 |
 | `CCDT_LOG` | 一个文件路径：把连接过程写进去，用于排查连不上或断线 |
 | `CCDT_CONFIG_DIR` | 设置目录，代替默认位置 |
+| `CC_DESK_TUNNEL_SERVICE` | 执行通道为服务端发来的命令自动设置的服务端地址：`ccdt` 已登录时默认跟随它且不改写当前服务端，`ccdt mcp` 用它作为默认服务端 |
 | `https_proxy` / `all_proxy`、`no_proxy` | 经 HTTP 代理连接服务端；回环地址和 `no_proxy` 里的地址直连 |
 
 ## 常见情况

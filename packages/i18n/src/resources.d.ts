@@ -1729,7 +1729,7 @@ export type Resources = {
             '**新加的只给当前服务端**：在哪个服务端的窗口里加，就只给那个服务端；让 Claude 代加的，只给它所在的服务端。',
             '**开关管当前服务端**：设置页每项的开关只开关当前窗口的服务端；条目下注明“所有服务端”或“另有 N 个服务端”。',
             '**早先加的给所有服务端**：在某个服务端关掉后，其他服务端照常可用。',
-            '**终端里**：`ccdt mcp add`、`add-json`、`enable`、`disable` 都只作用于当前服务端，加 `--all-services` 则作用于所有服务端。',
+            '**终端里**：`ccdt mcp add`、`add-json`、`enable`、`disable` 默认只作用于当前服务端，加 `--server <名称>` 可指定服务端（`list`、`get` 也按它显示开关状态），加 `--all-services` 则作用于所有服务端。',
           ];
           status: '状态与排错';
           list1: readonly [
