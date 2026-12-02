@@ -2,12 +2,16 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import {
+  MAX_MCP_ERROR_LENGTH,
+  MAX_MCP_SERVERS,
   PROTOCOL_HISTORY,
   PROTOCOL_VERSION,
+  TUNNEL_TARGETS,
   authSchema,
   runWorking,
   commandSchema,
   eventSchema,
+  mcpOfferSchema,
   nativeSettingsSchema,
   serverMessageSchema,
   terminalControlSchema,
@@ -305,4 +309,117 @@ test('settings from a service without the task list setting still parse, as unse
     values,
   });
   assert.equal(message.type === 'settings.state' && message.values.todoTools, null);
+});
+
+test('mcp.offer and devices[].mcps enforce name, transport, state, count, and strict wire boundaries', () => {
+  assert.equal(TUNNEL_TARGETS.mcp, 'mcp.invalid:1');
+
+  const valid = {
+    type: 'mcp.offer',
+    servers: [
+      { name: 'playwright', transport: 'stdio', state: 'ready', tools: 12 },
+      { name: 'figma', transport: 'http', state: 'idle' },
+      { name: 'legacy_1', transport: 'sse', state: 'connecting' },
+      { name: 'broken', transport: 'http', state: 'error', error: 'Connection refused' },
+    ],
+  };
+  assert.equal(mcpOfferSchema.safeParse(valid).success, true);
+  assert.equal(mcpOfferSchema.safeParse({ type: 'mcp.offer', servers: [] }).success, true);
+
+  // Reject consecutive underscores, bad characters, unsupported transport, extra fields, and oversized error.
+  for (const badServer of [
+    { name: 'bad__name', transport: 'stdio', state: 'ready' },
+    { name: '-bad', transport: 'stdio', state: 'ready' },
+    { name: 'x'.repeat(49), transport: 'stdio', state: 'ready' },
+    { name: 'ws-srv', transport: 'ws', state: 'ready' },
+    { name: 'bad-state', transport: 'http', state: 'disabled' },
+    { name: 'leaked', transport: 'stdio', state: 'ready', command: 'npx' },
+    { name: 'leaked-url', transport: 'http', state: 'ready', url: 'http://127.0.0.1:1' },
+    { name: 'neg-tools', transport: 'stdio', state: 'ready', tools: -1 },
+    {
+      name: 'long-err',
+      transport: 'http',
+      state: 'error',
+      error: 'x'.repeat(MAX_MCP_ERROR_LENGTH + 1),
+    },
+  ]) {
+    assert.equal(
+      mcpOfferSchema.safeParse({ type: 'mcp.offer', servers: [badServer] }).success,
+      false,
+      JSON.stringify(badServer),
+    );
+  }
+
+  // Reject duplicate names and > MAX_MCP_SERVERS entries.
+  assert.equal(
+    mcpOfferSchema.safeParse({
+      type: 'mcp.offer',
+      servers: [
+        { name: 'dup', transport: 'stdio', state: 'ready' },
+        { name: 'dup', transport: 'http', state: 'idle' },
+      ],
+    }).success,
+    false,
+  );
+  assert.equal(
+    mcpOfferSchema.safeParse({
+      type: 'mcp.offer',
+      servers: Array.from({ length: MAX_MCP_SERVERS + 1 }, (_, i) => ({
+        name: `srv-${i}`,
+        transport: 'stdio',
+        state: 'idle',
+      })),
+    }).success,
+    false,
+  );
+
+  // `mcp.offer` is strict and never accepts server-assigned `ccName` from clients.
+  assert.equal(
+    mcpOfferSchema.safeParse({
+      type: 'mcp.offer',
+      servers: [
+        { name: 'playwright', transport: 'stdio', state: 'ready', ccName: 'work-pc-playwright' },
+      ],
+    }).success,
+    false,
+  );
+
+  // `devices[].mcps` carries optional server-assigned `ccName` without bumping protocol version.
+  const devicesMsg = serverMessageSchema.parse({
+    type: 'devices',
+    devices: [
+      {
+        id: randomUUID(),
+        name: 'work-pc',
+        platform: 'win32',
+        ready: true,
+        shells: ['pwsh'],
+        mcps: valid.servers.map((server, idx) =>
+          idx === 0 ? { ...server, ccName: `work-pc-${server.name}` } : server,
+        ),
+      },
+    ],
+  });
+  assert.equal(devicesMsg.type === 'devices' && devicesMsg.devices[0].mcps?.length, 4);
+  assert.equal(
+    devicesMsg.type === 'devices' && devicesMsg.devices[0].mcps?.[0]?.ccName,
+    'work-pc-playwright',
+  );
+  assert.equal(devicesMsg.type === 'devices' && devicesMsg.devices[0].mcps?.[1]?.ccName, undefined);
+
+  // Invalid `ccName` (over 60 chars or containing `__`) is rejected on `devices[].mcps`.
+  assert.equal(
+    serverMessageSchema.safeParse({
+      type: 'devices',
+      devices: [
+        {
+          id: randomUUID(),
+          name: 'work-pc',
+          ready: true,
+          mcps: [{ name: 'demo', transport: 'stdio', state: 'ready', ccName: 'work-pc__demo' }],
+        },
+      ],
+    }).success,
+    false,
+  );
 });
