@@ -14,6 +14,20 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { readNativeSettings, updateNativeSettings } from '../src/native-settings.ts';
 import { saying, zhOf } from './fixtures/zh.ts';
 
+// What a login reports once it is over, awaited rather than looked for after a guessed delay: on a busy machine the
+// command's own timers fire late.
+function reported<T>() {
+  let report!: (value: T) => void;
+  const value = new Promise<T>((resolve) => {
+    report = resolve;
+  });
+  return { report, value };
+}
+async function eventually(check: () => boolean, ms = 5000) {
+  for (const end = Date.now() + ms; !check(); await delay(10))
+    if (Date.now() > end) throw new Error('timed out waiting');
+}
+
 test('setup token uses the CLI user settings, stays private and is removed without changing other settings', (t) => {
   const directory = mkdtempSync(join(tmpdir(), 'ccdt-account-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
@@ -94,7 +108,7 @@ test('setup-token uses the official command, extracts its successful output and 
   login.submit('code#state');
   // Enter goes on its own, as a key pressed after the code is pasted.
   assert.deepEqual(written, ['code#state']);
-  await delay(150);
+  await eventually(() => written.length === 2);
   assert.deepEqual(written, ['code#state', '\r']);
   data('Your OAuth token (valid for 1 year):\r\n\x1b[33msk-ant-oat01-XX');
   data('\x1b[2Dte'); // Ink overwrites earlier cells instead of printing a fresh line.
@@ -107,12 +121,10 @@ test('setup-token uses the official command, extracts its successful output and 
   assert.deepEqual(result, { succeeded: true, token: 'sk-ant-oat01-test' });
 
   // A command that shows the token but does not end is ended, and the token kept.
-  let held: { succeeded: boolean; token?: string } | undefined;
+  const held = reported<{ succeeded: boolean; token?: string }>();
   const holding = new NativeLogin(
     'claude',
-    (succeeded, token) => {
-      held = { succeeded, token };
-    },
+    (succeeded, token) => held.report({ succeeded, token }),
     () => {},
     { method: 'setup-token', spawn, tokenGraceMs: 50 },
   );
@@ -122,14 +134,12 @@ test('setup-token uses the official command, extracts its successful output and 
   data(
     'Your OAuth token (valid for 1 year):\r\n\r\n sk-ant-oat01-held\r\n\r\n Store this token securely.\r\n',
   );
-  await delay(300);
-  assert.deepEqual(held, { succeeded: true, token: 'sk-ant-oat01-held' });
+  assert.deepEqual(await held.value, { succeeded: true, token: 'sk-ant-oat01-held' });
 
+  const failed = reported<{ succeeded: boolean }>();
   const failure = new NativeLogin(
     'claude',
-    (succeeded) => {
-      result = { succeeded };
-    },
+    (succeeded) => failed.report({ succeeded }),
     (text) => notices.push(text),
     { method: 'setup-token', spawn },
   );
@@ -138,8 +148,7 @@ test('setup-token uses the official command, extracts its successful output and 
   failure.submit('bad');
   data('OAuth error: Invalid code. ');
   data('Please make sure the full code was copied\r\nPress Enter to retry.\r\n');
-  await delay(450);
-  assert.deepEqual(result, { succeeded: false });
+  assert.deepEqual(await failed.value, { succeeded: false });
   assert.equal(
     failure.error,
     'OAuth error: Invalid code. Please make sure the full code was copied',
@@ -147,12 +156,10 @@ test('setup-token uses the official command, extracts its successful output and 
   assert.equal(notices.length, 0);
 
   // A code that gets neither a token nor an error ends the command, telling what it last showed.
-  let waited: { succeeded: boolean } | undefined;
+  const waited = reported<{ succeeded: boolean }>();
   const waiting = new NativeLogin(
     'claude',
-    (succeeded) => {
-      waited = { succeeded };
-    },
+    (succeeded) => waited.report({ succeeded }),
     () => {},
     { method: 'setup-token', spawn, answerMs: 200 },
   );
@@ -160,8 +167,7 @@ test('setup-token uses the official command, extracts its successful output and 
   await waiting.url;
   waiting.submit('code#state');
   data('Paste code here if prompted > code#state\r\nCreating token…\r\n');
-  await delay(400);
-  assert.deepEqual(waited, { succeeded: false });
+  assert.deepEqual(await waited.value, { succeeded: false });
   const told = zhOf(waiting.error!);
   assert.match(told, /^0 秒未拿到令牌，请重新生成链接。（官方命令：/);
   assert.match(told, /Creating token…/);
@@ -191,12 +197,10 @@ test('setup-token uses the official command, extracts its successful output and 
   await missingOutput;
 
   // A token whose line is still being drawn when the command ends is not taken.
-  let drawn: { succeeded: boolean; token?: string } | undefined;
+  const drawn = reported<{ succeeded: boolean; token?: string }>();
   const drawing = new NativeLogin(
     'claude',
-    (succeeded, token) => {
-      drawn = { succeeded, token };
-    },
+    (succeeded, token) => drawn.report({ succeeded, token }),
     () => {},
     { method: 'setup-token', spawn },
   );
@@ -206,8 +210,7 @@ test('setup-token uses the official command, extracts its successful output and 
   data('Your OAuth token (valid for 1 year):\r\n\r\n sk-ant-oat01-hal');
   await delay(50);
   end({ exitCode: 0 });
-  await delay(50);
-  assert.deepEqual(drawn, { succeeded: false, token: undefined });
+  assert.deepEqual(await drawn.value, { succeeded: false, token: undefined });
 });
 
 test('a pasted setup token must look like one; the authorization code is told apart', () => {
