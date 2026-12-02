@@ -24,6 +24,7 @@ import type {
   Effort,
   EventPayload,
   HistoryPage,
+  MessageQueue,
   PermissionMode,
   Project,
   Session,
@@ -104,6 +105,11 @@ export class SessionStore {
       CREATE TABLE IF NOT EXISTS sessions (
         id TEXT PRIMARY KEY, metadata TEXT NOT NULL, create_request_id TEXT UNIQUE NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS queues (
+        session_id TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE, data TEXT NOT NULL
+      );
+      UPDATE queues SET data = json_set(data, '$.paused', json('true'))
+        WHERE json_array_length(data, '$.items') > 0 AND NOT json_extract(data, '$.paused');
       CREATE TABLE IF NOT EXISTS events (
         session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
         sequence INTEGER NOT NULL, run_id TEXT NOT NULL, data TEXT NOT NULL,
@@ -525,6 +531,20 @@ export class SessionStore {
     return event?.payload.type === 'native.metrics'
       ? { metrics: event.payload, endedAt: Date.parse(event.createdAt) }
       : null;
+  }
+  queue(sessionId: string): MessageQueue {
+    const row = this.database
+      .prepare('SELECT data FROM queues WHERE session_id = ?')
+      .get(sessionId);
+    return row ? JSON.parse(String(row.data)) : { paused: false, items: [] };
+  }
+  saveQueue(sessionId: string, queue: MessageQueue) {
+    if (!queue.items.length && !queue.paused)
+      this.database.prepare('DELETE FROM queues WHERE session_id = ?').run(sessionId);
+    else
+      this.database
+        .prepare('INSERT OR REPLACE INTO queues VALUES (?, ?)')
+        .run(sessionId, JSON.stringify(queue));
   }
   userMessage(sessionId: string, messageId: string) {
     const row = this.database
