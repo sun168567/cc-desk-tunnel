@@ -43,6 +43,9 @@ export type Prefs = {
   stats: { enabled: boolean; summary: Record<string, boolean> };
   // Whether the quota used is shown beside the message box.
   quota: boolean;
+  // Whether Enter queues the message while a run goes on; the queue shortcut and holding the send button then send it
+  // at once.
+  enterQueues: boolean;
   // Whether the service is to keep the plan quota current while runs go on, reading it once a minute; off, the
   // quota shown is what the replies carry (see `quota.watch`).
   quotaReads: boolean;
@@ -95,6 +98,7 @@ const defaults: Prefs = {
   bypassPermissions: false,
   stats: { enabled: false, summary: {} },
   quota: false,
+  enterQueues: false,
   quotaReads: true,
   view: defaultView,
   sessionBar: { enabled: false, summary: {} },
@@ -151,6 +155,7 @@ export function readPrefs(saved: any = shared('prefs') ?? stored()): Prefs {
       ) as ConnectionWaits,
       bypassPermissions: saved.bypassPermissions === true,
       quota: saved.quota === true,
+      enterQueues: saved.enterQueues === true,
       quotaReads: saved.quotaReads !== false,
       view: {
         mode: viewModes.find((mode) => mode === saved.view?.mode) ?? defaultView.mode,

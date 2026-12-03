@@ -95,6 +95,7 @@ export default function Composer({
   send,
   enqueue,
   queueKey,
+  enterQueues,
   queuePanel,
   resume,
   compact,
@@ -141,6 +142,8 @@ export default function Composer({
   send: (text?: string) => void;
   enqueue: () => void;
   queueKey: string;
+  // While a run goes on, Enter and the send button queue the draft, and the queue key and a hold send it at once.
+  enterQueues: boolean;
   queuePanel: ReactNode;
   // Continues an interrupted turn or a paused queue when the draft is empty.
   resume?: () => void;
@@ -158,6 +161,10 @@ export default function Composer({
   const t = useT();
   const input = useRef<MessageInputHandle>(null);
   const running = !!session.activeRun && session.activeRun.surface !== 'terminal';
+  // While a run goes on, Enter and a click send one way and the queue key and a hold the other.
+  const sendNow = () => send();
+  const first = running && enterQueues ? enqueue : sendNow;
+  const second = running && enterQueues ? sendNow : enqueue;
   const [holding, setHolding] = useState(false);
   const holdTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   // A press that was held is no click, whether it counted or not.
@@ -177,7 +184,7 @@ export default function Composer({
       setHolding(true);
       holdTimer.current = setTimeout(() => {
         setHolding(false);
-        enqueue();
+        second();
       }, HOLD_MS - HELD_MS);
     }, HELD_MS);
   }
@@ -408,7 +415,7 @@ export default function Composer({
         className={`composer ${dropping ? 'dropping' : ''}`}
         onSubmit={(event) => {
           event.preventDefault();
-          send();
+          first();
         }}
         onDragOver={(event) => {
           if (!window.desktop || inputDisabled || !event.dataTransfer.types.includes('Files'))
@@ -457,7 +464,7 @@ export default function Composer({
           onKeyDown={(event) => {
             if (queueKey && comboOf(event) === queueKey && !event.nativeEvent.isComposing) {
               event.preventDefault();
-              if (!tooLong && !event.repeat) enqueue();
+              if (!tooLong && !event.repeat) second();
               return;
             }
             if (event.key === 'Escape') {
@@ -480,7 +487,7 @@ export default function Composer({
               if (!menuShown && matchMedia('(pointer: coarse)').matches) return;
               event.preventDefault();
               if (!menuShown) {
-                if (!tooLong) send();
+                if (!tooLong) first();
               } else if (!items[at].disabled) items[at].run();
             }
           }}
@@ -569,8 +576,8 @@ export default function Composer({
                     : running
                       ? t(queueKey ? 'session:queue.sendHint' : 'session:queue.holdHint', {
                           key: show(t, queueKey),
-                          first: t('session:queue.now'),
-                          second: t('session:queue.queue'),
+                          first: t(enterQueues ? 'session:queue.queue' : 'session:queue.now'),
+                          second: t(enterQueues ? 'session:queue.now' : 'session:queue.queue'),
                         })
                       : t('session:composer.send')
                 }

@@ -48,8 +48,9 @@ import ShellSettings from './ShellSettings.tsx';
 import ForwardSettings from './ForwardSettings.tsx';
 import McpSettings, { DeviceMcpSettings } from './McpSettings.tsx';
 import ShortcutSettings from './ShortcutSettings.tsx';
+import { keyFor, show } from './shortcuts.ts';
 import HelpLink from './HelpLink.tsx';
-import { IconButton, Page, PageHelp, Row, SettingsHeading, Switch } from './ui.tsx';
+import { SettingText, IconButton, Page, PageHelp, Row, SettingsHeading, Switch } from './ui.tsx';
 import type { MenuItem } from './ui.tsx';
 
 export type Section =
@@ -647,25 +648,44 @@ function General({
 
 function Appearance({ browser }: { browser: boolean }) {
   const t = useT();
-  const { quota } = usePrefs();
+  const prefs = usePrefs();
+  const { quota, enterQueues } = prefs;
+  const otherKey = prefs.shortcuts.enabled ? keyFor(prefs, 'queueSend') : '';
   return (
     <Page title={sectionName(t, 'appearance')} intro={localScope(t, browser)}>
       <LanguageSettings />
       <ThemeSettings />
-      {window.desktop && (
-        <>
-          <h2 className="page-heading">{t('settings:input.heading')}</h2>
-          <div className="card">
-            <Row title={t('settings:input.quota')} detail={t('settings:input.quotaDetail')}>
-              <Switch
-                label={t('settings:input.quota')}
-                checked={quota}
-                onChange={(value) => setPrefs((prefs) => ({ ...prefs, quota: value }))}
-              />
-            </Row>
-          </div>
-        </>
-      )}
+      <h2 className="page-heading">{t('settings:input.heading')}</h2>
+      <div className="settings-list card">
+        {window.desktop && (
+          <Row title={t('settings:input.quota')} detail={t('settings:input.quotaDetail')}>
+            <Switch
+              label={t('settings:input.quota')}
+              checked={quota}
+              onChange={(value) => setPrefs((prefs) => ({ ...prefs, quota: value }))}
+            />
+          </Row>
+        )}
+        <label>
+          <SettingText
+            title={t('settings:input.enter')}
+            detail={t(otherKey ? 'settings:input.enterDetail' : 'settings:input.enterDetailHold', {
+              key: show(t, otherKey),
+              other: t(enterQueues ? 'session:queue.now' : 'session:queue.queue'),
+            })}
+          />
+          <select
+            aria-label={t('settings:input.enter')}
+            value={enterQueues ? 'queue' : 'now'}
+            onChange={({ target }) =>
+              setPrefs((prefs) => ({ ...prefs, enterQueues: target.value === 'queue' }))
+            }
+          >
+            <option value="now">{t('session:queue.now')}</option>
+            <option value="queue">{t('session:queue.queue')}</option>
+          </select>
+        </label>
+      </div>
       <TranscriptViewSettings />
       <ReplyStats />
       <SessionBarSettings />
