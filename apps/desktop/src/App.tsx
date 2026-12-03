@@ -1432,7 +1432,8 @@ export function App({
   async function send(text = draft, queued = false) {
     if (!selected || !text.trim() || inputDisabled) return;
     const sessionId = selected.id;
-    if (!queued && selected.activeRun && !nativeMode) return;
+    if (!queued && selected.activeRun && !nativeMode)
+      return setError(t('session:queue.noSimulatedNow'));
     setSlashOpen(false);
     await act(async () => {
       await client.request(
