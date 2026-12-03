@@ -1,7 +1,9 @@
 import { test, expect } from '@playwright/test';
 import { createSession, login, send } from './helpers.ts';
 
-test('Alt+Enter queues a draft until the running turn ends', async ({ page }) => {
+test('Alt+Enter or a hold of the send button queues drafts until the running turn ends', async ({
+  page,
+}) => {
   await page.goto('/');
   await login(page);
   await createSession(page, '排队');
@@ -15,7 +17,14 @@ test('Alt+Enter queues a draft until the running turn ends', async ({ page }) =>
   const queue = page.getByRole('region', { name: '排队消息' });
   await expect(queue.getByRole('listitem')).toHaveText('queued turn');
   await expect(input).toHaveValue('');
+  // A hold queues once; letting go after it is no click that sends the draft too.
+  await input.fill('held turn');
+  await page.getByRole('button', { name: '发送消息' }).hover();
+  await page.mouse.down();
+  await expect(queue.getByRole('listitem')).toHaveText(['queued turn', 'held turn']);
+  await page.mouse.up();
+  await expect(input).toHaveValue('');
   await allow.click();
-  await expect(page.locator('.message.user').filter({ hasText: 'queued turn' })).toBeVisible();
+  await expect(page.locator('.message.user').filter({ hasText: 'held turn' })).toBeVisible();
   await expect(queue).toHaveCount(0);
 });

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import {
   ArrowUp,
   Folder,
@@ -32,9 +32,14 @@ import TaskChecklist from './TaskChecklist.tsx';
 import MessageInput, { messageLimit } from './MessageInput.tsx';
 import type { MessageInputHandle } from './MessageInput.tsx';
 import PermissionMenu from './PermissionMenu.tsx';
-import { comboOf } from './shortcuts.ts';
+import { comboOf, show } from './shortcuts.ts';
 import { IconButton } from './ui.tsx';
 import type { MenuPosition } from './ui.tsx';
+
+// A press shows as a hold only once held past a click, and counts once the ring round the send button is full; let go
+// before that, it was thought better of.
+const HELD_MS = 200;
+const HOLD_MS = 700;
 
 export type Scenario = 'chat' | 'tool' | 'question' | 'plan' | 'error';
 // A draft that is only a slash and an optional command name opens the command menu.
@@ -153,6 +158,33 @@ export default function Composer({
   const t = useT();
   const input = useRef<MessageInputHandle>(null);
   const running = !!session.activeRun && session.activeRun.surface !== 'terminal';
+  const [holding, setHolding] = useState(false);
+  const holdTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // A press that was held is no click, whether it counted or not.
+  const held = useRef(false);
+  useEffect(
+    () => () => {
+      clearTimeout(holdTimer.current);
+      setHolding(false);
+    },
+    [running],
+  );
+  function press() {
+    held.current = false;
+    clearTimeout(holdTimer.current);
+    holdTimer.current = setTimeout(() => {
+      held.current = true;
+      setHolding(true);
+      holdTimer.current = setTimeout(() => {
+        setHolding(false);
+        enqueue();
+      }, HOLD_MS - HELD_MS);
+    }, HELD_MS);
+  }
+  function release() {
+    clearTimeout(holdTimer.current);
+    setHolding(false);
+  }
   const tooLong = draft.length > messageLimit;
   const toolbar = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -534,11 +566,39 @@ export default function Composer({
                 title={
                   tooLong
                     ? t('session:composer.tooLong', { limit: messageLimit })
-                    : t('session:composer.send')
+                    : running
+                      ? t(queueKey ? 'session:queue.sendHint' : 'session:queue.holdHint', {
+                          key: show(t, queueKey),
+                          first: t('session:queue.now'),
+                          second: t('session:queue.queue'),
+                        })
+                      : t('session:composer.send')
                 }
                 disabled={!draft.trim() || tooLong || inputDisabled}
+                {...(running && {
+                  onPointerDown: (event) => event.button === 0 && press(),
+                  onPointerUp: release,
+                  onPointerLeave: release,
+                  onPointerCancel: release,
+                  onContextMenu: (event) => event.preventDefault(),
+                  onClick: (event) => {
+                    if (!held.current) return;
+                    held.current = false;
+                    event.preventDefault();
+                  },
+                })}
               >
                 <ArrowUp />
+                {holding && (
+                  <svg
+                    className="send-ring"
+                    viewBox="0 0 36 36"
+                    aria-hidden="true"
+                    style={{ '--press': `${HOLD_MS - HELD_MS}ms` } as CSSProperties}
+                  >
+                    <circle cx="18" cy="18" r="16.5" pathLength="1" />
+                  </svg>
+                )}
               </button>
             )
           )}

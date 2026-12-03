@@ -3383,6 +3383,43 @@ div.message-input:not([aria-disabled]) .path-chip:hover .path-chip-remove {
 .send-button {
   background: var(--ink);
   color: var(--ink-text);
+  /* It is held to send the other way; keep touch browsers from selecting or calling out. */
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+/* Fills round the send button while it is held. */
+.send-ring {
+  position: absolute;
+  inset: -4px;
+  width: 42px;
+  height: 42px;
+  transform: rotate(-90deg);
+  pointer-events: none;
+}
+.send-ring > circle {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: send-ring var(--press) linear forwards;
+}
+@keyframes send-ring {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+/* A fingertip covers the button and a ring just round it, so on a touch screen the ring is drawn wide of the finger. */
+@media (pointer: coarse) {
+  .send-ring {
+    inset: -19px;
+    width: 72px;
+    height: 72px;
+  }
+  .send-ring > circle {
+    stroke-width: 1.6;
+  }
 }
 .icon-button.send-button:hover:not(:disabled) {
   background: var(--ink-hover);
