@@ -76,7 +76,7 @@ test('desktop login, chat, allow/deny, stop, errors and delete', async ({ page }
   await expect(page.getByText('用户停止', { exact: true })).toBeVisible();
   await settled(page);
   // The stopped turn is taken up again from the message box, with nothing written.
-  const resume = page.getByRole('button', { name: '接着上一轮继续', exact: true });
+  const resume = page.locator('form.composer').getByRole('button', { name: '继续', exact: true });
   await resume.click();
   await settled(page);
   // It goes on in the turn it took up, with no message or mark of its own.
