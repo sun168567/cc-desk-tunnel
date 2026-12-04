@@ -7,6 +7,9 @@
     "rangeLabel": "时间范围",
     "model": "模型",
     "allModels": "全部模型",
+    "device": "电脑",
+    "allDevices": "全部电脑",
+    "noDevice": "未归属到电脑",
     "from": "开始时间",
     "to": "至",
     "toLabel": "结束时间",
@@ -63,6 +66,7 @@
     "retentionSince_other": "调用记录保留 {{count}} 天，最早一条：{{first}}。",
     "composition": "Token 构成",
     "byModel": "按模型",
+    "byDevice": "按电脑",
     "costShare": "费用占比",
     "tokenShare": "Token 占比",
     "hitRateValue": "缓存命中率 {{rate}}"

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react';
 import type { UsagePage, UsageSummary } from '@cc-desk-tunnel/protocol';
 import type { ProxyClient } from './client.ts';
@@ -6,7 +6,8 @@ import { Trans } from 'react-i18next';
 import { localeOf, type T, useT } from './i18n.ts';
 import { quotaName } from './quota.ts';
 import { IconButton } from './ui.tsx';
-import { ModelBreakdown, TokenTrend, cacheHitRate, percent } from './UsageCharts.tsx';
+import { deviceName } from './device.ts';
+import { Breakdown, TokenTrend, cacheHitRate, percent } from './UsageCharts.tsx';
 
 const pageSize = 50;
 // Large counts in the language's short form (12K, 1.2万); a formatter for each language shown.
@@ -58,6 +59,11 @@ export default function UsagePanel({
   const [customFrom, setCustomFrom] = useState(() => localInput(new Date(Date.now() - 24 * hour)));
   const [customTo, setCustomTo] = useState(() => localInput(new Date()));
   const [model, setModel] = useState('');
+  const [device, setDevice] = useState('');
+  const serverDeviceId = useSyncExternalStore(
+    client.subscribe,
+    () => client.getSnapshot().serverDeviceId,
+  );
   const [measure, setMeasure] = useState<Measure>('costUsd');
   const [page, setPage] = useState<UsagePage | null>(null);
   // Which page of the records is shown, from the newest.
@@ -103,6 +109,7 @@ export default function UsagePanel({
           from: new Date(range.from).toISOString(),
           to: new Date(range.to).toISOString(),
           ...(model && { model }),
+          ...(device && { deviceId: device }),
           offset: index * pageSize,
           limit: pageSize,
           bucketMinutes: range.bucketMinutes,
@@ -116,11 +123,24 @@ export default function UsagePanel({
         setLoading(false);
       }
     },
-    [client, range, model],
+    [client, range, model, device],
   );
   useEffect(() => {
     void load(0);
   }, [load]);
+  // The computers of the range, whatever the one picked: requests no known session made come last, under no
+  // computer's name, and cannot be picked.
+  const computers = useMemo(
+    () =>
+      (page?.byDevice ?? []).map(({ deviceId, deviceName: name, ...totals }) => ({
+        ...totals,
+        key: deviceId ?? '',
+        name: !deviceId
+          ? t('account:usage.noDevice')
+          : deviceName(t, { id: deviceId, name: name ?? deviceId.slice(0, 8) }, serverDeviceId),
+      })),
+    [page, serverDeviceId, t],
+  );
   // Empty buckets are drawn too, so the time axis stays even.
   const bars = useMemo(() => {
     const step = range.bucketMinutes * 60_000,
@@ -214,6 +234,22 @@ export default function UsagePanel({
               </option>
             ))}
           </select>
+          {(computers.length > 1 || device) && (
+            <select
+              aria-label={t('account:usage.device')}
+              value={device}
+              onChange={(event) => setDevice(event.target.value)}
+            >
+              <option value="">{t('account:usage.allDevices')}</option>
+              {computers
+                .filter((computer) => computer.key)
+                .map((computer) => (
+                  <option key={computer.key} value={computer.key}>
+                    {computer.name}
+                  </option>
+                ))}
+            </select>
+          )}
           {preset === 'custom' && (
             <div className="usage-custom">
               <input
@@ -365,8 +401,21 @@ export default function UsagePanel({
         </figure>
         <TokenTrend buckets={bars} label={bucketLabel} format={(value) => tokens(t, value)} />
         {page && page.byModel.length > 0 && (
-          <ModelBreakdown
-            models={page.byModel}
+          <Breakdown
+            title={t('account:usage.byModel')}
+            column={t('account:usage.model')}
+            kind="models"
+            rows={page.byModel.map((item) => ({ ...item, key: item.model, name: item.model }))}
+            tokens={(value) => tokens(t, value)}
+            dollars={dollars}
+          />
+        )}
+        {computers.length > 1 && (
+          <Breakdown
+            title={t('account:usage.byDevice')}
+            column={t('account:usage.device')}
+            kind="devices"
+            rows={computers}
             tokens={(value) => tokens(t, value)}
             dollars={dollars}
           />

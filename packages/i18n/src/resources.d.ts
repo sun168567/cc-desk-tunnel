@@ -11,6 +11,9 @@ export type Resources = {
       rangeLabel: '时间范围';
       model: '模型';
       allModels: '全部模型';
+      device: '电脑';
+      allDevices: '全部电脑';
+      noDevice: '未归属到电脑';
       from: '开始时间';
       to: '至';
       toLabel: '结束时间';
@@ -67,6 +70,7 @@ export type Resources = {
       retentionSince_other: '调用记录保留 {{count}} 天，最早一条：{{first}}。';
       composition: 'Token 构成';
       byModel: '按模型';
+      byDevice: '按电脑';
       costShare: '费用占比';
       tokenShare: 'Token 占比';
       hitRateValue: '缓存命中率 {{rate}}';
@@ -2026,7 +2030,7 @@ export type Resources = {
               readonly ['`ccdt`', '在项目文件夹里运行：接着最近的会话，没有就新建'],
               readonly ['`ccdt -r`', '从这个项目的会话里选一个'],
               readonly ['`ccdt new`', '新建会话'],
-              readonly ['`ccdt usage`', '额度与调用统计'],
+              readonly ['`ccdt usage`', '额度，与这台电脑的调用统计'],
               readonly ['`ccdt config`', '查看和修改设置'],
               readonly ['`ccdt upgrade`', '升级服务端和 ccdt'],
             ];
@@ -2111,7 +2115,7 @@ export type Resources = {
             '**5 小时额度紧张时用 `ccdt`**：图形客户端经官方 Agent SDK 运行。据社区实测，同样的用量，计入 5 小时额度的比例约为交互式 CLI 的两倍；每周额度不受影响。见 [ccdt 的推荐用法](#ccdt)。',
             '**输入框旁显示额度**：在[外观](settings:appearance)里打开。显示 5 小时和整个账号的每周用量；当前模型另有每周限额且用得更多时（如 Max 的 Fable），改显示那一项并标出模型。',
             '**快速模式不走套餐额度**：订阅账号开了它，直接从额外用量扣费，见[快速模式](#model-settings#fast)。',
-            '**调用日志**：每次请求的模型、Token 和等价费用；金额按 API 价格估算，不是账单。',
+            '**调用日志**：每次请求的模型、Token 和等价费用；金额按 API 价格估算，不是账单。用了不止一台电脑时，可以按电脑筛选，并看到每台电脑各占多少。',
             '**额度是空的**：它来自 Claude Code 的一次运行，发一条消息，或在账号页里刷新。',
           ];
           actions1: readonly ['账号与额度'];
@@ -4540,6 +4544,9 @@ export type Messages = {
   'account:usage.rangeLabel': Record<string, never>;
   'account:usage.model': Record<string, never>;
   'account:usage.allModels': Record<string, never>;
+  'account:usage.device': Record<string, never>;
+  'account:usage.allDevices': Record<string, never>;
+  'account:usage.noDevice': Record<string, never>;
   'account:usage.from': Record<string, never>;
   'account:usage.to': Record<string, never>;
   'account:usage.toLabel': Record<string, never>;
@@ -4588,6 +4595,7 @@ export type Messages = {
   'account:usage.retentionSince': { count: number; first: Value };
   'account:usage.composition': Record<string, never>;
   'account:usage.byModel': Record<string, never>;
+  'account:usage.byDevice': Record<string, never>;
   'account:usage.costShare': Record<string, never>;
   'account:usage.tokenShare': Record<string, never>;
   'account:usage.hitRateValue': { rate: Value };
