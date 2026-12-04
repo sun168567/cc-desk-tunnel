@@ -21,6 +21,8 @@ export const browserCommands = new Set<Command['type']>([
   'run.task.background',
   'approval.reply',
   'approval.hold',
+  // A browser opens no terminal, but ends one left open elsewhere.
+  'terminal.close',
   'usage.summary',
   'usage.query',
   'quota.watch',
@@ -57,6 +59,7 @@ export const browserActivity = new Set<Command['type']>([
   'run.task.background',
   'approval.reply',
   'approval.hold',
+  'terminal.close',
   'plugin.enable',
   'plugin.configure',
   'plugin.try',

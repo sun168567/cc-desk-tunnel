@@ -734,7 +734,7 @@
         ],
         "note1": {
           "title": "One session takes input in one place at a time",
-          "text": "While the terminal is open, the client shows what it is doing and its input box is greyed out; close the terminal to carry on talking in the client."
+          "text": "While the terminal is open, the client shows what it is doing and its input box is greyed out; close the terminal to carry on talking in the client. Left it open on another computer? Click “Close terminal” at the bottom of the conversation."
         },
         "commands": "Common commands",
         "table1": {

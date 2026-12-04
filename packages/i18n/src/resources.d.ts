@@ -1880,7 +1880,7 @@ export type Resources = {
           ];
           note1: {
             title: '同一个会话同时只在一处输入';
-            text: '终端开着时，客户端里显示它在做什么，输入框变灰；关掉终端就能接着在客户端里聊。';
+            text: '终端开着时，客户端里显示它在做什么，输入框变灰；关掉终端就能接着在客户端里聊。终端在别的电脑上忘了关，点对话底部的“关闭终端”也行。';
           };
           commands: '常用命令';
           table1: {
@@ -2943,7 +2943,6 @@ export type Resources = {
     };
     terminal: {
       ended: '终端已结束。';
-      notOwner: '终端属于另一连接。';
       endedOrNotOwner: '终端已结束或属于另一连接。';
       busy: '请先结束这个会话的运行或会话管理，再打开终端。';
       startFailed: '终端启动失败，请检查 Linux PTY 组件与 CLI。';
@@ -3125,6 +3124,8 @@ export type Resources = {
       waiting: '终端等你确认';
       open: '终端打开中';
       follow: '{{state}} · 进展随后显示在这里，关闭终端后可以在这里接着聊';
+      close: '关闭终端';
+      closeConfirm: '关闭这个会话的终端？开着它的 ccdt 会退出，终端里没做完的一轮会中断。';
     };
     run: {
       quiet: '仍在运行 · 已 {{n}} 分钟没有新输出';
@@ -6376,7 +6377,6 @@ export type Messages = {
   'service:account.tokenInvalid': Record<string, never>;
   'service:account.savedTokenMalformed': Record<string, never>;
   'service:terminal.ended': Record<string, never>;
-  'service:terminal.notOwner': Record<string, never>;
   'service:terminal.endedOrNotOwner': Record<string, never>;
   'service:terminal.busy': Record<string, never>;
   'service:terminal.startFailed': Record<string, never>;
@@ -6518,6 +6518,8 @@ export type Messages = {
   'session:terminal.waiting': Record<string, never>;
   'session:terminal.open': Record<string, never>;
   'session:terminal.follow': { state: Value };
+  'session:terminal.close': Record<string, never>;
+  'session:terminal.closeConfirm': Record<string, never>;
   'session:run.quiet': { n: Value };
   'session:run.running': Record<string, never>;
   'session:run.toolCall': { n: Value; tool: Value };

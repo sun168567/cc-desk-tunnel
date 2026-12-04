@@ -846,6 +846,7 @@ export default function Conversation({
   stopTask,
   backgroundTask,
   stop,
+  closeTerminal,
   edit,
   findRequest,
   here,
@@ -875,6 +876,8 @@ export default function Conversation({
   // Sends the foreground task a call waits on to the background.
   backgroundTask: (toolId: string) => void;
   stop: () => void;
+  // Ends the terminal that holds the session, wherever it was opened.
+  closeTerminal: () => void;
   replyApproval: (
     runId: string,
     approvalId: string,
@@ -1478,6 +1481,14 @@ export default function Conversation({
                 {t('session:terminal.follow', {
                   state: terminalState(t, session.activeRun.activity),
                 })}
+                <button
+                  type="button"
+                  className="text-link"
+                  disabled={!connected || busy}
+                  onClick={closeTerminal}
+                >
+                  {t('session:terminal.close')}
+                </button>
               </div>
             )}
             {session.activeRun &&

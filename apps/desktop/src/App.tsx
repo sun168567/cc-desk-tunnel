@@ -899,6 +899,13 @@ export function App({
       await client.request({ type: 'run.cancel', sessionId, runId: activeRun.id });
     });
   }
+  function closeTerminal() {
+    if (!selected?.activeRun || !window.confirm(t('session:terminal.closeConfirm'))) return;
+    const { id: sessionId, activeRun } = selected;
+    void act(async () => {
+      await client.request({ type: 'terminal.close', sessionId, terminalId: activeRun.id });
+    });
+  }
   function disconnect() {
     if (browser) {
       void act(browser.logout);
@@ -2249,6 +2256,7 @@ export function App({
                 });
               }}
               stop={stopRun}
+              closeTerminal={closeTerminal}
               holdApproval={(runId, approvalId) => {
                 void act(async () => {
                   await client.request({

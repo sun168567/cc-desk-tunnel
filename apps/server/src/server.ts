@@ -1126,12 +1126,11 @@ export function createProxyServer(options: ServerOptions) {
       mutations.delete(command.sessionId);
     }
   }
-  async function closeTerminal(peer: Peer, command: CommandOf<'terminal.close'>) {
+  // Any window ends it, as any stops a run: a terminal left open on one computer would hold the session from the rest.
+  async function closeTerminal(command: CommandOf<'terminal.close'>) {
     const terminal = terminals.get(command.sessionId);
     if (!terminal || terminal.id !== command.terminalId)
       throw new DomainError('terminal_inactive', phrase('service:terminal.ended'));
-    if (terminal.owner !== peer)
-      throw new DomainError('not_owner', phrase('service:terminal.notOwner'));
     await terminal.process?.close();
   }
   // The terminal occupies its session like a run does, so other connections see it as busy.
@@ -2062,7 +2061,7 @@ export function createProxyServer(options: ServerOptions) {
         });
         return command.sessionId;
       case 'terminal.close':
-        await closeTerminal(peer, command);
+        await closeTerminal(command);
         return command.sessionId;
       case 'terminal.open':
         await openTerminal(peer, command, session);
