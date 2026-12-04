@@ -2588,6 +2588,15 @@ details[open] > summary > .fold-chevron {
 .run-indicator .running-dot {
   margin-top: 0;
 }
+.run-indicator .text-link {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.run-indicator .text-link:disabled {
+  color: var(--faint);
+  cursor: default;
+  text-decoration: none;
+}
 .background-tasks {
   display: grid;
   justify-items: start;

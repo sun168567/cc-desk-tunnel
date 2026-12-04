@@ -3124,6 +3124,8 @@ export type Resources = {
       waiting: '终端等你确认';
       open: '终端打开中';
       follow: '{{state}} · 进展随后显示在这里，关闭终端后可以在这里接着聊';
+      close: '关闭终端';
+      closeConfirm: '关闭这个会话的终端？开着它的 ccdt 会退出，终端里没做完的一轮会中断。';
     };
     run: {
       quiet: '仍在运行 · 已 {{n}} 分钟没有新输出';
@@ -6516,6 +6518,8 @@ export type Messages = {
   'session:terminal.waiting': Record<string, never>;
   'session:terminal.open': Record<string, never>;
   'session:terminal.follow': { state: Value };
+  'session:terminal.close': Record<string, never>;
+  'session:terminal.closeConfirm': Record<string, never>;
   'session:run.quiet': { n: Value };
   'session:run.running': Record<string, never>;
   'session:run.toolCall': { n: Value; tool: Value };

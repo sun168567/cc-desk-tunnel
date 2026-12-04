@@ -12,7 +12,7 @@ mkdirSync(folder, { recursive: true });
 const shot = (page: Page, name: string) =>
   page.screenshot({ path: resolve(folder, `${name}.png`) });
 
-test('a session a terminal of ccdt holds says what the terminal does, and takes no message here', async ({
+test('a session a terminal of ccdt holds says what the terminal does, takes no message here, and closes the terminal from here', async ({
   page,
 }) => {
   const connectionId = randomUUID();
@@ -63,6 +63,7 @@ test('a session a terminal of ccdt holds says what the terminal does, and takes 
     },
   ];
   let send: (value: unknown) => void = () => {};
+  let closed: unknown;
   await page.routeWebSocket('ws://127.0.0.1:18898/ws', (route) => {
     send = (value) => route.send(JSON.stringify(value));
     route.onMessage((raw) => {
@@ -90,6 +91,10 @@ test('a session a terminal of ccdt holds says what the terminal does, and takes 
           hasEarlier: false,
           events,
         });
+      if (message.type === 'terminal.close') {
+        closed = message;
+        send({ type: 'session.updated', session: held() });
+      }
       send({ type: 'response', requestId: message.requestId, ok: true });
     });
   });
@@ -122,8 +127,15 @@ test('a session a terminal of ccdt holds says what the terminal does, and takes 
   await expect(row).toContainText('终端打开中');
   await shot(page, '02-终端打开中');
 
-  // Closed, the session is this window's again.
-  send({ type: 'session.updated', session: held() });
+  // Closed from here, once asked, the session is this window's again.
+  let asked = '';
+  page.once('dialog', (dialog) => {
+    asked = dialog.message();
+    void dialog.accept();
+  });
+  await status.getByRole('button', { name: '关闭终端' }).click();
   await expect(status).toHaveCount(0);
   await expect(input).toBeEnabled();
+  expect(asked).toContain('ccdt');
+  expect(closed).toMatchObject({ sessionId: session.id, terminalId: runId });
 });

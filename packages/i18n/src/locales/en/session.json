@@ -3,7 +3,9 @@
     "working": "Terminal running",
     "waiting": "Terminal waiting for you",
     "open": "Terminal open",
-    "follow": "{{state}} · progress shows here as it goes; once the terminal is closed, carry on here"
+    "follow": "{{state}} · progress shows here as it goes; once the terminal is closed, carry on here",
+    "close": "Close terminal",
+    "closeConfirm": "Close this session’s terminal? The ccdt showing it will quit, and a turn still under way there will be cut short."
   },
   "run": {
     "quiet": "Still running · no new output for {{n}} min",
