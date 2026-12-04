@@ -104,7 +104,7 @@ ccdt login
 | `ccdt mcp` | 管理这台电脑的本机 MCP 服务（见[本机 MCP](#本机-mcp)） |
 | `ccdt -p "任务"` 等 | 供程序和其他 agent 派发任务、跟进、审批（见[供程序和其他 agent 使用](#供程序和其他-agent-使用)） |
 | `ccdt acp` | 作为 ACP agent 运行，供 Zed、JetBrains、acpx 等接入（见 [ACP](#acp)） |
-| `ccdt usage` | 订阅额度的已用比例、重置时间与调用统计 |
+| `ccdt usage [--all]` | 订阅额度的已用比例、重置时间，与这台电脑的调用统计；`--all` 统计所有电脑 |
 | `ccdt config` | 查看和修改设置，方向键选择（见[设置](#设置)） |
 | `ccdt config 名称 [值]` | 查看或修改一项，供脚本使用 |
 | `ccdt upgrade [--yes] [--force]` | 升级服务端，再把 `ccdt` 换成与服务端相同的版本（见[升级](#升级)） |
