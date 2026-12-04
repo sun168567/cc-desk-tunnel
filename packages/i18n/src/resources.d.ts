@@ -2943,7 +2943,6 @@ export type Resources = {
     };
     terminal: {
       ended: '终端已结束。';
-      notOwner: '终端属于另一连接。';
       endedOrNotOwner: '终端已结束或属于另一连接。';
       busy: '请先结束这个会话的运行或会话管理，再打开终端。';
       startFailed: '终端启动失败，请检查 Linux PTY 组件与 CLI。';
@@ -6376,7 +6375,6 @@ export type Messages = {
   'service:account.tokenInvalid': Record<string, never>;
   'service:account.savedTokenMalformed': Record<string, never>;
   'service:terminal.ended': Record<string, never>;
-  'service:terminal.notOwner': Record<string, never>;
   'service:terminal.endedOrNotOwner': Record<string, never>;
   'service:terminal.busy': Record<string, never>;
   'service:terminal.startFailed': Record<string, never>;

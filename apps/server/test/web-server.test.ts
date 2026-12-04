@@ -498,7 +498,7 @@ test('authenticated desktop TOTP commands omit proof; a browser needs it to set 
   assert.equal((await desktop.request({ type: 'web.totp.disable' })).ok, true);
 });
 
-test('background read types do not renew activity; a browser opens no terminal; the server terminal has no remote SSH instructions', () => {
+test('background read types do not renew activity; a browser opens no terminal but closes one; the server terminal has no remote SSH instructions', () => {
   for (const command of [
     'session.subscribe',
     'session.history',
@@ -511,6 +511,7 @@ test('background read types do not renew activity; a browser opens no terminal; 
   }
   assert.equal(browserActivity.has('message.send'), true);
   assert.equal(browserCommands.has('terminal.open'), false);
+  assert.equal(browserCommands.has('terminal.close'), true);
   // A terminal of a session the service owns is told its project is here, and of no computer of its own.
   const args = terminalArguments(
     { executable: 'claude' },
