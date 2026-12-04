@@ -343,6 +343,13 @@ export function createProxyServer(options: ServerOptions) {
     );
   const store = new SessionStore(options.dataDir);
   const usage = new UsageLog(store.database);
+  usage.attribute((sessionId) => {
+    try {
+      return store.get(sessionId).session.device?.id ?? null;
+    } catch {
+      return null;
+    }
+  });
   const usageReceiver = options.claude ? createUsageReceiver(usage) : undefined;
   const peers = new Set<Peer>();
   quotas.wanted = () => [...peers].some((peer) => peer.quotaWanted);
@@ -2122,7 +2129,11 @@ export function createProxyServer(options: ServerOptions) {
         return undefined;
       }
       case 'usage.summary':
-        send(peer, { type: 'usage.summary', requestId: command.requestId, ...usage.summary() });
+        send(peer, {
+          type: 'usage.summary',
+          requestId: command.requestId,
+          ...usage.summary(Date.now(), command.deviceId),
+        });
         return undefined;
       case 'quota.watch':
         peer.quotaWanted = command.active;
@@ -2159,11 +2170,21 @@ export function createProxyServer(options: ServerOptions) {
         return undefined;
       }
       case 'usage.query': {
-        const titles = new Map(store.list().map((session) => [session.id, session.title]));
+        const sessions = store.list();
+        const titles = new Map(sessions.map((session) => [session.id, session.title]));
+        // A computer is known by its projects and sessions, and by its connection while it has neither.
+        const names = new Map<string, string>();
+        for (const { device } of store.projects()) names.set(device.id, device.name);
+        for (const { device } of sessions) if (device) names.set(device.id, device.name);
+        for (const { device } of peers) if (device) names.set(device.id, device.name);
         send(peer, {
           type: 'usage.page',
           requestId: command.requestId,
-          ...usage.query(command, (sessionId) => titles.get(sessionId) ?? null),
+          ...usage.query(
+            command,
+            (sessionId) => titles.get(sessionId) ?? null,
+            (deviceId) => names.get(deviceId) ?? null,
+          ),
         });
         return undefined;
       }

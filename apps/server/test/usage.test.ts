@@ -501,3 +501,114 @@ test('a question is summed over the prompts of every turn it took, late subagent
   // The same prompt named twice is counted once.
   assert.equal(log.turnStats(session, turn(['p1', 'p2', 'p3', 'p3'])).requests, 7);
 });
+
+const laptop = '11111111-1111-4111-8111-111111111111',
+  desktop = '22222222-2222-4222-8222-222222222222';
+const moved = '5a1d0e2f-1111-4222-8333-444455556666',
+  gone = '6b2e1f30-1111-4222-8333-444455556666';
+const everything = { limit: 100, bucketMinutes: 60, offsetMinutes: 0 };
+
+test('a request counts for the computer its session was on when it was made', () => {
+  const log = new UsageLog(new DatabaseSync(':memory:'));
+  let home = laptop;
+  log.attribute((sessionId) => (sessionId === moved ? home : null));
+  log.ingest(
+    batch(
+      request(base, 'a', { 'session.id': moved }),
+      request(base + 1, 'b', { 'session.id': moved, model: 'claude-haiku-4-5', cost_usd: 0.1 }),
+    ),
+  );
+  // The session goes to another computer: what it cost before stays with the first.
+  home = desktop;
+  log.ingest(
+    batch(
+      request(base + 2, 'c', { 'session.id': moved, cost_usd: 2 }),
+      request(base + 3, 'd', { 'session.id': gone }),
+    ),
+  );
+  const names = (id: string) => (id === laptop ? '笔记本' : null);
+  const all = log.query(everything, () => null, names);
+  assert.deepEqual(
+    all.byDevice.map((item) => [item.deviceId, item.deviceName, item.requests, item.costUsd]),
+    [
+      [desktop, null, 1, 2],
+      [laptop, '笔记本', 2, 0.6],
+      [null, null, 1, 0.5],
+    ],
+  );
+  const onLaptop = log.query({ ...everything, deviceId: laptop }, () => null, names);
+  assert.equal(onLaptop.totals.requests, 2);
+  assert.equal(onLaptop.rows.length, 2);
+  assert.deepEqual(
+    onLaptop.series.map((item) => item.requests),
+    [2],
+  );
+  // The computers listed do not follow the computer looked at, the models do; and the other way round.
+  assert.deepEqual(onLaptop.byDevice, all.byDevice);
+  assert.deepEqual(onLaptop.models, ['claude-haiku-4-5', 'claude-opus-5-5']);
+  assert.deepEqual(log.query({ ...everything, deviceId: desktop }, () => null).models, [
+    'claude-opus-5-5',
+  ]);
+  assert.deepEqual(
+    log
+      .query({ ...everything, model: 'claude-haiku-4-5' }, () => null)
+      .byDevice.map((item) => [item.deviceId, item.requests]),
+    [[laptop, 1]],
+  );
+});
+
+test('the totals of a period can be those of one computer, its utilization staying the account’s', () => {
+  const log = new UsageLog(new DatabaseSync(':memory:'));
+  log.attribute((sessionId) => (sessionId === moved ? laptop : desktop));
+  log.observe(
+    {
+      windows: [
+        {
+          name: 'five_hour',
+          utilization: 40,
+          resetsAt: new Date(base + 4 * hour).toISOString(),
+        },
+      ],
+    },
+    base,
+  );
+  log.ingest(
+    batch(
+      request(base + 1, 'a', { 'session.id': moved }),
+      request(base + 2, 'b'),
+      request(base + 3, 'c'),
+    ),
+  );
+  const [account] = log.summary(base + hour).windows;
+  const [mine] = log.summary(base + hour, laptop).windows;
+  assert.deepEqual([account.requests, account.costUsd, account.utilization], [3, 1.5, 40]);
+  assert.deepEqual([mine.requests, mine.costUsd, mine.utilization], [1, 0.5, 40]);
+  assert.equal(mine.resetsAt, account.resetsAt);
+});
+
+test('requests recorded before computers were kept take the one their session is on now, once', () => {
+  // Opening the log drops what is older than it keeps, which these records of a fixed date would be.
+  const forever = 100_000;
+  const database = new DatabaseSync(':memory:');
+  const old = new UsageLog(database, forever);
+  old.ingest(
+    batch(
+      request(base, 'a', { 'session.id': moved }),
+      request(base + 1, 'b', { 'session.id': gone }),
+    ),
+  );
+  const log = new UsageLog(database, forever);
+  log.attribute((sessionId) => (sessionId === moved ? laptop : null));
+  const devices = () =>
+    log.query(everything, () => null).byDevice.map((item) => [item.deviceId, item.requests]);
+  assert.deepEqual(devices(), [
+    [null, 1],
+    [laptop, 1],
+  ]);
+  // Only once: a later start does not hand the requests of a session to wherever it has gone since.
+  new UsageLog(database, forever).attribute(() => desktop);
+  assert.deepEqual(devices(), [
+    [null, 1],
+    [laptop, 1],
+  ]);
+});

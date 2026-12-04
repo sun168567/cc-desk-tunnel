@@ -18,7 +18,7 @@ export * from './tasks.ts';
 export * from './pictures.ts';
 export * from './hosts.ts';
 
-export const PROTOCOL_VERSION = 33;
+export const PROTOCOL_VERSION = 34;
 // The release each protocol version began with, from 0.2.4 on: a client newer than its service signs in with
 // the service's number to have it upgrade (see the README). A new number adds its line here.
 export const PROTOCOL_HISTORY: Readonly<Record<string, number>> = {
@@ -46,6 +46,7 @@ export const PROTOCOL_HISTORY: Readonly<Record<string, number>> = {
   '0.3.23': 31,
   '0.3.25': 32,
   '0.3.26': 33,
+  '0.3.28': 34,
 };
 export const MAX_FRAME_BYTES = 256 * 1024;
 // The longest global instructions edited here, in characters; it keeps a frame of them within MAX_FRAME_BYTES.
@@ -272,6 +273,12 @@ export const usagePageSchema = z.object({
   models: z.array(z.string()),
   // Every model of the time range, whatever the model filter, the costliest first.
   byModel: z.array(z.object({ model: z.string(), ...usageTotals })),
+  // Every computer of the time range, whatever the computer filter, the costliest first: each request counts
+  // for the computer its session was on when it was made. Without an ID are the requests of no known session;
+  // without a name, a computer the service no longer knows.
+  byDevice: z.array(
+    z.object({ deviceId: id.nullable(), deviceName: z.string().nullable(), ...usageTotals }),
+  ),
   series: z.array(
     z.object({
       at: timestamp,
@@ -745,7 +752,9 @@ export const commandSchema = z.discriminatedUnion('type', [
       version: z.string().max(100),
     })
     .strict(),
-  z.object({ type: z.literal('usage.summary'), ...request }).strict(),
+  // With `deviceId`, the totals of each period are those of that computer alone; how much of the period is
+  // used stays the account's.
+  z.object({ type: z.literal('usage.summary'), ...request, deviceId: id.optional() }).strict(),
   z.object({ type: z.literal('session.stats'), ...request, sessionId: id }).strict(),
   z.object({ type: z.literal('service.update.check'), ...request }).strict(),
   z
@@ -764,6 +773,7 @@ export const commandSchema = z.discriminatedUnion('type', [
       from: timestamp.optional(),
       to: timestamp.optional(),
       model: z.string().min(1).max(200).optional(),
+      deviceId: id.optional(),
       beforeId: z.number().int().positive().optional(),
       // Rows to skip from the newest, for a page of a range whose end is fixed.
       offset: z.number().int().min(0).max(10_000_000).optional(),
