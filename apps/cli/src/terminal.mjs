@@ -93,7 +93,10 @@ export async function relay(
 export function standby(service, line, keys, input = process.stdin, output = process.stderr) {
   output.write(`\r\n${line}\r\n${keys}\r\n`);
   return new Promise((resolve) => {
+    let chosen;
     const finish = (how) => {
+      if (chosen) return;
+      chosen = how;
       service.off('end', lost);
       input.off('data', key);
       input.off('end', quit);
@@ -103,11 +106,19 @@ export function standby(service, line, keys, input = process.stdin, output = pro
     };
     const lost = () => finish('lost');
     const quit = () => finish('quit');
+    // Ended after the key's own callback: on Windows, a console read stopped from inside it, once Claude Code's terminal
+    // had been shown, left ccdt unable to end (seen in a ConPTY).
     const key = (chunk) => {
       const pressed = String(chunk);
-      if (pressed === '\r' || pressed === '\n') finish('open');
-      else if (pressed.toLowerCase() === 's') finish('pick');
-      else if (['q', 'Q', '\x1b', '\x03'].includes(pressed)) finish('quit');
+      const how =
+        pressed === '\r' || pressed === '\n'
+          ? 'open'
+          : pressed.toLowerCase() === 's'
+            ? 'pick'
+            : ['q', 'Q', '\x1b', '\x03'].includes(pressed)
+              ? 'quit'
+              : undefined;
+      if (how) setImmediate(finish, how);
     };
     if (service.ended) return resolve('lost');
     service.on('end', lost);
