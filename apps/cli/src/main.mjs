@@ -11,7 +11,7 @@ import { pad, pick } from './picker.mjs';
 import { choices, entries, parse, readRemote, save, shown } from './settings.mjs';
 import { discard, protect, revealLater } from './secret.mjs';
 import { bundled, desktop, releasePage, version } from './runtime.mjs';
-import { relay } from './terminal.mjs';
+import { relay, standby } from './terminal.mjs';
 import { offeredFor, watchForwards } from '../../desktop/electron/forward-rules.mjs';
 import { acquireMcpHub } from '../../desktop/electron/mcp-hub.mjs';
 import { desktopCarries, markOnline, onlineAt, stayOnline } from './online.mjs';
@@ -81,7 +81,7 @@ const when = (time) => {
 const using = (run) =>
   run.surface !== 'terminal'
     ? t('cli:using.window')
-    : t(`cli:using.${['working', 'waiting'].includes(run.activity) ? run.activity : 'idle'}`);
+    : `${t(`cli:using.${['working', 'waiting'].includes(run.activity) ? run.activity : 'idle'}`)}${run.holder ? ` · ${run.holder}` : ''}`;
 const status = (session) =>
   `${session.activeRun ? ` [${using(session.activeRun)}]` : ''}${session.muted ? ` ${dim(t('cli:sessions.muted'))}` : ''}`;
 
@@ -643,7 +643,9 @@ function usage(summary) {
 }
 
 // Shows the session's terminal until it ends, taking it up again after the connection is lost. Closing the window
-// ends it too, as it would a local CLI.
+// ends it too, as it would a local CLI. Taken or ended from elsewhere, it is no longer shown and ccdt stays on
+// (`standby`): signed in, carrying this computer's commands where nothing else does, until the user opens the session
+// again, picks another or quits.
 async function show(config, values, service, session, fresh) {
   const shown = {};
   let closing = false;
@@ -665,18 +667,20 @@ async function show(config, values, service, session, fresh) {
   process.once('SIGHUP', close);
   process.once('SIGTERM', close);
   for (const stream of [process.stdin, process.stdout]) stream.on('error', close);
-  const project = projectOf(service.projects, session.device?.id, session.projectPath);
-  // A plain session's folder is no project, as the desktop client tells it.
-  const place = !project
-    ? `${dim(t('cli:open.folder'))} ${session.projectPath}`
-    : `${dim(t('cli:open.project'))} ${project.name ? `${project.name} ${dim(session.projectPath)}` : session.projectPath}`;
-  say(
-    `${place}  ${dim(t('cli:open.session'))} ${session.title}${fresh ? dim(t('cli:open.new')) : ''}`,
-  );
+  const introduce = (fresh) => {
+    const project = projectOf(service.projects, session.device?.id, session.projectPath);
+    // A plain session's folder is no project, as the desktop client tells it.
+    const place = !project
+      ? `${dim(t('cli:open.folder'))} ${session.projectPath}`
+      : `${dim(t('cli:open.project'))} ${project.name ? `${project.name} ${dim(session.projectPath)}` : session.projectPath}`;
+    say(
+      `${place}  ${dim(t('cli:open.session'))} ${session.title}${fresh ? dim(t('cli:open.new')) : ''}`,
+    );
+  };
+  introduce(fresh);
   if (newer(service.update)) say(notice(newer(service.update)));
   // A terminal of ccdt is taken over; a run from the desktop client has to finish first.
-  const run = service.sessions.get(session.id)?.activeRun;
-  if (run && run.surface !== 'terminal') {
+  if (busy(service, session)) {
     await service.close();
     say(t('cli:open.busy'));
     return 1;
@@ -696,6 +700,8 @@ async function show(config, values, service, session, fresh) {
     clearInterval(looking);
   }
   async function showing() {
+    // Why the session is not shown here, while ccdt stands by.
+    let away;
     for (;;) {
       let result;
       let unwatch;
@@ -712,43 +718,118 @@ async function show(config, values, service, session, fresh) {
             await service.channel();
           }
         unwatch = service.tunnel ? undefined : shared(service);
-        result = await relay(service, session.id, shown);
+        // Standing by, the window is ccdt's again, no longer named as Claude Code named it.
+        if (away && process.stdout.isTTY) process.stdout.write('\x1b]0;ccdt\x07');
+        result = away
+          ? await standby(service, away, dim(t('cli:standby.keys')))
+          : await relay(service, session.id, shown);
       } catch (error) {
+        unwatch?.();
+        // The terminal shown before the connection was lost ended meanwhile: the session is someone else's now.
+        if (error.code === 'terminal_inactive' && shown.terminalId && !service.ended) {
+          delete shown.terminalId;
+          away = t('cli:standby.ended');
+          continue;
+        }
         // Nothing to show, such as a terminal the service would not open: the connection is let go, for ccdt to end.
         await service.close().catch(() => {});
         throw error;
       }
       unwatch?.();
+      if (away) {
+        if (result === 'lost') {
+          await reconnect(t('cli:standby.reconnecting'));
+          continue;
+        }
+        if (result === 'quit') {
+          await service.close();
+          return 0;
+        }
+        if (result === 'pick') {
+          const other = await pickSession(service, values, { clear: true });
+          if (!other) continue;
+          session = other;
+          introduce(false);
+        }
+        if (busy(service, session)) {
+          say(t('cli:open.busy'));
+          continue;
+        }
+        away = undefined;
+        continue;
+      }
       log(`Terminal shown no longer: ${result.how}.`);
-      if (result.how === 'exited') {
+      // Ended here, by Claude Code's own /exit: ccdt ends with it, as the CLI would.
+      if (result.how === 'exited' && !result.by) {
         await service.close();
         say(dim(t('cli:open.ended')));
         if (newer(service.update)) say(notice(newer(service.update)));
         return result.code ?? 0;
       }
-      if (result.how === 'taken') {
-        await service.close();
-        say(t('cli:open.elsewhere'));
-        return 0;
+      if (result.how === 'exited' || result.how === 'taken') {
+        delete shown.terminalId;
+        away = t('cli:standby.moved', {
+          name: !result.by
+            ? t('cli:standby.another')
+            : result.by.browser
+              ? t('cli:standby.browser')
+              : result.by.name,
+        });
+        continue;
       }
       if (result.how === 'stalled') continue;
-      // Let go for the program that carried the commands gone: signed in again at once, with a channel of its own.
-      const handover = service.handover;
-      if (!handover) {
-        process.stdout.write(`\x1b]0;${t('cli:open.reconnectingTitle')}\x07`);
-        say(dim(`\r\n${t('cli:open.reconnecting')}`));
-      }
-      for (let wait = handover ? 0 : 1000; ; wait = Math.min(Math.max(wait * 2, 1000), 15000)) {
-        await new Promise((resolve) => setTimeout(resolve, wait));
-        try {
-          service = await signIn(config, values, true);
-          break;
-        } catch (error) {
-          if (error.code === 'unauthorized' || error.code === 'version_mismatch') throw error;
-        }
+      await reconnect(t('cli:open.reconnecting'));
+    }
+  }
+  // Let go for the program that carried the commands gone, signed in again at once with a channel of its own; else
+  // the connection was lost, and is signed in again at growing intervals.
+  async function reconnect(words) {
+    const handover = service.handover;
+    if (!handover) {
+      process.stdout.write(`\x1b]0;${t('cli:open.reconnectingTitle')}\x07`);
+      say(dim(`\r\n${words}`));
+    }
+    for (let wait = handover ? 0 : 1000; ; wait = Math.min(Math.max(wait * 2, 1000), 15000)) {
+      await new Promise((resolve) => setTimeout(resolve, wait));
+      try {
+        service = await signIn(config, values, true);
+        return;
+      } catch (error) {
+        if (error.code === 'unauthorized' || error.code === 'version_mismatch') throw error;
       }
     }
   }
+}
+
+// A run from the desktop client, the browser or an agent holds the session; a terminal of ccdt is taken over.
+function busy(service, session) {
+  const run = service.sessions.get(session.id)?.activeRun;
+  return !!run && run.surface !== 'terminal';
+}
+
+// One of the sessions of this directory, or of all with --all, chosen from the list: undefined when none is chosen,
+// null when there is none to choose.
+async function pickSession(service, values, options) {
+  const here = process.cwd();
+  const all = [...service.sessions.values()];
+  const sessions = newest(
+    values.all ? all : all.filter((session) => sameDirectory(session.projectPath, here)),
+  );
+  if (!sessions.length) {
+    say(t('cli:sessions.noneToPick'));
+    return null;
+  }
+  const chosen = await pick(
+    values.all ? t('cli:sessions.pick') : t('cli:sessions.pickHere', { here }),
+    sessions.map(
+      (other) =>
+        `${when(other.updatedAt).padEnd(12)} ${other.title}${status(other)}${values.all ? dim(`  ${other.projectPath}`) : ''}`,
+    ),
+    process.stdin,
+    process.stderr,
+    options,
+  );
+  return chosen === undefined ? undefined : sessions[chosen];
 }
 
 // Commands reach this computer by another program (the desktop client or `ccdt online`) while it is there. Where
@@ -1138,23 +1219,11 @@ export async function main(argv) {
       }
       session = found[0];
     } else if (values.resume) {
-      const sessions = newest(values.all ? all : mine);
-      if (!sessions.length) {
+      session = await pickSession(service, values);
+      if (!session) {
         await service.close();
-        return (say(t('cli:sessions.noneToPick')), 1);
+        return session === null ? 1 : 0;
       }
-      const chosen = await pick(
-        values.all ? t('cli:sessions.pick') : t('cli:sessions.pickHere', { here }),
-        sessions.map(
-          (other) =>
-            `${when(other.updatedAt).padEnd(12)} ${other.title}${status(other)}${values.all ? dim(`  ${other.projectPath}`) : ''}`,
-        ),
-      );
-      if (chosen === undefined) {
-        await service.close();
-        return 0;
-      }
-      session = sessions[chosen];
     } else if (command !== 'new' && mine.length) session = newest(mine)[0];
     else {
       const response = await service.request({

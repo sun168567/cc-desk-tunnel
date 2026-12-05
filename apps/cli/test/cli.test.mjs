@@ -21,7 +21,7 @@ import { test } from 'node:test';
 import { Config, directories, sameService, serviceKey } from '../src/config.mjs';
 import { proxyFor } from '../src/connection.mjs';
 import { target } from '../src/main.mjs';
-import { RESTORE, relay } from '../src/terminal.mjs';
+import { RESTORE, relay, standby } from '../src/terminal.mjs';
 import { readKeys } from '../src/keys.mjs';
 import { fit } from '../src/picker.mjs';
 import { packageName } from '../src/runtime.mjs';
@@ -183,8 +183,9 @@ test('a lost connection, a terminal taken elsewhere and output left behind end t
     sessionId: 's',
     terminalId: 't',
     reason: 'taken',
+    by: { name: '家里电脑' },
   });
-  assert.deepEqual(await two, { how: 'taken' });
+  assert.deepEqual(await two, { how: 'taken', by: { name: '家里电脑' } });
   const stalled = fakes();
   const three = relay(stalled.service, 's', {}, stalled.input, stalled.output);
   stalled.service.emit('message', { type: 'terminal.opened', sessionId: 's', terminalId: 't' });
@@ -201,6 +202,63 @@ test('a lost connection, a terminal taken elsewhere and output left behind end t
     reason: 'stalled',
   });
   assert.deepEqual(await three, { how: 'stalled' });
+});
+
+test('a terminal shown before is opened again by its ID, and one ended elsewhere says by whom', async () => {
+  const f = fakes();
+  const shown = { terminalId: 't' };
+  const ended = relay(f.service, 's', shown, f.input, f.output);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(f.requests[0], {
+    type: 'terminal.open',
+    sessionId: 's',
+    terminalId: 't',
+    cols: 120,
+    rows: 30,
+  });
+  f.service.emit('message', { type: 'terminal.opened', sessionId: 's', terminalId: 't' });
+  f.service.emit('message', {
+    type: 'terminal.closed',
+    sessionId: 's',
+    terminalId: 't',
+    exitCode: 0,
+    by: { name: 'Browser', browser: true },
+  });
+  assert.deepEqual(await ended, {
+    how: 'exited',
+    code: 0,
+    by: { name: 'Browser', browser: true },
+  });
+});
+
+test('standing by, Enter opens the session again, s picks another, q quits, and a lost connection ends it', async () => {
+  for (const [key, how] of [
+    ['\r', 'open'],
+    ['s', 'pick'],
+    ['q', 'quit'],
+    ['\x03', 'quit'],
+  ]) {
+    const f = fakes();
+    const chosen = standby(
+      f.service,
+      '会话已转到 浏览器 · 本机在线',
+      '⏎ 重新打开',
+      f.input,
+      f.output,
+    );
+    assert.equal(f.input.raw, true);
+    f.input.write('x');
+    f.input.write(key);
+    assert.equal(await chosen, how);
+    assert.equal(f.input.raw, false);
+    assert.equal(f.shown(), '\r\n会话已转到 浏览器 · 本机在线\r\n⏎ 重新打开\r\n');
+    assert.equal(f.service.listenerCount('end'), 0);
+  }
+  const f = fakes();
+  const chosen = standby(f.service, '终端已结束 · 本机在线', '', f.input, f.output);
+  f.service.emit('end', true);
+  assert.equal(await chosen, 'lost');
+  assert.equal(f.input.listenerCount('data'), 0);
 });
 
 test('ccdt login offers the services the desktop client signs in to, by their names or addresses, without their tokens', (t) => {

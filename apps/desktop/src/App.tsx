@@ -899,6 +899,15 @@ export function App({
       await client.request({ type: 'run.cancel', sessionId, runId: activeRun.id });
     });
   }
+  // The terminal holding the session is closed, wherever it is open; once it answers, the session is this window's.
+  function continueHere() {
+    const run = selected?.activeRun;
+    if (!selected || run?.surface !== 'terminal') return;
+    const sessionId = selected.id;
+    void act(async () => {
+      await client.request({ type: 'terminal.close', sessionId, terminalId: run.id });
+    });
+  }
   function disconnect() {
     if (browser) {
       void act(browser.logout);
@@ -1356,7 +1365,14 @@ export function App({
             {
               label: t('session:action.fork'),
               icon: <GitFork />,
-              disabled: !idle || !!session.activeRun,
+              // A terminal is copied between its turns, as a chat is once its run ended.
+              disabled:
+                !idle ||
+                (!!session.activeRun &&
+                  !(
+                    session.activeRun.surface === 'terminal' &&
+                    session.activeRun.activity === 'idle'
+                  )),
               run: () => {
                 void fork(session);
               },
@@ -2249,6 +2265,7 @@ export function App({
                 });
               }}
               stop={stopRun}
+              continueHere={continueHere}
               holdApproval={(runId, approvalId) => {
                 void act(async () => {
                   await client.request({

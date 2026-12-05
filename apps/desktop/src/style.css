@@ -2588,6 +2588,18 @@ details[open] > summary > .fold-chevron {
 .run-indicator .running-dot {
   margin-top: 0;
 }
+.terminal-held {
+  flex-wrap: wrap;
+}
+.terminal-held-state {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.terminal-held .button {
+  min-height: 28px;
+  padding: 3px 12px;
+  font-size: 12px;
+}
 .background-tasks {
   display: grid;
   justify-items: start;
