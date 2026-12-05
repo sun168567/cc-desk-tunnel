@@ -129,10 +129,10 @@ test("a terminal answers the CLI's OSC 7501 question for the client and reads wh
   await f.terminal.close();
 });
 
-test('a terminal that keeps running shows its current screen to a client that attaches, then the live output', async () => {
+test('a terminal that keeps running shows its current screen and title to a client that attaches, then the live output', async () => {
   let detached = 0;
   const f = fixture({ detached: () => detached++ });
-  f.data('\x1b[?1049h\x1b[>1u第一屏');
+  f.data('\x1b]0;✳ Claude Code\x07\x1b[?1049h\x1b[>1u第一屏');
   // A small write is gathered for a few milliseconds before it goes.
   assert.equal(f.output.length, 0);
   await delay(20);
@@ -140,7 +140,7 @@ test('a terminal that keeps running shows its current screen to a client that at
   f.data('\r\n看不到的时候');
   assert.deepEqual(
     f.output.map((frame) => frame.text),
-    ['\x1b[?1049h\x1b[>1u第一屏'],
+    ['\x1b]0;✳ Claude Code\x07\x1b[?1049h\x1b[>1u第一屏'],
   );
   f.output.length = 0;
   await f.terminal.attach(100, 30);
@@ -149,6 +149,8 @@ test('a terminal that keeps running shows its current screen to a client that at
   assert.ok(snapshot.text.startsWith('\x1b[?25h'));
   assert.ok(snapshot.text.includes('第一屏') && snapshot.text.includes('看不到的时候'));
   assert.ok(snapshot.text.includes('\x1b[>1u'));
+  // A window that showed it was reconnecting is named as the CLI named it.
+  assert.ok(snapshot.text.endsWith('\x1b]0;✳ Claude Code\x07'));
   f.data('之后');
   f.data('，再之后');
   await delay(20);
