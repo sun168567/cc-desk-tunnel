@@ -702,6 +702,8 @@ async function show(config, values, service, session, fresh) {
   async function showing() {
     // Why the session is not shown here, while ccdt stands by.
     let away;
+    // Opened again from standing by: a terminal the service will not open (out of room, say) is a reason to stand by.
+    let again = false;
     for (;;) {
       let result;
       let unwatch;
@@ -731,11 +733,17 @@ async function show(config, values, service, session, fresh) {
           away = t('cli:standby.ended');
           continue;
         }
+        if (again && error.code && !service.ended && error.code !== 'version_mismatch') {
+          again = false;
+          away = failureText(error);
+          continue;
+        }
         // Nothing to show, such as a terminal the service would not open: the connection is let go, for ccdt to end.
         await service.close().catch(() => {});
         throw error;
       }
       unwatch?.();
+      again = false;
       if (away) {
         if (result === 'lost') {
           await reconnect(t('cli:standby.reconnecting'));
@@ -756,6 +764,7 @@ async function show(config, values, service, session, fresh) {
           continue;
         }
         away = undefined;
+        again = true;
         continue;
       }
       log(`Terminal shown no longer: ${result.how}.`);
