@@ -77,6 +77,7 @@
     "clear": "Clear",
     "none": "No notifications",
     "taskDone": "Task done",
+    "terminalWaiting": "Terminal waiting for you",
     "question": "Claude has a question for you",
     "approval": "Waiting for approval",
     "taskFailed": "Task failed",

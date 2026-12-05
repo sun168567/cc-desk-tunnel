@@ -72,7 +72,7 @@
     "moveRunActive": "请先结束当前运行再把会话移到另一台电脑。",
     "compactNoContext": "先建立原生会话再压缩上下文。",
     "updating": "会话正在更新，请稍后重试。",
-    "inCcdt": "这个会话在 ccdt 里开着，请先退出终端再操作它。",
+    "inCcdt": "这个会话开在 ccdt 终端里：先接过来或关闭终端，再做这项操作。",
     "notFound": "会话不存在。",
     "deleteRunActive": "请先停止运行再删除会话。",
     "modeRunActive": "请先结束当前运行再修改审批模式。",

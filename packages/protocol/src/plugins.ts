@@ -10,6 +10,7 @@ export const pluginEvents = [
   'ApprovalRequested',
   'QuestionAsked',
   'TerminalWaiting',
+  'TerminalTurnEnded',
   'WaitResolved',
   'BackgroundOnly',
   'RunError',

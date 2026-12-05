@@ -194,7 +194,7 @@ export type Resources = {
   cli: {
     help: {
       main: 'ccdt：在自己的终端里使用 CC Desk Tunnel 服务端上的原版 Claude Code，与图形客户端共用会话。\n\n用法：\n  ccdt                   接着当前目录这个项目最近的会话；没有就新建\n  ccdt -r                从当前项目的会话里选一个打开（加 --all 从全部会话里选）\n  ccdt new [标题]        在当前目录新建会话\n  ccdt sessions [--all]  列出当前项目的会话；--all 列出全部；--json 输出 JSON\n  ccdt online            不开终端，让这台电脑保持在线，Claude 可以在这里执行命令；\n                         断线自动重连，Ctrl+C 结束。无图形界面的服务器上可放到后台运行\n  ccdt forward           端口转发：列出；add <端口> <地址> [名称] 添加，remove 删除，on|off 开关；\n                         添加和打开须在终端里确认\n  ccdt mcp               本机 MCP：list 列出，get 查看，add|add-json 添加，remove 删除，enable|disable 开关；\n                         写法同 claude mcp，修改后即时生效\n  ccdt usage             订阅额度与调用统计\n  ccdt config            查看和修改设置：在终端里用方向键逐项选择\n  ccdt config 名称 [值]  查看或修改一项，供脚本使用；值写 default 恢复默认\n  ccdt server            已登录的服务端：选一个作为默认连接的，或登录新的\n  ccdt login [wss 地址]  登录服务端；不写地址时从图形客户端保存的里选。--fingerprint 证书指纹，\n                         --token-stdin 从标准输入读凭据，--no-save 不保存\n  ccdt logout            退出一个服务端（登录了几个时先选），其他的不受影响\n  ccdt open <会话 ID>    按 ID 打开（ID 可只写开头几位），供脚本使用\n  ccdt upgrade [--yes]   升级服务端（升级前会问；--yes 不问），再把 ccdt 换成与服务端相同的版本；\n                         有会话正在运行时会说明，可以选择强行升级（--force 不问）\n  ccdt upgrade --check   只检查有没有新版本\n  ccdt --version         版本，须与服务端相同\n\n供程序和其他 agent 使用（写法同 claude -p；详见 ccdt help agents）：\n  ccdt -p "任务"         在当前目录的项目里新建会话、发出任务，这一轮结束后输出 Claude 的回复\n                         -c 接最近的会话，-r <会话> 接指定的会话，--bg 发出后立即返回\n  ccdt status <会话>     在做什么、在等什么、任务清单做到哪\n  ccdt tell <会话> "…"   追加指示：运行中就加进正在进行的这一轮\n  ccdt wait <会话>       等到这一轮结束，或 Claude 等人批准、回答\n  ccdt approve|deny <会话>  批准或拒绝 Claude 等待的请求，再等到它下次停下；ccdt answer <会话> "答案" 回答提问\n  ccdt logs <会话>       最近的对话和工具调用\n  ccdt stop <会话>       停止正在进行的这一轮；会话开在 ccdt 终端里时关闭终端\n  ccdt mute|unmute <会话>  免打扰：各窗口不提醒、插件不推送这个会话；unmute 恢复\n  ccdt acp               作为 ACP（Agent Client Protocol）agent 运行，供 Zed、JetBrains、acpx 等接入\n\n选项：\n  -s                     先选服务端，再做后面的事，如 ccdt -s -r\n  --server <名称>        直接指定服务端：图形客户端里的连接名、主机名或地址，写出能区分的一段即可\n不指定时连接上一次连接的服务端。\n\n用法和本地的 claude 一样：窗口开着它就一直运行，断网会自动接回；退出 Claude Code 或关掉窗口就结束。';
-      agents: 'ccdt 供程序和其他 agent 使用：把任务交给服务端上的 Claude Code，跟进到它完成。\n会话和图形客户端里的是同一个：窗口里能看到它在做什么，也能插话、批准。\n\n派发（写法同 claude -p）：\n  ccdt -p "任务" [选项]\n    默认在当前目录的项目里新建会话；-c 接这个项目最近的会话；-r <会话> 接指定会话\n    --bg                    发出后立即返回会话 ID，不等结果\n    --output-format text|json|stream-json   默认 text：只输出 Claude 最后的回复；\n                            stream-json 逐行输出文字、思考、工具调用与结果、状态\n    --permission-mode auto|default|plan|acceptEdits|bypassPermissions\n    --model <模型>  --effort low|medium|high|xhigh|max  --title <标题>\n    --timeout <秒>          最多等这么久；到时仍在运行就返回（退出码 6）\n  任务也可以从标准输入传入：echo "任务" | ccdt -p\n\n跟进（<会话> 写会话 ID，可只写开头几位）：\n  ccdt status <会话> [--json]     在做什么、在等什么、任务清单做到哪\n  ccdt wait <会话> [--timeout 秒] [--output-format …]   等到这一轮结束或需要人处理\n  ccdt tell <会话> "补充"          追加指示；Claude 正在做时加进这一轮，用来中途纠偏\n  ccdt approve <会话> [--mode auto|acceptEdits|default]   批准请求；--mode 只用于计划\n  ccdt deny <会话> ["意见"]        拒绝；对计划，意见是让它怎么改\n  ccdt answer <会话> "答案1" ["答案2" …]   按顺序回答 Claude 的提问；多选用逗号隔开\n  ccdt logs <会话> [--last N] [--json]   最近 N 条（默认 20）对话和工具调用\n  ccdt stop <会话>                停止这一轮；会话开在 ccdt 终端里时关闭终端\n  ccdt mute|unmute <会话>         免打扰或恢复：派发的会话不想打扰人时用\n  ccdt sessions [--all] --json    列出会话\n\n本机 MCP（写法同 claude mcp，非交互即可执行，改完即时生效）：\n  ccdt mcp list [--json] [--server <名称>]        列出这台电脑配置的 MCP（密钥已打码）\n  ccdt mcp get <名称> [--json] [--server <名称>]  查看一项配置（密钥已打码）\n  ccdt mcp add [选项] <名称> <命令|URL> [-- 参数…]  添加：-t stdio|http|sse、-e KEY=VAL、-H "K: V"、--cwd、--server、--all-services\n  ccdt mcp add-json [--server <名称>|--all-services] <名称> <JSON|->  用 JSON 添加（- 表示从标准输入读）\n  ccdt mcp remove <名称>                          删除\n  ccdt mcp enable|disable [--server <名称>|--all-services] <名称>     开关\n  新加的默认只给当前服务端用，enable/disable 默认只改当前服务端；--server 指定服务端，--all-services 给所有服务端。\n\nACP：会说 Agent Client Protocol 的编辑器和 agent（Zed、JetBrains、acpx 等）把 ccdt acp 配成 agent 命令即可，\n会话就在启动它的目录对应的项目里。\n\n退出码：0 完成（或 --bg 已发出）；2 在等批准或回答；3 失败；4 已停止；5 连不上或未登录；\n6 到 --timeout 时仍在运行；1 其他错误。结果在标准输出，说明和下一步该怎么做在标准错误。\n\njson 结果：{"session_id","state","result","is_error","approval"?}。state 为 completed、background（这一轮\n结束，后台任务还在运行，完成后 Claude 会自动接着做）、awaiting_approval、awaiting_answer、failed、cancelled\n或 running。approval 说明在等什么：{"kind":"tool","tool","input","reason"?}、{"kind":"plan","plan"}\n或 {"kind":"question","questions":[{"question","options","multiSelect"}]}。\n\n审批：Claude 请求批准或提问时，ccdt -p 和 ccdt wait 停下来，交给调用方用 approve、deny、answer 处理。\n这三个命令回复后像 ccdt -p 一样接着等、输出结果、退出码相同，等待期间提供这台电脑的执行通道；\n加 --bg 只回复不等（之后命令要在这台电脑上运行时，需图形客户端或 ccdt online 开着）。\n图形客户端里同时也能处理，谁先回答算谁的。要少被问，派发时带 --permission-mode。\n\n用法提示：\n- 任务长时，把 ccdt -p 放进你自己的后台任务里跑，它结束时你就会得知；或用 --bg 发出，之后 ccdt wait。\n- Claude 在哪台电脑上执行命令：会话所在的那台，新建的会话就是运行 ccdt 的这台。\n  ccdt -p 等待期间自己提供这台电脑的执行通道；用 --bg 发出后，要有图形客户端或 ccdt online 开着。\n- 从服务端发到这台电脑的命令里，ccdt 默认用那个服务端（不改用户的默认服务端）；没有登录那个服务端时会报错，用 --server 指定。';
+      agents: 'ccdt 供程序和其他 agent 使用：把任务交给服务端上的 Claude Code，跟进到它完成。\n会话和图形客户端里的是同一个：窗口里能看到它在做什么，也能插话、批准。\n\n派发（写法同 claude -p）：\n  ccdt -p "任务" [选项]\n    默认在当前目录的项目里新建会话；-c 接这个项目最近的会话；-r <会话> 接指定会话\n    --bg                    发出后立即返回会话 ID，不等结果\n    --output-format text|json|stream-json   默认 text：只输出 Claude 最后的回复；\n                            stream-json 逐行输出文字、思考、工具调用与结果、状态\n    --permission-mode auto|default|plan|acceptEdits|bypassPermissions\n    --model <模型>  --effort low|medium|high|xhigh|max  --title <标题>\n    --timeout <秒>          最多等这么久；到时仍在运行就返回（退出码 6）\n  任务也可以从标准输入传入：echo "任务" | ccdt -p\n\n跟进（<会话> 写会话 ID，可只写开头几位）：\n  ccdt status <会话> [--json]     在做什么、在等什么、任务清单做到哪\n  ccdt wait <会话> [--timeout 秒] [--output-format …]   等到这一轮结束或需要人处理\n  ccdt tell <会话> "补充"          追加指示；Claude 正在做时加进这一轮，用来中途纠偏\n  ccdt approve <会话> [--mode auto|acceptEdits|default]   批准请求；--mode 只用于计划\n  ccdt deny <会话> ["意见"]        拒绝；对计划，意见是让它怎么改\n  ccdt answer <会话> "答案1" ["答案2" …]   按顺序回答 Claude 的提问；多选用逗号隔开\n  ccdt logs <会话> [--last N] [--json]   最近 N 条（默认 20）对话和工具调用\n  ccdt stop <会话>                停止这一轮；会话开在 ccdt 终端里时关闭终端\n  ccdt mute|unmute <会话>         免打扰或恢复：派发的会话不想打扰人时用\n  ccdt sessions [--all] --json    列出会话\n\n本机 MCP（写法同 claude mcp，非交互即可执行，改完即时生效）：\n  ccdt mcp list [--json] [--server <名称>]        列出这台电脑配置的 MCP（密钥已打码）\n  ccdt mcp get <名称> [--json] [--server <名称>]  查看一项配置（密钥已打码）\n  ccdt mcp add [选项] <名称> <命令|URL> [-- 参数…]  添加：-t stdio|http|sse、-e KEY=VAL、-H "K: V"、--cwd、--server、--all-services\n  ccdt mcp add-json [--server <名称>|--all-services] <名称> <JSON|->  用 JSON 添加（- 表示从标准输入读）\n  ccdt mcp remove <名称>                          删除\n  ccdt mcp enable|disable [--server <名称>|--all-services] <名称>     开关\n  新加的默认只给当前服务端用，enable/disable 默认只改当前服务端；--server 指定服务端，--all-services 给所有服务端。\n\nACP：会说 Agent Client Protocol 的编辑器和 agent（Zed、JetBrains、acpx 等）把 ccdt acp 配成 agent 命令即可，\n会话就在启动它的目录对应的项目里。\n\n退出码：0 完成（或 --bg 已发出）；2 在等批准、回答或终端里的确认；3 失败；4 已停止；5 连不上或未登录；\n6 到 --timeout 时仍在运行；1 其他错误。结果在标准输出，说明和下一步该怎么做在标准错误。\n\njson 结果：{"session_id","state","result","is_error","approval"?}。state 为 completed、background（这一轮\n结束，后台任务还在运行，完成后 Claude 会自动接着做）、awaiting_approval、awaiting_answer、awaiting_terminal（ccdt 终端在等确认）、\nfailed、cancelled 或 running。approval 说明在等什么：{"kind":"tool","tool","input","reason"?}、{"kind":"plan","plan"}\n或 {"kind":"question","questions":[{"question","options","multiSelect"}]}。\n\n审批：Claude 请求批准或提问时，ccdt -p 和 ccdt wait 停下来，交给调用方用 approve、deny、answer 处理。\n这三个命令回复后像 ccdt -p 一样接着等、输出结果、退出码相同，等待期间提供这台电脑的执行通道；\n加 --bg 只回复不等（之后命令要在这台电脑上运行时，需图形客户端或 ccdt online 开着）。\n图形客户端里同时也能处理，谁先回答算谁的。要少被问，派发时带 --permission-mode。\n\n会话开在 ccdt 终端里时：tell 和 -p -r 像在终端里输入一样发进去（Claude 正在做时加进这一轮），\nwait 等到 Claude 说完；终端在等确认时返回 awaiting_terminal，要在终端里处理。\n\n用法提示：\n- 任务长时，把 ccdt -p 放进你自己的后台任务里跑，它结束时你就会得知；或用 --bg 发出，之后 ccdt wait。\n- Claude 在哪台电脑上执行命令：会话所在的那台，新建的会话就是运行 ccdt 的这台。\n  ccdt -p 等待期间自己提供这台电脑的执行通道；用 --bg 发出后，要有图形客户端或 ccdt online 开着。\n- 从服务端发到这台电脑的命令里，ccdt 默认用那个服务端（不改用户的默认服务端）；没有登录那个服务端时会报错，用 --server 指定。';
     };
     cancelled: '已取消。';
     unknownCommand: '没有这个命令：{{command}}';
@@ -479,6 +479,7 @@ export type Resources = {
       errorSeparator: '；';
       failed: '运行失败。';
       cancelled: '运行已停止。';
+      terminalWaiting: '终端在等你确认，到终端里处理；之后 ccdt wait {{id}} 接着等。';
     };
     task: {
       uncarried: 'Claude 在这台电脑上执行命令要靠它的连接：保持图形客户端或 ccdt online 开着。';
@@ -491,7 +492,7 @@ export type Resources = {
       noTell: '要写追加的内容：ccdt tell <会话> "内容"。';
       added: '已追加到正在进行的这一轮。ccdt wait {{id}} 等结果。';
       told: '已发出。ccdt wait {{id}} 等结果。';
-      inTerminal: '这个会话在 ccdt 终端里打开着：在那里继续，或用 ccdt stop 关闭终端。';
+      toTerminal: '已发到终端，和在那里输入一样。ccdt wait {{id}} 等结果。';
       notRunning: '这个会话没有在运行。';
       stopped: '已停止。';
       nothingWaiting: '这个会话现在没有等待批准或回答的请求：ccdt status 看它在做什么。';
@@ -2370,6 +2371,7 @@ export type Resources = {
               readonly ['`ApprovalRequested`', '等待审批，包括批准计划'],
               readonly ['`QuestionAsked`', 'Claude 提问，等你回答'],
               readonly ['`TerminalWaiting`', '`ccdt` 终端里等你确认'],
+              readonly ['`TerminalTurnEnded`', '`ccdt` 终端里 Claude 回答完了'],
               readonly ['`WaitResolved`', '上面三种等待已有人处理，或运行已结束'],
               readonly ['`BackgroundOnly`', '这一轮回答完了，只剩后台任务'],
               readonly ['`RunError`', '运行出错'],
@@ -2462,6 +2464,8 @@ export type Resources = {
             '**ccdt 也能设**：`ccdt mute <会话>`、`ccdt unmute <会话>`，派发出去的会话不想打扰人时用。',
           ];
           'quiet-devices': '按电脑不提醒';
+          terminal: '用 ccdt 时';
+          p2: '终端里 Claude 回答完、或终端在等你确认时，同样会通知和推送；ccdt 窗口在前台时不提醒。后台还在跑命令不影响：Claude 说完就通知，命令跑完后 Claude 接着说完，再通知一次。';
           list3: readonly [
             '**不想被某台电脑打扰**：在侧栏“其他设备”里右键它的名字，或在它的会话菜单里，或在[设置 → 通知](settings:notifications)关掉它的开关。这里不弹提醒，也不计入未读，通知列表里仍有记录。',
             '**和会话免打扰不同**：这项只保存在当前客户端（桌面端各窗口共用，浏览器独立），只影响这里的提醒；别的客户端照常，服务端的手机推送插件也不受影响。点侧栏电脑名旁划掉的铃铛即可恢复。',
@@ -2470,6 +2474,7 @@ export type Resources = {
         news: {
           mute: '会话可设免打扰，审批和完成可推送到手机';
           'quiet-devices': '某台电脑的会话可以在这里不弹提醒、不计未读';
+          terminal: '用 ccdt 时也有通知和推送';
         };
       };
       upgrade: {
@@ -2715,6 +2720,7 @@ export type Resources = {
       taskDone: '任务完成';
       question: 'Claude 有问题要问你';
       approval: '等待审批';
+      terminalWaiting: '终端等你确认';
       taskFailed: '任务失败';
       mcpFailed: 'MCP「{{name}}」连接失败';
       failedBody: '{{title}}：{{error}}';
@@ -2964,7 +2970,7 @@ export type Resources = {
       moveRunActive: '请先结束当前运行再把会话移到另一台电脑。';
       compactNoContext: '先建立原生会话再压缩上下文。';
       updating: '会话正在更新，请稍后重试。';
-      inCcdt: '这个会话在 ccdt 里开着，请先退出终端再操作它。';
+      inCcdt: '这个会话开在 ccdt 终端里：先接过来或关闭终端，再做这项操作。';
       notFound: '会话不存在。';
       deleteRunActive: '请先停止运行再删除会话。';
       modeRunActive: '请先结束当前运行再修改审批模式。';
@@ -4314,6 +4320,7 @@ export type Resources = {
         ApprovalRequested: '等待审批';
         QuestionAsked: 'Claude 提问';
         TerminalWaiting: '终端等待确认';
+        TerminalTurnEnded: '终端回答完';
         WaitResolved: '等待已解除';
         BackgroundOnly: '只剩后台任务';
         RunError: '运行出错';
@@ -4767,6 +4774,7 @@ export type Messages = {
   'cli:next.errorSeparator': Record<string, never>;
   'cli:next.failed': Record<string, never>;
   'cli:next.cancelled': Record<string, never>;
+  'cli:next.terminalWaiting': { id: Value };
   'cli:task.uncarried': Record<string, never>;
   'cli:task.reconnecting': Record<string, never>;
   'cli:task.badFormat': Record<string, never>;
@@ -4777,7 +4785,7 @@ export type Messages = {
   'cli:task.noTell': Record<string, never>;
   'cli:task.added': { id: Value };
   'cli:task.told': { id: Value };
-  'cli:task.inTerminal': Record<string, never>;
+  'cli:task.toTerminal': { id: Value };
   'cli:task.notRunning': Record<string, never>;
   'cli:task.stopped': Record<string, never>;
   'cli:task.nothingWaiting': Record<string, never>;
@@ -5999,6 +6007,8 @@ export type Messages = {
   'help:articles.plugins.blocks.table1.rows.6.1': Record<string, never>;
   'help:articles.plugins.blocks.table1.rows.7.0': Record<string, never>;
   'help:articles.plugins.blocks.table1.rows.7.1': Record<string, never>;
+  'help:articles.plugins.blocks.table1.rows.8.0': Record<string, never>;
+  'help:articles.plugins.blocks.table1.rows.8.1': Record<string, never>;
   'help:articles.plugins.blocks.warn1.title': Record<string, never>;
   'help:articles.plugins.blocks.warn1.text': Record<string, never>;
   'help:articles.plugin-dev.title': Record<string, never>;
@@ -6057,10 +6067,13 @@ export type Messages = {
   'help:articles.background.blocks.list2.1': Record<string, never>;
   'help:articles.background.blocks.list2.2': Record<string, never>;
   'help:articles.background.blocks.quiet-devices': Record<string, never>;
+  'help:articles.background.blocks.terminal': Record<string, never>;
+  'help:articles.background.blocks.p2': Record<string, never>;
   'help:articles.background.blocks.list3.0': Record<string, never>;
   'help:articles.background.blocks.list3.1': Record<string, never>;
   'help:articles.background.news.mute': Record<string, never>;
   'help:articles.background.news.quiet-devices': Record<string, never>;
+  'help:articles.background.news.terminal': Record<string, never>;
   'help:articles.upgrade.title': Record<string, never>;
   'help:articles.upgrade.lead': Record<string, never>;
   'help:articles.upgrade.words': Record<string, never>;
@@ -6208,6 +6221,7 @@ export type Messages = {
   'nav:notice.taskDone': Record<string, never>;
   'nav:notice.question': Record<string, never>;
   'nav:notice.approval': Record<string, never>;
+  'nav:notice.terminalWaiting': Record<string, never>;
   'nav:notice.taskFailed': Record<string, never>;
   'nav:notice.mcpFailed': { name: Value };
   'nav:notice.failedBody': { title: Value; error: Value };
@@ -7396,6 +7410,7 @@ export type Messages = {
   'settings:plugins.event.ApprovalRequested': Record<string, never>;
   'settings:plugins.event.QuestionAsked': Record<string, never>;
   'settings:plugins.event.TerminalWaiting': Record<string, never>;
+  'settings:plugins.event.TerminalTurnEnded': Record<string, never>;
   'settings:plugins.event.WaitResolved': Record<string, never>;
   'settings:plugins.event.BackgroundOnly': Record<string, never>;
   'settings:plugins.event.RunError': Record<string, never>;

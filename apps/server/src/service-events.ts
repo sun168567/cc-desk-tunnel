@@ -2,6 +2,8 @@ import { platformOf, terminalStatuses } from '@cc-desk-tunnel/protocol';
 import type {
   AccountQuota,
   Device,
+  SessionNotice,
+  TerminalActivity,
   NativeMetrics,
   PluginEvent,
   Session,
@@ -31,6 +33,8 @@ export const matcherFields: Partial<Record<ServiceEventName, string>> = {
 type Wait = { waiting: 'approval' | 'question' | 'terminal'; tool_name?: string };
 type Followed = {
   startedAt: number;
+  // What a terminal's CLI was last doing.
+  activity?: TerminalActivity;
   tools: Map<string, string>;
   // Each wait, and whether plugins were told of it: they hear of its end then, and only then.
   waits: Map<string, { wait: Wait; told: boolean }>;
@@ -48,23 +52,28 @@ const told = (device: Device) => ({
 
 // Makes the service's events out of what its sessions record. They say what happened and where, and nothing of what
 // was said: no messages, no tool input or output. A session's events are not made while the user muted it, or while
-// a window in front of them shows it (`attended`): the user is told there, or asked not to be.
+// a window in front of them shows it (`attended`): the user is told there, or asked not to be. What only the service
+// sees of a `ccdt` terminal, its turn ending or its waiting for a choice, is told to the clients as well (`notice`),
+// by the same rules, whether or not a plugin is there.
 export class ServiceEvents {
   private runs = new Map<string, Followed>();
   private facts: (sessionId: string) => Facts;
   private wanted: () => boolean;
   private attended: (sessionId: string) => boolean;
   private emit: (event: ServiceEvent) => void;
+  private notice: (sessionId: string, kind: SessionNotice) => void;
   constructor(
     facts: (sessionId: string) => Facts,
     wanted: () => boolean,
     attended: (sessionId: string) => boolean,
     emit: (event: ServiceEvent) => void,
+    notice: (sessionId: string, kind: SessionNotice) => void = () => {},
   ) {
     this.facts = facts;
     this.wanted = wanted;
     this.attended = attended;
     this.emit = emit;
+    this.notice = notice;
   }
   device(name: 'DeviceOnline' | 'DeviceOffline', device: Device) {
     this.send(name, new Date().toISOString(), () => ({ device: told(device) }));
@@ -108,8 +117,16 @@ export class ServiceEvents {
               duration_ms: Date.parse(event.createdAt) - run.startedAt,
             });
         } else if (payload.surface === 'terminal') {
+          const was = run.activity;
+          run.activity = payload.activity;
           if (payload.activity === 'waiting') this.wait(event, runId, { waiting: 'terminal' });
           else this.resolve(event, runId);
+          // Claude said what it had to; commands it left running in the background do not hold the turn, and when
+          // one ends the CLI gives Claude another turn of its own.
+          if (payload.activity === 'idle' && was === 'working') {
+            this.fire('TerminalTurnEnded', event);
+            this.tell(event, 'done');
+          }
         } else if (payload.waiting === 'background') this.fire('BackgroundOnly', event);
       }
     }
@@ -123,6 +140,7 @@ export class ServiceEvents {
     return run;
   }
   private wait(event: SessionEvent, id: string, wait: Wait) {
+    if (wait.waiting === 'terminal') this.tell(event, 'waiting');
     const told =
       wait.waiting === 'terminal'
         ? this.fire('TerminalWaiting', event, { wait_id: id })
@@ -140,6 +158,14 @@ export class ServiceEvents {
     if (!known) return;
     waits!.delete(id);
     if (known.told) this.fire('WaitResolved', event, { wait_id: id, ...known.wait, allowed }, true);
+  }
+  private tell({ sessionId }: SessionEvent, kind: SessionNotice) {
+    try {
+      if (this.facts(sessionId).session.muted || this.attended(sessionId)) return;
+      this.notice(sessionId, kind);
+    } catch (error) {
+      console.error(`Notice ${kind}: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
   // Whether the event was handed on.
   private fire(
