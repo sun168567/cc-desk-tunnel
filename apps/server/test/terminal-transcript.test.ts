@@ -16,6 +16,7 @@ import type { SessionMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { EventPayload } from '@cc-desk-tunnel/protocol';
 import {
   activitySteps,
+  endsTurn,
   focusIn,
   statusLineContext,
   terminalActivity,
@@ -679,4 +680,17 @@ test('hooks read at once keep each end of a turn, and a turn read whole still sh
   assert.deepEqual(activitySteps('waiting', ['idle']), ['idle']);
   assert.deepEqual(activitySteps('idle', ['idle']), []);
   assert.deepEqual(activitySteps('idle', []), []);
+});
+
+test('an answer that asks for no tool, or the note of an interrupted turn, ends a turn in the record', () => {
+  const entry = (type: string, message: unknown) =>
+    ({ type, uuid: 'u', message }) as unknown as SessionMessage;
+  assert.equal(endsTurn(entry('assistant', { stop_reason: 'end_turn', content: [] })), true);
+  assert.equal(endsTurn(entry('assistant', { stop_reason: 'tool_use', content: [] })), false);
+  assert.equal(endsTurn(entry('assistant', { stop_reason: null, content: [] })), false);
+  assert.equal(
+    endsTurn(entry('user', { content: [{ type: 'text', text: '[Request interrupted by user]' }] })),
+    true,
+  );
+  assert.equal(endsTurn(entry('user', { content: '你好' })), false);
 });

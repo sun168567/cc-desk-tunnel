@@ -195,6 +195,18 @@ export function terminalEvents(
   transcript.settle();
 }
 
+// Whether what the CLI recorded ends a turn: an answer that asks for no tool, or the note it writes for a turn the user
+// interrupted.
+export function endsTurn(entry: SessionMessage) {
+  const message = entry.message as { stop_reason?: unknown; content?: unknown } | undefined;
+  if (entry.type === 'assistant')
+    return typeof message?.stop_reason === 'string' && message.stop_reason !== 'tool_use';
+  return (
+    entry.type === 'user' &&
+    JSON.stringify(message?.content ?? '').includes('[Request interrupted by user')
+  );
+}
+
 // What the CLI appended to its record of the session since `offset`, up to the last whole line, and where the next
 // read starts: the prompts and answers of the main conversation, as `getSessionMessages` gives them. A turn shows as
 // it goes, part by part, without reading the whole record anew each time; what the record holds is read whole again

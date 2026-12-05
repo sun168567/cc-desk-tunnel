@@ -95,6 +95,7 @@ import {
 import type { NativeTerminal } from './native-terminal.ts';
 import {
   activitySteps,
+  endsTurn,
   focusIn,
   statusLineContext,
   terminalActivity,
@@ -259,6 +260,8 @@ type Terminal = {
     toldElsewhere?: boolean;
     // The native session held no message when last looked at.
     empty?: boolean;
+    // Its record holds the end of the turn its CLI last took up (see `turnWritten`).
+    answered?: boolean;
     // The CLI's record of the session, which a hook names, and how far it was read as the CLI wrote it; what was read
     // of it goes through `transcript`.
     record?: string;
@@ -1200,6 +1203,7 @@ export function createProxyServer(options: ServerOptions) {
         connectionId: peer.id,
         holder: peer.name,
         recordOffset: 0,
+        answered: true,
         transcript: new TerminalTranscript((payload, at) => terminalEvent(current, payload, at)),
       },
     };
@@ -1437,6 +1441,7 @@ export function createProxyServer(options: ServerOptions) {
             followRecord(terminal, hook.transcript_path);
           const activity = terminalActivity(hook);
           if (activity) said.push(activity);
+          if (hook.hook_event_name === 'UserPromptSubmit') continued.answered = false;
         }
         if (told && !hooks.length) said.push(told);
         const stopped = told === 'idle' && !hooks.length && continued.activity !== 'idle';
@@ -1447,6 +1452,10 @@ export function createProxyServer(options: ServerOptions) {
         if (ended) return;
         const steps = activitySteps(continued.activity, said);
         if (!steps.length) return;
+        if (steps.includes('idle')) {
+          takeRecord(terminal);
+          await turnWritten(terminal);
+        }
         for (const step of steps) {
           continued.activity = step;
           record(terminal.sessionId, terminal.id, {
@@ -1481,17 +1490,31 @@ export function createProxyServer(options: ServerOptions) {
     const { continued } = terminal;
     const task = continued.heard
       .then(() => {
-        if (!continued.record) return;
-        const { messages, offset } = terminalRecord(continued.record, continued.recordOffset);
-        continued.recordOffset = offset;
-        continued.transcript.accept(messages, continued.known);
-        for (const message of messages) continued.known.add(message.uuid);
+        takeRecord(terminal);
         // The CLI writes the end of a turn a moment after it says the turn is over.
         if (continued.activity === 'idle') terminalTurnEnded(terminal);
       })
       .catch(() => {});
     continued.heard = task;
     return task;
+  }
+  // What the CLI wrote of the session since it was last read, recorded in it.
+  function takeRecord(terminal: Terminal) {
+    const { continued } = terminal;
+    if (!continued.record) return;
+    const { messages, offset } = terminalRecord(continued.record, continued.recordOffset);
+    continued.recordOffset = offset;
+    continued.transcript.accept(messages, continued.known);
+    for (const message of messages) continued.known.add(message.uuid);
+    if (messages.some(endsTurn)) continued.answered = true;
+  }
+  // The CLI writes a turn to its record as it says the turn is over, or a moment after. The end of the turn is recorded
+  // once the turn is, for whoever follows it to read it whole; a turn that wrote no end of its own is waited for a while.
+  async function turnWritten(terminal: Terminal) {
+    for (let waited = 0; !terminal.continued.answered && waited < 3000; waited += 100) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      takeRecord(terminal);
+    }
   }
   // Records what a terminal's CLI wrote, each at the time the CLI recorded it, after what was recorded of its turns
   // before and no later than now. What the terminal was doing is recorded as it happens, and does not move them: a
