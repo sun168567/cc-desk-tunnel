@@ -336,6 +336,15 @@ export class NativeTerminal {
   write(text: string) {
     if (!this.exited && !this.closing) this.process.write(text);
   }
+  // Text entered as a person at the terminal would, then Enter: a line as typed, several lines, tabs or a long text as a
+  // terminal pastes them, which is how the CLI takes in pasted text. Control characters are left out, lest one end the
+  // pasting or act as a key. Enter follows a moment later, once the CLI took the text in.
+  async submit(text: string) {
+    const clean = text.replace(/\r\n?/g, '\n').replace(/[\x00-\x08\x0b-\x1f\x7f]/g, '');
+    this.write(/[\n\t]/.test(clean) || clean.length > 200 ? `\x1b[200~${clean}\x1b[201~` : clean);
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    this.write('\r');
+  }
   resize(cols: number, rows: number) {
     if (!this.exited && !this.closing && (this.cols !== cols || this.rows !== rows)) {
       this.cols = cols;

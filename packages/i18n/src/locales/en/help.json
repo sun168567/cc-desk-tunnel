@@ -733,8 +733,8 @@
           }
         ],
         "note1": {
-          "title": "One session takes input in one place at a time",
-          "text": "While the terminal is open, the client shows which computer it’s open on and what it’s doing, and its input box is greyed out. Choose “Continue here” to close that terminal and carry on here; the ccdt there stands by, keeping its computer online, and Enter takes the session back."
+          "title": "While a session is open in a terminal",
+          "text": "The client shows which computer the terminal is open on and what it’s doing. A message written here goes to that terminal, as if typed there; while the terminal waits for a choice, make it there. Choose “Continue here” to close that terminal and carry on here; the ccdt there stands by, keeping its computer online, and Enter takes the session back."
         },
         "commands": "Common commands",
         "table1": {
@@ -754,7 +754,7 @@
       },
       "news": {
         "list1": "The desktop client comes with ccdt",
-        "note1": "A session a terminal holds can be continued anywhere"
+        "note1": "A session open in a terminal takes messages from anywhere, or can be continued anywhere"
       }
     },
     "agents": {

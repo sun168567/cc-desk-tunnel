@@ -1145,6 +1145,16 @@ export function createProxyServer(options: ServerOptions) {
     if (terminal.owner !== peer) terminal.closedBy ??= peer;
     await terminal.process?.close();
   }
+  // A window's message to the CLI of the terminal holding the session. Not while the CLI waits on a choice, which the
+  // text would answer.
+  async function sendToTerminal(command: CommandOf<'terminal.send'>) {
+    const terminal = terminals.get(command.sessionId);
+    if (!terminal?.process || terminal.id !== command.terminalId)
+      throw new DomainError('terminal_inactive', phrase('service:terminal.ended'));
+    if (terminal.continued.activity === 'waiting')
+      throw new DomainError('terminal_waiting', phrase('service:terminal.waiting'));
+    await terminal.process.submit(command.text);
+  }
   // The terminal occupies its session like a run does, so other connections see it as busy.
   async function openTerminal(peer: Peer, command: CommandOf<'terminal.open'>, session: Session) {
     if (!options.claude)
@@ -2127,6 +2137,9 @@ export function createProxyServer(options: ServerOptions) {
         return command.sessionId;
       case 'terminal.close':
         await closeTerminal(peer, command);
+        return command.sessionId;
+      case 'terminal.send':
+        await sendToTerminal(command);
         return command.sessionId;
       case 'terminal.open':
         await openTerminal(peer, command, session);

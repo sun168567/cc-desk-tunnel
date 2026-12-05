@@ -513,6 +513,7 @@ test('background read types do not renew activity; a browser opens no terminal b
   assert.equal(browserCommands.has('terminal.open'), false);
   assert.equal(browserCommands.has('terminal.close'), true);
   assert.equal(browserActivity.has('terminal.close'), true);
+  assert.equal(browserCommands.has('terminal.send'), true);
   // A terminal of a session the service owns is told its project is here, and of no computer of its own.
   const args = terminalArguments(
     { executable: 'claude' },

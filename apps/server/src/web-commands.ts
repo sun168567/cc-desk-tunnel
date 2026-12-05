@@ -21,8 +21,9 @@ export const browserCommands = new Set<Command['type']>([
   'run.task.background',
   'approval.reply',
   'approval.hold',
-  // A browser opens no terminal, but takes up a session one holds elsewhere.
+  // A browser opens no terminal, but writes to one open elsewhere or takes up its session.
   'terminal.close',
+  'terminal.send',
   'usage.summary',
   'usage.query',
   'quota.watch',
@@ -60,6 +61,7 @@ export const browserActivity = new Set<Command['type']>([
   'approval.reply',
   'approval.hold',
   'terminal.close',
+  'terminal.send',
   'plugin.enable',
   'plugin.configure',
   'plugin.try',
