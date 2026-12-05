@@ -30,6 +30,7 @@
   },
   "capacity_one": "The service runs at most {{count}} run or terminal at a time (estimated from the server’s memory; set PROXY_MAX_RUNS to change it). Try again when other work has finished.",
   "capacity_other": "The server runs at most {{count}} runs or terminals at a time (estimated from the server’s memory; set PROXY_MAX_RUNS to change it). Try again when other work has finished.",
+  "memory": "The server has only {{free}} MB of memory left, not enough for another Claude Code. Try again when other work has finished.",
   "simulation": {
     "noAccount": "The offline simulation has no native account.",
     "noAccountState": "The offline simulation has no native account state.",
