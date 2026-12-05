@@ -1887,7 +1887,7 @@ export type Resources = {
           ];
           note1: {
             title: '同一个会话同时只在一处输入';
-            text: '终端开着时，客户端里显示它在做什么，输入框变灰；关掉终端就能接着在客户端里聊。';
+            text: '终端开着时，客户端里显示它开在哪台电脑、在做什么，输入框变灰。点“接着聊”可以关掉那边的终端，在这里继续；那边的 ccdt 留着待命，电脑仍然在线，按回车就能接回去。';
           };
           commands: '常用命令';
           table1: {
@@ -1907,6 +1907,7 @@ export type Resources = {
         };
         news: {
           list1: '图形客户端自带 ccdt';
+          note1: '被终端占着的会话能在任一端接着聊';
         };
       };
       agents: {
@@ -5697,6 +5698,7 @@ export type Messages = {
   'help:articles.ccdt.blocks.table1.rows.5.1': Record<string, never>;
   'help:articles.ccdt.blocks.list1.0': Record<string, never>;
   'help:articles.ccdt.news.list1': Record<string, never>;
+  'help:articles.ccdt.news.note1': Record<string, never>;
   'help:articles.agents.title': Record<string, never>;
   'help:articles.agents.lead': Record<string, never>;
   'help:articles.agents.words': Record<string, never>;

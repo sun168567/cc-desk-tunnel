@@ -633,6 +633,8 @@ const shapes: ArticleShape[] = [
         kind: 'callout',
         key: 'note1',
         tone: 'note',
+        since: '0.3.26',
+        news: true,
       },
       {
         kind: 'heading',
