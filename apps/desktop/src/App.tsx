@@ -505,13 +505,16 @@ export function App({
   // A run is that of the computer its session is on, whichever window of whichever computer started it; any
   // of them answers and stops it while that computer can be reached.
   const ownsRun = !!selected?.activeRun && (!away || remote);
-  // A native run accepts follow-up messages from wherever it can be worked on; a terminal takes them itself.
+  // A native run accepts follow-up messages from wherever it can be worked on. A terminal of ccdt holding the session
+  // takes them as typed at it, except while it waits on a choice there, which they would answer.
+  const terminalRun = selected?.activeRun?.surface === 'terminal' ? selected.activeRun : undefined;
   const inputDisabled =
     !connected ||
     busy ||
     !!history?.loading ||
-    selected?.activeRun?.surface === 'terminal' ||
-    (!!selected?.activeRun && (!nativeMode || !ownsRun)) ||
+    (terminalRun
+      ? terminalRun.activity === 'waiting'
+      : !!selected?.activeRun && (!nativeMode || !ownsRun)) ||
     refreshing;
   const draft = selected ? (drafts[selected.id] ?? '') : '';
   // The last turn of the session did not reach its end: it can be taken up again from the message box.
@@ -1264,7 +1267,11 @@ export function App({
     const sessionId = selected.id;
     setSlashOpen(false);
     await act(async () => {
-      await client.request({ type: 'message.send', sessionId, text, scenario });
+      await client.request(
+        terminalRun
+          ? { type: 'terminal.send', sessionId, terminalId: terminalRun.id, text }
+          : { type: 'message.send', sessionId, text, scenario },
+      );
       setDraft(sessionId, '');
     });
   }

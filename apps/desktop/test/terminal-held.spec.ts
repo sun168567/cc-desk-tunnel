@@ -71,6 +71,7 @@ test('a session a terminal of ccdt holds says where and what the terminal does, 
   ];
   let send: (value: unknown) => void = () => {};
   let closed: unknown;
+  const typed: unknown[] = [];
   await page.routeWebSocket('ws://127.0.0.1:18898/ws', (route) => {
     send = (value) => route.send(JSON.stringify(value));
     route.onMessage((raw) => {
@@ -99,6 +100,7 @@ test('a session a terminal of ccdt holds says where and what the terminal does, 
           events,
         });
       // Closed, the terminal's turns are recorded before the answer: the session is free by then.
+      if (message.type === 'terminal.send') typed.push(message);
       if (message.type === 'terminal.close') {
         closed = message;
         send({ type: 'session.updated', session: held() });
@@ -117,20 +119,31 @@ test('a session a terminal of ccdt holds says where and what the terminal does, 
   const status = page.locator('.transcript > .run-indicator');
   const input = page.getByLabel('消息', { exact: true });
 
-  // The terminal's turns show here as its CLI writes them, with the computer it is open on; the message box waits.
+  // The terminal's turns show here as its CLI writes them, with the computer it is open on; a message written here
+  // goes to the terminal.
   await expect(page.locator('.transcript')).toContainText('终端里答的');
   await expect(status).toContainText('办公室电脑 · 终端运行中');
   await expect(status.locator('.running-dot')).toHaveClass(/breathing/);
   await expect(row).toContainText('终端运行中');
-  await expect(input).toBeDisabled();
-  await expect(input).toHaveAttribute('placeholder', '点“接着聊”后在这里输入');
+  await expect(input).toBeEnabled();
+  await expect(input).toHaveAttribute('placeholder', '发到终端');
   await expect(page.getByRole('button', { name: '停止运行' })).toHaveCount(0);
   await shot(page, '01-终端运行中');
+  await input.fill('这里写的，发到终端');
+  await shot(page, '01b-发到终端');
+  await input.press('Enter');
+  await expect(input).toHaveValue('');
+  expect(typed).toMatchObject([
+    { type: 'terminal.send', sessionId: session.id, terminalId: runId, text: '这里写的，发到终端' },
+  ]);
 
   send({ type: 'session.updated', session: held('waiting') });
   await expect(status).toContainText('终端等你确认');
   await expect(row).toContainText('终端等你确认');
   await expect(status.locator('.running-dot')).not.toHaveClass(/breathing/);
+  // Waiting on a choice there, it takes nothing from here: a message would answer it.
+  await expect(input).toBeDisabled();
+  await expect(input).toHaveAttribute('placeholder', '终端在等确认');
   send({ type: 'session.updated', session: held('idle') });
   await expect(row).toContainText('终端打开中');
   await shot(page, '02-终端打开中');

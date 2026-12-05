@@ -885,6 +885,17 @@ export const commandSchema = z.discriminatedUnion('type', [
   z
     .object({ type: z.literal('terminal.close'), ...request, sessionId: id, terminalId: id })
     .strict(),
+  // A message for the CLI of the terminal holding the session, from a window that does not show it: entered there as a
+  // person at it would, and sent.
+  z
+    .object({
+      type: z.literal('terminal.send'),
+      ...request,
+      sessionId: id,
+      terminalId: id,
+      text: z.string().trim().min(1).max(16000),
+    })
+    .strict(),
   z
     .object({
       type: z.literal('session.subscribe'),

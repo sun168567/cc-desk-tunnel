@@ -1886,8 +1886,8 @@ export type Resources = {
             },
           ];
           note1: {
-            title: '同一个会话同时只在一处输入';
-            text: '终端开着时，客户端里显示它开在哪台电脑、在做什么，输入框变灰。点“接着聊”可以关掉那边的终端，在这里继续；那边的 ccdt 留着待命，电脑仍然在线，按回车就能接回去。';
+            title: '会话开在终端里时';
+            text: '客户端里显示终端开在哪台电脑、在做什么。在这里写的消息发到那边的终端里，和在终端里输入一样；终端在等确认时，要在那边处理。点“接着聊”可以关掉那边的终端，在这里继续；那边的 ccdt 留着待命，电脑仍然在线，按回车就能接回去。';
           };
           commands: '常用命令';
           table1: {
@@ -1907,7 +1907,7 @@ export type Resources = {
         };
         news: {
           list1: '图形客户端自带 ccdt';
-          note1: '被终端占着的会话能在任一端接着聊';
+          note1: '终端开着的会话，在任一端都能发消息给它，或接过来接着聊';
         };
       };
       agents: {
@@ -2951,6 +2951,7 @@ export type Resources = {
     };
     terminal: {
       ended: '终端已结束。';
+      waiting: '终端在等确认，先在终端里处理。';
       endedOrNotOwner: '终端已结束或属于另一连接。';
       busy: '请先结束这个会话的运行或会话管理，再打开终端。';
       startFailed: '终端启动失败，请检查 Linux PTY 组件与 CLI。';
@@ -3404,7 +3405,8 @@ export type Resources = {
       project: '会话所在的项目';
       plain: '普通会话';
       branch: '项目当前所在的 git 分支';
-      inTerminal: '点“接着聊”后在这里输入';
+      toTerminal: '发到终端';
+      terminalWaiting: '终端在等确认';
       placeholder: '随心输入…';
       addFiles: '添加文件：把文件的路径放进消息';
       stop: '停止运行';
@@ -6394,6 +6396,7 @@ export type Messages = {
   'service:account.tokenInvalid': Record<string, never>;
   'service:account.savedTokenMalformed': Record<string, never>;
   'service:terminal.ended': Record<string, never>;
+  'service:terminal.waiting': Record<string, never>;
   'service:terminal.endedOrNotOwner': Record<string, never>;
   'service:terminal.busy': Record<string, never>;
   'service:terminal.startFailed': Record<string, never>;
@@ -6739,7 +6742,8 @@ export type Messages = {
   'session:composer.project': Record<string, never>;
   'session:composer.plain': Record<string, never>;
   'session:composer.branch': Record<string, never>;
-  'session:composer.inTerminal': Record<string, never>;
+  'session:composer.toTerminal': Record<string, never>;
+  'session:composer.terminalWaiting': Record<string, never>;
   'session:composer.placeholder': Record<string, never>;
   'session:composer.addFiles': Record<string, never>;
   'session:composer.stop': Record<string, never>;
