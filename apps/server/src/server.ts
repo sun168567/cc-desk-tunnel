@@ -1137,11 +1137,11 @@ export function createProxyServer(options: ServerOptions) {
     }
   }
   // Any connection ends it, as any stops a run: a terminal left open on one computer would hold the session from the
-  // rest. It answers once the terminal's turns are recorded, for the session to be taken up at once.
+  // rest. It answers once the terminal's turns are recorded, for the session to be taken up at once; one that ended
+  // already, by another hand meanwhile, is done.
   async function closeTerminal(peer: Peer, command: CommandOf<'terminal.close'>) {
     const terminal = terminals.get(command.sessionId);
-    if (!terminal || terminal.id !== command.terminalId)
-      throw new DomainError('terminal_inactive', phrase('service:terminal.ended'));
+    if (!terminal || terminal.id !== command.terminalId) return;
     if (terminal.owner !== peer) terminal.closedBy ??= peer;
     await terminal.process?.close();
   }

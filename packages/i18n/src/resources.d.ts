@@ -3130,7 +3130,12 @@ export type Resources = {
       working: '终端运行中';
       waiting: '终端等你确认';
       open: '终端打开中';
-      follow: '{{state}} · 进展随后显示在这里，关闭终端后可以在这里接着聊';
+      held: '{{holder}} · {{state}}';
+      continue: '接着聊';
+      continueTitle: '在这里接着聊？';
+      continueClose: '“{{holder}}”上的终端将关闭。';
+      continueCloseAnywhere: '终端将关闭。';
+      continueCut: '当前这一轮会中断。';
     };
     run: {
       quiet: '仍在运行 · 已 {{n}} 分钟没有新输出';
@@ -3398,7 +3403,7 @@ export type Resources = {
       project: '会话所在的项目';
       plain: '普通会话';
       branch: '项目当前所在的 git 分支';
-      inTerminal: '会话在终端中打开，关闭终端后可以在这里接着聊';
+      inTerminal: '点“接着聊”后在这里输入';
       placeholder: '随心输入…';
       addFiles: '添加文件：把文件的路径放进消息';
       stop: '停止运行';
@@ -6527,7 +6532,12 @@ export type Messages = {
   'session:terminal.working': Record<string, never>;
   'session:terminal.waiting': Record<string, never>;
   'session:terminal.open': Record<string, never>;
-  'session:terminal.follow': { state: Value };
+  'session:terminal.held': { holder: Value; state: Value };
+  'session:terminal.continue': Record<string, never>;
+  'session:terminal.continueTitle': Record<string, never>;
+  'session:terminal.continueClose': { holder: Value };
+  'session:terminal.continueCloseAnywhere': Record<string, never>;
+  'session:terminal.continueCut': Record<string, never>;
   'session:run.quiet': { n: Value };
   'session:run.running': Record<string, never>;
   'session:run.toolCall': { n: Value; tool: Value };

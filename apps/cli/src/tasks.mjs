@@ -365,13 +365,9 @@ export async function stop(context, values, ref) {
     context.err(t('cli:task.notRunning'));
     return EXIT.done;
   }
-  // A terminal of ccdt is closed, wherever it is open, as its window closing would; one that ended meanwhile is done.
+  // A terminal of ccdt is closed, wherever it is open, as its window closing would.
   if (run.surface === 'terminal')
-    await service
-      .request({ type: 'terminal.close', sessionId: session.id, terminalId: run.id })
-      .catch((error) => {
-        if (error.code !== 'terminal_inactive') throw error;
-      });
+    await service.request({ type: 'terminal.close', sessionId: session.id, terminalId: run.id });
   else await service.request({ type: 'run.cancel', sessionId: session.id, runId: run.id });
   await context.release(service);
   if (values.json) context.out(JSON.stringify({ session_id: session.id, stopped: true }));
