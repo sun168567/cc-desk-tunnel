@@ -62,7 +62,6 @@
   },
   "terminal": {
     "ended": "The terminal has ended.",
-    "notOwner": "The terminal belongs to another connection.",
     "endedOrNotOwner": "The terminal has ended or belongs to another connection.",
     "busy": "End this session’s run or session changes before opening a terminal.",
     "startFailed": "The terminal failed to start. Check the Linux PTY component and the CLI."
