@@ -148,6 +148,26 @@ test('a session a terminal of ccdt holds says where and what the terminal does, 
   await expect(row).toContainText('终端打开中');
   await shot(page, '02-终端打开中');
 
+  // What the service alone sees of the terminal is noted while the window is out of sight.
+  await page.evaluate(() => {
+    document.hasFocus = () => false;
+  });
+  const bell = page.getByRole('button', { name: /^通知/ });
+  send({ type: 'session.notice', sessionId: session.id, kind: 'done' });
+  send({ type: 'session.notice', sessionId: session.id, kind: 'waiting' });
+  await expect(bell).toHaveAccessibleName('通知（2 条未读）');
+  await bell.click();
+  const notices = page.getByRole('dialog', { name: '通知' });
+  await expect(notices.locator('.notice strong')).toHaveText(['终端等你确认', '任务完成']);
+  await expect(notices.locator('.notice').first()).toContainText('终端里的会话');
+  await shot(page, '06-终端通知');
+  await page.keyboard.press('Escape');
+  await expect(notices).toHaveCount(0);
+  await page.evaluate(() => {
+    document.hasFocus = () => true;
+    window.dispatchEvent(new Event('focus'));
+  });
+
   // Asked once; at rest, closing the terminal cuts nothing short.
   const go = status.getByRole('button', { name: '接着聊' });
   const dialog = page.getByRole('dialog');

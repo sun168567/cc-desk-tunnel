@@ -77,6 +77,7 @@
     "taskDone": "任务完成",
     "question": "Claude 有问题要问你",
     "approval": "等待审批",
+    "terminalWaiting": "终端等你确认",
     "taskFailed": "任务失败",
     "mcpFailed": "MCP「{{name}}」连接失败",
     "failedBody": "{{title}}：{{error}}",
