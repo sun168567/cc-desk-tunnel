@@ -718,6 +718,8 @@ async function show(config, values, service, session, fresh) {
             await service.channel();
           }
         unwatch = service.tunnel ? undefined : shared(service);
+        // Standing by, the window is ccdt's again, no longer named as Claude Code named it.
+        if (away && process.stdout.isTTY) process.stdout.write('\x1b]0;ccdt\x07');
         result = away
           ? await standby(service, away, dim(t('cli:standby.keys')))
           : await relay(service, session.id, shown);
