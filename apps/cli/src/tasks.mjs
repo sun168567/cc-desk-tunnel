@@ -356,7 +356,7 @@ export async function wait(context, values, ref) {
   });
 }
 
-// `ccdt stop <ID>`: ends the turn under way, as the stop button does.
+// `ccdt stop <ID>`: ends the turn under way, as the stop button does, or the terminal of ccdt the session is open in.
 export async function stop(context, values, ref) {
   const { service, session } = await opened(context, ref);
   const run = session.activeRun;
@@ -365,7 +365,14 @@ export async function stop(context, values, ref) {
     context.err(t('cli:task.notRunning'));
     return EXIT.done;
   }
-  await service.request({ type: 'run.cancel', sessionId: session.id, runId: run.id });
+  // A terminal of ccdt is closed, wherever it is open, as its window closing would; one that ended meanwhile is done.
+  if (run.surface === 'terminal')
+    await service
+      .request({ type: 'terminal.close', sessionId: session.id, terminalId: run.id })
+      .catch((error) => {
+        if (error.code !== 'terminal_inactive') throw error;
+      });
+  else await service.request({ type: 'run.cancel', sessionId: session.id, runId: run.id });
   await context.release(service);
   if (values.json) context.out(JSON.stringify({ session_id: session.id, stopped: true }));
   else context.err(t('cli:task.stopped'));

@@ -727,3 +727,48 @@ test('ccdt acp: Claude Code’s task list is the session’s plan, given whole e
   client.end();
   await client.served;
 });
+
+test('ccdt stop closes the terminal of ccdt a session is open in; one that ended meanwhile is done', async () => {
+  const sessionId = randomUUID();
+  const terminalId = randomUUID();
+  const requests = [];
+  const service = {
+    sessions: new Map([
+      [
+        sessionId,
+        {
+          id: sessionId,
+          title: '终端里',
+          projectPath: here,
+          updatedAt: new Date().toISOString(),
+          activeRun: {
+            id: terminalId,
+            status: 'running',
+            connectionId: randomUUID(),
+            surface: 'terminal',
+            activity: 'working',
+            holder: '办公室电脑',
+          },
+        },
+      ],
+    ]),
+    request: async (command) => {
+      requests.push(command);
+      if (requests.length > 1)
+        throw Object.assign(new Error('终端已结束。'), { code: 'terminal_inactive' });
+      return { type: 'response', ok: true };
+    },
+  };
+  const err = [];
+  const context = {
+    here,
+    out: () => {},
+    err: (text) => err.push(text),
+    connect: async () => service,
+    release: async () => {},
+  };
+  assert.equal(await stop(context, {}, sessionId.slice(0, 8)), EXIT.done);
+  assert.deepEqual(requests, [{ type: 'terminal.close', sessionId, terminalId }]);
+  assert.equal(await stop(context, {}, sessionId.slice(0, 8)), EXIT.done);
+  assert.deepEqual(err, ['已停止。', '已停止。']);
+});
