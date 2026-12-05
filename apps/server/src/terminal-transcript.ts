@@ -431,6 +431,13 @@ export function terminalHooks(hooksPath: string, offset = 0) {
   return { hooks, offset: next };
 }
 
+// Whether the window showing a terminal came to the front of the user (true) or left it (false), as the last focus
+// report in what it sent says; undefined when there is none. The CLI asks the window for them (`CSI ? 1004 h`).
+export function focusIn(data: string) {
+  const at = Math.max(data.lastIndexOf('\x1b[I'), data.lastIndexOf('\x1b[O'));
+  return at < 0 ? undefined : data[at + 2] === 'I';
+}
+
 // What a hook says the CLI is doing: working on a prompt, waiting for the user to allow a tool or answer it, or done
 // with the turn and waiting for the next prompt. A tool that ran, or failed, was allowed, so the CLI is working again.
 // The CLI 2.1.293 runs PermissionRequest as the dialog opens, and no Notification for it. A turn the user interrupts

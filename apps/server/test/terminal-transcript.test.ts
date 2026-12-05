@@ -15,6 +15,7 @@ import { join } from 'node:path';
 import type { SessionMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { EventPayload } from '@cc-desk-tunnel/protocol';
 import {
+  focusIn,
   statusLineContext,
   terminalActivity,
   terminalEvents,
@@ -656,4 +657,12 @@ test("a terminal's settings have the CLI ask about a removal on one of the user'
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
+test('the last focus report a window sent says whether it is in front of the user', () => {
+  assert.equal(focusIn('abc'), undefined);
+  assert.equal(focusIn('\x1b[I'), true);
+  assert.equal(focusIn('\x1b[O'), false);
+  assert.equal(focusIn('\x1b[Ix\x1b[O'), false);
+  assert.equal(focusIn('\x1b[O\x1b[A\x1b[I'), true);
 });

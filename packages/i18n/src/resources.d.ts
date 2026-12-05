@@ -2370,6 +2370,7 @@ export type Resources = {
               readonly ['`ApprovalRequested`', '等待审批，包括批准计划'],
               readonly ['`QuestionAsked`', 'Claude 提问，等你回答'],
               readonly ['`TerminalWaiting`', '`ccdt` 终端里等你确认'],
+              readonly ['`TerminalTurnEnded`', '`ccdt` 终端里 Claude 回答完了'],
               readonly ['`WaitResolved`', '上面三种等待已有人处理，或运行已结束'],
               readonly ['`BackgroundOnly`', '这一轮回答完了，只剩后台任务'],
               readonly ['`RunError`', '运行出错'],
@@ -2462,6 +2463,8 @@ export type Resources = {
             '**ccdt 也能设**：`ccdt mute <会话>`、`ccdt unmute <会话>`，派发出去的会话不想打扰人时用。',
           ];
           'quiet-devices': '按电脑不提醒';
+          terminal: '用 ccdt 时';
+          p2: '终端里 Claude 回答完、或终端在等你确认时，同样会通知和推送；ccdt 窗口在前台时不提醒。后台还在跑命令不影响：Claude 说完就通知，命令跑完后 Claude 接着说完，再通知一次。';
           list3: readonly [
             '**不想被某台电脑打扰**：在侧栏“其他设备”里右键它的名字，或在它的会话菜单里，或在[设置 → 通知](settings:notifications)关掉它的开关。这里不弹提醒，也不计入未读，通知列表里仍有记录。',
             '**和会话免打扰不同**：这项只保存在当前客户端（桌面端各窗口共用，浏览器独立），只影响这里的提醒；别的客户端照常，服务端的手机推送插件也不受影响。点侧栏电脑名旁划掉的铃铛即可恢复。',
@@ -2470,6 +2473,7 @@ export type Resources = {
         news: {
           mute: '会话可设免打扰，审批和完成可推送到手机';
           'quiet-devices': '某台电脑的会话可以在这里不弹提醒、不计未读';
+          terminal: '用 ccdt 时也有通知和推送';
         };
       };
       upgrade: {
@@ -2715,6 +2719,7 @@ export type Resources = {
       taskDone: '任务完成';
       question: 'Claude 有问题要问你';
       approval: '等待审批';
+      terminalWaiting: '终端等你确认';
       taskFailed: '任务失败';
       mcpFailed: 'MCP「{{name}}」连接失败';
       failedBody: '{{title}}：{{error}}';
@@ -4314,6 +4319,7 @@ export type Resources = {
         ApprovalRequested: '等待审批';
         QuestionAsked: 'Claude 提问';
         TerminalWaiting: '终端等待确认';
+        TerminalTurnEnded: '终端回答完';
         WaitResolved: '等待已解除';
         BackgroundOnly: '只剩后台任务';
         RunError: '运行出错';
@@ -5999,6 +6005,8 @@ export type Messages = {
   'help:articles.plugins.blocks.table1.rows.6.1': Record<string, never>;
   'help:articles.plugins.blocks.table1.rows.7.0': Record<string, never>;
   'help:articles.plugins.blocks.table1.rows.7.1': Record<string, never>;
+  'help:articles.plugins.blocks.table1.rows.8.0': Record<string, never>;
+  'help:articles.plugins.blocks.table1.rows.8.1': Record<string, never>;
   'help:articles.plugins.blocks.warn1.title': Record<string, never>;
   'help:articles.plugins.blocks.warn1.text': Record<string, never>;
   'help:articles.plugin-dev.title': Record<string, never>;
@@ -6057,10 +6065,13 @@ export type Messages = {
   'help:articles.background.blocks.list2.1': Record<string, never>;
   'help:articles.background.blocks.list2.2': Record<string, never>;
   'help:articles.background.blocks.quiet-devices': Record<string, never>;
+  'help:articles.background.blocks.terminal': Record<string, never>;
+  'help:articles.background.blocks.p2': Record<string, never>;
   'help:articles.background.blocks.list3.0': Record<string, never>;
   'help:articles.background.blocks.list3.1': Record<string, never>;
   'help:articles.background.news.mute': Record<string, never>;
   'help:articles.background.news.quiet-devices': Record<string, never>;
+  'help:articles.background.news.terminal': Record<string, never>;
   'help:articles.upgrade.title': Record<string, never>;
   'help:articles.upgrade.lead': Record<string, never>;
   'help:articles.upgrade.words': Record<string, never>;
@@ -6208,6 +6219,7 @@ export type Messages = {
   'nav:notice.taskDone': Record<string, never>;
   'nav:notice.question': Record<string, never>;
   'nav:notice.approval': Record<string, never>;
+  'nav:notice.terminalWaiting': Record<string, never>;
   'nav:notice.taskFailed': Record<string, never>;
   'nav:notice.mcpFailed': { name: Value };
   'nav:notice.failedBody': { title: Value; error: Value };
@@ -7396,6 +7408,7 @@ export type Messages = {
   'settings:plugins.event.ApprovalRequested': Record<string, never>;
   'settings:plugins.event.QuestionAsked': Record<string, never>;
   'settings:plugins.event.TerminalWaiting': Record<string, never>;
+  'settings:plugins.event.TerminalTurnEnded': Record<string, never>;
   'settings:plugins.event.WaitResolved': Record<string, never>;
   'settings:plugins.event.BackgroundOnly': Record<string, never>;
   'settings:plugins.event.RunError': Record<string, never>;

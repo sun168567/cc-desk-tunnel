@@ -684,6 +684,7 @@
       "ApprovalRequested": "Approval needed",
       "QuestionAsked": "Claude asks a question",
       "TerminalWaiting": "Terminal waiting",
+      "TerminalTurnEnded": "Terminal replied",
       "WaitResolved": "Wait resolved",
       "BackgroundOnly": "Only background tasks left",
       "RunError": "Run error",

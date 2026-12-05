@@ -679,6 +679,7 @@
       "ApprovalRequested": "等待审批",
       "QuestionAsked": "Claude 提问",
       "TerminalWaiting": "终端等待确认",
+      "TerminalTurnEnded": "终端回答完",
       "WaitResolved": "等待已解除",
       "BackgroundOnly": "只剩后台任务",
       "RunError": "运行出错",

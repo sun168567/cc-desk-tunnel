@@ -94,6 +94,7 @@ import {
 } from './mcp.ts';
 import type { NativeTerminal } from './native-terminal.ts';
 import {
+  focusIn,
   statusLineContext,
   terminalActivity,
   terminalHooks,
@@ -225,6 +226,9 @@ type Terminal = {
   sessionId: string;
   // The connection showing it. The terminal outlives a lost connection by `graceMs`.
   owner?: Peer;
+  // Whether the window showing it is in front of the user, as that window reports it to the CLI, which asks for it
+  // (focus reports); unknown until it does.
+  focused?: boolean;
   // Another connection that ended it, which the one showing it is told of.
   closedBy?: Peer;
   device: string;
@@ -357,8 +361,11 @@ export function createProxyServer(options: ServerOptions) {
       quota: quotas.current(),
     }),
     () => plugins.any(),
-    (sessionId) => [...peers].some((peer) => peer.authenticated && peer.viewing === sessionId),
+    (sessionId) =>
+      [...peers].some((peer) => peer.authenticated && peer.viewing === sessionId) ||
+      (!!terminals.get(sessionId)?.owner && terminals.get(sessionId)?.focused === true),
     (event) => plugins.dispatch(event),
+    (sessionId, kind) => broadcast({ type: 'session.notice', sessionId, kind }),
   );
   const compactions = new IdleCompactions(store.directory, compactIdle);
   armCompactions();
@@ -1375,6 +1382,7 @@ export function createProxyServer(options: ServerOptions) {
         by: actor(peer),
       });
     terminal.owner = peer;
+    terminal.focused = undefined;
     clearTimeout(terminal.idle);
     if (continued.connectionId !== peer.id) {
       continued.connectionId = peer.id;
@@ -1401,6 +1409,7 @@ export function createProxyServer(options: ServerOptions) {
   // with a run, the CLI goes on for `graceMs`, for the client to come back and show it again; then it ends.
   function detachTerminal(terminal: Terminal) {
     terminal.owner = undefined;
+    terminal.focused = undefined;
     terminal.process?.detach();
     clearTimeout(terminal.idle);
     terminal.idle = setTimeout(() => {
@@ -1420,12 +1429,14 @@ export function createProxyServer(options: ServerOptions) {
         const { hooks, offset } = terminalHooks(continued.hooksPath, continued.offset);
         continued.offset = offset;
         let activity: TerminalActivity | undefined;
+        let worked = false;
         for (const hook of hooks) {
           if (typeof hook.session_id === 'string' && hook.session_id !== terminal.sessionId)
             continued.elsewhere = true;
           else if (!continued.record && typeof hook.transcript_path === 'string' && !ended)
             followRecord(terminal, hook.transcript_path);
           activity = terminalActivity(hook) ?? activity;
+          worked ||= activity === 'working';
         }
         if (told && !hooks.length) activity = told;
         const stopped = told === 'idle' && !hooks.length && continued.activity !== 'idle';
@@ -1434,15 +1445,22 @@ export function createProxyServer(options: ServerOptions) {
           terminalTurnEnded(terminal);
         }
         if (ended || !activity || activity === continued.activity) return;
-        continued.activity = activity;
-        record(terminal.sessionId, terminal.id, {
-          type: 'run.status',
-          status: 'running',
-          surface: 'terminal',
-          activity,
-          connectionId: continued.connectionId,
-          holder: continued.holder,
-        });
+        // A turn read whole at once still shows that it went on: its end is what the user is told of.
+        const steps: TerminalActivity[] =
+          activity === 'idle' && worked && continued.activity !== 'working'
+            ? ['working', 'idle']
+            : [activity];
+        for (const step of steps) {
+          continued.activity = step;
+          record(terminal.sessionId, terminal.id, {
+            type: 'run.status',
+            status: 'running',
+            surface: 'terminal',
+            activity: step,
+            connectionId: continued.connectionId,
+            holder: continued.holder,
+          });
+        }
         updated(terminal.sessionId);
       })
       .catch(() => {});
@@ -2630,6 +2648,7 @@ export function createProxyServer(options: ServerOptions) {
     }
     try {
       if (control.type === 'terminal.input') {
+        current.focused = focusIn(control.data) ?? current.focused;
         current.process?.write(control.data);
         interruptingTerminal(current, control.data);
       } else if (control.type === 'terminal.resize')
