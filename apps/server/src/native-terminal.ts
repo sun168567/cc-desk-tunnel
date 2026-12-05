@@ -161,6 +161,8 @@ export class NativeTerminal {
   private detached?: () => void;
   private screen?: InstanceType<typeof headless.Terminal>;
   private serializer?: InstanceType<typeof serialize.SerializeAddon>;
+  // The window title the CLI last set, which the screen's content does not hold.
+  private title?: string;
   // Output that arrived while the screen was being captured for an attach; it follows the capture.
   private pending?: string[];
   private kitty = 0;
@@ -203,6 +205,7 @@ export class NativeTerminal {
       });
       this.serializer = new serialize.SerializeAddon();
       this.screen.loadAddon(this.serializer);
+      this.screen.onTitleChange((title) => (this.title = title));
     }
     this.process = spawn(file, args, { ...spawnOptions, name: 'xterm-256color' });
     this.process.onData((data) => {
@@ -326,7 +329,9 @@ export class NativeTerminal {
       (core?.coreMouseService?.activeEncoding === 'SGR' ? '\x1b[?1006h' : '') +
       (this.kitty ? `\x1b[>${this.kitty}u` : '') +
       (this.otherKeys ? `\x1b[>4;${this.otherKeys}m` : '') +
-      (core?.coreService?.isCursorHidden ? '\x1b[?25l' : '');
+      (core?.coreService?.isCursorHidden ? '\x1b[?25l' : '') +
+      // A window that showed something else meanwhile, such as that it was reconnecting, is named again.
+      (this.title === undefined ? '' : `\x1b]0;${this.title}\x07`);
     const later = this.pending;
     this.pending = undefined;
     if (this.exited || this.closing) return;
