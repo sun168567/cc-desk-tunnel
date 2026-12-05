@@ -15,6 +15,7 @@ import { join } from 'node:path';
 import type { SessionMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { EventPayload } from '@cc-desk-tunnel/protocol';
 import {
+  activitySteps,
   focusIn,
   statusLineContext,
   terminalActivity,
@@ -665,4 +666,17 @@ test('the last focus report a window sent says whether it is in front of the use
   assert.equal(focusIn('\x1b[O'), false);
   assert.equal(focusIn('\x1b[Ix\x1b[O'), false);
   assert.equal(focusIn('\x1b[O\x1b[A\x1b[I'), true);
+});
+
+test('hooks read at once keep each end of a turn, and a turn read whole still shows it went on', () => {
+  // A turn read whole; one ended as the next, waiting, starts; a wait already answered; a wait still on.
+  assert.deepEqual(activitySteps('idle', ['working', 'working', 'idle']), ['working', 'idle']);
+  assert.deepEqual(activitySteps('working', ['idle', 'working']), ['idle', 'working']);
+  assert.deepEqual(activitySteps('working', ['waiting', 'working']), []);
+  assert.deepEqual(activitySteps('working', ['working', 'waiting']), ['waiting']);
+  // Opened at rest, a turn stopped while it waited, nothing new.
+  assert.deepEqual(activitySteps(undefined, ['idle']), ['idle']);
+  assert.deepEqual(activitySteps('waiting', ['idle']), ['idle']);
+  assert.deepEqual(activitySteps('idle', ['idle']), []);
+  assert.deepEqual(activitySteps('idle', []), []);
 });

@@ -94,6 +94,7 @@ import {
 } from './mcp.ts';
 import type { NativeTerminal } from './native-terminal.ts';
 import {
+  activitySteps,
   focusIn,
   statusLineContext,
   terminalActivity,
@@ -1428,28 +1429,24 @@ export function createProxyServer(options: ServerOptions) {
       .then(async () => {
         const { hooks, offset } = terminalHooks(continued.hooksPath, continued.offset);
         continued.offset = offset;
-        let activity: TerminalActivity | undefined;
-        let worked = false;
+        const said: TerminalActivity[] = [];
         for (const hook of hooks) {
           if (typeof hook.session_id === 'string' && hook.session_id !== terminal.sessionId)
             continued.elsewhere = true;
           else if (!continued.record && typeof hook.transcript_path === 'string' && !ended)
             followRecord(terminal, hook.transcript_path);
-          activity = terminalActivity(hook) ?? activity;
-          worked ||= activity === 'working';
+          const activity = terminalActivity(hook);
+          if (activity) said.push(activity);
         }
-        if (told && !hooks.length) activity = told;
+        if (told && !hooks.length) said.push(told);
         const stopped = told === 'idle' && !hooks.length && continued.activity !== 'idle';
         if (ended || stopped || hooks.some((hook) => terminalActivity(hook) === 'idle')) {
           await importTerminal(terminal);
           terminalTurnEnded(terminal);
         }
-        if (ended || !activity || activity === continued.activity) return;
-        // A turn read whole at once still shows that it went on: its end is what the user is told of.
-        const steps: TerminalActivity[] =
-          activity === 'idle' && worked && continued.activity !== 'working'
-            ? ['working', 'idle']
-            : [activity];
+        if (ended) return;
+        const steps = activitySteps(continued.activity, said);
+        if (!steps.length) return;
         for (const step of steps) {
           continued.activity = step;
           record(terminal.sessionId, terminal.id, {

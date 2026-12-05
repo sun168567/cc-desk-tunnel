@@ -431,6 +431,27 @@ export function terminalHooks(hooksPath: string, offset = 0) {
   return { hooks, offset: next };
 }
 
+// What a terminal's CLI did, as the hooks read at once tell it in turn, from what it was doing before (`was`): each end
+// of a turn, after the turn went on, and what it does now. A turn read whole still shows that it went on, and the end
+// of one before another that was waiting starts is kept: these are what the user is told of. A wait that is over by
+// now is left out, as nobody is to answer it.
+export function activitySteps(was: TerminalActivity | undefined, said: TerminalActivity[]) {
+  const steps: TerminalActivity[] = [];
+  const go = (activity: TerminalActivity) => {
+    if (activity !== (steps.at(-1) ?? was)) steps.push(activity);
+  };
+  let worked = false;
+  said.forEach((activity, index) => {
+    worked ||= activity === 'working';
+    if (activity === 'idle') {
+      if (worked) go('working');
+      go('idle');
+      worked = false;
+    } else if (index === said.length - 1) go(activity);
+  });
+  return steps;
+}
+
 // Whether the window showing a terminal came to the front of the user (true) or left it (false), as the last focus
 // report in what it sent says; undefined when there is none. The CLI asks the window for them (`CSI ? 1004 h`).
 export function focusIn(data: string) {
