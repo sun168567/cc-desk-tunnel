@@ -695,6 +695,7 @@ test('sessionPrompt maps device MCP prefix to computer name only when MCPs are i
   });
   assert.equal(withoutMcp.includes('start with `'), false);
   assert.match(withoutMcp, /ccdt mcp/);
+  assert.match(withoutMcp, /for this service only, add --all-services/);
 
   const withMcp = sessionPrompt(
     'D:\\work\\demo',
@@ -707,4 +708,5 @@ test('sessionPrompt maps device MCP prefix to computer name only when MCPs are i
     withMcp.includes('`desktop-uud4btt-`') && withMcp.includes('this computer (DESKTOP-UUD4BTT)'),
     `Expected MCP prefix-to-computer mapping in prompt:\n${withMcp}`,
   );
+  assert.match(withMcp, /for this service only, add --all-services/);
 });

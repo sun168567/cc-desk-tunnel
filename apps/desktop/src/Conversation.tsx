@@ -211,6 +211,40 @@ function LeaveDialog({ url, open, close }: { url: string; open: () => void; clos
   );
 }
 
+// Asked once before a terminal open elsewhere is closed for the session to go on here: what it costs is said, the turn
+// under way there being cut short.
+function ContinueDialog({
+  holder,
+  working,
+  close,
+  confirm,
+}: {
+  holder?: string;
+  working: boolean;
+  close: () => void;
+  confirm: () => void;
+}) {
+  const t = useT();
+  return (
+    <Modal title={t('session:terminal.continueTitle')} onClose={close}>
+      <p>
+        {holder
+          ? t('session:terminal.continueClose', { holder })
+          : t('session:terminal.continueCloseAnywhere')}
+      </p>
+      {working && <p>{t('session:terminal.continueCut')}</p>}
+      <div className="dialog-actions">
+        <button type="button" className="button secondary" onClick={close}>
+          {t('common:cancel')}
+        </button>
+        <button type="button" className="button primary" onClick={confirm}>
+          {t('session:terminal.continue')}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
 // What may be done with the task a running call waits on, in the call's line or in the heading of its shut group.
 function TaskActions({
   tool,
@@ -846,6 +880,7 @@ export default function Conversation({
   stopTask,
   backgroundTask,
   stop,
+  continueHere,
   edit,
   findRequest,
   here,
@@ -875,6 +910,8 @@ export default function Conversation({
   // Sends the foreground task a call waits on to the background.
   backgroundTask: (toolId: string) => void;
   stop: () => void;
+  // Closes the terminal that holds the session, wherever it is open, for the session to go on here.
+  continueHere: () => void;
   replyApproval: (
     runId: string,
     approvalId: string,
@@ -941,6 +978,7 @@ export default function Conversation({
   const [linkCard, setLinkCard] = useState<LinkCard | null>(null);
   // The web address a plain click asks about.
   const [leaving, setLeaving] = useState<string | null>(null);
+  const [continuing, setContinuing] = useState(false);
   const resting = useRef<ReturnType<typeof setTimeout>>(undefined);
   const showLink = (element: Element, link: Link, note?: string) => {
     const box = element.getBoundingClientRect();
@@ -1471,13 +1509,26 @@ export default function Conversation({
             )}
             {/* A terminal holds the session: what it does is recorded here as each of its turns ends. */}
             {session.activeRun?.surface === 'terminal' && (
-              <div className="run-indicator" role="status">
+              <div className="run-indicator terminal-held" role="status">
                 <span
                   className={`running-dot${session.activeRun.activity === 'working' && connected ? ' breathing' : ''}`}
                 />
-                {t('session:terminal.follow', {
-                  state: terminalState(t, session.activeRun.activity),
-                })}
+                <span className="terminal-held-state">
+                  {session.activeRun.holder
+                    ? t('session:terminal.held', {
+                        holder: session.activeRun.holder,
+                        state: terminalState(t, session.activeRun.activity),
+                      })
+                    : terminalState(t, session.activeRun.activity)}
+                </span>
+                <button
+                  type="button"
+                  className="button"
+                  disabled={!connected || busy}
+                  onClick={() => setContinuing(true)}
+                >
+                  {t('session:terminal.continue')}
+                </button>
               </div>
             )}
             {session.activeRun &&
@@ -1526,6 +1577,17 @@ export default function Conversation({
         <Menu label={t('session:textMenu')} {...contextMenu} onClose={() => setContextMenu(null)} />
       )}
       {linkCard && !contextMenu && <LinkCardView card={linkCard} />}
+      {continuing && session?.activeRun?.surface === 'terminal' && (
+        <ContinueDialog
+          holder={session.activeRun.holder}
+          working={session.activeRun.activity !== 'idle'}
+          close={() => setContinuing(false)}
+          confirm={() => {
+            setContinuing(false);
+            continueHere();
+          }}
+        />
+      )}
       {leaving && (
         <LeaveDialog
           url={leaving}

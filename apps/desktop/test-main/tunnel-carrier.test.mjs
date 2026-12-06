@@ -313,166 +313,172 @@ test('a program ends at once after closing its carrier', () => {
   assert.ok(Date.now() - started < 5000, `ended after ${Date.now() - started} ms`);
 });
 
-test('an in-process receiver serves HTTP POST, keep-alive, SSE, half-close, and reset without listening on any port', async (t) => {
-  const f = await fixture(t);
-  let sseClosed = 0;
-  const server = http.createServer((req, res) => {
-    if (req.method === 'POST' && req.url === '/echo') {
-      const chunks = [];
-      req.on('data', (chunk) => chunks.push(chunk));
-      req.on('end', () => {
-        const body = Buffer.concat(chunks);
-        res.writeHead(200, {
-          'content-type': 'application/json',
-          'content-length': String(Buffer.byteLength(JSON.stringify({ size: body.length }))),
+// It hung once on a macOS runner until the job's ten minutes ran out, saying nothing of where: a minute tells it as a
+// failure of this test instead.
+test(
+  'an in-process receiver serves HTTP POST, keep-alive, SSE, half-close, and reset without listening on any port',
+  { timeout: 60_000 },
+  async (t) => {
+    const f = await fixture(t);
+    let sseClosed = 0;
+    const server = http.createServer((req, res) => {
+      if (req.method === 'POST' && req.url === '/echo') {
+        const chunks = [];
+        req.on('data', (chunk) => chunks.push(chunk));
+        req.on('end', () => {
+          const body = Buffer.concat(chunks);
+          res.writeHead(200, {
+            'content-type': 'application/json',
+            'content-length': String(Buffer.byteLength(JSON.stringify({ size: body.length }))),
+          });
+          res.end(JSON.stringify({ size: body.length }));
         });
-        res.end(JSON.stringify({ size: body.length }));
-      });
-      return;
-    }
-    if (req.method === 'GET' && req.url === '/sse') {
-      res.writeHead(200, {
-        'content-type': 'text/event-stream',
-        'cache-control': 'no-cache',
-      });
-      res.flushHeaders();
-      res.write('data: first\n\n');
-      let ticks = 0;
-      const interval = setInterval(() => {
-        ticks++;
-        if (!res.destroyed) res.write(`data: tick-${ticks}\n\n`);
-      }, 25);
-      res.once('close', () => {
-        clearInterval(interval);
-        sseClosed++;
-      });
-      return;
-    }
-    res.writeHead(404);
-    res.end();
-  });
-  // Keep half-closed requests open so a peer that ends its side right after sending still gets its response.
-  server.httpAllowHalfOpen = true;
-  t.after(() => server.close());
-
-  const listenCountBefore = process
-    ._getActiveHandles()
-    .filter((handle) => handle?.constructor?.name === 'TCP' && handle.listening).length;
-
-  // Wrap the Http2Stream in a plain Duplex writing single Buffers to avoid Node 24's
-  // `Http2Stream._writev` mixed-encoding corruption under `http.ServerResponse` cork/uncork.
-  const wrapForHttp = (stream) => {
-    const proxy = new Duplex({
-      read() {
-        stream.resume();
-      },
-      write(chunk, encoding, callback) {
-        if (stream.destroyed || stream.closed) return callback(new Error('closed'));
-        const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, encoding);
-        if (buf.length === 0) return callback();
-        if (stream.write(buf)) callback();
-        else stream.once('drain', callback);
-      },
-      final(callback) {
-        if (!stream.destroyed && !stream.closed) stream.end(callback);
-        else callback();
-      },
-      destroy(error, callback) {
-        if (!stream.destroyed) stream.destroy(error ?? undefined);
-        callback(error);
-      },
+        return;
+      }
+      if (req.method === 'GET' && req.url === '/sse') {
+        res.writeHead(200, {
+          'content-type': 'text/event-stream',
+          'cache-control': 'no-cache',
+        });
+        res.flushHeaders();
+        res.write('data: first\n\n');
+        let ticks = 0;
+        const interval = setInterval(() => {
+          ticks++;
+          if (!res.destroyed) res.write(`data: tick-${ticks}\n\n`);
+        }, 25);
+        res.once('close', () => {
+          clearInterval(interval);
+          sseClosed++;
+        });
+        return;
+      }
+      res.writeHead(404);
+      res.end();
     });
-    stream.on('data', (chunk) => {
-      if (!proxy.push(chunk)) stream.pause();
-    });
-    stream.on('end', () => !proxy.destroyed && proxy.push(null));
-    stream.on('error', (error) => !proxy.destroyed && proxy.destroy(error));
-    stream.on('close', () => !proxy.destroyed && proxy.destroy());
-    return proxy;
-  };
+    // Keep half-closed requests open so a peer that ends its side right after sending still gets its response.
+    server.httpAllowHalfOpen = true;
+    t.after(() => server.close());
 
-  const reach = (authority) => {
-    if (authority === 'inproc.invalid:1')
-      return { accept: (stream) => server.emit('connection', wrapForHttp(stream)) };
-    if (authority === 'sync-fail.invalid:1')
-      return {
-        accept() {
-          throw new Error('sync boom');
+    const listenCountBefore = process
+      ._getActiveHandles()
+      .filter((handle) => handle?.constructor?.name === 'TCP' && handle.listening).length;
+
+    // Wrap the Http2Stream in a plain Duplex writing single Buffers to avoid Node 24's
+    // `Http2Stream._writev` mixed-encoding corruption under `http.ServerResponse` cork/uncork.
+    const wrapForHttp = (stream) => {
+      const proxy = new Duplex({
+        read() {
+          stream.resume();
         },
-      };
-    if (authority === 'async-fail.invalid:1')
-      return {
-        accept() {
-          return Promise.reject(new Error('async boom'));
+        write(chunk, encoding, callback) {
+          if (stream.destroyed || stream.closed) return callback(new Error('closed'));
+          const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, encoding);
+          if (buf.length === 0) return callback();
+          if (stream.write(buf)) callback();
+          else stream.once('drain', callback);
         },
-      };
-    return undefined;
-  };
+        final(callback) {
+          if (!stream.destroyed && !stream.closed) stream.end(callback);
+          else callback();
+        },
+        destroy(error, callback) {
+          if (!stream.destroyed) stream.destroy(error ?? undefined);
+          callback(error);
+        },
+      });
+      stream.on('data', (chunk) => {
+        if (!proxy.push(chunk)) stream.pause();
+      });
+      stream.on('end', () => !proxy.destroyed && proxy.push(null));
+      stream.on('error', (error) => !proxy.destroyed && proxy.destroy(error));
+      stream.on('close', () => !proxy.destroyed && proxy.destroy());
+      return proxy;
+    };
 
-  const carrier = openCarrier(offer, reach, f.dial, () => assert.fail('no failure'));
-  t.after(() => carrier.close());
-  await f.until(() => f.arrivals[0]?.session, 'carrier ready');
+    const reach = (authority) => {
+      if (authority === 'inproc.invalid:1')
+        return { accept: (stream) => server.emit('connection', wrapForHttp(stream)) };
+      if (authority === 'sync-fail.invalid:1')
+        return {
+          accept() {
+            throw new Error('sync boom');
+          },
+        };
+      if (authority === 'async-fail.invalid:1')
+        return {
+          accept() {
+            return Promise.reject(new Error('async boom'));
+          },
+        };
+      return undefined;
+    };
 
-  // Verify the in-process HTTP server opened zero listening ports.
-  assert.equal(server.listening, false);
-  assert.equal(server.address(), null);
-  const listenCountAfter = process
-    ._getActiveHandles()
-    .filter((handle) => handle?.constructor?.name === 'TCP' && handle.listening).length;
-  assert.equal(listenCountAfter, listenCountBefore);
+    const carrier = openCarrier(offer, reach, f.dial, () => assert.fail('no failure'));
+    t.after(() => carrier.close());
+    await f.until(() => f.arrivals[0]?.session, 'carrier ready');
 
-  // 1) POST + keep-alive second large POST on the same CONNECT stream.
-  const conn = await f.stream(f.arrivals[0], 'inproc.invalid:1');
-  assert.equal(conn.status, 200);
-  const readHttp = f.read(conn.stream);
-  conn.stream.write('POST /echo HTTP/1.1\r\nHost: mcp.local\r\nContent-Length: 5\r\n\r\nhello');
-  await f.until(() => readHttp().includes('{"size":5}'), 'first keep-alive POST');
-  const big = 'A'.repeat(128 * 1024);
-  conn.stream.write(
-    `POST /echo HTTP/1.1\r\nHost: mcp.local\r\nContent-Length: ${big.length}\r\nConnection: close\r\n\r\n`,
-  );
-  conn.stream.write(big);
-  await f.until(() => readHttp().includes(`{"size":${big.length}}`), 'second keep-alive POST');
-  conn.stream.end();
-  await closed(conn.stream);
-  await f.until(() => carrier.size === 0, 'POST stream cleaned up');
+    // Verify the in-process HTTP server opened zero listening ports.
+    assert.equal(server.listening, false);
+    assert.equal(server.address(), null);
+    const listenCountAfter = process
+      ._getActiveHandles()
+      .filter((handle) => handle?.constructor?.name === 'TCP' && handle.listening).length;
+    assert.equal(listenCountAfter, listenCountBefore);
 
-  // 2) Client half-close right after sending request still receives full response and closes cleanly.
-  const half = await f.stream(f.arrivals[0], 'inproc.invalid:1');
-  assert.equal(half.status, 200);
-  const readHalf = f.read(half.stream);
-  half.stream.end(
-    'POST /echo HTTP/1.1\r\nHost: mcp.local\r\nContent-Length: 4\r\nConnection: close\r\n\r\nhalf',
-  );
-  await closed(half.stream);
-  assert.match(readHalf(), /\{"size":4\}/);
-  assert.equal(half.stream.rstCode, http2.constants.NGHTTP2_NO_ERROR);
+    // 1) POST + keep-alive second large POST on the same CONNECT stream.
+    const conn = await f.stream(f.arrivals[0], 'inproc.invalid:1');
+    assert.equal(conn.status, 200);
+    const readHttp = f.read(conn.stream);
+    conn.stream.write('POST /echo HTTP/1.1\r\nHost: mcp.local\r\nContent-Length: 5\r\n\r\nhello');
+    await f.until(() => readHttp().includes('{"size":5}'), 'first keep-alive POST');
+    const big = 'A'.repeat(128 * 1024);
+    conn.stream.write(
+      `POST /echo HTTP/1.1\r\nHost: mcp.local\r\nContent-Length: ${big.length}\r\nConnection: close\r\n\r\n`,
+    );
+    conn.stream.write(big);
+    await f.until(() => readHttp().includes(`{"size":${big.length}}`), 'second keep-alive POST');
+    conn.stream.end();
+    await closed(conn.stream);
+    await f.until(() => carrier.size === 0, 'POST stream cleaned up');
 
-  // 3) SSE long-lived stream + peer RST_STREAM cancellation notifies server immediately.
-  const sse = await f.stream(f.arrivals[0], 'inproc.invalid:1');
-  assert.equal(sse.status, 200);
-  const readSse = f.read(sse.stream);
-  sse.stream.write('GET /sse HTTP/1.1\r\nHost: mcp.local\r\n\r\n');
-  await f.until(() => readSse().includes('data: tick-1\n\n'), 'SSE event stream');
-  assert.equal(carrier.size, 1);
-  sse.stream.destroy(new Error('cancel'));
-  await f.until(() => sseClosed === 1 && carrier.size === 0, 'SSE closed on reset');
+    // 2) Client half-close right after sending request still receives full response and closes cleanly.
+    const half = await f.stream(f.arrivals[0], 'inproc.invalid:1');
+    assert.equal(half.status, 200);
+    const readHalf = f.read(half.stream);
+    half.stream.end(
+      'POST /echo HTTP/1.1\r\nHost: mcp.local\r\nContent-Length: 4\r\nConnection: close\r\n\r\nhalf',
+    );
+    await closed(half.stream);
+    assert.match(readHalf(), /\{"size":4\}/);
+    assert.equal(half.stream.rstCode, http2.constants.NGHTTP2_NO_ERROR);
 
-  // 4) Sync throw or async rejection from accept() resets the stream and leaves carrier healthy.
-  for (const bad of ['sync-fail.invalid:1', 'async-fail.invalid:1']) {
-    const failed = await f.stream(f.arrivals[0], bad);
-    assert.equal(failed.status, 200);
-    await closed(failed.stream);
-    assert.notEqual(failed.stream.rstCode, http2.constants.NGHTTP2_NO_ERROR);
-  }
-  await f.until(() => carrier.size === 0, 'failed streams cleaned up');
+    // 3) SSE long-lived stream + peer RST_STREAM cancellation notifies server immediately.
+    const sse = await f.stream(f.arrivals[0], 'inproc.invalid:1');
+    assert.equal(sse.status, 200);
+    const readSse = f.read(sse.stream);
+    sse.stream.write('GET /sse HTTP/1.1\r\nHost: mcp.local\r\n\r\n');
+    await f.until(() => readSse().includes('data: tick-1\n\n'), 'SSE event stream');
+    assert.equal(carrier.size, 1);
+    sse.stream.destroy(new Error('cancel'));
+    await f.until(() => sseClosed === 1 && carrier.size === 0, 'SSE closed on reset');
 
-  // 5) Closing the carrier terminates active in-process streams cleanly.
-  const active = await f.stream(f.arrivals[0], 'inproc.invalid:1');
-  const readActive = f.read(active.stream);
-  active.stream.write('GET /sse HTTP/1.1\r\nHost: mcp.local\r\n\r\n');
-  await f.until(() => readActive().includes('data: first\n\n'), 'second SSE active');
-  assert.equal(carrier.size, 1);
-  carrier.close();
-  await f.until(() => sseClosed === 2 && carrier.size === 0, 'SSE closed on carrier close');
-});
+    // 4) Sync throw or async rejection from accept() resets the stream and leaves carrier healthy.
+    for (const bad of ['sync-fail.invalid:1', 'async-fail.invalid:1']) {
+      const failed = await f.stream(f.arrivals[0], bad);
+      assert.equal(failed.status, 200);
+      await closed(failed.stream);
+      assert.notEqual(failed.stream.rstCode, http2.constants.NGHTTP2_NO_ERROR);
+    }
+    await f.until(() => carrier.size === 0, 'failed streams cleaned up');
+
+    // 5) Closing the carrier terminates active in-process streams cleanly.
+    const active = await f.stream(f.arrivals[0], 'inproc.invalid:1');
+    const readActive = f.read(active.stream);
+    active.stream.write('GET /sse HTTP/1.1\r\nHost: mcp.local\r\n\r\n');
+    await f.until(() => readActive().includes('data: first\n\n'), 'second SSE active');
+    assert.equal(carrier.size, 1);
+    carrier.close();
+    await f.until(() => sseClosed === 2 && carrier.size === 0, 'SSE closed on carrier close');
+  },
+);

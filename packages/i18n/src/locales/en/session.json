@@ -3,7 +3,12 @@
     "working": "Terminal running",
     "waiting": "Terminal waiting for you",
     "open": "Terminal open",
-    "follow": "{{state}} · progress shows here as it goes; once the terminal is closed, carry on here"
+    "held": "{{holder}} · {{state}}",
+    "continue": "Continue here",
+    "continueTitle": "Continue here?",
+    "continueClose": "The terminal on {{holder}} will close.",
+    "continueCloseAnywhere": "The terminal will close.",
+    "continueCut": "The turn under way will be cut short."
   },
   "run": {
     "quiet": "Still running · no new output for {{n}} min",
@@ -282,7 +287,8 @@
     "project": "The session’s project",
     "plain": "Plain session",
     "branch": "The project’s current git branch",
-    "inTerminal": "The session is open in a terminal; once the terminal is closed, carry on here",
+    "toTerminal": "Send to the terminal",
+    "terminalWaiting": "The terminal is waiting for a choice",
     "placeholder": "Ask anything…",
     "addFiles": "Add files: put their paths in the message",
     "stop": "Stop",

@@ -129,9 +129,10 @@ test('every heading has an id of its own, and every block its text in the form i
     }
 });
 
-// What every language keeps as it is: where links go, the shortcuts it shows and the names it fills in.
+// What every language keeps as it is: where links go, the shortcuts it shows and the names it fills in
+// (`{device}` / `{here}`, not config env-var templates like `${NAME}` or `${名字}`).
 const marks = (text) =>
-  [...text.matchAll(/\]\(([^)]+)\)|\[\[\w+\]\]|\{\w+\}|\{\{\w+\}\}/g)]
+  [...text.matchAll(/\]\(([^)]+)\)|\[\[\w+\]\]|(?<!\$)\{\w+\}|\{\{\w+\}\}/g)]
     .map(([mark, target]) => target ?? mark)
     .sort();
 test('every language keeps the help’s links, shortcuts and names', () => {

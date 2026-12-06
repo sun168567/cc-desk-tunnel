@@ -195,6 +195,18 @@ export function terminalEvents(
   transcript.settle();
 }
 
+// Whether what the CLI recorded ends a turn: an answer that asks for no tool, or the note it writes for a turn the user
+// interrupted.
+export function endsTurn(entry: SessionMessage) {
+  const message = entry.message as { stop_reason?: unknown; content?: unknown } | undefined;
+  if (entry.type === 'assistant')
+    return typeof message?.stop_reason === 'string' && message.stop_reason !== 'tool_use';
+  return (
+    entry.type === 'user' &&
+    JSON.stringify(message?.content ?? '').includes('[Request interrupted by user')
+  );
+}
+
 // What the CLI appended to its record of the session since `offset`, up to the last whole line, and where the next
 // read starts: the prompts and answers of the main conversation, as `getSessionMessages` gives them. A turn shows as
 // it goes, part by part, without reading the whole record anew each time; what the record holds is read whole again
@@ -340,8 +352,8 @@ const HOOKED = [
 // settings these take the place of, is still run on the same input and shows as before.
 // The CLI compacts a conversation left idle by itself while its terminal is open (CLI 2.1.299 and later): at nine
 // tenths of the hour its prompt cache lasts, when the context holds CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS or more, never
-// under 100,000. `idle`, the service's own setting, decides whether it does and from what size; the service compacts a
-// session only when no terminal holds it (see `compactIdle`), so the two never compact the same idle time.
+// under 100,000. `idle`, the service's own setting, decides whether it does and from what size; what it leaves, the
+// service compacts in the terminal later in the hour (see `compactTerminal`), once a compaction would not repeat it.
 export function terminalSettings(
   path: string,
   hooksPath: string,
@@ -429,6 +441,34 @@ export function terminalHooks(hooksPath: string, offset = 0) {
     }
   });
   return { hooks, offset: next };
+}
+
+// What a terminal's CLI did, as the hooks read at once tell it in turn, from what it was doing before (`was`): each end
+// of a turn, after the turn went on, and what it does now. A turn read whole still shows that it went on, and the end
+// of one before another that was waiting starts is kept: these are what the user is told of. A wait that is over by
+// now is left out, as nobody is to answer it.
+export function activitySteps(was: TerminalActivity | undefined, said: TerminalActivity[]) {
+  const steps: TerminalActivity[] = [];
+  const go = (activity: TerminalActivity) => {
+    if (activity !== (steps.at(-1) ?? was)) steps.push(activity);
+  };
+  let worked = false;
+  said.forEach((activity, index) => {
+    worked ||= activity === 'working';
+    if (activity === 'idle') {
+      if (worked) go('working');
+      go('idle');
+      worked = false;
+    } else if (index === said.length - 1) go(activity);
+  });
+  return steps;
+}
+
+// Whether the window showing a terminal came to the front of the user (true) or left it (false), as the last focus
+// report in what it sent says; undefined when there is none. The CLI asks the window for them (`CSI ? 1004 h`).
+export function focusIn(data: string) {
+  const at = Math.max(data.lastIndexOf('\x1b[I'), data.lastIndexOf('\x1b[O'));
+  return at < 0 ? undefined : data[at + 2] === 'I';
 }
 
 // What a hook says the CLI is doing: working on a prompt, waiting for the user to allow a tool or answer it, or done

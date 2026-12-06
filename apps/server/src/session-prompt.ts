@@ -23,8 +23,8 @@ export function sessionPrompt(
     ? `this computer (${mcp.deviceName.trim()})`
     : 'this computer';
   const mcpLine = mcp
-    ? `- use local MCP servers on this computer: MCP servers whose names start with \`${mcp.deviceKey}-\` come from ${mcpComputer}; you can add or manage them there with ccdt mcp (for example ccdt mcp add);`
-    : "- use local MCP servers configured on this session's computer: they are attached automatically, and you can add or manage them for the user on that computer with ccdt mcp (for example ccdt mcp add);";
+    ? `- use local MCP servers on this computer: MCP servers whose names start with \`${mcp.deviceKey}-\` come from ${mcpComputer}; you can add or manage them there with ccdt mcp (for example ccdt mcp add; entries added with ccdt mcp are for this service only, add --all-services for all of the user's services);`
+    : "- use local MCP servers configured on this session's computer: they are attached automatically, and you can add or manage them for the user on that computer with ccdt mcp (for example ccdt mcp add; entries added with ccdt mcp are for this service only, add --all-services for all of the user's services);";
   return [
     '# CC Desk Tunnel',
     "This session runs in CC Desk Tunnel, which links the user's computers and every way they reach Claude through one service on this Linux server. The service keeps the sessions, their memory and the Claude account. The user's computers connect to it, and so do the desktop client, a browser or phone, ccdt in a terminal, and other agents through ccdt. A session is the same from all of them: the user may follow and steer it from any one, not necessarily the computer you work on, and from it you can work on any of their computers that are online.",

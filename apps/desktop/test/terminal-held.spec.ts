@@ -12,7 +12,7 @@ mkdirSync(folder, { recursive: true });
 const shot = (page: Page, name: string) =>
   page.screenshot({ path: resolve(folder, `${name}.png`) });
 
-test('a session a terminal of ccdt holds says what the terminal does, and takes no message here', async ({
+test('a session a terminal of ccdt holds says where and what the terminal does, and goes on here once asked', async ({
   page,
 }) => {
   const connectionId = randomUUID();
@@ -29,7 +29,14 @@ test('a session a terminal of ccdt holds says what the terminal does, and takes 
     createdAt: now,
     updatedAt: now,
     activeRun: activity
-      ? { id: runId, status: 'running', connectionId, surface: 'terminal', activity }
+      ? {
+          id: runId,
+          status: 'running',
+          connectionId,
+          surface: 'terminal',
+          activity,
+          holder: '办公室电脑',
+        }
       : null,
   });
   const session = { id: randomUUID() } as Session;
@@ -63,6 +70,8 @@ test('a session a terminal of ccdt holds says what the terminal does, and takes 
     },
   ];
   let send: (value: unknown) => void = () => {};
+  let closed: unknown;
+  const typed: unknown[] = [];
   await page.routeWebSocket('ws://127.0.0.1:18898/ws', (route) => {
     send = (value) => route.send(JSON.stringify(value));
     route.onMessage((raw) => {
@@ -90,6 +99,12 @@ test('a session a terminal of ccdt holds says what the terminal does, and takes 
           hasEarlier: false,
           events,
         });
+      // Closed, the terminal's turns are recorded before the answer: the session is free by then.
+      if (message.type === 'terminal.send') typed.push(message);
+      if (message.type === 'terminal.close') {
+        closed = message;
+        send({ type: 'session.updated', session: held() });
+      }
       send({ type: 'response', requestId: message.requestId, ok: true });
     });
   });
@@ -104,26 +119,87 @@ test('a session a terminal of ccdt holds says what the terminal does, and takes 
   const status = page.locator('.transcript > .run-indicator');
   const input = page.getByLabel('消息', { exact: true });
 
-  // The terminal's turns show here as its CLI writes them; the message box waits for the terminal to close.
+  // The terminal's turns show here as its CLI writes them, with the computer it is open on; a message written here
+  // goes to the terminal.
   await expect(page.locator('.transcript')).toContainText('终端里答的');
-  await expect(status).toContainText('终端运行中');
+  await expect(status).toContainText('办公室电脑 · 终端运行中');
   await expect(status.locator('.running-dot')).toHaveClass(/breathing/);
   await expect(row).toContainText('终端运行中');
-  await expect(input).toBeDisabled();
-  await expect(input).toHaveAttribute('placeholder', /关闭终端后/);
+  await expect(input).toBeEnabled();
+  await expect(input).toHaveAttribute('placeholder', '发到终端');
   await expect(page.getByRole('button', { name: '停止运行' })).toHaveCount(0);
   await shot(page, '01-终端运行中');
+  await input.fill('这里写的，发到终端');
+  await shot(page, '01b-发到终端');
+  await input.press('Enter');
+  await expect(input).toHaveValue('');
+  expect(typed).toMatchObject([
+    { type: 'terminal.send', sessionId: session.id, terminalId: runId, text: '这里写的，发到终端' },
+  ]);
 
   send({ type: 'session.updated', session: held('waiting') });
   await expect(status).toContainText('终端等你确认');
   await expect(row).toContainText('终端等你确认');
   await expect(status.locator('.running-dot')).not.toHaveClass(/breathing/);
+  // Waiting on a choice there, it takes nothing from here: a message would answer it.
+  await expect(input).toBeDisabled();
+  await expect(input).toHaveAttribute('placeholder', '终端在等确认');
   send({ type: 'session.updated', session: held('idle') });
   await expect(row).toContainText('终端打开中');
   await shot(page, '02-终端打开中');
 
-  // Closed, the session is this window's again.
-  send({ type: 'session.updated', session: held() });
+  // What the service alone sees of the terminal is noted while the window is out of sight.
+  await page.evaluate(() => {
+    document.hasFocus = () => false;
+  });
+  const bell = page.getByRole('button', { name: /^通知/ });
+  send({ type: 'session.notice', sessionId: session.id, kind: 'done' });
+  send({ type: 'session.notice', sessionId: session.id, kind: 'waiting' });
+  await expect(bell).toHaveAccessibleName('通知（2 条未读）');
+  await bell.click();
+  const notices = page.getByRole('dialog', { name: '通知' });
+  await expect(notices.locator('.notice strong')).toHaveText(['终端等你确认', '任务完成']);
+  await expect(notices.locator('.notice').first()).toContainText('终端里的会话');
+  await shot(page, '06-终端通知');
+  await page.keyboard.press('Escape');
+  await expect(notices).toHaveCount(0);
+  await page.evaluate(() => {
+    document.hasFocus = () => true;
+    window.dispatchEvent(new Event('focus'));
+  });
+
+  // Asked once; at rest, closing the terminal cuts nothing short.
+  const go = status.getByRole('button', { name: '接着聊' });
+  const dialog = page.getByRole('dialog');
+  await go.click();
+  await expect(dialog).toContainText('在这里接着聊？');
+  await expect(dialog).toContainText('“办公室电脑”上的终端将关闭。');
+  await expect(dialog).not.toContainText('中断');
+  await shot(page, '03-确认-空闲');
+  await dialog.getByRole('button', { name: '取消' }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(closed).toBeUndefined();
+
+  // At work, it says the turn is cut short; once it is closed, the session is this window's again.
+  send({ type: 'session.updated', session: held('working') });
+  await expect(status).toContainText('终端运行中');
+  await go.click();
+  await expect(dialog).toContainText('当前这一轮会中断。');
+  await shot(page, '04-确认-运行中');
+  await dialog.getByRole('button', { name: '接着聊' }).click();
   await expect(status).toHaveCount(0);
   await expect(input).toBeEnabled();
+  expect(closed).toMatchObject({
+    type: 'terminal.close',
+    sessionId: session.id,
+    terminalId: runId,
+  });
+
+  // On a phone the button stays beside what the terminal does, or under it.
+  send({ type: 'session.updated', session: held('working') });
+  await page.setViewportSize({ width: 390, height: 844 });
+  // The list is laid away on a narrow window.
+  await expect(row).toBeHidden();
+  await expect(status.getByRole('button', { name: '接着聊' })).toBeInViewport();
+  await shot(page, '05-窄屏');
 });

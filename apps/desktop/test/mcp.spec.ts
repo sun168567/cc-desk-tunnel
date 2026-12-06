@@ -272,12 +272,51 @@ test('desktop MCP settings: add stdio/URL/JSON, live status, toggle, remove, and
     // No placeholder for importing from other tools.
     await expect(region.getByText(/导入其他|从其他工具|Cursor|Claude Desktop/)).toHaveCount(0);
 
-    // 1. Add stdio server with secret env var.
+    // 1. Add dialog defaults to Paste JSON with 4 transport tabs, format-only hints, and "?" -> #kinds.
     await page.getByRole('button', { name: '添加 MCP', exact: true }).click();
     const dialog = page.getByRole('dialog');
-    await dialog.getByLabel(/^名称/).fill('playwright');
-    await dialog.getByLabel('命令', { exact: true }).fill('npx');
-    await dialog.getByLabel('参数（可选）', { exact: true }).fill('-y @playwright/mcp@latest');
+    const tabs = dialog.getByRole('tab');
+    await expect(tabs).toHaveText(['粘贴 JSON', 'stdio', 'Streamable HTTP', 'SSE']);
+    await expect(dialog.getByRole('tab', { name: '粘贴 JSON', exact: true })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await expect(dialog.getByLabel('JSON 配置', { exact: false })).toHaveAttribute(
+      'placeholder',
+      '{ "mcpServers": { … } }',
+    );
+    await dialog.getByRole('button', { name: '说明', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.locator('.help-article-head h1')).toHaveText('电脑上的 MCP');
+    await expect(page.locator('#help-kinds')).toHaveText('添加时选哪种');
+    await expect(page.locator('#help-kinds')).toBeInViewport();
+    await expect(page.locator('#help-where')).toHaveText('两种放法');
+    await page.getByRole('button', { name: '打开 MCP 设置', exact: true }).click();
+    await expect(region.getByRole('heading', { name: 'MCP（这台电脑）', level: 1 })).toBeVisible();
+
+    // 2. Add stdio server with single launch command, auto-filled name, collapsed More options, and secret env var.
+    await page.getByRole('button', { name: '添加 MCP', exact: true }).click();
+    await dialog.getByRole('tab', { name: 'stdio', exact: true }).click();
+    // Name rule is hidden until invalid input; working directory is collapsed inside "More options".
+    await expect(dialog.getByText(/不含 __/)).toHaveCount(0);
+    await expect(dialog.getByLabel('工作目录（可选）', { exact: true })).not.toBeVisible();
+    await dialog.locator('.mcp-more > summary').click();
+    await expect(dialog.getByLabel('工作目录（可选）', { exact: true })).toBeVisible();
+    await expect(dialog.getByLabel('环境变量（可选）', { exact: false })).toHaveAttribute(
+      'placeholder',
+      'KEY=VALUE',
+    );
+    await dialog.getByLabel('启动命令', { exact: true }).fill('npx -y @playwright/mcp@latest');
+    await expect(dialog.getByLabel('名称', { exact: true })).toHaveValue('playwright');
+    // User edits to the name are preserved on subsequent command edits.
+    await dialog.getByLabel('名称', { exact: true }).fill('pw-custom');
+    await dialog
+      .getByLabel('启动命令', { exact: true })
+      .fill('npx -y @playwright/mcp@latest --headless');
+    await expect(dialog.getByLabel('名称', { exact: true })).toHaveValue('pw-custom');
+    await dialog.getByLabel('名称', { exact: true }).fill('');
+    await dialog.getByLabel('启动命令', { exact: true }).fill('npx -y @playwright/mcp@latest');
+    await expect(dialog.getByLabel('名称', { exact: true })).toHaveValue('playwright');
     await dialog
       .getByLabel('环境变量（可选）', { exact: false })
       .fill('API_KEY=ultra-secret-env-999');
@@ -299,14 +338,21 @@ test('desktop MCP settings: add stdio/URL/JSON, live status, toggle, remove, and
       '已连接 · 6 个工具',
     );
 
-    // 2. Add SSE URL server with credentials, query secret, and header secret.
+    // 3. Streamable HTTP and SSE have separate tabs with URL auto-fill and format-only header hints.
     await page.getByRole('button', { name: '添加 MCP', exact: true }).click();
-    await dialog.getByRole('tab', { name: '网址', exact: true }).click();
-    await dialog.getByLabel(/^名称/).fill('figma');
-    await dialog.getByRole('radio', { name: 'SSE', exact: true }).click();
+    await dialog.getByRole('tab', { name: 'Streamable HTTP', exact: true }).click();
+    await expect(dialog.getByRole('radiogroup')).toHaveCount(0);
+    await dialog.getByLabel('地址', { exact: true }).fill('https://mcp.linear.app/mcp');
+    await expect(dialog.getByLabel('名称', { exact: true })).toHaveValue('linear');
+    await dialog.getByRole('tab', { name: 'SSE', exact: true }).click();
+    await expect(dialog.getByLabel('请求头（可选）', { exact: false })).toHaveAttribute(
+      'placeholder',
+      '名称: 值',
+    );
     await dialog
       .getByLabel('地址', { exact: true })
       .fill('https://admin:url-secret-888@figma.local/sse?token=query-secret-777');
+    await expect(dialog.getByLabel('名称', { exact: true })).toHaveValue('figma');
     await dialog
       .getByLabel('请求头（可选）', { exact: false })
       .fill('Authorization: Bearer header-secret-666');
@@ -322,9 +368,8 @@ test('desktop MCP settings: add stdio/URL/JSON, live status, toggle, remove, and
     // Not yet reported in server `devices[].mcps` -> Claude name is omitted.
     await expect(figmaRow).not.toContainText('在 Claude 里：');
 
-    // 3. Paste JSON with live preview (valid entry + skipped invalid name) and secret header.
+    // 4. Paste JSON (default tab) with live preview (valid entry + skipped invalid name) and secret header.
     await page.getByRole('button', { name: '添加 MCP', exact: true }).click();
-    await dialog.getByRole('tab', { name: '粘贴 JSON', exact: true }).click();
     await dialog.getByLabel('JSON 配置', { exact: false }).fill(
       JSON.stringify({
         mcpServers: {
@@ -338,6 +383,7 @@ test('desktop MCP settings: add stdio/URL/JSON, live status, toggle, remove, and
       }),
     );
     await expect(dialog.locator('.mcp-preview')).toContainText('docs');
+    await expect(dialog.locator('.mcp-preview')).toContainText('Streamable HTTP');
     await expect(dialog.locator('.mcp-preview')).toContainText('请求头：X-Api-Key');
     await expect(dialog.locator('.mcp-preview')).toContainText('bad__name: 名称无效');
     await expect(dialog.locator('.mcp-preview')).not.toContainText('json-secret-555');
@@ -346,6 +392,7 @@ test('desktop MCP settings: add stdio/URL/JSON, live status, toggle, remove, and
     await expect(dialog).toHaveCount(0);
     const docsRow = page.locator('.mcp-row', { hasText: 'docs' });
     await expect(docsRow).toBeVisible();
+    await expect(docsRow).toContainText('Streamable HTTP');
     await expect(docsRow).toContainText('连接中');
 
     // Verify zero secrets exist anywhere in the rendered page DOM, while disk holds real secrets.
@@ -396,12 +443,18 @@ test('desktop MCP settings: add stdio/URL/JSON, live status, toggle, remove, and
     await expect(page.locator('.mcp-row', { hasText: 'figma' })).toHaveCount(0);
     expect(JSON.parse(readFileSync(fixture.configFile, 'utf8')).mcpServers.figma).toBeUndefined();
 
-    // 6. Reject invalid server name with `__`.
+    // 7. Reject invalid server name with `__` and show the naming rule only when invalid.
     await page.getByRole('button', { name: '添加 MCP', exact: true }).click();
-    await dialog.getByLabel(/^名称/).fill('bad__server');
-    await dialog.getByLabel('命令', { exact: true }).fill('node');
-    await dialog.getByRole('button', { name: '添加', exact: true }).click();
+    await dialog.getByRole('tab', { name: 'stdio', exact: true }).click();
+    await expect(dialog.getByRole('alert')).toHaveCount(0);
+    await dialog.getByLabel('启动命令', { exact: true }).fill('node server.js');
+    await dialog.getByLabel('名称', { exact: true }).fill('bad__server');
     await expect(dialog.getByRole('alert')).toContainText('不含 __');
+    await dialog.getByRole('button', { name: '添加', exact: true }).click();
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('alert')).toContainText('不含 __');
+    await dialog.getByLabel('名称', { exact: true }).fill('good-server');
+    await expect(dialog.getByRole('alert')).toHaveCount(0);
     await dialog.getByRole('button', { name: '取消', exact: true }).click();
 
     // 7. Page "?" opens the dedicated `mcp` help article with its figure and jumps back to settings.
@@ -519,13 +572,16 @@ test('browser and mobile show read-only per-computer MCP status from devices[].m
   ).toBeVisible();
 
   await expect(region.getByRole('heading', { name: '书房电脑', level: 2 })).toBeVisible();
+  await expect(region.locator('.mcp-row', { hasText: 'playwright' })).toContainText('stdio');
   await expect(region.locator('.mcp-row', { hasText: 'playwright' })).toContainText(
     '在 Claude 里：pc-111111-playwright',
   );
   await expect(region.locator('.mcp-row', { hasText: 'playwright' })).toContainText(
     '已连接 · 8 个工具',
   );
+  await expect(region.locator('.mcp-row', { hasText: 'figma' })).toContainText('Streamable HTTP');
   await expect(region.locator('.mcp-row', { hasText: 'figma' })).toContainText('连接中');
+  await expect(region.locator('.mcp-row', { hasText: 'broken' })).toContainText('SSE');
   await expect(region.locator('.mcp-row', { hasText: 'broken' })).toContainText('连接失败');
   await expect(region.locator('.mcp-row', { hasText: 'broken' })).toContainText(
     'connect ECONNREFUSED 127.0.0.1:9999',

@@ -29,6 +29,7 @@
     "otherNotReady": "设备“{{name}}”的执行通道尚未就绪，请稍候再试。"
   },
   "capacity_other": "服务端同时最多进行 {{count}} 个运行或终端（按服务器内存估算，可用 PROXY_MAX_RUNS 调整）。请等其他任务结束后再试。",
+  "memory": "服务器可用内存只剩 {{free}} MB，不够再开一个 Claude Code。请等其他任务结束后再试。",
   "simulation": {
     "noAccount": "离线模拟没有原生账号。",
     "noAccountState": "离线模拟没有原生账号状态。",
@@ -59,7 +60,8 @@
   },
   "terminal": {
     "ended": "终端已结束。",
-    "notOwner": "终端属于另一连接。",
+    "waiting": "终端在等确认，先在终端里处理。",
+    "unready": "终端没停在空的输入框（开着菜单，或已有输入），没有发出。",
     "endedOrNotOwner": "终端已结束或属于另一连接。",
     "busy": "请先结束这个会话的运行或会话管理，再打开终端。",
     "startFailed": "终端启动失败，请检查 Linux PTY 组件与 CLI。"
@@ -72,7 +74,7 @@
     "moveRunActive": "请先结束当前运行再把会话移到另一台电脑。",
     "compactNoContext": "先建立原生会话再压缩上下文。",
     "updating": "会话正在更新，请稍后重试。",
-    "inCcdt": "这个会话在 ccdt 里开着，请先退出终端再操作它。",
+    "inCcdt": "这个会话开在 ccdt 终端里：先接过来或关闭终端，再做这项操作。",
     "notFound": "会话不存在。",
     "deleteRunActive": "请先停止运行再删除会话。",
     "modeRunActive": "请先结束当前运行再修改审批模式。",

@@ -784,6 +784,7 @@ export class SessionStore {
             ...(payload.surface ? { surface: payload.surface } : {}),
             ...(payload.waiting ? { waiting: payload.waiting } : {}),
             ...(payload.activity ? { activity: payload.activity } : {}),
+            ...(payload.holder ? { holder: payload.holder } : {}),
           };
     this.database.exec('BEGIN');
     try {

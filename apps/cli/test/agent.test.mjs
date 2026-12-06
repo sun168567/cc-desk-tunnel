@@ -933,3 +933,121 @@ test('ccdt acp: Claude Code’s task list is the session’s plan, given whole e
   client.end();
   await client.served;
 });
+
+test('ccdt stop closes the terminal of ccdt a session is open in', async () => {
+  const sessionId = randomUUID();
+  const terminalId = randomUUID();
+  const requests = [];
+  const service = {
+    sessions: new Map([
+      [
+        sessionId,
+        {
+          id: sessionId,
+          title: '终端里',
+          projectPath: here,
+          updatedAt: new Date().toISOString(),
+          activeRun: {
+            id: terminalId,
+            status: 'running',
+            connectionId: randomUUID(),
+            surface: 'terminal',
+            activity: 'working',
+            holder: '办公室电脑',
+          },
+        },
+      ],
+    ]),
+    request: async (command) => {
+      requests.push(command);
+      return { type: 'response', ok: true };
+    },
+  };
+  const err = [];
+  const context = {
+    here,
+    out: () => {},
+    err: (text) => err.push(text),
+    connect: async () => service,
+    release: async () => {},
+  };
+  assert.equal(await stop(context, {}, sessionId.slice(0, 8)), EXIT.done);
+  assert.deepEqual(requests, [{ type: 'terminal.close', sessionId, terminalId }]);
+  assert.deepEqual(err, ['已停止。']);
+});
+
+test('a terminal is followed to where Claude has said what it had to, or it waits for a choice made there', () => {
+  const event = (sequence, payload) => ({ sessionId: 's', runId: 'r', sequence, payload });
+  const status = (activity) => ({
+    type: 'run.status',
+    status: 'running',
+    connectionId: 'c',
+    surface: 'terminal',
+    activity,
+  });
+  const followed = new Follow('s');
+  followed.apply(event(1, status('working')));
+  assert.equal(followed.stopped({}), undefined);
+  followed.apply(event(2, status('waiting')));
+  assert.deepEqual(followed.stopped({}), { state: 'awaiting_terminal' });
+  assert.equal(next(followed.result(followed.stopped({}))).includes('到终端里处理'), true);
+  assert.equal(followed.result(followed.stopped({})).result, '');
+  followed.apply(event(3, status('working')));
+  // The CLI records the turn as it ends.
+  followed.apply(event(4, { type: 'message.user', messageId: 'b', text: '写个文件' }));
+  followed.apply(event(5, { type: 'text.delta', messageId: 'm1', text: '写好了。' }));
+  followed.apply(event(6, status('idle')));
+  assert.deepEqual(followed.stopped({}), { state: 'completed' });
+  assert.equal(followed.reply(), '写好了。');
+});
+
+test('ccdt tell types into the terminal a session is open in, and at rest returns once its CLI took it up', async () => {
+  const sessionId = randomUUID();
+  const terminalId = randomUUID();
+  const requests = [];
+  const run = (activity) => ({
+    id: terminalId,
+    status: 'running',
+    connectionId: randomUUID(),
+    surface: 'terminal',
+    activity,
+    holder: '办公室电脑',
+  });
+  const session = { id: sessionId, title: '终端里', projectPath: here, activeRun: run('idle') };
+  const service = Object.assign(new EventEmitter(), {
+    sessions: new Map([[sessionId, session]]),
+    request: async (command) => {
+      requests.push(command);
+      // The CLI takes it up a moment later.
+      setTimeout(() => {
+        session.activeRun = run('working');
+        service.emit('message', { type: 'session.updated', session });
+      }, 50);
+      return { type: 'response', ok: true };
+    },
+  });
+  const out = [];
+  const err = [];
+  const context = {
+    here,
+    out: (text) => out.push(text),
+    err: (text) => err.push(text),
+    connect: async () => service,
+    release: async () => {},
+    keep: async () => assert.fail('a terminal needs no execution channel kept'),
+  };
+  assert.equal(await tell(context, { json: true }, sessionId.slice(0, 8), ' 改一下 '), EXIT.done);
+  assert.deepEqual(requests, [{ type: 'terminal.send', sessionId, terminalId, text: '改一下' }]);
+  assert.equal(session.activeRun.activity, 'working');
+  assert.deepEqual(JSON.parse(out[0]), {
+    session_id: sessionId,
+    sent: true,
+    joined: false,
+    terminal: true,
+  });
+  assert.match(err[0], /已发到终端/);
+  // At work, its CLI takes it up in the turn under way.
+  out.length = err.length = 0;
+  assert.equal(await tell(context, {}, sessionId.slice(0, 8), '再改'), EXIT.done);
+  assert.match(err[0], /已追加到正在进行的这一轮/);
+});

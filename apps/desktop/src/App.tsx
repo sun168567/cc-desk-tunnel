@@ -73,7 +73,7 @@ import { useDrawerSwipe } from './useDrawerSwipe.ts';
 import { useWebNavigation } from './useWebNavigation.ts';
 import type { Place } from './useWebNavigation.ts';
 import SchedulePanel from './SchedulePanel.tsx';
-import { outcomeText, taskMessage, useSchedules } from './schedules.ts';
+import { outcomeText, taskMessage, typeIntoTerminal, useSchedules } from './schedules.ts';
 import type { Scenario } from './Composer.tsx';
 import Conversation from './Conversation.tsx';
 import FilePanel from './FilePanel.tsx';
@@ -505,13 +505,16 @@ export function App({
   // A run is that of the computer its session is on, whichever window of whichever computer started it; any
   // of them answers and stops it while that computer can be reached.
   const ownsRun = !!selected?.activeRun && (!away || remote);
-  // A native run accepts follow-up messages from wherever it can be worked on; a terminal takes them itself.
+  // A native run accepts follow-up messages from wherever it can be worked on. A terminal of ccdt holding the session
+  // takes them as typed at it, except while it waits on a choice there, which they would answer.
+  const terminalRun = selected?.activeRun?.surface === 'terminal' ? selected.activeRun : undefined;
   const inputDisabled =
     !connected ||
     busy ||
     !!history?.loading ||
-    selected?.activeRun?.surface === 'terminal' ||
-    (!!selected?.activeRun && (!nativeMode || !ownsRun)) ||
+    (terminalRun
+      ? terminalRun.activity === 'waiting'
+      : !!selected?.activeRun && (!nativeMode || !ownsRun)) ||
     refreshing;
   const draft = selected ? (drafts[selected.id] ?? '') : '';
   // The last turn of the session did not reach its end: it can be taken up again from the message box.
@@ -899,6 +902,15 @@ export function App({
       await client.request({ type: 'run.cancel', sessionId, runId: activeRun.id });
     });
   }
+  // The terminal holding the session is closed, wherever it is open; once it answers, the session is this window's.
+  function continueHere() {
+    const run = selected?.activeRun;
+    if (!selected || run?.surface !== 'terminal') return;
+    const sessionId = selected.id;
+    void act(async () => {
+      await client.request({ type: 'terminal.close', sessionId, terminalId: run.id });
+    });
+  }
   function disconnect() {
     if (browser) {
       void act(browser.logout);
@@ -1128,7 +1140,8 @@ export function App({
     return made;
   }
   // A due task is an ordinary message: to its session once that is idle, or to a session made for it. It is
-  // never queued into a run, and waits while a terminal holds a session of this computer.
+  // never queued into a run. A session open in a terminal of ccdt takes it as if typed there, once the CLI is at
+  // rest at its prompt; with the terminal's model and effort, which only the terminal changes.
   const notifications = useNotifications(client, () =>
     place.page === 'chat' ? client.state.selectedId : null,
   );
@@ -1163,20 +1176,22 @@ export function App({
   );
   const schedules = useSchedules(
     async (task, due) => {
-      const { status, sessions, selectedId, device } = client.state;
-      if (
-        status !== 'connected' ||
-        sessions.some(
-          (session) => session.activeRun?.surface === 'terminal' && isHere(session, device),
-        )
-      )
-        return false;
+      const { status, sessions, selectedId } = client.state;
+      if (status !== 'connected') return false;
       let session: Session | undefined;
       if (task.target.type === 'session') {
         const { sessionId } = task.target;
         session = sessions.find((item) => item.id === sessionId);
         if (!session) throw new Error(t('session:schedule.targetGone'));
-        if (session.activeRun) return false;
+        const run = session.activeRun;
+        if (run?.surface === 'terminal')
+          return typeIntoTerminal(
+            (command) => client.request(command),
+            sessionId,
+            run,
+            taskMessage(t, task, due),
+          );
+        if (run) return false;
       } else {
         const created = await client.request({
           type: 'session.create',
@@ -1255,7 +1270,11 @@ export function App({
     const sessionId = selected.id;
     setSlashOpen(false);
     await act(async () => {
-      await client.request({ type: 'message.send', sessionId, text, scenario });
+      await client.request(
+        terminalRun
+          ? { type: 'terminal.send', sessionId, terminalId: terminalRun.id, text }
+          : { type: 'message.send', sessionId, text, scenario },
+      );
       setDraft(sessionId, '');
     });
   }
@@ -1356,7 +1375,14 @@ export function App({
             {
               label: t('session:action.fork'),
               icon: <GitFork />,
-              disabled: !idle || !!session.activeRun,
+              // A terminal is copied between its turns, as a chat is once its run ended.
+              disabled:
+                !idle ||
+                (!!session.activeRun &&
+                  !(
+                    session.activeRun.surface === 'terminal' &&
+                    session.activeRun.activity === 'idle'
+                  )),
               run: () => {
                 void fork(session);
               },
@@ -2249,6 +2275,7 @@ export function App({
                 });
               }}
               stop={stopRun}
+              continueHere={continueHere}
               holdApproval={(runId, approvalId) => {
                 void act(async () => {
                   await client.request({

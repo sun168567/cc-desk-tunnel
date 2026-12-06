@@ -13,9 +13,14 @@ say() { if [ -n "$zh" ]; then printf '%s\n' "$1"; else printf '%s\n' "$2"; fi; }
 here=$(cd "$(dirname "$0")" && pwd)
 target=${XDG_DATA_HOME:-$HOME/.local/share}/ccdt
 if [ "$here" != "$target" ]; then
-  rm -rf "$target"
+  # The new copy is made beside the old one and then put in its place: a copy that fails half way leaves the ccdt there
+  # was, and takes its half with it.
   mkdir -p "$(dirname "$target")"
-  cp -R "$here" "$target"
+  trap 'rm -rf "$target.new-$$"' EXIT
+  cp -R "$here" "$target.new-$$"
+  if [ -e "$target" ]; then mv "$target" "$target.old-$$"; fi
+  mv "$target.new-$$" "$target"
+  rm -rf "$target.old-$$"
 fi
 # A package a browser downloaded on a Mac carries the mark of the download, which the files unpacked from it take on;
 # it would have the system ask about, or refuse, the Node and the SSH library inside.
