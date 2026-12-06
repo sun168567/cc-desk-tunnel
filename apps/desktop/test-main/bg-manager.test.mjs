@@ -744,6 +744,23 @@ test(
       assert.equal(restartedLog.command, pwsh16k);
       assert.match(restartedLog.log, /PWSH16K\|/);
 
+      // A command whose last statement fails ends in failure, as under `pwsh -Command`: a program not found gives 1,
+      // a program that fails last gives its own code.
+      for (const [name, command] of [
+        ['pwsh-missing', 'Write-Output start; nosuch-command-ccdt-test'],
+        ['pwsh-native', 'Write-Output start; cmd /c exit 3'],
+      ])
+        assert.equal((await manager.run({ name, command, shell: 'pwsh', cwd: root })).ok, true);
+      await waitUntil(
+        () =>
+          ['pwsh-missing', 'pwsh-native'].every(
+            (name) => manager.getOffer().find((s) => s.name === name)?.state === 'exited',
+          ),
+        'pwsh failures exited',
+      );
+      assert.equal(manager.getOffer().find((s) => s.name === 'pwsh-missing')?.exitCode, 1);
+      assert.equal(manager.getOffer().find((s) => s.name === 'pwsh-native')?.exitCode, 3);
+
       // 2. Git Bash ~16K command with CJK, single/double quotes, $, and backticks.
       const gitBash = await findGitBash();
       if (gitBash) {

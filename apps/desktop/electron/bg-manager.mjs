@@ -62,8 +62,11 @@ const PWSH_BG_RUNNER =
   '[Console]::OutputEncoding=[Console]::InputEncoding;' +
   '$PSStyle.OutputRendering=[Management.Automation.OutputRendering]::PlainText;' +
   '$global:LASTEXITCODE=$null;' +
-  "& (& {$c=[Environment]::GetEnvironmentVariable('__CC_BG_CMD');[Environment]::SetEnvironmentVariable('__CC_BG_CMD',$null);[scriptblock]::Create($c)});" +
-  'if($null -ne $LASTEXITCODE){exit $LASTEXITCODE};exit [int](-not $?)';
+  // The command's last statement says how it ended, as `pwsh -Command` takes it: `$?` is noted after it, inside the
+  // command's own block, for the call of a block succeeds whatever failed in it (a program not found, say). A
+  // program that ended last gives its own exit code; another failure gives 1; `exit` and `throw` end it as ever.
+  "& (& {$c=[Environment]::GetEnvironmentVariable('__CC_BG_CMD');[Environment]::SetEnvironmentVariable('__CC_BG_CMD',$null);[scriptblock]::Create($c+[char]10+'$global:__ccBgOk=$?')});" +
+  'if($global:__ccBgOk -ne $false){exit 0};if($LASTEXITCODE){exit $LASTEXITCODE};exit 1';
 
 export function sanitizeServiceEnvironment(baseEnv = process.env, extra = {}) {
   const clean = {};
