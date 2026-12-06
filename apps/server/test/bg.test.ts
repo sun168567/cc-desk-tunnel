@@ -2,15 +2,7 @@ import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import {
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { connect, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -381,15 +373,17 @@ test('bg CLI parses subcommands, options, quoting, tables, and actionable error 
   assert.match(helpRun.stdout, /Usage:\n  services run/);
 
   // `sessionSsh` installs `services` alongside `devices` and `forward` on every session's bin directory, and the
-  // shell Claude's Bash tool runs finds each of them there: none is shadowed by a builtin (bash's own `services` was).
+  // shell Claude's Bash tool runs finds each of them there: none is shadowed by a builtin (bash's own `bg` was).
   const sessionDir = mkdtempSync(join(tmpdir(), 'cc-bg-sess-'));
   t.after(() => rmSync(sessionDir, { recursive: true, force: true }));
   const { bin } = sessionSsh(sessionDir, randomUUID(), undefined);
-  assert.ok(bin && existsSync(join(bin, 'services')));
+  const commands = ['devices', 'forward', 'scp', 'services', 'sftp', 'ssh'];
+  assert.ok(bin);
+  assert.deepEqual(readdirSync(bin).sort(), commands);
   if (process.platform !== 'win32')
-    for (const name of readdirSync(bin))
+    for (const name of commands)
       assert.equal(
-        execFileSync('bash', ['-c', 'type -t "$1"', 'bash', name], {
+        execFileSync('bash', ['-c', `type -t ${name}`], {
           env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
           encoding: 'utf8',
         }).trim(),
