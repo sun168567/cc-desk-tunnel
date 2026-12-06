@@ -127,7 +127,7 @@ test(
         if (prevSecret === undefined) delete process.env.CCDT_TOKEN;
         else process.env.CCDT_TOKEN = prevSecret;
         await manager.close(500);
-        await rm(root, { recursive: true, force: true });
+        await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
       },
       { timeout: 20_000 },
     );
@@ -332,7 +332,9 @@ test(
   { timeout: 60_000 },
   async (t) => {
     const dir = realpathSync.native(await mkdtemp(join(tmpdir(), 'cc-bg-orphan-')));
-    t.after(() => rm(dir, { recursive: true, force: true }), { timeout: 20_000 });
+    t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }), {
+      timeout: 20_000,
+    });
     const runningPath = join(dir, 'running.json');
 
     await writeFile(
@@ -448,7 +450,7 @@ test(
             ),
           );
         }
-        await rm(root, { recursive: true, force: true });
+        await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
       },
       { timeout: 20_000 },
     );
@@ -531,7 +533,7 @@ test(
     t.after(
       async () => {
         await manager.close(300);
-        await rm(root, { recursive: true, force: true });
+        await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
       },
       { timeout: 20_000 },
     );
@@ -641,7 +643,7 @@ test(
     t.after(
       async () => {
         await manager.close(300);
-        await rm(root, { recursive: true, force: true });
+        await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
       },
       { timeout: 20_000 },
     );
@@ -691,7 +693,7 @@ test(
     t.after(
       async () => {
         await manager.close(300);
-        await rm(root, { recursive: true, force: true });
+        await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
       },
       { timeout: 20_000 },
     );

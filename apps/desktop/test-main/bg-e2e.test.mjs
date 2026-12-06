@@ -163,9 +163,9 @@ test(
         await bgManager.close(500);
         await new Promise((res) => echoSshd.close(res));
         await server.close();
-        await rm(serverDir, { recursive: true, force: true });
-        await rm(clientDir, { recursive: true, force: true });
-        await rm(projectDir, { recursive: true, force: true });
+        await rm(serverDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+        await rm(clientDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+        await rm(projectDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
       },
       { timeout: 20_000 },
     );
