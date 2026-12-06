@@ -345,6 +345,34 @@ export class NativeTerminal {
     await new Promise((resolve) => setTimeout(resolve, 150));
     this.write('\r');
   }
+  // Whether the CLI shows its prompt, empty, so that what is entered goes to it, as CLI 2.1.321 draws it: the input
+  // between two rules across the screen, its first line begun with ❯ and nothing typed, a dimmed hint aside. A menu,
+  // a picker, a search, the transcript or the shell's ! take the prompt's place, and what is entered goes to them:
+  // the model picker sets the model on Enter. The CLI does not report these. Without a screen model it is not known.
+  async atPrompt(): Promise<boolean | undefined> {
+    const screen = this.screen;
+    if (!screen || this.exited || this.closing) return undefined;
+    await new Promise<void>((resolve) => screen.write('', resolve));
+    const buffer = screen.buffer.active;
+    const cell = buffer.getNullCell();
+    const lines: string[] = [];
+    for (let y = buffer.viewportY; y < buffer.viewportY + screen.rows; y++) {
+      const line = buffer.getLine(y);
+      let text = '';
+      for (let x = 0; line && x < screen.cols; x++) {
+        const at = line.getCell(x, cell);
+        if (at && !at.isDim()) text += at.getChars() || ' ';
+      }
+      lines.push(text.trimEnd());
+    }
+    const rules = lines.flatMap((line, at) =>
+      line.length >= screen.cols / 2 && /^─+$/.test(line) ? [at] : [],
+    );
+    const [top, bottom] = rules.slice(-2);
+    if (top === undefined || bottom === undefined || bottom - top < 2) return false;
+    const [first = '', ...more] = lines.slice(top + 1, bottom);
+    return /^❯(\s|$)/.test(first) && !first.slice(1).trim() && more.every((line) => !line.trim());
+  }
   resize(cols: number, rows: number) {
     if (!this.exited && !this.closing && (this.cols !== cols || this.rows !== rows)) {
       this.cols = cols;

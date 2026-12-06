@@ -63,6 +63,7 @@
   "terminal": {
     "ended": "The terminal has ended.",
     "waiting": "The terminal is waiting for a choice; make it there first.",
+    "unready": "The terminal is not at an empty prompt (a menu is open, or something is typed), so it was not sent.",
     "endedOrNotOwner": "The terminal has ended or belongs to another connection.",
     "busy": "End this session’s run or session changes before opening a terminal.",
     "startFailed": "The terminal failed to start. Check the Linux PTY component and the CLI."

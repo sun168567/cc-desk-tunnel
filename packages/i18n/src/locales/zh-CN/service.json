@@ -60,6 +60,7 @@
   "terminal": {
     "ended": "终端已结束。",
     "waiting": "终端在等确认，先在终端里处理。",
+    "unready": "终端没停在空的输入框（开着菜单，或已有输入），没有发出。",
     "endedOrNotOwner": "终端已结束或属于另一连接。",
     "busy": "请先结束这个会话的运行或会话管理，再打开终端。",
     "startFailed": "终端启动失败，请检查 Linux PTY 组件与 CLI。"
