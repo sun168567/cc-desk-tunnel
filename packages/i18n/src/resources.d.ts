@@ -3298,23 +3298,18 @@ export type Resources = {
       waiting: '等待批准';
     };
     link: {
-      webHint: '单击确认后打开 · {{key}} + 单击直接打开 · 右键可复制地址';
-      elsewhereHint: '{{reason}}右键可复制路径。';
-      pathHint: '点击打开 · 右键查看更多操作';
-      pathFilesHint: '单击在文件面板查看 · {{key}} + 单击直接打开 · 右键更多操作';
-      elsewhereFilesHint: '{{reason}}单击在文件面板查看，右键可复制路径。';
       leaveTitle: '打开外部链接';
       leaveMail: '将用邮件程序打开：';
       leaveWeb: '将在浏览器中打开：';
       open: '打开';
       showInFiles: '在文件面板显示';
       elsewhere: {
-        share: '这是网络共享上的路径，不直接打开。';
-        partial: '这个路径不完整，没法确定在哪里。';
-        server: '这是服务端上的路径，本机没有这个文件。';
-        windows: '这是 Windows 上的路径，不在这个会话的电脑上。';
-        browser: '在浏览器里打不开电脑上的文件。';
-        away: '这个会话的项目在另一台电脑上。';
+        share: '网络共享上的路径';
+        partial: '路径不完整';
+        server: '在服务端上';
+        windows: '不在会话的电脑上';
+        browser: '浏览器里打不开';
+        away: '在会话的电脑上';
       };
       openFailed: '没能打开这个链接。';
       openLink: '打开链接';
@@ -6672,11 +6667,6 @@ export type Messages = {
   'session:plan.returned': Record<string, never>;
   'session:plan.open': Record<string, never>;
   'session:plan.waiting': Record<string, never>;
-  'session:link.webHint': { key: Value };
-  'session:link.elsewhereHint': { reason: Value };
-  'session:link.pathHint': Record<string, never>;
-  'session:link.pathFilesHint': { key: Value };
-  'session:link.elsewhereFilesHint': { reason: Value };
   'session:link.leaveTitle': Record<string, never>;
   'session:link.leaveMail': Record<string, never>;
   'session:link.leaveWeb': Record<string, never>;

@@ -166,23 +166,18 @@
     "waiting": "Awaiting approval"
   },
   "link": {
-    "webHint": "Click to confirm and open · {{key}} + click opens at once · right-click to copy the address",
-    "elsewhereHint": "{{reason}} Right-click to copy the path.",
-    "pathHint": "Click to open · right-click for more",
-    "pathFilesHint": "Click to view in the file panel · {{key}}+click to open · right-click for more",
-    "elsewhereFilesHint": "{{reason}} Click to view in the file panel; right-click to copy the path.",
     "leaveTitle": "Open an external link",
     "leaveMail": "Opens in your mail app:",
     "leaveWeb": "Opens in your browser:",
     "open": "Open",
     "showInFiles": "Show in file panel",
     "elsewhere": {
-      "share": "This path is on a network share, so it isn’t opened directly.",
-      "partial": "This path isn’t complete, so where it leads can’t be told.",
-      "server": "This path is on the server; this computer doesn’t have the file.",
-      "windows": "This is a Windows path, not on this session’s computer.",
-      "browser": "A browser can’t open files on a computer.",
-      "away": "This session’s project is on another computer."
+      "share": "On a network share",
+      "partial": "Incomplete path",
+      "server": "On the server",
+      "windows": "Not on the session’s computer",
+      "browser": "Can’t open in a browser",
+      "away": "On the session’s computer"
     },
     "openFailed": "Couldn’t open this link.",
     "openLink": "Open link",

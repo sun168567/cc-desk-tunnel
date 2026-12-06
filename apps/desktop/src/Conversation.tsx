@@ -151,8 +151,8 @@ function Fold({
 }
 
 // What a link leads to, beside it: shown while the pointer rests on the link, and after a click with what came of
-// it (a note), so that why a path cannot be opened is read where it was clicked.
-// `files`: a click shows the path in the file panel.
+// it (a note). It names the target and no more: a click, the key held and the menu are what links do anywhere.
+// A path elsewhere also says where it is, briefly, marked when a click cannot show it (`files`: it can).
 type LinkCard = {
   top: number;
   left: number;
@@ -171,17 +171,8 @@ function LinkCardView({ card }: { card: LinkCard }) {
       : link.kind === 'path' && link.line
         ? `${link.path}:${link.line}`
         : link.path;
-  const key = commandKey ? '⌘' : 'Ctrl';
-  const hint =
-    link.kind === 'web'
-      ? t('session:link.webHint', { key })
-      : link.kind === 'path'
-        ? card.files
-          ? t('session:link.pathFilesHint', { key })
-          : t('session:link.pathHint')
-        : card.files && filesWhere(link)
-          ? t('session:link.elsewhereFilesHint', { reason: elsewhereText(t, link.reason) })
-          : t('session:link.elsewhereHint', { reason: elsewhereText(t, link.reason) });
+  const where = link.kind === 'elsewhere' && link.reason !== 'away' ? link : null;
+  const shown = !!where && !!card.files && !!filesWhere(where);
   return (
     <div
       className={`link-card${card.above ? ' above' : ''}`}
@@ -192,7 +183,11 @@ function LinkCardView({ card }: { card: LinkCard }) {
       {note ? (
         <strong>{note}</strong>
       ) : (
-        <small className={link.kind === 'elsewhere' ? 'link-card-warn' : undefined}>{hint}</small>
+        where && (
+          <small className={shown ? undefined : 'link-card-warn'}>
+            {elsewhereText(t, where.reason)}
+          </small>
+        )
       )}
     </div>
   );
