@@ -51,7 +51,8 @@ type DataMessage = Extract<
       | 'web.settings.state'
       | 'web.totp.setup'
       | 'web.certificate.state'
-      | 'plugin.log';
+      | 'plugin.log'
+      | 'bg.log';
   }
 >;
 // Commands answered with a data frame, and the frame each one gets.
@@ -76,6 +77,7 @@ type Replies = {
   'web.certificate.reset': 'web.certificate.state';
   'plugin.try': 'plugin.log';
   'plugin.log': 'plugin.log';
+  'bg.log': 'bg.log';
 };
 
 type NewCommand = Command extends infer C
@@ -105,6 +107,7 @@ export class RequestInterruptedError extends Error {
       'web.certificate.get',
       'service.update.check',
       'plugin.log',
+      'bg.log',
     ].includes(type);
     super(readOnly ? t('connection:interrupted.read') : t('connection:interrupted.request'));
     this.name = 'RequestInterruptedError';
@@ -619,7 +622,8 @@ export class ProxyClient {
         message.type === 'web.settings.state' ||
         message.type === 'web.totp.setup' ||
         message.type === 'web.certificate.state' ||
-        message.type === 'plugin.log'
+        message.type === 'plugin.log' ||
+        message.type === 'bg.log'
       ) {
         if (this.pending.has(message.requestId)) this.results.set(message.requestId, message);
       } else if (message.type === 'compaction.state') {

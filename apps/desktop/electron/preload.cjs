@@ -121,6 +121,13 @@ contextBridge.exposeInMainWorld('desktop', {
       return () => ipcRenderer.removeListener('mcp:failed', listener);
     },
   },
+  bg: {
+    onFailed: (callback) => {
+      const listener = (_event, failureInfo) => callback(failureInfo);
+      ipcRenderer.on('bg:failed', listener);
+      return () => ipcRenderer.removeListener('bg:failed', listener);
+    },
+  },
   windowSettings: () => invoke('window:settings'),
   setWindowSettings: (values) => invoke('window:settings:set', values),
   notify: (notice) => invoke('notify:show', notice),

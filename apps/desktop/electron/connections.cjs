@@ -470,7 +470,14 @@ function shed(base, id) {
 
 // What in the program's directory is this computer's; everything else there was the first connection's.
 const computer = ['settings.json', 'shared', 'connections', 'launchers'];
-const computerSettings = ['deviceId', 'closeToTray', 'trayHintShown', 'editor', 'workspaceRoots'];
+const computerSettings = [
+  'deviceId',
+  'closeToTray',
+  'allowBackgroundServices',
+  'trayHintShown',
+  'editor',
+  'workspaceRoots',
+];
 // What an earlier version's first connection leaves in the program's directory, once it has been used.
 const traces = ['Local Storage', 'logs', 'drafts.json', 'schedules.json'];
 // Moves the first connection of an earlier version out of the program's directory into one of its own, with its

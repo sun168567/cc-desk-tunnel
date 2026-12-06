@@ -210,7 +210,7 @@
   "section": {
     "general": {
       "name": "General",
-      "words": "window tray background startup plain session folder history cache usage clean approval bypass permissions"
+      "words": "window tray background background services startup plain session folder history cache usage clean approval bypass permissions"
     },
     "appearance": {
       "name": "Appearance",
@@ -494,6 +494,11 @@
     "heading": "Window",
     "background": "Keep running when the window closes",
     "backgroundDetail": "Closing the window only sends it to the tray and tasks go on; choose “Quit” in the tray to end it"
+  },
+  "bg": {
+    "heading": "Background services",
+    "allow": "Allow Claude to start background services",
+    "allowDetail": "When off, new background services are refused; running ones keep going"
   },
   "sessions": {
     "heading": "Sessions",

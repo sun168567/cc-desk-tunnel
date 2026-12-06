@@ -875,6 +875,10 @@ export type Resources = {
       portUsed: '服务器端口 {{port}} 已有转发。';
       tooMany: '每个服务端最多 {{count}} 条转发。';
     };
+    bg: {
+      quitQuestion_other: '有 {{count}} 个后台服务在运行，退出会结束它们。';
+      quitConfirm: '退出并结束';
+    };
     mcp: {
       invalidName: '名称仅限字母、数字、_ 或 -，以字母或数字开头，不含 __，最多 {{max}} 字符。';
       tooMany: '最多配置 {{count}} 个 MCP。';
@@ -2725,6 +2729,9 @@ export type Resources = {
       terminalWaiting: '终端等你确认';
       taskFailed: '任务失败';
       mcpFailed: 'MCP「{{name}}」连接失败';
+      bgFailed: '后台服务「{{name}}」意外退出';
+      bgFailedCode: '退出码 {{code}}';
+      bgFailedSession: '{{title}} · 退出码 {{code}}';
       failedBody: '{{title}}：{{error}}';
       disconnected: '连接中断';
       scheduleNotSent: '定时任务未发出';
@@ -3859,7 +3866,7 @@ export type Resources = {
     section: {
       general: {
         name: '常规';
-        words: '窗口 托盘 后台 启动 普通会话 文件夹 对话记录 缓存 占用 清理 审批 绕过权限';
+        words: '窗口 托盘 后台 后台服务 启动 普通会话 文件夹 对话记录 缓存 占用 清理 审批 绕过权限';
       };
       appearance: {
         name: '外观';
@@ -4141,6 +4148,11 @@ export type Resources = {
       heading: '窗口';
       background: '关闭窗口时留在后台';
       backgroundDetail: '关窗口只是收到托盘，任务照常；托盘里选“退出”才结束';
+    };
+    bg: {
+      heading: '后台服务';
+      allow: '允许 Claude 启动后台服务';
+      allowDetail: '关闭后拒绝新的后台服务；已在运行的不受影响';
     };
     sessions: {
       heading: '会话';
@@ -5091,6 +5103,8 @@ export type Messages = {
   'desktop:forward.invalid': Record<string, never>;
   'desktop:forward.portUsed': { port: Value };
   'desktop:forward.tooMany': { count: Value };
+  'desktop:bg.quitQuestion': { count: number };
+  'desktop:bg.quitConfirm': Record<string, never>;
   'desktop:mcp.invalidName': { max: Value };
   'desktop:mcp.tooMany': { count: Value };
   'desktop:mcp.unsupportedTransport': { transport: Value };
@@ -6236,6 +6250,9 @@ export type Messages = {
   'nav:notice.terminalWaiting': Record<string, never>;
   'nav:notice.taskFailed': Record<string, never>;
   'nav:notice.mcpFailed': { name: Value };
+  'nav:notice.bgFailed': { name: Value };
+  'nav:notice.bgFailedCode': { code: Value };
+  'nav:notice.bgFailedSession': { title: Value; code: Value };
   'nav:notice.failedBody': { title: Value; error: Value };
   'nav:notice.disconnected': Record<string, never>;
   'nav:notice.scheduleNotSent': Record<string, never>;
@@ -7268,6 +7285,9 @@ export type Messages = {
   'settings:window.heading': Record<string, never>;
   'settings:window.background': Record<string, never>;
   'settings:window.backgroundDetail': Record<string, never>;
+  'settings:bg.heading': Record<string, never>;
+  'settings:bg.allow': Record<string, never>;
+  'settings:bg.allowDetail': Record<string, never>;
   'settings:sessions.heading': Record<string, never>;
   'settings:sessions.folder': Record<string, never>;
   'settings:sessions.folderDetail': Record<string, never>;

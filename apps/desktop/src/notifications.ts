@@ -19,8 +19,12 @@ export type Notifications = {
   notices: Notice[];
   unread: number;
   // Reports something that happened outside the session list: a lost connection, a task that was not sent,
-  // or a local MCP failure on this computer.
-  push: (notice: Pick<Notice, 'kind' | 'title' | 'body' | 'sessionId' | 'settingsSection'>) => void;
+  // a local MCP failure, or an unexpected background service exit (`external` keeps it even while viewing that session).
+  push: (
+    notice: Pick<Notice, 'kind' | 'title' | 'body' | 'sessionId' | 'settingsSection'> & {
+      external?: boolean;
+    },
+  ) => void;
   markRead: () => void;
   clear: () => void;
   // Mutes a session in every window and for the service's plugins, or lets it be heard again.
@@ -36,7 +40,7 @@ export type NoticeDecision = 'drop' | 'quiet' | 'notify';
 // - 'quiet': the session's computer is silenced here — keep it in the bell list already read, without alerting.
 // - 'notify': add it unread to the bell list and raise a system notification when the window is not in front.
 export function decideNotice(
-  notice: Pick<Notice, 'kind' | 'sessionId'>,
+  notice: Pick<Notice, 'kind' | 'sessionId'> & { external?: boolean },
   prefs: Prefs['notify'],
   sessions: readonly Session[],
   { away, viewing }: { away: boolean; viewing: string | null },
@@ -46,7 +50,7 @@ export function decideNotice(
     ? sessions.find((item) => item.id === notice.sessionId)
     : undefined;
   if (session?.muted) return 'drop';
-  if (!away && notice.sessionId && notice.sessionId === viewing) return 'drop';
+  if (!away && !notice.external && notice.sessionId && notice.sessionId === viewing) return 'drop';
   if (session?.device?.id && prefs.quietDevices.includes(session.device.id)) return 'quiet';
   return 'notify';
 }
@@ -93,8 +97,9 @@ export function useNotifications(client: ProxyClient, viewing: () => string | nu
       });
       if (decision === 'drop') return;
       const quiet = decision === 'quiet';
+      const { external: _external, ...stored } = notice;
       setNotices((current) =>
-        [{ ...notice, id: crypto.randomUUID(), at: Date.now(), read: quiet }, ...current].slice(
+        [{ ...stored, id: crypto.randomUUID(), at: Date.now(), read: quiet }, ...current].slice(
           0,
           kept,
         ),

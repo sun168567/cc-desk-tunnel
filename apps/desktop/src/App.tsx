@@ -1174,6 +1174,25 @@ export function App({
       }),
     [notifications.push, t],
   );
+  useEffect(
+    () =>
+      window.desktop?.bg?.onFailed?.(({ name, exitCode, sessionId }) => {
+        const session = sessionId
+          ? client.state.sessions.find((item) => item.id === sessionId)
+          : undefined;
+        const code = exitCode ?? 1;
+        notifications.push({
+          kind: 'failed',
+          title: t('nav:notice.bgFailed', { name }),
+          body: session
+            ? t('nav:notice.bgFailedSession', { title: session.title, code })
+            : t('nav:notice.bgFailedCode', { code }),
+          ...(sessionId ? { sessionId } : {}),
+          external: true,
+        });
+      }),
+    [client, notifications.push, t],
+  );
   const schedules = useSchedules(
     async (task, due) => {
       const { status, sessions, selectedId } = client.state;

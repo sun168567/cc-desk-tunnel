@@ -182,8 +182,23 @@ declare global {
         onChanged: (callback: () => void) => () => void;
         onFailed?: (callback: (failure: { name: string; error?: string }) => void) => () => void;
       };
-      windowSettings: () => Promise<{ closeToTray: boolean }>;
-      setWindowSettings: (values: { closeToTray: boolean }) => Promise<void>;
+      bg?: {
+        onFailed?: (
+          callback: (failure: {
+            name: string;
+            exitCode: number | null;
+            sessionId: string | null;
+          }) => void,
+        ) => () => void;
+      };
+      windowSettings: () => Promise<{
+        closeToTray: boolean;
+        allowBackgroundServices?: boolean;
+      }>;
+      setWindowSettings: (values: {
+        closeToTray?: boolean;
+        allowBackgroundServices?: boolean;
+      }) => Promise<void>;
       // A system notification, shown unless the window is in front (`always` shows it regardless). `attention`
       // also flashes the taskbar button, or bounces the Dock icon, of a window left open behind others.
       notify: (notice: {
