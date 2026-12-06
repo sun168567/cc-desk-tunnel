@@ -966,3 +966,57 @@ test('window and browser connections can view bg.log and send bg.stop, desktop w
   const [closeCode] = await closedPromise;
   assert.equal(closeCode, 4003);
 });
+
+test('services held by two clients of one computer are all listed, and each is stopped where it runs', async (t) => {
+  const fx = await serverFixture(t);
+  const deviceId = randomUUID();
+  // `ccdt online` started a service, then the desktop client of the same computer took the commands over.
+  const online = await fx.connectPeer({ deviceName: 'WorkPC', deviceId });
+  const service = (name: string): BgServiceSummary => ({
+    name,
+    command: `npm run ${name}`,
+    shell: 'pwsh',
+    cwd: 'D:\\app',
+    state: 'running',
+    pid: 7000,
+    startedAt: new Date().toISOString(),
+    endedAt: null,
+    exitCode: null,
+  });
+  online.socket.send(JSON.stringify({ type: 'bg.offer', services: [service('api')] }));
+  const desktop = await fx.connectPeer({ deviceName: 'WorkPC', deviceId });
+  desktop.socket.send(JSON.stringify({ type: 'bg.offer', services: [service('web')] }));
+  const listed = await desktop.next('devices', (m) =>
+    m.devices.some((d) => d.id === deviceId && d.bg?.length === 2),
+  );
+  assert.deepEqual(
+    listed.devices
+      .find((d) => d.id === deviceId)
+      ?.bg?.map((s) => s.name)
+      .sort(),
+    ['api', 'web'],
+  );
+
+  const asked: string[] = [];
+  for (const [label, peer] of [
+    ['online', online],
+    ['desktop', desktop],
+  ] as const)
+    peer.socket.on('message', (raw) => {
+      const msg = JSON.parse(raw.toString()) as ServerMessage;
+      if (msg.type !== 'bg.request') return;
+      asked.push(`${label}:${msg.action}:${msg.name}`);
+      peer.socket.send(
+        JSON.stringify({
+          type: 'bg.answer',
+          requestId: msg.requestId,
+          ok: true,
+          service: { ...service(msg.name), state: 'stopped', pid: null },
+        }),
+      );
+    });
+  const requestId = randomUUID();
+  desktop.socket.send(JSON.stringify({ type: 'bg.stop', requestId, deviceId, name: 'api' }));
+  assert.equal((await desktop.next('response', (m) => m.requestId === requestId)).ok, true);
+  assert.deepEqual(asked, ['online:stop:api']);
+});

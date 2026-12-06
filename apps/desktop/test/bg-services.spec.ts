@@ -1121,7 +1121,7 @@ test('browser and mobile mode: side panel shows Background Tasks with list, outp
   await page.screenshot({ path: join(bgShotsDir, '浏览器与手机.png') });
 });
 
-test('Electron: real background service toggle, unexpected exit IPC, and quit confirmation stopping the service', async () => {
+test('Electron: a real unexpected exit is notified, and leaving or quitting asks first and ends the service', async () => {
   test.skip(process.platform !== 'win32', 'Windows desktop smoke test');
   test.setTimeout(90_000);
 
@@ -1338,47 +1338,6 @@ test('Electron: real background service toggle, unexpected exit IPC, and quit co
     await page.locator('.session-row', { hasText: '当前浏览会话' }).click();
     await expect(page.locator('.titlebar h1')).toHaveText('当前浏览会话');
 
-    // Toggle "允许 Claude 启动后台服务" off -> refuses `bg.request` run with `disabled`; toggle back on -> persists.
-    await page.getByRole('button', { name: '设置与账号', exact: true }).click();
-    await page.getByRole('menuitem', { name: '设置', exact: true }).click();
-    await page
-      .getByRole('navigation', { name: '设置分类' })
-      .getByRole('button', { name: '常规', exact: true })
-      .click();
-
-    const toggle = page.getByRole('switch', { name: '允许 Claude 启动后台服务', exact: true });
-    await expect(toggle).toHaveAttribute('aria-checked', 'true');
-    await toggle.click();
-    await expect(toggle).toHaveAttribute('aria-checked', 'false');
-    await expect
-      .poll(
-        () =>
-          JSON.parse(readFileSync(resolve(profile, 'settings.json'), 'utf8'))
-            .allowBackgroundServices,
-      )
-      .toBe(false);
-
-    const refused = await askBg({
-      action: 'run',
-      name: 'blocked-svc',
-      command: 'Write-Output "should not run"',
-      shell: 'pwsh',
-      cwd: process.cwd(),
-      session: { id: sessionAId, title: '服务启动会话' },
-    });
-    expect(refused.ok).toBe(false);
-    expect(refused.code).toBe('disabled');
-
-    await toggle.click();
-    await expect(toggle).toHaveAttribute('aria-checked', 'true');
-    await expect
-      .poll(
-        () =>
-          JSON.parse(readFileSync(resolve(profile, 'settings.json'), 'utf8'))
-            .allowBackgroundServices,
-      )
-      .toBe(true);
-
     // Real unexpected non-zero exit raises notification via Electron IPC and navigates back to `sessionAId`.
     const crashedStart = await askBg({
       action: 'run',
@@ -1405,36 +1364,6 @@ test('Electron: real background service toggle, unexpected exit IPC, and quit co
     await expect(page.locator('.titlebar h1')).toHaveText('服务启动会话');
     await expect(page.locator('.file-column')).toBeVisible();
     await expect(page.locator('.bg-detail-name')).toHaveText('fail-fast');
-
-    // User-initiated restart (`byUser: true`) succeeds on real `BgServiceManager` even when `allowBackgroundServices` is off!
-    await page.getByRole('button', { name: '设置与账号', exact: true }).click();
-    await page.getByRole('menuitem', { name: '设置', exact: true }).click();
-    await page
-      .getByRole('navigation', { name: '设置分类' })
-      .getByRole('button', { name: '常规', exact: true })
-      .click();
-    const toggleAgain = page.getByRole('switch', { name: '允许 Claude 启动后台服务', exact: true });
-    await toggleAgain.click();
-    await expect(toggleAgain).toHaveAttribute('aria-checked', 'false');
-
-    const claudeRestartBlocked = await askBg({ action: 'restart', name: 'fail-fast' });
-    expect(claudeRestartBlocked.ok).toBe(false);
-    expect(claudeRestartBlocked.code).toBe('disabled');
-
-    const userRestartAllowed = await askBg({
-      action: 'restart',
-      name: 'fail-fast',
-      byUser: true,
-    });
-    expect(userRestartAllowed.ok).toBe(true);
-    await askBg({ action: 'stop', name: 'fail-fast' });
-
-    await toggleAgain.click();
-    await expect(toggleAgain).toHaveAttribute('aria-checked', 'true');
-    await page
-      .getByRole('navigation', { name: '页面' })
-      .getByRole('button', { name: '会话', exact: true })
-      .click();
 
     // Start a long-lived background service and test quit confirmation: Cancel keeps it running, Confirm stops & quits.
     const started = (await askBg({

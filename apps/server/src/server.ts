@@ -649,7 +649,7 @@ export function createProxyServer(options: ServerOptions) {
           if (!device) return [];
           const { shells, shell } = store.execution(device.id, platformOf(device));
           const mcps = seat.door?.mcps() ?? [];
-          const bg = seat.door?.bg() ?? [];
+          const bg = seatBg(seat);
           const deviceKey = mcps.length ? store.mcpKey(device) : undefined;
           const announcedMcps = deviceKey
             ? mcps.map((entry) => ({
@@ -2174,7 +2174,8 @@ export function createProxyServer(options: ServerOptions) {
         const seat = seats.get(command.deviceId);
         if (!seat?.peers.size)
           throw new DomainError('device_offline', phrase('service:device.offline'));
-        const carrier = seat.door?.ready ? carrierPeerOf(seat) : undefined;
+        const carrier =
+          holderOf(seat, command.name) ?? (seat.door?.ready ? carrierPeerOf(seat) : undefined);
         if (!carrier)
           throw new DomainError('execution_offline', phrase('service:device.notReadyShort'));
         const answer = await requestDeviceBg(
@@ -2672,11 +2673,31 @@ export function createProxyServer(options: ServerOptions) {
     tunnel.bg = services;
     announce();
     const seat = peer.device && seats.get(peer.device.id);
-    if (seat?.door?.uses(tunnel)) settleBgWaiters(seat.device, services);
+    if (seat) settleBgWaiters(seat.device, seatBg(seat));
   }
   function carrierPeerOf(seat: Seat) {
     return [...seat.peers].findLast(
       (other) => other.tunnel?.ssh && seat.door?.uses(other.tunnel) && peers.has(other),
+    );
+  }
+  // A computer's services may be held by more than one of its clients: `ccdt online` keeps those it started when
+  // the desktop client takes the commands over. All of them are shown, the carrier's first where names repeat.
+  function seatBg(seat: Seat): BgServiceSummary[] {
+    const shown = new Map<string, BgServiceSummary>();
+    for (const holder of [carrierPeerOf(seat), ...seat.peers])
+      for (const service of holder?.tunnel?.bg ?? [])
+        if (!shown.has(service.name)) shown.set(service.name, service);
+    return [...shown.values()];
+  }
+  // The client holding a service by that name, to stop, restart, read or remove it there.
+  function holderOf(seat: Seat, name: string) {
+    const carrier = carrierPeerOf(seat);
+    return [carrier, ...seat.peers].find(
+      (holder) =>
+        holder &&
+        peers.has(holder) &&
+        holder.tunnel?.ssh &&
+        holder.tunnel.bg.some((service) => service.name === name),
     );
   }
   const BG_REQUEST_MS = 20_000;
@@ -2789,7 +2810,7 @@ export function createProxyServer(options: ServerOptions) {
           host: names.get(seat.device) ?? 'device',
           deviceName: seat.place.name,
           ready: !!seat.door?.ready,
-          services: seat.door?.bg() ?? [],
+          services: seatBg(seat),
         })),
       };
     }
@@ -2826,7 +2847,7 @@ export function createProxyServer(options: ServerOptions) {
             host: hostName,
             deviceName: seat.place.name,
             ready: !!seat.door?.ready,
-            services: seat.door?.bg() ?? [],
+            services: seatBg(seat),
           },
         ],
       };
@@ -2846,7 +2867,7 @@ export function createProxyServer(options: ServerOptions) {
       )
         return { outcome: 'invalid' };
       if (!seat || !seat.door?.ready) return { outcome: 'offline', computer };
-      const existing = seat.door.bg().find((svc) => svc.name === serviceName);
+      const existing = seatBg(seat).find((svc) => svc.name === serviceName);
       if (!existing) return { outcome: 'not_found', computer, serviceName };
       if (existing.state !== 'running') return { outcome: 'waited', computer, service: existing };
       const timeoutSec: number | undefined = raw.timeout;
@@ -2885,8 +2906,15 @@ export function createProxyServer(options: ServerOptions) {
 
     const carrier = seat?.door?.ready ? carrierPeerOf(seat) : undefined;
     if (!seat || !carrier) return { outcome: 'offline', computer };
+    const holder = holderOf(seat, serviceName);
 
     if (raw.action === 'run') {
+      if (
+        holder &&
+        holder !== carrier &&
+        holder.tunnel?.bg.some((svc) => svc.name === serviceName && svc.state === 'running')
+      )
+        return { outcome: 'already_running', computer, serviceName };
       const { shells, shell: preferredShell } = store.execution(
         seat.device,
         platformOf(seat.place),
@@ -2959,7 +2987,7 @@ export function createProxyServer(options: ServerOptions) {
       if (!Number.isInteger(tail) || tail < 1 || tail > MAX_BG_LOG_LINES)
         return { outcome: 'invalid' };
       const answer = await requestDeviceBg(
-        carrier,
+        holder ?? carrier,
         { action: 'log', name: serviceName, tail },
         signal,
       );
@@ -2978,10 +3006,10 @@ export function createProxyServer(options: ServerOptions) {
     if (raw.action === 'stop' || raw.action === 'restart' || raw.action === 'rm') {
       const wasRunning =
         raw.action === 'stop'
-          ? seat.door?.bg().find((svc) => svc.name === serviceName)?.state === 'running'
+          ? seatBg(seat).find((svc) => svc.name === serviceName)?.state === 'running'
           : undefined;
       const answer = await requestDeviceBg(
-        carrier,
+        holder ?? carrier,
         { action: raw.action, name: serviceName },
         signal,
       );
@@ -3252,7 +3280,7 @@ export function createProxyServer(options: ServerOptions) {
     await seat.opening;
     if (peers.has(peer) && seat.peers.has(peer)) {
       seat.door.use(peer.tunnel);
-      if (peer.tunnel.bg.length) settleBgWaiters(seat.device, peer.tunnel.bg);
+      if (peer.tunnel.bg.length) settleBgWaiters(seat.device, seatBg(seat));
     }
     announce();
     // One that has not said yet does so once it is ready, and the runs take its servers up then.

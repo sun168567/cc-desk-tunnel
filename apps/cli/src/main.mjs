@@ -1161,13 +1161,17 @@ export async function main(argv) {
       let code;
       try {
         code = await stayOnline({
-          // The desktop client comes first: while it carries this computer's commands, this one opens no channel.
+          // The desktop client comes first: while it carries this computer's commands, this one opens no channel,
+          // unless it still holds background services, which stay reachable only through a channel of its own.
           connect: async (again, own) => {
             const service = await signIn(
               config,
               values,
               again,
-              own || ((url) => !desktopCarries(config.paths.desktop, url)),
+              own ||
+                ((url) =>
+                  !desktopCarries(config.paths.desktop, url) ||
+                  (bgManager?.getOffer().length ?? 0) > 0),
               (url) => offeredFor(config.paths.desktop, url),
               { base: config.paths.desktop, getHub: ensureMcpHub },
               { getManager: ensureBgManager },

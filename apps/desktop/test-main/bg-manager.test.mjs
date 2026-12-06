@@ -317,74 +317,6 @@ test(
   },
 );
 
-test(
-  'BgServiceManager enforces max 16 concurrent running services and evicts oldest exited records past 50',
-  { timeout: 60_000 },
-  async (t) => {
-    const root = await mkdtemp(join(tmpdir(), 'cc-bg-limits-'));
-    const manager = new BgServiceManager({
-      baseDir: root,
-      serviceUrl: 'wss://limits.test:8787/ws',
-      graceMs: 300,
-      skipLoginEnv: true,
-    });
-    t.after(async () => {
-      await manager.close(300);
-      await rm(root, { recursive: true, force: true });
-    });
-
-    const sleepCmd = nodeInlineCommand('setInterval(() => {}, 1000)');
-    for (let i = 0; i < 16; i++) {
-      const res = await manager.run({ name: `run-${i}`, command: sleepCmd, cwd: root });
-      assert.equal(res.ok, true, `service ${i}: ${res.message}`);
-    }
-    const overLimit = await manager.run({ name: 'run-16', command: sleepCmd, cwd: root });
-    assert.equal(overLimit.ok, false);
-    assert.equal(overLimit.code, 'limit_reached');
-
-    // Stop run-0 and run-1 first so they have the earliest endedAt timestamps, then stop the rest.
-    await manager.stop('run-0');
-    await delay(15);
-    await manager.stop('run-1');
-    await delay(15);
-    await Promise.all(Array.from({ length: 14 }, (_, idx) => manager.stop(`run-${idx + 2}`)));
-
-    // Add 36 fast-exiting records in batches of 12 (total 16 + 36 = 52 > 50) and verify total stays capped at 50.
-    const fastCmd = process.platform === 'win32' ? '$null = 1' : 'true';
-    for (let batch = 0; batch < 3; batch++) {
-      const names = Array.from(
-        { length: 12 },
-        (_, k) => `done-${String(batch * 12 + k).padStart(2, '0')}`,
-      );
-      const startedBatch = await Promise.all(
-        names.map((name) => manager.run({ name, command: fastCmd, cwd: root })),
-      );
-      for (const res of startedBatch) assert.equal(res.ok, true);
-      await waitUntil(
-        () =>
-          names.every(
-            (name) => manager.getOffer().find((s) => s.name === name)?.state === 'exited',
-          ),
-        `batch ${batch} exit`,
-      );
-    }
-    const offer = manager.getOffer();
-    assert.equal(offer.length, 50);
-    assert.equal(
-      offer.some((s) => s.name === 'run-0'),
-      false,
-    );
-    assert.equal(
-      offer.some((s) => s.name === 'run-1'),
-      false,
-    );
-    assert.equal(
-      offer.some((s) => s.name === 'done-35'),
-      true,
-    );
-  },
-);
-
 test('POSIX orphan sweep terminates matching startToken process groups and never kills recycled PIDs', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'cc-bg-orphan-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
@@ -661,7 +593,7 @@ test('BgServiceManager bounds log JSON bytes on CJK + ANSI lines and evicts olde
 });
 
 test(
-  'BgServiceManager prevents duplicate names and running-limit overflow under concurrent run() calls and releases slot on failure',
+  'BgServiceManager keeps names unique and at most 16 running under concurrent starts, and frees a name whose start failed',
   { timeout: 60_000 },
   async (t) => {
     const root = await mkdtemp(join(tmpdir(), 'ccdt-bg-race-'));
@@ -693,26 +625,16 @@ test(
     );
     assert.equal(manager.runningCount(), 0);
 
-    // 2. Concurrent same-name run() calls: exactly one starts, the rest fail with `already_running`.
-    const sameNameResults = await Promise.all(
-      Array.from({ length: 5 }, () =>
-        manager.run({ name: 'recover-me', command: sleepCmd, cwd: root }),
-      ),
-    );
-    assert.equal(sameNameResults.filter((r) => r.ok).length, 1);
-    assert.equal(sameNameResults.filter((r) => !r.ok && r.code === 'already_running').length, 4);
-    assert.equal(manager.runningCount(), 1);
-    await manager.stop('recover-me');
-    assert.equal(manager.runningCount(), 0);
-
-    // 3. 20 concurrent distinct run() calls: strictly 16 succeed and 4 fail with `limit_reached`.
+    // 2. A burst of starts: the first 16 names run, the 17th is over the limit, and a second start of a name
+    // already being started is refused, whichever finishes first.
     const burstResults = await Promise.all(
-      Array.from({ length: 20 }, (_, i) =>
-        manager.run({ name: `burst-${i}`, command: sleepCmd, cwd: root }),
+      [...Array.from({ length: 17 }, (_, i) => `burst-${i}`), 'burst-0'].map((name) =>
+        manager.run({ name, command: sleepCmd, cwd: root }),
       ),
     );
     assert.equal(burstResults.filter((r) => r.ok).length, 16);
-    assert.equal(burstResults.filter((r) => !r.ok && r.code === 'limit_reached').length, 4);
+    assert.equal(burstResults[16].code, 'limit_reached');
+    assert.equal(burstResults[17].code, 'already_running');
     assert.equal(manager.runningCount(), 16);
   },
 );

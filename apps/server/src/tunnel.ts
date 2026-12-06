@@ -793,10 +793,6 @@ export class Door {
   mcps(): McpServerSummary[] {
     return this.tunnel?.mcps ?? [];
   }
-  // The device's client-held background services, as reported by the tunnel it uses.
-  bg(): BgServiceSummary[] {
-    return this.tunnel?.bg ?? [];
-  }
   // Whether a command reaches the device now, rather than waiting for it to come back.
   get ready() {
     return !!this.tunnel?.ssh;
