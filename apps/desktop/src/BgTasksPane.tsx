@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
 import {
   ArrowLeft,
@@ -21,7 +21,6 @@ import type { BgServiceSummary, Session } from '@cc-desk-tunnel/protocol';
 import { formatBgDuration, groupBgServices, singleLineCommand, stripAnsi } from './bgTasks.ts';
 import type { BgDeviceGroup, BgServiceTarget } from './bgTasks.ts';
 import type { ConnectedDevice, ProxyClient } from './client.ts';
-import CodeViewer from './CodeViewer.tsx';
 import { copyText } from './copy.tsx';
 import type { PanelLayout } from './FilePanel.tsx';
 import HelpLink from './HelpLink.tsx';
@@ -30,6 +29,8 @@ import { ago } from './paths.ts';
 import { isMac } from './platform.ts';
 import { IconButton, Menu } from './ui.tsx';
 import type { MenuItem, MenuPosition } from './ui.tsx';
+
+const CodeViewer = lazy(() => import('./CodeViewer.tsx'));
 
 const LOG_TAIL_LINES = 500;
 const LOG_POLL_MS = 2000;
@@ -548,17 +549,19 @@ export function BgTasksPane({
             )}
 
             <div className="file-preview-body is-code bg-output-body">
-              <CodeViewer
-                cacheKey={`bg:${activeKey}:${activeService.startedAt}`}
-                path={`${activeService.name}.log`}
-                text={displayLog}
-                wordWrap={wordWrap}
-                findOpen={findOpen}
-                findFocusAt={findFocusAt}
-                gotoSignal={0}
-                followBottom
-                onFindOpenChange={setFindOpen}
-              />
+              <Suspense fallback={null}>
+                <CodeViewer
+                  cacheKey={`bg:${activeKey}:${activeService.startedAt}`}
+                  path={`${activeService.name}.log`}
+                  text={displayLog}
+                  wordWrap={wordWrap}
+                  findOpen={findOpen}
+                  findFocusAt={findFocusAt}
+                  gotoSignal={0}
+                  followBottom
+                  onFindOpenChange={setFindOpen}
+                />
+              </Suspense>
               {activeLog?.loaded && displayLog.length === 0 && (
                 <span className="bg-output-empty" aria-hidden="true">
                   {t('files:bg.noOutput')}

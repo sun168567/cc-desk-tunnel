@@ -796,6 +796,7 @@ export default function CodeViewer({
   const findOpenRef = useRef(findOpen);
   const followBottomRef = useRef(Boolean(followBottom));
   const stickToBottomRef = useRef(true);
+  const programmaticPinRef = useRef(0);
   const restoringScrollRef = useRef(false);
   const bridgeRef = useRef<ViewerBridge>({
     t,
@@ -841,6 +842,38 @@ export default function CodeViewer({
     });
   }, []);
 
+  const pinToBottom = useCallback((view: EditorView, targetKey: string, left = 0) => {
+    const seq = ++programmaticPinRef.current;
+    stickToBottomRef.current = true;
+    const apply = (withDispatch: boolean) => {
+      if (viewRef.current !== view || bridgeRef.current.activeCacheKey !== targetKey) return;
+      restoringScrollRef.current = true;
+      try {
+        if (withDispatch && view.state.doc.length > 0) {
+          view.dispatch({
+            effects: EditorView.scrollIntoView(view.state.doc.length, { y: 'end' }),
+          });
+        }
+        view.scrollDOM.scrollTop = view.scrollDOM.scrollHeight;
+        view.scrollDOM.scrollLeft = left;
+      } finally {
+        restoringScrollRef.current = false;
+      }
+    };
+    apply(true);
+    requestAnimationFrame(() => {
+      if (programmaticPinRef.current !== seq) return;
+      apply(true);
+      requestAnimationFrame(() => {
+        if (programmaticPinRef.current !== seq) return;
+        apply(false);
+        setTimeout(() => {
+          if (programmaticPinRef.current === seq) programmaticPinRef.current = 0;
+        }, 40);
+      });
+    });
+  }, []);
+
   // Creates the single EditorView host and keeps scroll offsets synced into the module-level snapshot store.
   useEffect(() => {
     const host = hostRef.current;
@@ -852,17 +885,27 @@ export default function CodeViewer({
     });
     viewBridge.set(view, bridge);
     viewRef.current = view;
+    const cancelProgrammaticPin = () => {
+      programmaticPinRef.current = 0;
+    };
     const onScroll = () => {
       if (restoringScrollRef.current) return;
-      if (followBottomRef.current) {
+      if (followBottomRef.current && programmaticPinRef.current === 0) {
         const { scrollTop, scrollHeight, clientHeight } = view.scrollDOM;
         stickToBottomRef.current = scrollHeight - scrollTop - clientHeight <= 32;
       }
       const currentKey = bridge.activeCacheKey;
       if (currentKey !== null) saveSnapshot(currentKey, view);
     };
+    view.scrollDOM.addEventListener('wheel', cancelProgrammaticPin, { passive: true });
+    view.scrollDOM.addEventListener('touchmove', cancelProgrammaticPin, { passive: true });
+    view.scrollDOM.addEventListener('pointerdown', cancelProgrammaticPin, { passive: true });
     view.scrollDOM.addEventListener('scroll', onScroll, { passive: true });
     return () => {
+      programmaticPinRef.current = 0;
+      view.scrollDOM.removeEventListener('wheel', cancelProgrammaticPin);
+      view.scrollDOM.removeEventListener('touchmove', cancelProgrammaticPin);
+      view.scrollDOM.removeEventListener('pointerdown', cancelProgrammaticPin);
       view.scrollDOM.removeEventListener('scroll', onScroll);
       viewBridge.delete(view);
       viewRef.current = null;
@@ -929,32 +972,9 @@ export default function CodeViewer({
       }
 
       if (followBottomRef.current) {
-        stickToBottomRef.current = true;
-        if (view.state.doc.length > 0) {
-          view.dispatch({
-            effects: EditorView.scrollIntoView(view.state.doc.length, { y: 'end' }),
-          });
-        }
-        view.scrollDOM.scrollTop = view.scrollDOM.scrollHeight;
-        view.scrollDOM.scrollLeft = 0;
         restoringScrollRef.current = false;
-        const frame = requestAnimationFrame(() => {
-          if (
-            viewRef.current !== view ||
-            bridge.activeCacheKey !== cacheKey ||
-            !stickToBottomRef.current
-          )
-            return;
-          restoringScrollRef.current = true;
-          if (view.state.doc.length > 0) {
-            view.dispatch({
-              effects: EditorView.scrollIntoView(view.state.doc.length, { y: 'end' }),
-            });
-          }
-          view.scrollDOM.scrollTop = view.scrollDOM.scrollHeight;
-          restoringScrollRef.current = false;
-        });
-        return () => cancelAnimationFrame(frame);
+        pinToBottom(view, cacheKey, 0);
+        return;
       }
 
       let targetScrollTop = 0;
@@ -1024,9 +1044,8 @@ export default function CodeViewer({
         });
       }
       if (shouldFollow) {
-        view.scrollDOM.scrollTop = view.scrollDOM.scrollHeight;
-        view.scrollDOM.scrollLeft = prevLeft;
-        stickToBottomRef.current = true;
+        restoringScrollRef.current = false;
+        pinToBottom(view, cacheKey, prevLeft);
       } else if (appendOnly) {
         view.scrollDOM.scrollTop = prevTop;
         view.scrollDOM.scrollLeft = prevLeft;
@@ -1040,7 +1059,7 @@ export default function CodeViewer({
       restoringScrollRef.current = false;
     }
     saveSnapshot(cacheKey, view);
-  }, [cacheKey, saveSnapshot, text]);
+  }, [cacheKey, pinToBottom, saveSnapshot, text]);
 
   // Loads the language grammar chunk dynamically based on file path.
   useEffect(() => {
