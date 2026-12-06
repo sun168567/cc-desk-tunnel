@@ -8,6 +8,7 @@ import type { SessionMcpPrompt } from './session-prompt.ts';
 import type { Execution } from './device-terms.ts';
 import type { SshConnection } from './tunnel.ts';
 import { readFileSync } from 'node:fs';
+import { expendable } from './memory.ts';
 import headless from '@xterm/headless';
 import serialize from '@xterm/addon-serialize';
 
@@ -208,6 +209,7 @@ export class NativeTerminal {
       this.screen.onTitleChange((title) => (this.title = title));
     }
     this.process = spawn(file, args, { ...spawnOptions, name: 'xterm-256color' });
+    expendable(this.process.pid);
     this.process.onData((data) => {
       if (this.exited || this.closing) return;
       const text = this.status ? this.programStatus(data) : data;

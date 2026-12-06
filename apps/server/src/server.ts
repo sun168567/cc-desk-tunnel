@@ -9,7 +9,6 @@ import {
   watchFile,
 } from 'node:fs';
 import { createServer } from 'node:http';
-import { totalmem } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { IncomingMessage, RequestListener } from 'node:http';
@@ -80,6 +79,7 @@ import { DomainError, said, wordsOf } from './errors.ts';
 import { HistoryDelivery } from './history-delivery.ts';
 import type { NativeLogin } from './native-account.ts';
 import { IdleCompactions } from './idle-compaction.ts';
+import { CLI_MEMORY, memoryFree, memoryTotal } from './memory.ts';
 import { NativeInput } from './native-input.ts';
 import { statusLineQuota } from './native-controls.ts';
 import { completeOnboarding } from './native-onboarding.ts';
@@ -378,7 +378,7 @@ export function createProxyServer(options: ServerOptions) {
   // Each run or terminal is a CLI process that keeps some 250 MB; more of them than the memory holds would
   // take the machine down, and every one of them with it.
   const capacity =
-    options.maxRuns ?? Math.max(1, Math.floor((totalmem() - 300 * 2 ** 20) / (300 * 2 ** 20)));
+    options.maxRuns ?? Math.max(1, Math.floor((memoryTotal() - CLI_MEMORY) / CLI_MEMORY));
   // Background work that close() waits for.
   const tasks = new Set<Promise<unknown>>();
   const tunnelTasks = new Set<Promise<unknown>>();
@@ -682,8 +682,16 @@ export function createProxyServer(options: ServerOptions) {
     broadcast(message);
   }
   function room() {
-    if (options.claude && runs.size + terminals.size >= capacity)
+    if (!options.claude) return;
+    if (runs.size + terminals.size >= capacity)
       throw new DomainError('capacity', phrase('service:capacity', { count: capacity }));
+    // The count is a guess made at start; what other programs on the machine take shows only now.
+    const free = memoryFree();
+    if (free !== undefined && free < CLI_MEMORY)
+      throw new DomainError(
+        'capacity',
+        phrase('service:memory', { free: Math.floor(free / 2 ** 20) }),
+      );
   }
   // A connection as the one showing a terminal it took or ended is told of it.
   const actor = (peer: Peer): TerminalActor => ({

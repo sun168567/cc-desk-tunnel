@@ -2927,6 +2927,7 @@ export type Resources = {
       otherNotReady: '设备“{{name}}”的执行通道尚未就绪，请稍候再试。';
     };
     capacity_other: '服务端同时最多进行 {{count}} 个运行或终端（按服务器内存估算，可用 PROXY_MAX_RUNS 调整）。请等其他任务结束后再试。';
+    memory: '服务器可用内存只剩 {{free}} MB，不够再开一个 Claude Code。请等其他任务结束后再试。';
     simulation: {
       noAccount: '离线模拟没有原生账号。';
       noAccountState: '离线模拟没有原生账号状态。';
@@ -6385,6 +6386,7 @@ export type Messages = {
   'service:device.otherOffline': { name: Value };
   'service:device.otherNotReady': { name: Value };
   'service:capacity': { count: number };
+  'service:memory': { free: Value };
   'service:simulation.noAccount': Record<string, never>;
   'service:simulation.noAccountState': Record<string, never>;
   'service:simulation.noTerminal': Record<string, never>;

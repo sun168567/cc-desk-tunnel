@@ -68,7 +68,7 @@ sudo bash deploy/manage.sh release-token /path/token.txt   # 不带参数则移�
 
 跟踪的仓库可在 `config/service.env` 里用 `PROXY_RELEASE_REPO='所有者/仓库'` 更改，设为 `none` 则不查询也不提供升级。容器没有宿主 Docker 的控制权，替换镜像始终要在宿主上执行。
 
-同时进行的运行和终端有上限，默认按服务器内存估算（每个约占 300 MB，1 GB 内存的服务器是 2 个）。要改就在 `config/service.env` 里加 `PROXY_MAX_RUNS='数量'` 并重启服务。
+同时进行的运行和终端有上限，默认按服务器内存估算（每个约占 300 MB，1 GB 内存的服务器是 2 个；容器限制了内存时按限制算）。要改就在 `config/service.env` 里加 `PROXY_MAX_RUNS='数量'` 并重启服务。此外每次开始前看一眼服务器实际可用的内存，同机的其他程序占掉之后不足 300 MB 就不开，并说明原因；内存还是耗尽时，内核先结束某个 Claude Code 进程，服务端和其余会话不受影响。
 
 电脑断线后，它的任务在服务端继续，等它连回来；离线超过 5 分钟才停止。要改这个时间就加 `PROXY_GRACE_SECONDS='秒数'`（0 到 3600，0 表示断线即停止）并重启服务。
 
