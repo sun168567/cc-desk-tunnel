@@ -2,14 +2,21 @@ import { z } from 'zod';
 import { webCommandSchemas, webSettingsStateSchema, webTotpSetupSchema } from './web.ts';
 import { webCertificateStateSchema } from './web-certificate.ts';
 import { pluginCommandSchemas, pluginMessageSchemas } from './plugins.ts';
+import {
+  MAX_BG_SERVICES,
+  bgCommandSchemas,
+  bgMessageSchemas,
+  bgServiceSummarySchema,
+} from './bg.ts';
 import { phraseSchema, wordsSchema } from './phrase.ts';
 export * from './phrase.ts';
 export * from './web.ts';
 export * from './web-certificate.ts';
 export * from './plugins.ts';
+export * from './bg.ts';
 export * from './tasks.ts';
 
-export const PROTOCOL_VERSION = 33;
+export const PROTOCOL_VERSION = 34;
 // The release each protocol version began with, from 0.2.4 on: a client newer than its service signs in with
 // the service's number to have it upgrade (see the README). A new number adds its line here.
 export const PROTOCOL_HISTORY: Readonly<Record<string, number>> = {
@@ -37,6 +44,7 @@ export const PROTOCOL_HISTORY: Readonly<Record<string, number>> = {
   '0.3.23': 31,
   '0.3.25': 32,
   '0.3.26': 33,
+  '0.3.27': 34,
 };
 export const MAX_FRAME_BYTES = 256 * 1024;
 // The longest global instructions edited here, in characters; it keeps a frame of them within MAX_FRAME_BYTES.
@@ -650,6 +658,7 @@ const request = { requestId: id };
 export const commandSchema = z.discriminatedUnion('type', [
   ...webCommandSchemas,
   ...pluginCommandSchemas,
+  ...bgCommandSchemas,
   z
     .object({
       type: z.literal('server.session.create'),
@@ -1133,6 +1142,7 @@ export type SessionNotice = z.infer<typeof sessionNoticeSchema>;
 
 export const serverMessageSchema = z.discriminatedUnion('type', [
   ...pluginMessageSchemas,
+  ...bgMessageSchemas,
   z.object({
     type: z.literal('session.history.part'),
     requestId: id,
@@ -1317,6 +1327,8 @@ export const serverMessageSchema = z.discriminatedUnion('type', [
         shell: deviceShellSchema.optional(),
         // Enabled local MCP servers reported by this computer, wire-safe summaries with server-assigned `ccName`.
         mcps: z.array(deviceMcpSummarySchema).max(MAX_MCP_SERVERS).optional(),
+        // Background services held by the client on this computer (running and retained exited/stopped records).
+        bg: z.array(bgServiceSummarySchema).max(MAX_BG_SERVICES).optional(),
       }),
     ),
   }),

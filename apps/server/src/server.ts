@@ -43,14 +43,25 @@ import {
   forwardAnswerSchema,
   forwardRequestSchema,
   mcpOfferSchema,
+  bgOfferSchema,
+  bgAnswerSchema,
+  bgServiceNameSchema,
+  MAX_BG_COMMAND_LENGTH,
+  MAX_BG_CWD_LENGTH,
+  MAX_BG_LOG_LINES,
   terminalControlSchema,
   webActivitySchema,
   webAuthSchema,
 } from '@cc-desk-tunnel/protocol';
 import type {
   AccountState,
+  BgAnswer,
+  BgOffer,
+  BgRequest,
+  BgServiceSummary,
   Command,
   Device,
+  DeviceShell,
   EventPayload,
   TerminalActivity,
   TerminalActor,
@@ -122,6 +133,8 @@ import {
 } from './tunnel.ts';
 import { ANSWER_MS, forwardSocket, listenForwardRequests, portFree } from './forward-command.ts';
 import type { ForwardOutcome } from './forward-command.ts';
+import { bgSocket, listenBgRequests, quoteShellCommand } from './bg-command.ts';
+import type { BgCommandOutcome } from './bg-command.ts';
 import { FileService } from './files.ts';
 import type { FilesOptions } from './files.ts';
 import type { TunnelOptions } from './tunnel.ts';
@@ -633,6 +646,7 @@ export function createProxyServer(options: ServerOptions) {
           if (!device) return [];
           const { shells, shell } = store.execution(device.id, platformOf(device));
           const mcps = seat.door?.mcps() ?? [];
+          const bg = seat.door?.bg() ?? [];
           const deviceKey = mcps.length ? store.mcpKey(device) : undefined;
           const announcedMcps = deviceKey
             ? mcps.map((entry) => ({
@@ -647,6 +661,7 @@ export function createProxyServer(options: ServerOptions) {
               shells,
               ...(shell ? { shell } : {}),
               ...(announcedMcps.length ? { mcps: announcedMcps } : {}),
+              ...(bg.length ? { bg } : {}),
             },
           ];
         }),
@@ -2149,6 +2164,49 @@ export function createProxyServer(options: ServerOptions) {
         });
         return undefined;
       }
+      case 'bg.stop':
+      case 'bg.rm':
+      case 'bg.log': {
+        const seat = seats.get(command.deviceId);
+        if (!seat?.peers.size)
+          throw new DomainError('device_offline', phrase('service:device.offline'));
+        const carrier = seat.door?.ready ? carrierPeerOf(seat) : undefined;
+        if (!carrier)
+          throw new DomainError('execution_offline', phrase('service:device.notReadyShort'));
+        const answer = await requestDeviceBg(
+          carrier,
+          command.type === 'bg.log'
+            ? { action: 'log', name: command.name, tail: command.tail }
+            : { action: command.type === 'bg.stop' ? 'stop' : 'rm', name: command.name },
+        );
+        if (!answer) throw new DomainError('bg_timeout', phrase('service:bg.timeout'));
+        if (!answer.ok) {
+          if (answer.code === 'not_found')
+            throw new DomainError(
+              'bg_not_found',
+              answer.phrase ?? phrase('service:bg.notFound', { name: command.name }),
+            );
+          if (answer.code === 'still_running')
+            throw new DomainError(
+              'bg_still_running',
+              answer.phrase ?? phrase('service:bg.stillRunning', { name: command.name }),
+            );
+          throw new DomainError(
+            `bg_${answer.code ?? 'failed'}`,
+            answer.phrase ?? (answer.message || phrase('service:bg.failed')),
+          );
+        }
+        if (command.type === 'bg.log')
+          send(peer, {
+            type: 'bg.log',
+            requestId: command.requestId,
+            deviceId: command.deviceId,
+            name: command.name,
+            content: answer.log ?? '',
+            truncated: answer.truncated === true,
+          });
+        return undefined;
+      }
       case 'project.move': {
         const from = pathKey(command.from);
         if (
@@ -2575,6 +2633,367 @@ export function createProxyServer(options: ServerOptions) {
     const seat = peer.device && seats.get(peer.device.id);
     if (seat?.door?.uses(tunnel)) refreshRunMcps(seat.device);
   }
+  // Client-held background services on a computer, reported as a full snapshot over the carrier's control connection.
+  function offerBg(peer: Peer, services: BgOffer['services']) {
+    const tunnel = peer.tunnel;
+    if (!tunnel?.ssh) {
+      peer.socket.close(4002, 'Background services before the channel was ready');
+      return;
+    }
+    tunnel.bg = services;
+    announce();
+    const seat = peer.device && seats.get(peer.device.id);
+    if (seat?.door?.uses(tunnel)) settleBgWaiters(seat.device, services);
+  }
+  function carrierPeerOf(seat: Seat) {
+    return [...seat.peers].findLast(
+      (other) => other.tunnel?.ssh && seat.door?.uses(other.tunnel) && peers.has(other),
+    );
+  }
+  const BG_REQUEST_MS = 20_000;
+  const bgAsks = new Map<string, { peer: Peer; resolve: (answer?: BgAnswer) => void }>();
+  type BgWaiter = {
+    device: string;
+    name: string;
+    computer: string;
+    finish: (outcome: BgCommandOutcome) => void;
+    awayTimer?: NodeJS.Timeout;
+  };
+  const bgWaiters = new Set<BgWaiter>();
+  let bgRequests: { close(): Promise<void> } | undefined;
+
+  function settleBgWaiters(deviceId: string, services: BgServiceSummary[]) {
+    for (const waiter of [...bgWaiters]) {
+      if (waiter.device !== deviceId) continue;
+      const found = services.find((svc) => svc.name === waiter.name);
+      if (!found)
+        waiter.finish({ outcome: 'vanished', computer: waiter.computer, serviceName: waiter.name });
+      else if (found.state !== 'running')
+        waiter.finish({ outcome: 'waited', computer: waiter.computer, service: found });
+    }
+  }
+  function markBgDeviceOnline(deviceId: string) {
+    for (const waiter of bgWaiters) {
+      if (waiter.device === deviceId && waiter.awayTimer) {
+        clearTimeout(waiter.awayTimer);
+        waiter.awayTimer = undefined;
+      }
+    }
+  }
+  function markBgDeviceAway(deviceId: string, left: boolean) {
+    const waitMs = Math.max(graceMs, 60_000);
+    for (const waiter of [...bgWaiters]) {
+      if (waiter.device !== deviceId) continue;
+      if (left) {
+        waiter.finish({ outcome: 'offline', computer: waiter.computer });
+      } else if (!waiter.awayTimer) {
+        waiter.awayTimer = setTimeout(
+          () => waiter.finish({ outcome: 'offline', computer: waiter.computer }),
+          waitMs,
+        );
+      }
+    }
+  }
+  function requestDeviceBg(
+    peer: Peer,
+    payload: Omit<BgRequest, 'type' | 'requestId'>,
+    signal?: AbortSignal,
+  ) {
+    const requestId = randomUUID();
+    return new Promise<BgAnswer | undefined>((resolve) => {
+      const done = (answer?: BgAnswer) => {
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', aborted);
+        bgAsks.delete(requestId);
+        resolve(answer);
+      };
+      const aborted = () => done(undefined);
+      if (signal?.aborted || !peers.has(peer)) {
+        resolve(undefined);
+        return;
+      }
+      const timer = setTimeout(() => done(undefined), BG_REQUEST_MS);
+      signal?.addEventListener('abort', aborted, { once: true });
+      bgAsks.set(requestId, { peer, resolve: done });
+      send(peer, { type: 'bg.request', requestId, ...payload } as ServerMessage);
+    });
+  }
+  async function handleBgCommand(value: unknown, signal: AbortSignal): Promise<BgCommandOutcome> {
+    if (closing || !value || typeof value !== 'object') return { outcome: 'invalid' };
+    const raw = value as {
+      session?: unknown;
+      action?: unknown;
+      on?: unknown;
+      name?: unknown;
+      shell?: unknown;
+      cwd?: unknown;
+      command?: unknown;
+      argv?: unknown;
+      tail?: unknown;
+      timeout?: unknown;
+    };
+    if (typeof raw.session !== 'string' || !raw.session || typeof raw.action !== 'string')
+      return { outcome: 'invalid' };
+    if (raw.on !== undefined && (typeof raw.on !== 'string' || !raw.on))
+      return { outcome: 'invalid' };
+
+    let title: string | undefined;
+    let ownDeviceId: string | undefined;
+    let ownDeviceName: string | undefined;
+    let ownProjectPath: string | undefined;
+    try {
+      const stored = store.get(raw.session).session;
+      title = stored.title;
+      if (stored.device && stored.device.id !== serverDevice.id) {
+        ownDeviceId = stored.device.id;
+        ownDeviceName = stored.device.name;
+        ownProjectPath = stored.projectPath;
+      }
+    } catch {}
+
+    const names = deviceHosts([...seats.values()].map((seat) => seat.place));
+    if (raw.action === 'list' && !raw.on) {
+      return {
+        outcome: 'listed',
+        filtered: false,
+        devices: [...seats.values()].map((seat) => ({
+          host: names.get(seat.device) ?? 'device',
+          deviceName: seat.place.name,
+          ready: !!seat.door?.ready,
+          services: seat.door?.bg() ?? [],
+        })),
+      };
+    }
+
+    const shellMatch = raw.on ? /^(.*)-(pwsh|bash|zsh)$/.exec(raw.on) : null;
+    const impliedShell = shellMatch ? (shellMatch[2] as DeviceShell) : undefined;
+    const bare = shellMatch ? shellMatch[1] : (raw.on ?? 'device');
+
+    let deviceId = ownDeviceId;
+    if (bare !== 'device') {
+      const found = [...names].find(([, hostName]) => hostName === bare)?.[0];
+      if (!found) return { outcome: 'unknown', host: raw.on };
+      deviceId = found;
+    } else if (!ownDeviceId) {
+      return { outcome: 'own' };
+    }
+
+    const seat = seats.get(deviceId!);
+    const hostName = seat ? (names.get(seat.device) ?? bare) : bare;
+    const computer = seat
+      ? `${hostName} "${seat.place.name}"`
+      : ownDeviceName
+        ? `"${ownDeviceName}"`
+        : (raw.on ?? 'device');
+
+    if (raw.action === 'list') {
+      if (!seat) return { outcome: 'offline', computer };
+      return {
+        outcome: 'listed',
+        filtered: true,
+        computer,
+        devices: [
+          {
+            host: hostName,
+            deviceName: seat.place.name,
+            ready: !!seat.door?.ready,
+            services: seat.door?.bg() ?? [],
+          },
+        ],
+      };
+    }
+
+    if (typeof raw.name !== 'string' || !bgServiceNameSchema.safeParse(raw.name).success)
+      return { outcome: 'invalid' };
+    const serviceName = raw.name;
+
+    if (raw.action === 'wait') {
+      if (
+        raw.timeout !== undefined &&
+        (typeof raw.timeout !== 'number' ||
+          !Number.isInteger(raw.timeout) ||
+          raw.timeout < 1 ||
+          raw.timeout > 86_400)
+      )
+        return { outcome: 'invalid' };
+      if (!seat || !seat.door?.ready) return { outcome: 'offline', computer };
+      const existing = seat.door.bg().find((svc) => svc.name === serviceName);
+      if (!existing) return { outcome: 'not_found', computer, serviceName };
+      if (existing.state !== 'running') return { outcome: 'waited', computer, service: existing };
+      const timeoutSec: number | undefined = raw.timeout;
+      return new Promise<BgCommandOutcome>((resolve) => {
+        let settled = false;
+        let timeoutTimer: NodeJS.Timeout | undefined;
+        const waiter: BgWaiter = {
+          device: seat.device,
+          name: serviceName,
+          computer,
+          finish: (outcome) => {
+            if (settled) return;
+            settled = true;
+            if (timeoutTimer) clearTimeout(timeoutTimer);
+            if (waiter.awayTimer) clearTimeout(waiter.awayTimer);
+            signal.removeEventListener('abort', aborted);
+            bgWaiters.delete(waiter);
+            resolve(outcome);
+          },
+        };
+        const aborted = () => waiter.finish({ outcome: 'offline', computer });
+        if (signal.aborted) {
+          resolve({ outcome: 'offline', computer });
+          return;
+        }
+        signal.addEventListener('abort', aborted, { once: true });
+        if (timeoutSec !== undefined) {
+          timeoutTimer = setTimeout(
+            () => waiter.finish({ outcome: 'timeout', computer, serviceName, timeout: timeoutSec }),
+            timeoutSec * 1000,
+          );
+        }
+        bgWaiters.add(waiter);
+      });
+    }
+
+    const carrier = seat?.door?.ready ? carrierPeerOf(seat) : undefined;
+    if (!seat || !carrier) return { outcome: 'offline', computer };
+
+    if (raw.action === 'run') {
+      const { shells, shell: preferredShell } = store.execution(
+        seat.device,
+        platformOf(seat.place),
+      );
+      const requestedShell =
+        raw.shell === 'pwsh' || raw.shell === 'bash' || raw.shell === 'zsh'
+          ? raw.shell
+          : raw.shell !== undefined
+            ? 'invalid'
+            : impliedShell;
+      if (requestedShell === 'invalid' || (requestedShell && !shells.includes(requestedShell)))
+        return {
+          outcome: 'invalid_shell',
+          computer,
+          shell: String(raw.shell ?? impliedShell),
+          shells,
+        };
+      const chosenShell = requestedShell ?? preferredShell ?? shells[0];
+      let commandText: string | undefined;
+      if (typeof raw.command === 'string') commandText = raw.command.trim();
+      else if (
+        Array.isArray(raw.argv) &&
+        raw.argv.length > 0 &&
+        raw.argv.every((item) => typeof item === 'string')
+      )
+        commandText = quoteShellCommand(raw.argv, chosenShell).trim();
+      if (!commandText || commandText.length > MAX_BG_COMMAND_LENGTH || commandText.includes('\0'))
+        return { outcome: 'invalid' };
+      let cwd: string | undefined;
+      if (raw.cwd !== undefined) {
+        if (
+          typeof raw.cwd !== 'string' ||
+          !raw.cwd.trim() ||
+          raw.cwd.length > MAX_BG_CWD_LENGTH ||
+          raw.cwd.includes('\0')
+        )
+          return { outcome: 'invalid' };
+        cwd = raw.cwd.trim();
+      } else if (ownDeviceId && seat.device === ownDeviceId && ownProjectPath) {
+        cwd = ownProjectPath;
+      }
+      const answer = await requestDeviceBg(
+        carrier,
+        {
+          action: 'run',
+          name: serviceName,
+          command: commandText,
+          shell: chosenShell,
+          ...(cwd ? { cwd } : {}),
+          ...(title ? { session: { id: raw.session, title } } : {}),
+        },
+        signal,
+      );
+      if (!answer) return { outcome: 'device_timeout', computer };
+      if (!answer.ok || !answer.service)
+        return mapBgFailure(answer, computer, serviceName, shells, cwd);
+      return { outcome: 'started', computer, service: answer.service };
+    }
+
+    if (raw.action === 'log') {
+      const tail = typeof raw.tail === 'number' ? raw.tail : 100;
+      if (!Number.isInteger(tail) || tail < 1 || tail > MAX_BG_LOG_LINES)
+        return { outcome: 'invalid' };
+      const answer = await requestDeviceBg(
+        carrier,
+        { action: 'log', name: serviceName, tail },
+        signal,
+      );
+      if (!answer) return { outcome: 'device_timeout', computer };
+      if (!answer.ok) return mapBgFailure(answer, computer, serviceName);
+      return {
+        outcome: 'logged',
+        computer,
+        serviceName,
+        content: answer.log ?? '',
+        truncated: answer.truncated === true,
+      };
+    }
+
+    if (raw.action === 'stop' || raw.action === 'restart' || raw.action === 'rm') {
+      const wasRunning =
+        raw.action === 'stop'
+          ? seat.door?.bg().find((svc) => svc.name === serviceName)?.state === 'running'
+          : undefined;
+      const answer = await requestDeviceBg(
+        carrier,
+        { action: raw.action, name: serviceName },
+        signal,
+      );
+      if (!answer) return { outcome: 'device_timeout', computer };
+      if (!answer.ok) return mapBgFailure(answer, computer, serviceName);
+      if (raw.action === 'rm') return { outcome: 'removed', computer, serviceName };
+      if (!answer.service)
+        return { outcome: 'spawn_failed', computer, serviceName, detail: 'missing service record' };
+      if (raw.action === 'restart')
+        return { outcome: 'restarted', computer, service: answer.service };
+      return {
+        outcome: wasRunning === false ? 'already_ended' : 'stopped',
+        computer,
+        service: answer.service,
+      };
+    }
+
+    return { outcome: 'invalid' };
+  }
+  function mapBgFailure(
+    answer: BgAnswer,
+    computer: string,
+    serviceName: string,
+    shells?: string[],
+    cwd?: string,
+  ): BgCommandOutcome {
+    switch (answer.code) {
+      case 'disabled':
+        return { outcome: 'disabled', computer };
+      case 'already_running':
+        return { outcome: 'already_running', computer, serviceName };
+      case 'not_found':
+        return { outcome: 'not_found', computer, serviceName };
+      case 'still_running':
+        return { outcome: 'still_running', computer, serviceName };
+      case 'limit_reached':
+        return { outcome: 'limit_reached', computer };
+      case 'invalid_shell':
+        return { outcome: 'invalid_shell', computer, shell: answer.message, shells };
+      case 'invalid_cwd':
+        return { outcome: 'invalid_cwd', computer, cwd, detail: answer.message };
+      default:
+        return {
+          outcome: 'spawn_failed',
+          computer,
+          serviceName,
+          detail: answer.message,
+        };
+    }
+  }
   // The runs of a computer take up the local MCP servers it offers now, through the connection its commands go by,
   // without waiting for the CLI to start again; a terminal keeps those it started with.
   function refreshRunMcps(device: string) {
@@ -2784,6 +3203,7 @@ export function createProxyServer(options: ServerOptions) {
     seat.away = undefined;
     seat.place = place;
     seat.peers.add(peer);
+    markBgDeviceOnline(device);
     return seat;
   }
   // The device's commands go through this connection's tunnel from now on: the newest that is ready.
@@ -2792,7 +3212,10 @@ export function createProxyServer(options: ServerOptions) {
     const seat = seats.get(peer.device.id);
     if (!seat?.door) return;
     await seat.opening;
-    if (peers.has(peer) && seat.peers.has(peer)) seat.door.use(peer.tunnel);
+    if (peers.has(peer) && seat.peers.has(peer)) {
+      seat.door.use(peer.tunnel);
+      if (peer.tunnel.bg.length) settleBgWaiters(seat.device, peer.tunnel.bg);
+    }
     announce();
     // One that has not said yet does so once it is ready, and the runs take its servers up then.
     if (mcpOffered.has(peer.tunnel)) refreshRunMcps(seat.device);
@@ -2820,6 +3243,7 @@ export function createProxyServer(options: ServerOptions) {
   function release(peer: Peer) {
     peers.delete(peer);
     for (const ask of forwardAsks.values()) if (ask.peer === peer) ask.answer();
+    for (const ask of bgAsks.values()) if (ask.peer === peer) ask.resolve(undefined);
     peer.history?.cancel();
     for (const terminal of terminals.values())
       if (terminal.owner !== peer) continue;
@@ -2834,6 +3258,7 @@ export function createProxyServer(options: ServerOptions) {
       if (seat.door?.uses(peer.tunnel))
         seat.door.use([...seat.peers].findLast((other) => other.tunnel?.ssh)?.tunnel);
       if (!seat.peers.size) {
+        markBgDeviceAway(seat.device, peer.left);
         const waiting =
           [...runs.values()].some((run) => run.device === seat.device) ||
           [...terminals.values()].some((terminal) => terminal.device === seat.device);
@@ -2957,6 +3382,8 @@ export function createProxyServer(options: ServerOptions) {
             type === 'device' ||
             type === 'auth' ||
             type === 'web.auth' ||
+            type === 'bg.offer' ||
+            type === 'bg.answer' ||
             (typeof type === 'string' &&
               (type.startsWith('tunnel.') ||
                 type.startsWith('forward.') ||
@@ -2985,6 +3412,17 @@ export function createProxyServer(options: ServerOptions) {
         const mcpOffer = mcpOfferSchema.safeParse(value);
         if (mcpOffer.success) {
           offerMcps(peer, mcpOffer.data.servers);
+          return;
+        }
+        const bgOffer = bgOfferSchema.safeParse(value);
+        if (bgOffer.success) {
+          offerBg(peer, bgOffer.data.services);
+          return;
+        }
+        const bgAnswer = bgAnswerSchema.safeParse(value);
+        if (bgAnswer.success) {
+          const ask = bgAsks.get(bgAnswer.data.requestId);
+          if (ask?.peer === peer) ask.resolve(bgAnswer.data);
           return;
         }
         const identity = deviceIdentitySchema.safeParse(value);
@@ -3080,7 +3518,7 @@ export function createProxyServer(options: ServerOptions) {
       plugins.start();
       if (usageReceiver)
         options.claude!.environment = telemetryEnvironment(await usageReceiver.listen());
-      if (options.tunnel)
+      if (options.tunnel) {
         forwardRequests = await listenForwardRequests(
           forwardSocket(store.directory),
           askForward,
@@ -3088,6 +3526,13 @@ export function createProxyServer(options: ServerOptions) {
           console.warn(`Claude's forward requests are not taken: ${error.message}`);
           return undefined;
         });
+        bgRequests = await listenBgRequests(bgSocket(store.directory), handleBgCommand).catch(
+          (error: Error) => {
+            console.warn(`Claude's background service requests are not taken: ${error.message}`);
+            return undefined;
+          },
+        );
+      }
       await new Promise<void>((resolve, reject) => {
         server.once('error', reject);
         server.listen(port, options.host ?? '127.0.0.1', () => {
@@ -3111,7 +3556,11 @@ export function createProxyServer(options: ServerOptions) {
       for (const run of runs.values()) cancel(run, phrase('service:stopped.serviceStopped'));
       for (const seat of seats.values()) clearTimeout(seat.away);
       for (const ask of forwardAsks.values()) ask.answer();
+      for (const ask of bgAsks.values()) ask.resolve(undefined);
+      for (const waiter of [...bgWaiters])
+        waiter.finish({ outcome: 'offline', computer: waiter.computer });
       const forwardsClosed = forwardRequests?.close();
+      const bgClosed = bgRequests?.close();
       compactions.clear();
       const cleanup = [
         ...[...peers].map((peer) => peer.tunnel?.close()),
@@ -3126,6 +3575,7 @@ export function createProxyServer(options: ServerOptions) {
       await Promise.all(cleanup);
       await usageReceiver?.close();
       await forwardsClosed;
+      await bgClosed;
       await new Promise<void>((resolve) => wss.close(() => resolve()));
       await new Promise<void>((resolve, reject) =>
         server.close((error) => (error ? reject(error) : resolve())),

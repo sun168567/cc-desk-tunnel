@@ -2,12 +2,21 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import {
+  MAX_BG_COMMAND_LENGTH,
+  MAX_BG_CWD_LENGTH,
+  MAX_BG_LOG_BYTES,
+  MAX_BG_LOG_LINES,
+  MAX_BG_SERVICES,
   MAX_MCP_ERROR_LENGTH,
   MAX_MCP_SERVERS,
   PROTOCOL_HISTORY,
   PROTOCOL_VERSION,
   TUNNEL_TARGETS,
   authSchema,
+  bgAnswerSchema,
+  bgOfferSchema,
+  bgRequestSchema,
+  bgServiceNameSchema,
   runWorking,
   commandSchema,
   eventSchema,
@@ -422,4 +431,183 @@ test('mcp.offer and devices[].mcps enforce name, transport, state, count, and st
     }).success,
     false,
   );
+});
+
+test('background service frames and commands enforce name safety, bounds, and action shapes', () => {
+  for (const good of ['web', 'api-1', 'watch.ts_2', 'a', 'a'.repeat(40)]) {
+    assert.equal(bgServiceNameSchema.safeParse(good).success, true, good);
+  }
+  for (const bad of [
+    '',
+    '-web',
+    '.hidden',
+    'Web',
+    'a..b',
+    '..',
+    'a/b',
+    'a\\b',
+    'a b',
+    'a'.repeat(41),
+  ]) {
+    assert.equal(bgServiceNameSchema.safeParse(bad).success, false, bad);
+  }
+
+  const now = new Date().toISOString();
+  const summary = {
+    name: 'dev-web',
+    command: 'npm run dev',
+    shell: 'pwsh' as const,
+    cwd: 'D:\\work\\demo',
+    session: { id: randomUUID(), title: '调试前端' },
+    state: 'running' as const,
+    pid: 4242,
+    startedAt: now,
+    endedAt: null,
+    exitCode: null,
+  };
+  assert.equal(bgOfferSchema.safeParse({ type: 'bg.offer', services: [summary] }).success, true);
+  assert.equal(
+    bgOfferSchema.safeParse({ type: 'bg.offer', services: [summary, summary] }).success,
+    false,
+  );
+  assert.equal(
+    bgOfferSchema.safeParse({
+      type: 'bg.offer',
+      services: Array.from({ length: MAX_BG_SERVICES + 1 }, (_, i) => ({
+        ...summary,
+        name: `svc-${i}`,
+      })),
+    }).success,
+    false,
+  );
+  assert.equal(
+    bgOfferSchema.safeParse({
+      type: 'bg.offer',
+      services: [{ ...summary, command: 'a\0b' }],
+    }).success,
+    false,
+  );
+
+  const requestId = randomUUID();
+  const deviceId = randomUUID();
+  assert.equal(
+    serverMessageSchema.safeParse({
+      type: 'bg.request',
+      requestId,
+      action: 'run',
+      name: 'dev-web',
+      command: 'npm run dev',
+      shell: 'pwsh',
+      cwd: 'D:\\work\\demo',
+      session: { id: randomUUID(), title: '开发' },
+    }).success,
+    true,
+  );
+  assert.equal(
+    bgRequestSchema.safeParse({
+      type: 'bg.request',
+      requestId,
+      action: 'run',
+      name: 'dev-web',
+    }).success,
+    false,
+  );
+  assert.equal(
+    bgRequestSchema.safeParse({
+      type: 'bg.request',
+      requestId,
+      action: 'run',
+      name: 'dev-web',
+      command: 'x'.repeat(MAX_BG_COMMAND_LENGTH + 1),
+    }).success,
+    false,
+  );
+  assert.equal(
+    bgRequestSchema.safeParse({
+      type: 'bg.request',
+      requestId,
+      action: 'run',
+      name: 'dev-web',
+      command: 'npm test',
+      cwd: 'x'.repeat(MAX_BG_CWD_LENGTH + 1),
+    }).success,
+    false,
+  );
+  assert.equal(
+    bgRequestSchema.safeParse({
+      type: 'bg.request',
+      requestId,
+      action: 'log',
+      name: 'dev-web',
+      tail: 100,
+    }).success,
+    true,
+  );
+  assert.equal(
+    bgRequestSchema.safeParse({
+      type: 'bg.request',
+      requestId,
+      action: 'log',
+      name: 'dev-web',
+      tail: MAX_BG_LOG_LINES + 1,
+    }).success,
+    false,
+  );
+  assert.equal(
+    bgRequestSchema.safeParse({
+      type: 'bg.request',
+      requestId,
+      action: 'stop',
+      name: 'dev-web',
+      command: 'unexpected',
+    }).success,
+    false,
+  );
+
+  assert.equal(
+    bgAnswerSchema.safeParse({
+      type: 'bg.answer',
+      requestId,
+      ok: true,
+      service: summary,
+    }).success,
+    true,
+  );
+  assert.equal(
+    bgAnswerSchema.safeParse({
+      type: 'bg.answer',
+      requestId,
+      ok: true,
+      log: 'x'.repeat(MAX_BG_LOG_BYTES + 1),
+    }).success,
+    false,
+  );
+
+  assert.equal(
+    commandSchema.safeParse({ type: 'bg.stop', requestId, deviceId, name: 'dev-web' }).success,
+    true,
+  );
+  const parsedLogCmd = commandSchema.parse({
+    type: 'bg.log',
+    requestId,
+    deviceId,
+    name: 'dev-web',
+  });
+  assert.equal(parsedLogCmd.type === 'bg.log' && parsedLogCmd.tail, 200);
+  assert.equal(
+    serverMessageSchema.safeParse({
+      type: 'bg.log',
+      requestId,
+      deviceId,
+      name: 'dev-web',
+      content: 'ready on :5173\n',
+      truncated: false,
+    }).success,
+    true,
+  );
+  const devicesMsg = serverMessageSchema.parse({
+    type: 'devices',
+    devices: [{ id: deviceId, name: 'work-pc', ready: true, bg: [summary] }],
+  });
+  assert.equal(devicesMsg.type === 'devices' && devicesMsg.devices[0].bg?.[0]?.name, 'dev-web');
 });

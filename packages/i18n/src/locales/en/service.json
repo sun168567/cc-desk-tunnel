@@ -225,6 +225,12 @@
       "max": "“{{title}}” can’t be more than {{max, number}}."
     }
   },
+  "bg": {
+    "notFound": "No background service named “{{name}}”.",
+    "stillRunning": "Background service “{{name}}” is still running; stop it first.",
+    "timeout": "Timed out waiting for that computer to answer.",
+    "failed": "Background service operation failed."
+  },
   "certificate": {
     "noDomain": "Enter the access domain first.",
     "tooLong": "The certificate chain or private key is too long.",

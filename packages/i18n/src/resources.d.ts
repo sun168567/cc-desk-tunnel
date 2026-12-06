@@ -3115,6 +3115,12 @@ export type Resources = {
         max: '“{{title}}”不能大于 {{max, number}}。';
       };
     };
+    bg: {
+      notFound: '没有名为“{{name}}”的后台服务。';
+      stillRunning: '后台服务“{{name}}”仍在运行，请先停止。';
+      timeout: '等待那台电脑应答超时。';
+      failed: '后台服务操作失败。';
+    };
     certificate: {
       noDomain: '请先填写访问域名。';
       tooLong: '证书链或私钥过长。';
@@ -6536,6 +6542,10 @@ export type Messages = {
   'service:plugins.option.choiceOfString': { title: Value };
   'service:plugins.option.min': { title: Value; min: Value };
   'service:plugins.option.max': { title: Value; max: Value };
+  'service:bg.notFound': { name: Value };
+  'service:bg.stillRunning': { name: Value };
+  'service:bg.timeout': Record<string, never>;
+  'service:bg.failed': Record<string, never>;
   'service:certificate.noDomain': Record<string, never>;
   'service:certificate.tooLong': Record<string, never>;
   'service:certificate.chainFormat': Record<string, never>;
