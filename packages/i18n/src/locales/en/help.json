@@ -294,7 +294,7 @@
           "**Talk while it works**: send a message while Claude is busy and it joins the turn under way, to steer or add something.",
           "**Stop and continue**: stop the turn at the bottom right of the input box. After stopping or a dropped connection, click “Continue” to carry on without writing anything more.",
           "**The command menu**: type `/` or `\\` for compacting the context, and for Claude Code’s commands and skills.",
-          "**Give it files and screenshots**: click +, or drag them in or paste them. The message holds the file’s path on your computer, and Claude reads it there; nothing is uploaded.",
+          "**Give it files and screenshots**: click +, or drag them in or paste them. The message holds the file’s path on your computer, and Claude reads it there; nothing is uploaded. For a session on another computer, the path says which computer it is on, and Claude reads it there while that computer is online.",
           "**A plan first for big changes**: switch to [Plan mode](#approval). It writes a plan, and once you have edited and approved it, it gets to work.",
           "**Model and effort**: switch them below the input box; they apply to this session only."
         ],
@@ -820,7 +820,7 @@
           "Sessions go to the project of the folder the editor has open, and show here too.",
           "Approvals become the editor’s permission requests; the model, effort and approval mode are picked in the editor.",
           "Claude’s task list goes to the editor as ACP’s plan, shown where the editor supports it.",
-          "Images sent from the editor are saved on this computer for Claude to read through the execution channel, like pasted screenshots in the desktop client; images returned by tools go back to the editor too.",
+          "Images sent from the editor are saved on this computer for Claude to read through the execution channel, like pasted screenshots in the desktop client, also for a loaded session on another computer; images returned by tools go back to the editor too.",
           "ACP has no questions: Claude’s question shows as its reply, and your next message is the answer.",
           "Nothing can be added to a turn under way; to steer, cancel and send again."
         ],
