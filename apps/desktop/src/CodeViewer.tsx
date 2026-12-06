@@ -433,6 +433,17 @@ const targetRangeField = StateField.define<{
   ],
 });
 
+// Scrolls to the last line, and once more after the editor has measured, for a view that has just been laid out.
+function toEnd(view: EditorView) {
+  view.dispatch({ effects: EditorView.scrollIntoView(view.state.doc.length, { y: 'end' }) });
+  view.requestMeasure({
+    read: () => null,
+    write: () => {
+      view.scrollDOM.scrollTop = view.scrollDOM.scrollHeight;
+    },
+  });
+}
+
 function foldMarker(open: boolean): HTMLElement {
   const span = document.createElement('span');
   span.className = `cm-fold-chevron ${open ? 'open' : 'closed'}`;
@@ -770,7 +781,7 @@ export default function CodeViewer({
   findOpen,
   findFocusAt,
   gotoSignal,
-  followBottom,
+  follow,
   onFindOpenChange,
   onClearTargetLine,
 }: {
@@ -784,7 +795,9 @@ export default function CodeViewer({
   findOpen: boolean;
   findFocusAt: number;
   gotoSignal: number;
-  followBottom?: boolean;
+  // Output that grows at its end, such as a log: the view keeps to the bottom while the reader stays there
+  // without a selection, and says when that changes. Raising `signal` brings the reader back to the bottom.
+  follow?: { signal: number; onChange: (following: boolean) => void };
   onFindOpenChange?: (open: boolean) => void;
   onClearTargetLine?: () => void;
 }) {
@@ -794,10 +807,9 @@ export default function CodeViewer({
   const tRef = useRef(t);
   const wordWrapRef = useRef(wordWrap);
   const findOpenRef = useRef(findOpen);
-  const followBottomRef = useRef(Boolean(followBottom));
-  const stickToBottomRef = useRef(true);
-  const programmaticPinRef = useRef(0);
   const restoringScrollRef = useRef(false);
+  const followRef = useRef(follow);
+  const followingRef = useRef(true);
   const bridgeRef = useRef<ViewerBridge>({
     t,
     suppressSearchCallback: false,
@@ -810,7 +822,7 @@ export default function CodeViewer({
     tRef.current = t;
     wordWrapRef.current = wordWrap;
     findOpenRef.current = findOpen;
-    followBottomRef.current = Boolean(followBottom);
+    followRef.current = follow;
     bridgeRef.current.t = t;
     bridgeRef.current.onFindOpenChange = onFindOpenChange;
     bridgeRef.current.onClearTargetLine = onClearTargetLine;
@@ -842,36 +854,10 @@ export default function CodeViewer({
     });
   }, []);
 
-  const pinToBottom = useCallback((view: EditorView, targetKey: string, left = 0) => {
-    const seq = ++programmaticPinRef.current;
-    stickToBottomRef.current = true;
-    const apply = (withDispatch: boolean) => {
-      if (viewRef.current !== view || bridgeRef.current.activeCacheKey !== targetKey) return;
-      restoringScrollRef.current = true;
-      try {
-        if (withDispatch && view.state.doc.length > 0) {
-          view.dispatch({
-            effects: EditorView.scrollIntoView(view.state.doc.length, { y: 'end' }),
-          });
-        }
-        view.scrollDOM.scrollTop = view.scrollDOM.scrollHeight;
-        view.scrollDOM.scrollLeft = left;
-      } finally {
-        restoringScrollRef.current = false;
-      }
-    };
-    apply(true);
-    requestAnimationFrame(() => {
-      if (programmaticPinRef.current !== seq) return;
-      apply(true);
-      requestAnimationFrame(() => {
-        if (programmaticPinRef.current !== seq) return;
-        apply(false);
-        setTimeout(() => {
-          if (programmaticPinRef.current === seq) programmaticPinRef.current = 0;
-        }, 40);
-      });
-    });
+  const setFollowing = useCallback((following: boolean) => {
+    if (followingRef.current === following) return;
+    followingRef.current = following;
+    followRef.current?.onChange(following);
   }, []);
 
   // Creates the single EditorView host and keeps scroll offsets synced into the module-level snapshot store.
@@ -885,34 +871,40 @@ export default function CodeViewer({
     });
     viewBridge.set(view, bridge);
     viewRef.current = view;
-    const cancelProgrammaticPin = () => {
-      programmaticPinRef.current = 0;
+    // Only the reader's own scrolling or selecting stops following: the editor also scrolls as it measures.
+    let touchedAt = 0;
+    const touched = () => {
+      touchedAt = performance.now();
+    };
+    const judge = () => {
+      if (!followRef.current) return;
+      const { scrollTop, scrollHeight, clientHeight } = view.scrollDOM;
+      setFollowing(
+        scrollHeight - scrollTop - clientHeight <= 32 && view.state.selection.main.empty,
+      );
     };
     const onScroll = () => {
       if (restoringScrollRef.current) return;
-      if (followBottomRef.current && programmaticPinRef.current === 0) {
-        const { scrollTop, scrollHeight, clientHeight } = view.scrollDOM;
-        stickToBottomRef.current = scrollHeight - scrollTop - clientHeight <= 32;
-      }
+      if (performance.now() - touchedAt < 1000) judge();
       const currentKey = bridge.activeCacheKey;
       if (currentKey !== null) saveSnapshot(currentKey, view);
     };
-    view.scrollDOM.addEventListener('wheel', cancelProgrammaticPin, { passive: true });
-    view.scrollDOM.addEventListener('touchmove', cancelProgrammaticPin, { passive: true });
-    view.scrollDOM.addEventListener('pointerdown', cancelProgrammaticPin, { passive: true });
+    const gestures = ['wheel', 'touchmove', 'pointerdown', 'keydown'] as const;
+    for (const name of gestures) view.dom.addEventListener(name, touched, { passive: true });
+    view.dom.addEventListener('pointerup', judge);
+    view.dom.addEventListener('keyup', judge);
     view.scrollDOM.addEventListener('scroll', onScroll, { passive: true });
     return () => {
-      programmaticPinRef.current = 0;
-      view.scrollDOM.removeEventListener('wheel', cancelProgrammaticPin);
-      view.scrollDOM.removeEventListener('touchmove', cancelProgrammaticPin);
-      view.scrollDOM.removeEventListener('pointerdown', cancelProgrammaticPin);
+      for (const name of gestures) view.dom.removeEventListener(name, touched);
+      view.dom.removeEventListener('pointerup', judge);
+      view.dom.removeEventListener('keyup', judge);
       view.scrollDOM.removeEventListener('scroll', onScroll);
       viewBridge.delete(view);
       viewRef.current = null;
       bridge.activeCacheKey = null;
       view.destroy();
     };
-  }, [saveSnapshot]);
+  }, [saveSnapshot, setFollowing]);
 
   // Swaps per-tab EditorState + scroll positions via `view.setState`, and updates modified documents in place while
   // mapping the previous top line onto the new document.
@@ -971,9 +963,10 @@ export default function CodeViewer({
         bridge.suppressSearchCallback = false;
       }
 
-      if (followBottomRef.current) {
+      if (followRef.current) {
         restoringScrollRef.current = false;
-        pinToBottom(view, cacheKey, 0);
+        setFollowing(true);
+        toEnd(view);
         return;
       }
 
@@ -1013,43 +1006,33 @@ export default function CodeViewer({
     const current = view.state.doc.toString();
     if (current === text) return;
 
+    if (followRef.current && followingRef.current) {
+      view.dispatch({
+        changes: { from: 0, to: current.length, insert: text },
+        selection: { anchor: text.length },
+      });
+      toEnd(view);
+      saveSnapshot(cacheKey, view);
+      return;
+    }
+
     const prevLeft = view.scrollDOM.scrollLeft;
     const prevTop = view.scrollDOM.scrollTop;
     const prevBlock = view.lineBlockAtHeight(prevTop);
     const prevTopLine = view.state.doc.lineAt(prevBlock.from).number;
     const prevOffset = prevTop - prevBlock.top;
     const sel = view.state.selection.main;
-    const shouldFollow = followBottomRef.current && stickToBottomRef.current;
-    const appendOnly = current.length > 0 && text.startsWith(current);
 
     restoringScrollRef.current = true;
     try {
-      if (appendOnly) {
-        view.dispatch({
-          changes: { from: current.length, to: current.length, insert: text.slice(current.length) },
-          ...(shouldFollow && text.length > 0
-            ? { effects: EditorView.scrollIntoView(text.length, { y: 'end' }) }
-            : {}),
-        });
-      } else {
-        view.dispatch({
-          changes: { from: 0, to: current.length, insert: text },
-          selection: {
-            anchor: Math.min(sel.anchor, text.length),
-            head: Math.min(sel.head, text.length),
-          },
-          ...(shouldFollow && text.length > 0
-            ? { effects: EditorView.scrollIntoView(text.length, { y: 'end' }) }
-            : {}),
-        });
-      }
-      if (shouldFollow) {
-        restoringScrollRef.current = false;
-        pinToBottom(view, cacheKey, prevLeft);
-      } else if (appendOnly) {
-        view.scrollDOM.scrollTop = prevTop;
-        view.scrollDOM.scrollLeft = prevLeft;
-      } else if (view.state.doc.lines > 0) {
+      view.dispatch({
+        changes: { from: 0, to: current.length, insert: text },
+        selection: {
+          anchor: Math.min(sel.anchor, text.length),
+          head: Math.min(sel.head, text.length),
+        },
+      });
+      if (view.state.doc.lines > 0) {
         const mappedLine = Math.max(1, Math.min(prevTopLine, view.state.doc.lines));
         const nextBlock = view.lineBlockAt(view.state.doc.line(mappedLine).from);
         view.scrollDOM.scrollTop = Math.max(0, nextBlock.top + prevOffset);
@@ -1059,7 +1042,20 @@ export default function CodeViewer({
       restoringScrollRef.current = false;
     }
     saveSnapshot(cacheKey, view);
-  }, [cacheKey, pinToBottom, saveSnapshot, text]);
+  }, [cacheKey, saveSnapshot, setFollowing, text]);
+
+  // Back to the bottom when asked: the selection goes, so following resumes.
+  const followSignal = follow?.signal ?? 0;
+  const prevFollowSignal = useRef(followSignal);
+  useEffect(() => {
+    if (followSignal === prevFollowSignal.current) return;
+    prevFollowSignal.current = followSignal;
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch({ selection: { anchor: view.state.doc.length } });
+    setFollowing(true);
+    toEnd(view);
+  }, [followSignal, setFollowing]);
 
   // Loads the language grammar chunk dynamically based on file path.
   useEffect(() => {

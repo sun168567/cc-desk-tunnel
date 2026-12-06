@@ -87,11 +87,13 @@ test('bgTasks helpers group by computer with local first, filter session running
   assert.deepEqual(sessionRunningBgServices(devices, null), []);
 
   const base = Date.parse('2026-12-06T10:00:00.000Z');
-  assert.equal(formatBgDuration('2026-12-06T10:00:00.000Z', base + 9_400), '9s');
-  assert.equal(formatBgDuration('2026-12-06T10:00:00.000Z', base + 245_000), '4m 5s');
-  assert.equal(formatBgDuration('2026-12-06T10:00:00.000Z', base + 3_600_000), '1h');
-  assert.equal(formatBgDuration('2026-12-06T10:00:00.000Z', base + 5_100_000), '1h 25m');
-  assert.equal(formatBgDuration('2026-12-06T10:00:00.000Z', base + 93_600_000), '1d 2h');
+  const say = (key, values) => `${key} ${JSON.stringify(values)}`;
+  const since = '2026-12-06T10:00:00.000Z';
+  assert.equal(formatBgDuration(say, since, base + 9_400), 'common:span.seconds {"s":9}');
+  assert.equal(formatBgDuration(say, since, base + 245_000), 'common:span.minutes {"m":4,"s":5}');
+  assert.equal(formatBgDuration(say, since, base + 5_100_000), 'common:span.hours {"h":1,"m":25}');
+  assert.equal(formatBgDuration(say, since, base + 93_600_000), 'common:span.hours {"h":26,"m":0}');
+  assert.equal(formatBgDuration(say, 'not a date', base), '');
 
   assert.equal(
     stripAnsi('\x1b[32mVITE v6.0\x1b[0m ready in \x1b[1m120 ms\x1b[22m\n'),

@@ -1683,13 +1683,19 @@ button.file-viewer-crumb:hover {
   border-radius: var(--radius-s);
   cursor: pointer;
 }
-.bg-status-dot.running {
+.bg-status-dot.running,
+.bg-status-dot.stopped {
   width: 8px;
   height: 8px;
   flex: none;
   border-radius: 50%;
   background: var(--ok);
   box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--ok) 22%, transparent);
+}
+.bg-status-dot.stopped {
+  margin: 0 3px;
+  background: var(--faint);
+  box-shadow: none;
 }
 .bg-status-icon {
   width: 14px !important;
@@ -1702,31 +1708,9 @@ button.file-viewer-crumb:hover {
 .bg-status-icon.failed {
   color: var(--danger);
 }
-.bg-status-icon.stopped {
-  width: 12px !important;
-  height: 12px !important;
-  color: var(--muted);
-}
 .bg-row-name {
   flex: 1;
   min-width: 0;
-}
-.bg-exit-badge {
-  flex: none;
-  padding: 0 5px;
-  border-radius: var(--radius-xs);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 17px;
-}
-.bg-exit-badge.ok {
-  background: var(--surface-2);
-  color: var(--muted);
-}
-.bg-exit-badge.failed {
-  background: var(--danger-soft);
-  color: var(--danger-text);
 }
 .bg-row-time {
   flex: none;
@@ -1831,6 +1815,33 @@ button.file-viewer-crumb:hover {
 .bg-output-body {
   position: relative;
   border-top: 1px solid var(--line-soft);
+}
+.bg-new-output {
+  position: absolute;
+  right: 14px;
+  bottom: 12px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 10px 0 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.bg-new-output:hover {
+  color: var(--text);
+  background: var(--surface-2);
+}
+.bg-new-output svg {
+  width: 13px;
+  height: 13px;
 }
 .bg-output-empty {
   position: absolute;

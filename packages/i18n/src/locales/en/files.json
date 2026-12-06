@@ -126,6 +126,7 @@
     "empty": "No background tasks",
     "choose": "Select a task",
     "noOutput": "No output yet",
+    "newOutput": "New output",
     "backToList": "Back to list",
     "stop": "Stop",
     "restart": "Restart",

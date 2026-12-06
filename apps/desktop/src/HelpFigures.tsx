@@ -491,12 +491,12 @@ export default function Figure({
               <div className="file-row bg-row selected">
                 <span className="bg-status-dot running" />
                 <span className="file-name bg-row-name">dev-web</span>
-                <span className="bg-row-time">3m 12s</span>
+                <span className="bg-row-time">{t('common:span.minutes', { m: 3, s: 12 })}</span>
               </div>
               <div className="file-row bg-row">
                 <CircleCheck className="bg-status-icon ok" />
                 <span className="file-name bg-row-name">build</span>
-                <span className="bg-exit-badge ok">0</span>
+                <span className="bg-row-time">{t('common:ago.minutes', { n: 2 })}</span>
               </div>
             </div>
             <div className="fig-bg-detail">

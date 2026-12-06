@@ -1202,6 +1202,7 @@ export type Resources = {
       empty: '暂无后台任务';
       choose: '选择一项查看输出';
       noOutput: '暂无输出';
+      newOutput: '新输出';
       backToList: '返回列表';
       stop: '停止';
       restart: '重启';
@@ -5482,6 +5483,7 @@ export type Messages = {
   'files:bg.empty': Record<string, never>;
   'files:bg.choose': Record<string, never>;
   'files:bg.noOutput': Record<string, never>;
+  'files:bg.newOutput': Record<string, never>;
   'files:bg.backToList': Record<string, never>;
   'files:bg.stop': Record<string, never>;
   'files:bg.restart': Record<string, never>;

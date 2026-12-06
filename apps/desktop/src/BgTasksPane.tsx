@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
 import {
+  ArrowDown,
   ArrowLeft,
   Check,
   CircleAlert,
@@ -40,12 +41,17 @@ function serviceKeyOf(deviceId: string, name: string) {
   return `${deviceId}\n${name}`;
 }
 
+// A full command belongs to one run of a service: a new run under the same name may have another.
+function commandKeyOf(deviceId: string, service: BgServiceSummary) {
+  return `${serviceKeyOf(deviceId, service.name)}\n${service.startedAt}`;
+}
+
 function StatusMark({ service }: { service: BgServiceSummary }) {
   if (service.state === 'running') {
     return <span className="bg-status-dot running" aria-hidden="true" />;
   }
   if (service.state === 'stopped') {
-    return <Square className="bg-status-icon stopped" />;
+    return <span className="bg-status-dot stopped" aria-hidden="true" />;
   }
   return service.exitCode === 0 ? (
     <CircleCheck className="bg-status-icon ok" />
@@ -93,6 +99,14 @@ export function BgTasksPane({
   const [message, setMessage] = useState<string | null>(null);
   const [menu, setMenu] = useState<(MenuPosition & { items: MenuItem[] }) | null>(null);
   const [logs, setLogs] = useState<Record<string, { text: string; loaded: boolean }>>({});
+  // Full commands of services whose summary carries only a preview, fetched once with their output.
+  const [commands, setCommands] = useState<Record<string, string>>({});
+  const commandsRef = useRef(commands);
+  commandsRef.current = commands;
+  // While the reader has scrolled up or selected text, the output shown stays as it was.
+  const [frozen, setFrozen] = useState<string | null>(null);
+  const [followSignal, setFollowSignal] = useState(0);
+  const shownLogRef = useRef('');
   const [pageVisible, setPageVisible] = useState(() => document.visibilityState === 'visible');
   const [now, setNow] = useState(() => Date.now());
 
@@ -183,6 +197,8 @@ export function BgTasksPane({
     let inFlight = false;
     const deviceId = activeGroup.deviceId;
     const name = activeService.name;
+    const commandKey = commandKeyOf(deviceId, activeService);
+    const truncatedCommand = activeService.commandTruncated === true;
 
     const pull = async () => {
       if (cancelled || inFlight || document.visibilityState !== 'visible') return;
@@ -193,8 +209,11 @@ export function BgTasksPane({
           deviceId,
           name,
           tail: LOG_TAIL_LINES,
+          ...(truncatedCommand && !commandsRef.current[commandKey] ? { command: true } : {}),
         });
         if (cancelled) return;
+        const full = reply.command;
+        if (full) setCommands((prev) => ({ ...prev, [commandKey]: full }));
         const cleaned = stripAnsi(reply.content);
         setLogs((prev) => {
           const existing = prev[activeKey];
@@ -229,6 +248,7 @@ export function BgTasksPane({
     activeService?.name,
     activeService?.startedAt,
     activeService?.state,
+    activeService?.commandTruncated,
     client,
     connected,
     pageVisible,
@@ -267,18 +287,45 @@ export function BgTasksPane({
     [client, selected, t],
   );
 
-  const copyCommand = useCallback((key: string, command: string) => {
-    void copyText(command).then(
-      () => {
-        setCopiedKey(key);
-        clearTimeout(copyTimerRef.current);
-        copyTimerRef.current = setTimeout(() => {
-          setCopiedKey((current) => (current === key ? null : current));
-        }, 1600);
-      },
-      () => {},
-    );
-  }, []);
+  // The command to copy: the summary's when it is whole, otherwise the full one from that computer.
+  const fullCommandOf = useCallback(
+    async (deviceId: string, service: BgServiceSummary) => {
+      if (!service.commandTruncated) return service.command;
+      const commandKey = commandKeyOf(deviceId, service);
+      const known = commandsRef.current[commandKey];
+      if (known) return known;
+      const reply = await client.fetch({
+        type: 'bg.log',
+        deviceId,
+        name: service.name,
+        tail: 1,
+        command: true,
+      });
+      const full = reply.command ?? service.command;
+      setCommands((prev) => ({ ...prev, [commandKey]: full }));
+      return full;
+    },
+    [client],
+  );
+
+  const copyCommand = useCallback(
+    (key: string, deviceId: string, service: BgServiceSummary) => {
+      void fullCommandOf(deviceId, service)
+        .then(copyText)
+        .then(
+          () => {
+            setCopiedKey(key);
+            clearTimeout(copyTimerRef.current);
+            copyTimerRef.current = setTimeout(() => {
+              setCopiedKey((current) => (current === key ? null : current));
+            }, 1600);
+          },
+          (error: unknown) =>
+            setMessage(error instanceof Error ? error.message : t('common:failed')),
+        );
+    },
+    [fullCommandOf, t],
+  );
 
   const triggerFind = useCallback(() => {
     setFindOpen(true);
@@ -345,7 +392,7 @@ export function BgTasksPane({
       label: t('files:bg.copyCommand'),
       icon: <Copy />,
       separated: items.length > 0,
-      run: () => copyCommand(key, service.command),
+      run: () => copyCommand(key, group.deviceId, service),
     });
     if (canManage && service.state !== 'running') {
       items.push({
@@ -377,9 +424,17 @@ export function BgTasksPane({
   }
 
   const activeLog = activeKey ? logs[activeKey] : undefined;
-  const displayLog = activeLog?.text ?? '';
+  const latestLog = activeLog?.text ?? '';
+  const displayLog = frozen ?? latestLog;
+  shownLogRef.current = displayLog;
+  const hasNewOutput = frozen !== null && frozen !== latestLog;
   const isActing = Boolean(activeKey && actingKey === activeKey);
   const actionsDisabled = !connected || !activeGroup?.ready || isActing;
+  const shownCommand =
+    activeGroup && activeService
+      ? (commands[commandKeyOf(activeGroup.deviceId, activeService)] ??
+        `${activeService.command}${activeService.commandTruncated ? '…' : ''}`)
+      : '';
 
   return (
     <div
@@ -402,7 +457,7 @@ export function BgTasksPane({
                   activeService?.name === service.name;
                 const timeText =
                   service.state === 'running'
-                    ? formatBgDuration(service.startedAt, now)
+                    ? formatBgDuration(t, service.startedAt, now)
                     : service.endedAt
                       ? ago(t, Date.parse(service.endedAt))
                       : '';
@@ -422,11 +477,6 @@ export function BgTasksPane({
                   >
                     <StatusMark service={service} />
                     <span className="file-name bg-row-name">{service.name}</span>
-                    {service.state === 'exited' && (
-                      <span className={`bg-exit-badge ${service.exitCode === 0 ? 'ok' : 'failed'}`}>
-                        {service.exitCode ?? 1}
-                      </span>
-                    )}
                     {timeText && <span className="bg-row-time">{timeText}</span>}
                   </button>
                 );
@@ -464,7 +514,7 @@ export function BgTasksPane({
                 )}
                 {activeService.state === 'running' && (
                   <span className="bg-detail-duration">
-                    {formatBgDuration(activeService.startedAt, now)}
+                    {formatBgDuration(t, activeService.startedAt, now)}
                   </span>
                 )}
               </div>
@@ -526,14 +576,14 @@ export function BgTasksPane({
 
             <div
               className="bg-command-bar"
-              title={`${activeService.command}\n${activeService.cwd}`}
+              title={`${activeService.command}${activeService.commandTruncated ? '…' : ''}\n${activeService.cwd}`}
             >
               <span className="bg-shell-tag">{activeService.shell}</span>
-              <code className="bg-command-text">{singleLineCommand(activeService.command)}</code>
+              <code className="bg-command-text">{singleLineCommand(shownCommand)}</code>
               <IconButton
                 className="bg-copy-btn"
                 title={copiedKey === activeKey ? t('files:bg.copied') : t('files:bg.copyCommand')}
-                onClick={() => copyCommand(activeKey, activeService.command)}
+                onClick={() => copyCommand(activeKey, activeGroup.deviceId, activeService)}
               >
                 {copiedKey === activeKey ? <Check /> : <Copy />}
               </IconButton>
@@ -558,10 +608,24 @@ export function BgTasksPane({
                   findOpen={findOpen}
                   findFocusAt={findFocusAt}
                   gotoSignal={0}
-                  followBottom
+                  follow={{
+                    signal: followSignal,
+                    onChange: (following) =>
+                      setFrozen(following ? null : (prev) => prev ?? shownLogRef.current),
+                  }}
                   onFindOpenChange={setFindOpen}
                 />
               </Suspense>
+              {hasNewOutput && (
+                <button
+                  type="button"
+                  className="bg-new-output"
+                  onClick={() => setFollowSignal((signal) => signal + 1)}
+                >
+                  <ArrowDown />
+                  {t('files:bg.newOutput')}
+                </button>
+              )}
               {activeLog?.loaded && displayLog.length === 0 && (
                 <span className="bg-output-empty" aria-hidden="true">
                   {t('files:bg.noOutput')}

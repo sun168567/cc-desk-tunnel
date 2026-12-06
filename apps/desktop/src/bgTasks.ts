@@ -1,5 +1,6 @@
 import type { BgServiceSummary } from '@cc-desk-tunnel/protocol';
 import type { ConnectedDevice } from './client.ts';
+import type { T } from './i18n.ts';
 
 export type BgServiceTarget = {
   deviceId: string;
@@ -33,20 +34,18 @@ export function singleLineCommand(command: string): string {
   return command.replace(/\s*\r?\n\s*/g, ' ').trim();
 }
 
-export function formatBgDuration(startedAt: string, nowMs: number): string {
+// How long a running service has been up, in whole seconds, worded like the other spans in the window.
+export function formatBgDuration(t: T, startedAt: string, nowMs: number): string {
   const startedMs = Date.parse(startedAt);
   if (!Number.isFinite(startedMs)) return '';
-  const elapsedSec = Math.max(0, Math.floor((nowMs - startedMs) / 1000));
-  if (elapsedSec < 60) return `${elapsedSec}s`;
-  const totalMin = Math.floor(elapsedSec / 60);
-  const remSec = elapsedSec % 60;
-  if (totalMin < 60) return `${totalMin}m ${remSec}s`;
-  const totalHours = Math.floor(totalMin / 60);
-  const remMin = totalMin % 60;
-  if (totalHours < 24) return remMin > 0 ? `${totalHours}h ${remMin}m` : `${totalHours}h`;
-  const days = Math.floor(totalHours / 24);
-  const remHours = totalHours % 24;
-  return remHours > 0 ? `${days}d ${remHours}h` : `${days}d`;
+  const seconds = Math.max(0, Math.floor((nowMs - startedMs) / 1000));
+  if (seconds < 60) return t('common:span.seconds', { s: seconds });
+  if (seconds < 3600)
+    return t('common:span.minutes', { m: Math.floor(seconds / 60), s: seconds % 60 });
+  return t('common:span.hours', {
+    h: Math.floor(seconds / 3600),
+    m: Math.floor((seconds % 3600) / 60),
+  });
 }
 
 export function groupBgServices(

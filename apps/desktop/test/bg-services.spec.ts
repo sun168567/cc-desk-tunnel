@@ -399,6 +399,7 @@ test('side panel Background Tasks view: grouped list, CodeViewer tail follow, st
     {
       name: 'tsc-watch',
       command: 'npx tsc --noEmit --watch',
+      commandTruncated: true,
       shell: 'pwsh',
       cwd: 'D:\\work\\web-app',
       session: { id: sessionAId, title: '前端联调与构建' },
@@ -435,6 +436,8 @@ test('side panel Background Tasks view: grouped list, CodeViewer tail follow, st
     },
   ];
 
+  // The summary of `tsc-watch` carries a preview only; its computer gives the whole command when asked.
+  const tscFull = `npx tsc --noEmit --watch --preserveWatchOutput ${'--project tsconfig.app.json '.repeat(12).trim()}`;
   const logsByName: Record<string, string> = {
     'dev-web': [
       ...Array.from(
@@ -558,6 +561,7 @@ test('side panel Background Tasks view: grouped list, CodeViewer tail follow, st
           name: message.name,
           content: logsByName[message.name] ?? '',
           truncated: false,
+          ...(message.command && message.name === 'tsc-watch' ? { command: tscFull } : {}),
         });
         send({ type: 'response', requestId: message.requestId, ok: true });
         return;
@@ -732,7 +736,8 @@ test('side panel Background Tasks view: grouped list, CodeViewer tail follow, st
   await expect(devWebRow).toHaveAttribute('title', /来自「前端联调与构建」/);
 
   const unitTestRow = panel.locator('.bg-row', { hasText: 'unit-test' });
-  await expect(unitTestRow.locator('.bg-exit-badge.failed')).toHaveText('2');
+  await expect(unitTestRow.locator('.bg-status-icon.failed')).toBeVisible();
+  await expect(unitTestRow).toHaveAttribute('title', /退出码 2/);
 
   await expect(panel.locator('.bg-command-text')).toHaveText(
     'npm run dev -- --host 127.0.0.1 --port 5173',
@@ -793,6 +798,44 @@ test('side panel Background Tasks view: grouped list, CodeViewer tail follow, st
         .evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight <= 36),
     )
     .toBe(true);
+
+  // Scrolled up, the output stays as it was and a small button offers what came since; it brings the reader back.
+  await panel.locator('.cm-scroller').hover();
+  await page.mouse.wheel(0, -600);
+  await expect
+    .poll(() =>
+      panel
+        .locator('.cm-scroller')
+        .evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight > 100),
+    )
+    .toBe(true);
+  logsByName['dev-web'] += '\n[10:15:03] HMR update /src/main.tsx (tail-line-82)';
+  const newOutput = panel.locator('.bg-new-output');
+  await expect(newOutput).toBeVisible({ timeout: 6_000 });
+  await expect(newOutput).toHaveText('新输出');
+  await expect(panel.locator('.cm-content')).not.toContainText('tail-line-82');
+  await page.screenshot({ path: join(bgShotsDir, '新输出.png') });
+  await newOutput.click();
+  await expect(newOutput).toBeHidden();
+  await expect(panel.locator('.cm-content')).toContainText('tail-line-82');
+  await expect
+    .poll(() =>
+      panel
+        .locator('.cm-scroller')
+        .evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight <= 36),
+    )
+    .toBe(true);
+
+  // A command the summary shows only in part is shown and copied whole.
+  await panel.locator('.bg-row', { hasText: 'tsc-watch' }).click();
+  await expect(panel.locator('.bg-command-text')).toHaveText(tscFull);
+  await panel.getByRole('button', { name: '复制命令' }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => (window as unknown as { __copiedTexts: string[] }).__copiedTexts.at(-1)),
+    )
+    .toBe(tscFull);
+  await page.screenshot({ path: join(bgShotsDir, '完整命令.png') });
 
   // 4. Narrow layout (< 620px): switches cleanly between list and output.
   const resizerBox = (await panel
