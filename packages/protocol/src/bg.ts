@@ -140,17 +140,20 @@ export const bgRequestSchema = z
     cwd: bgCwdSchema.optional(),
     session: bgSessionOriginSchema.optional(),
     tail: z.number().int().min(1).max(MAX_BG_LOG_LINES).optional(),
+    // Set when a desktop window initiates `bg.restart` directly, bypassing the Claude-facing start toggle.
+    byUser: z.boolean().optional(),
   })
   .strict()
   .refine(
     (req) =>
-      req.action === 'run'
+      (req.byUser === undefined || req.action === 'restart') &&
+      (req.action === 'run'
         ? req.command !== undefined && req.tail === undefined
         : req.command === undefined &&
           req.shell === undefined &&
           req.cwd === undefined &&
           req.session === undefined &&
-          (req.action === 'log' ? req.tail !== undefined : req.tail === undefined),
+          (req.action === 'log' ? req.tail !== undefined : req.tail === undefined)),
     'Invalid fields for background service action',
   );
 export type BgRequest = z.infer<typeof bgRequestSchema>;
@@ -192,10 +195,11 @@ export type BgAnswer = z.infer<typeof bgAnswerSchema>;
 
 const windowTarget = { requestId: z.uuid(), deviceId: z.uuid(), name: bgServiceNameSchema };
 
-// Window commands for viewing logs, stopping a running service, or clearing an exited record.
+// Window commands for viewing logs, stopping/restarting a service, or clearing an exited record.
 // Browser and mobile connections are restricted by `web-commands.ts` to viewing (`bg.log`) and stopping (`bg.stop`).
 export const bgCommandSchemas = [
   z.object({ type: z.literal('bg.stop'), ...windowTarget }).strict(),
+  z.object({ type: z.literal('bg.restart'), ...windowTarget }).strict(),
   z
     .object({
       type: z.literal('bg.log'),

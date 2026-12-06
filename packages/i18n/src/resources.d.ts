@@ -3227,6 +3227,8 @@ export type Resources = {
     bg: {
       notFound: '没有名为“{{name}}”的后台服务。';
       stillRunning: '后台服务“{{name}}”仍在运行，请先停止。';
+      alreadyRunning: '后台服务“{{name}}”已在运行。';
+      limitReached: '那台电脑运行的后台服务已达上限。';
       timeout: '那台电脑没有及时应答。';
       failed: '操作失败。';
     };
@@ -6726,6 +6728,8 @@ export type Messages = {
   'service:plugins.option.max': { title: Value; max: Value };
   'service:bg.notFound': { name: Value };
   'service:bg.stillRunning': { name: Value };
+  'service:bg.alreadyRunning': { name: Value };
+  'service:bg.limitReached': Record<string, never>;
   'service:bg.timeout': Record<string, never>;
   'service:bg.failed': Record<string, never>;
   'service:certificate.noDomain': Record<string, never>;

@@ -2166,6 +2166,7 @@ export function createProxyServer(options: ServerOptions) {
         return undefined;
       }
       case 'bg.stop':
+      case 'bg.restart':
       case 'bg.rm':
       case 'bg.log': {
         const seat = seats.get(command.deviceId);
@@ -2178,7 +2179,9 @@ export function createProxyServer(options: ServerOptions) {
           carrier,
           command.type === 'bg.log'
             ? { action: 'log', name: command.name, tail: command.tail }
-            : { action: command.type === 'bg.stop' ? 'stop' : 'rm', name: command.name },
+            : command.type === 'bg.restart'
+              ? { action: 'restart', name: command.name, byUser: true }
+              : { action: command.type === 'bg.stop' ? 'stop' : 'rm', name: command.name },
         );
         if (!answer) throw new DomainError('bg_timeout', phrase('service:bg.timeout'));
         if (!answer.ok) {
@@ -2191,6 +2194,16 @@ export function createProxyServer(options: ServerOptions) {
             throw new DomainError(
               'bg_still_running',
               answer.phrase ?? phrase('service:bg.stillRunning', { name: command.name }),
+            );
+          if (answer.code === 'already_running')
+            throw new DomainError(
+              'bg_already_running',
+              answer.phrase ?? phrase('service:bg.alreadyRunning', { name: command.name }),
+            );
+          if (answer.code === 'limit_reached')
+            throw new DomainError(
+              'bg_limit_reached',
+              answer.phrase ?? phrase('service:bg.limitReached'),
             );
           throw new DomainError(
             `bg_${answer.code ?? 'failed'}`,

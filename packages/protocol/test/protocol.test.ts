@@ -569,6 +569,37 @@ test('background service frames and commands enforce name safety, bounds, and ac
     }).success,
     false,
   );
+  assert.equal(
+    bgRequestSchema.safeParse({
+      type: 'bg.request',
+      requestId,
+      action: 'restart',
+      name: 'dev-web',
+      byUser: true,
+    }).success,
+    true,
+  );
+  assert.equal(
+    bgRequestSchema.safeParse({
+      type: 'bg.request',
+      requestId,
+      action: 'run',
+      name: 'dev-web',
+      command: 'npm run dev',
+      byUser: true,
+    }).success,
+    false,
+  );
+  assert.equal(
+    bgRequestSchema.safeParse({
+      type: 'bg.request',
+      requestId,
+      action: 'stop',
+      name: 'dev-web',
+      byUser: true,
+    }).success,
+    false,
+  );
 
   assert.equal(
     bgAnswerSchema.safeParse({
@@ -591,6 +622,10 @@ test('background service frames and commands enforce name safety, bounds, and ac
 
   assert.equal(
     commandSchema.safeParse({ type: 'bg.stop', requestId, deviceId, name: 'dev-web' }).success,
+    true,
+  );
+  assert.equal(
+    commandSchema.safeParse({ type: 'bg.restart', requestId, deviceId, name: 'dev-web' }).success,
     true,
   );
   const parsedLogCmd = commandSchema.parse({

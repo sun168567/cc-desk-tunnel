@@ -784,10 +784,15 @@ test('bg wait resolves on state change, survives transient reconnects, and retur
   assert.match(offlineRes.stderr, /not online/);
 });
 
-test('window and browser connections can view bg.log and send bg.stop, while browser cannot bg.rm or spoof bg.offer', async (t) => {
+test('window and browser connections can view bg.log and send bg.stop, desktop window can bg.restart (byUser), while browser cannot bg.restart, bg.rm, or spoof bg.offer', async (t) => {
   const fx = await serverFixture(t);
   const devId = randomUUID();
   const dev = await fx.connectPeer({ deviceName: 'OfficePC', deviceId: devId });
+  const desk = await fx.connectPeer({
+    deviceName: 'HomeMac',
+    deviceId: randomUUID(),
+    tunnel: false,
+  });
 
   const svc: BgServiceSummary = {
     name: 'vite',
@@ -802,6 +807,7 @@ test('window and browser connections can view bg.log and send bg.stop, while bro
   };
   dev.socket.send(JSON.stringify({ type: 'bg.offer', services: [svc] }));
 
+  let lastRestartByUser: boolean | undefined;
   dev.socket.on('message', (raw) => {
     const msg = JSON.parse(raw.toString()) as ServerMessage;
     if (msg.type !== 'bg.request') return;
@@ -832,6 +838,25 @@ test('window and browser connections can view bg.log and send bg.stop, while bro
           service: stopped,
         }),
       );
+    } else if (msg.action === 'restart') {
+      lastRestartByUser = msg.byUser;
+      const restarted: BgServiceSummary = {
+        ...svc,
+        state: 'running',
+        pid: 9002,
+        startedAt: new Date().toISOString(),
+        endedAt: null,
+        exitCode: null,
+      };
+      dev.socket.send(JSON.stringify({ type: 'bg.offer', services: [restarted] }));
+      dev.socket.send(
+        JSON.stringify({
+          type: 'bg.answer',
+          requestId: msg.requestId,
+          ok: true,
+          service: restarted,
+        }),
+      );
     }
   });
 
@@ -860,7 +885,32 @@ test('window and browser connections can view bg.log and send bg.stop, while bro
   const stopResp = await browser.next('response', (m) => m.requestId === stopReqId);
   assert.equal(stopResp.ok, true);
 
-  // Browser is forbidden from `bg.rm` (and has no start command at all).
+  // Desktop window can restart via `bg.restart`, and the server marks `byUser: true` on `bg.request`.
+  const restartReqId = randomUUID();
+  desk.socket.send(
+    JSON.stringify({ type: 'bg.restart', requestId: restartReqId, deviceId: devId, name: 'vite' }),
+  );
+  const deskRestartResp = await desk.next('response', (m) => m.requestId === restartReqId);
+  assert.equal(deskRestartResp.ok, true);
+  assert.equal(lastRestartByUser, true);
+
+  // Browser is forbidden from `bg.restart` and `bg.rm`.
+  const browserRestartReqId = randomUUID();
+  browser.socket.send(
+    JSON.stringify({
+      type: 'bg.restart',
+      requestId: browserRestartReqId,
+      deviceId: devId,
+      name: 'vite',
+    }),
+  );
+  const browserRestartResp = await browser.next(
+    'response',
+    (m) => m.requestId === browserRestartReqId,
+  );
+  assert.equal(browserRestartResp.ok, false);
+  assert.equal(browserRestartResp.code, 'web_forbidden');
+
   const rmReqId = randomUUID();
   browser.socket.send(
     JSON.stringify({ type: 'bg.rm', requestId: rmReqId, deviceId: devId, name: 'vite' }),

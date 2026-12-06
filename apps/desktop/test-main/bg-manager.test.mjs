@@ -250,12 +250,23 @@ test(
     await waitUntil(() => !pidAlive(siblingPid), 'old sibling pid gone');
     assert.equal(unexpected.length, 0);
 
-    // Disabling `allowStart` blocks `restart` while keeping running `sibling-svc` alive!
+    // Disabling `allowStart` blocks Claude-initiated `restart` while keeping running `sibling-svc` alive,
+    // whereas user-initiated restart (`byUser: true`) still succeeds!
     allow = false;
-    const blockedRestart = await manager.restart('sibling-svc');
+    const blockedRestart = await manager.handleRequest({ action: 'restart', name: 'sibling-svc' });
     assert.equal(blockedRestart.ok, false);
     assert.equal(blockedRestart.code, 'disabled');
     assert.equal(pidAlive(restartRes.service.pid), true);
+
+    const userRestart = await manager.handleRequest({
+      action: 'restart',
+      name: 'sibling-svc',
+      byUser: true,
+    });
+    assert.equal(userRestart.ok, true);
+    assert.notEqual(userRestart.service.pid, restartRes.service.pid);
+    await waitUntil(() => !pidAlive(restartRes.service.pid), 'replaced sibling pid gone');
+    assert.equal(pidAlive(userRestart.service.pid), true);
     allow = true;
 
     // 4. Unexpected non-zero exit fires `onUnexpectedExit` with sessionId.

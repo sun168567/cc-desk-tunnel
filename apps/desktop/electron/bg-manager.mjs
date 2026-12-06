@@ -859,7 +859,7 @@ export class BgServiceManager {
       case 'stop':
         return this.stop(req.name);
       case 'restart':
-        return this.restart(req.name);
+        return this.restart(req.name, { byUser: req.byUser === true });
       case 'log':
         return this.log(req.name, req.tail);
       case 'rm':
@@ -869,7 +869,7 @@ export class BgServiceManager {
     }
   }
 
-  async run({ name, command, shell, cwd, session }, { restarting = false } = {}) {
+  async run({ name, command, shell, cwd, session }, { restarting = false, byUser = false } = {}) {
     if (this.#closed)
       return { ok: false, code: 'spawn_failed', message: 'Client is shutting down' };
     await this.init();
@@ -883,7 +883,7 @@ export class BgServiceManager {
     if (!trimmedCmd || trimmedCmd.length > MAX_BG_COMMAND_LENGTH || trimmedCmd.includes('\0')) {
       return { ok: false, code: 'invalid_request', message: 'Invalid command' };
     }
-    if (!this.#allowStart()) {
+    if (!byUser && !this.#allowStart()) {
       return { ok: false, code: 'disabled' };
     }
 
@@ -1059,9 +1059,9 @@ export class BgServiceManager {
     return { ok: true, service: this.#toSummary(entry) };
   }
 
-  async restart(name) {
+  async restart(name, { byUser = false } = {}) {
     await this.init();
-    if (!this.#allowStart()) {
+    if (!byUser && !this.#allowStart()) {
       return { ok: false, code: 'disabled' };
     }
     if (this.#starting.has(name)) {
@@ -1075,7 +1075,7 @@ export class BgServiceManager {
       await entry.handle?.stop(this.#graceMs);
       await entry.exitPromise;
     }
-    return this.run({ name, command, shell, cwd, session }, { restarting: true });
+    return this.run({ name, command, shell, cwd, session }, { restarting: true, byUser });
   }
 
   async log(name, tail = 100) {
