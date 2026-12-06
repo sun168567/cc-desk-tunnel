@@ -27,6 +27,7 @@ import {
   MAX_BG_SERVICES,
   bgServiceNameSchema,
   jsonByteLength,
+  truncateBgCommandPreview,
   truncateBgLogTail,
 } from '@cc-desk-tunnel/protocol';
 import { findGitBash } from './git-bash.mjs';
@@ -53,7 +54,16 @@ const PRIVATE_ENV_EXACT = new Set([
   'MSYS2_ARG_CONV_EXCL',
   'ELECTRON_RUN_AS_NODE',
   'ELECTRON_NO_ATTACH_CONSOLE',
+  '__CC_BG_CMD',
 ]);
+
+const PWSH_BG_RUNNER =
+  '[Console]::InputEncoding=[Text.UTF8Encoding]::new($false);' +
+  '[Console]::OutputEncoding=[Console]::InputEncoding;' +
+  '$PSStyle.OutputRendering=[Management.Automation.OutputRendering]::PlainText;' +
+  '$global:LASTEXITCODE=$null;' +
+  "& (& {$c=[Environment]::GetEnvironmentVariable('__CC_BG_CMD');[Environment]::SetEnvironmentVariable('__CC_BG_CMD',$null);[scriptblock]::Create($c)});" +
+  'if($null -ne $LASTEXITCODE){exit $LASTEXITCODE};exit [int](-not $?)';
 
 export function sanitizeServiceEnvironment(baseEnv = process.env, extra = {}) {
   const clean = {};
@@ -596,9 +606,11 @@ export class BgServiceManager {
   }
 
   #toSummary(entry) {
+    const preview = truncateBgCommandPreview(entry.command);
     return {
       name: entry.name,
-      command: entry.command,
+      command: preview.command,
+      ...(preview.truncated ? { commandTruncated: true } : {}),
       shell: entry.shell,
       cwd: entry.cwd,
       ...(entry.session ? { session: entry.session } : {}),
@@ -763,25 +775,15 @@ export class BgServiceManager {
       }
       let executable;
       let commandLine;
-      let launchEnv = env;
+      const launchEnv = { ...env, __CC_BG_CMD: command };
       if (shell === 'bash') {
         const { gitBash } = await this.#resolveShells();
         if (!gitBash) throw new Error('Git Bash is not installed.');
         executable = gitBash;
-        commandLine = `"${gitBash}" -c "c=$__CC_BG_CMD; unset __CC_BG_CMD; eval \\"$c\\""`;
-        launchEnv = { ...env, __CC_BG_CMD: command };
+        commandLine = `"${gitBash}" -c "__cc_bg_cmd=\\"$__CC_BG_CMD\\"; unset __CC_BG_CMD; eval \\"$__cc_bg_cmd\\""`;
       } else {
         executable = this.#powershell;
-        const escaped = command.replaceAll("'", "''");
-        const script =
-          '[Console]::InputEncoding=[Text.UTF8Encoding]::new($false);' +
-          '[Console]::OutputEncoding=[Console]::InputEncoding;' +
-          '$PSStyle.OutputRendering=[Management.Automation.OutputRendering]::PlainText;' +
-          '$global:LASTEXITCODE=$null;' +
-          `& ([scriptblock]::Create('${escaped}'));` +
-          'if($null -ne $LASTEXITCODE){exit $LASTEXITCODE};exit [int](-not $?)';
-        const encoded = Buffer.from(script, 'utf16le').toString('base64');
-        commandLine = `"${this.#powershell}" -NoLogo -NoProfile -NonInteractive -EncodedCommand ${encoded}`;
+        commandLine = `"${this.#powershell}" -NoLogo -NoProfile -NonInteractive -Command "${PWSH_BG_RUNNER}"`;
       }
       return this.#winHost.start({
         id: runId,
@@ -861,7 +863,7 @@ export class BgServiceManager {
       case 'restart':
         return this.restart(req.name, { byUser: req.byUser === true });
       case 'log':
-        return this.log(req.name, req.tail);
+        return this.log(req.name, req.tail, { command: req.command === true });
       case 'rm':
         return this.rm(req.name);
       default:
@@ -880,7 +882,12 @@ export class BgServiceManager {
       return { ok: false, code: 'invalid_request', message: 'Invalid service name' };
     }
     const trimmedCmd = typeof command === 'string' ? command.trim() : '';
-    if (!trimmedCmd || trimmedCmd.length > MAX_BG_COMMAND_LENGTH || trimmedCmd.includes('\0')) {
+    if (
+      !trimmedCmd ||
+      trimmedCmd.length > MAX_BG_COMMAND_LENGTH ||
+      /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(trimmedCmd) ||
+      !trimmedCmd.isWellFormed()
+    ) {
       return { ok: false, code: 'invalid_request', message: 'Invalid command' };
     }
     if (!byUser && !this.#allowStart()) {
@@ -913,7 +920,11 @@ export class BgServiceManager {
       }
 
       const rawCwd = typeof cwd === 'string' && cwd.trim() ? cwd.trim() : homedir();
-      if (rawCwd.length > MAX_BG_CWD_LENGTH || /[\x00-\x1f]/.test(rawCwd)) {
+      if (
+        rawCwd.length > MAX_BG_CWD_LENGTH ||
+        /[\x00-\x1f\x7f]/.test(rawCwd) ||
+        !rawCwd.isWellFormed()
+      ) {
         return { ok: false, code: 'invalid_cwd', message: 'Path is invalid' };
       }
       resolvedCwd = resolve(rawCwd);
@@ -1078,14 +1089,21 @@ export class BgServiceManager {
     return this.run({ name, command, shell, cwd, session }, { restarting: true, byUser });
   }
 
-  async log(name, tail = 100) {
+  async log(name, tail = 100, { command = false } = {}) {
     await this.init();
     const entry = this.#records.get(name);
     if (!entry) return { ok: false, code: 'not_found' };
     const lines = Math.min(Math.max(1, Number(tail) || 100), MAX_BG_LOG_LINES);
     const logPath = this.#logPathFor(name);
-    const { content, truncated } = await readServiceLogTail(logPath, lines, this.#maxLogBytes);
-    return { ok: true, log: content, truncated };
+    const commandBytes = command ? jsonByteLength(entry.command) : 0;
+    const logBudget = Math.max(2, this.#maxLogBytes - commandBytes);
+    const { content, truncated } = await readServiceLogTail(logPath, lines, logBudget);
+    return {
+      ok: true,
+      log: content,
+      truncated,
+      ...(command ? { command: entry.command } : {}),
+    };
   }
 
   async rm(name) {

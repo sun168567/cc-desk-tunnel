@@ -457,7 +457,7 @@ export async function openProxyBridge(
           .handleRequest(message)
           .then((result) => {
             if (closed || remote.readyState !== WebSocket.OPEN) return;
-            offerBg();
+            if (message.action !== 'log') offerBg();
             remote.send(
               JSON.stringify({
                 type: 'bg.answer',

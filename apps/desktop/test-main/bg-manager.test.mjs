@@ -10,6 +10,7 @@ import { stayOnline } from '../../cli/src/online.mjs';
 import { useLanguage } from '../../cli/src/i18n.mjs';
 import {
   MAX_BG_COMMAND_LENGTH,
+  MAX_BG_COMMAND_PREVIEW_LENGTH,
   MAX_BG_CWD_LENGTH,
   MAX_BG_LOG_BYTES,
   MAX_BG_OFFER_BYTES,
@@ -564,7 +565,7 @@ test('BgServiceManager bounds log JSON bytes on CJK + ANSI lines and evicts olde
     serviceUrl: 'wss://bytes.example.test/ws',
     graceMs: 300,
     skipLoginEnv: true,
-    maxOfferBytes: 12 * 1024,
+    maxOfferBytes: 8 * 1024,
   });
   t.after(async () => {
     await manager.close(300);
@@ -637,7 +638,7 @@ test('BgServiceManager bounds log JSON bytes on CJK + ANSI lines and evicts olde
 
   const offerServices = manager.getOffer();
   const offerFrame = { type: 'bg.offer', services: offerServices };
-  assert.ok(jsonByteLength(offerFrame) <= 12 * 1024);
+  assert.ok(jsonByteLength(offerFrame) <= 8 * 1024);
   assert.ok(jsonByteLength(offerFrame) <= MAX_BG_OFFER_BYTES);
   assert.equal(bgOfferSchema.safeParse(offerFrame).success, true);
   assert.equal(
@@ -713,5 +714,129 @@ test(
     assert.equal(burstResults.filter((r) => r.ok).length, 16);
     assert.equal(burstResults.filter((r) => !r.ok && r.code === 'limit_reached').length, 4);
     assert.equal(manager.runningCount(), 16);
+  },
+);
+
+test(
+  'BgServiceManager runs ~16K commands with CJK, quotes, $, and backticks via __CC_BG_CMD, truncates offer previews, and serves full command on log(command: true)',
+  { timeout: 60_000 },
+  async (t) => {
+    const root = await mkdtemp(join(tmpdir(), 'ccdt-bg-16k-'));
+    const manager = new BgServiceManager({
+      baseDir: root,
+      serviceUrl: 'wss://cmd16k.example.test/ws',
+      graceMs: 300,
+      skipLoginEnv: true,
+    });
+    t.after(async () => {
+      await manager.close(300);
+      await rm(root, { recursive: true, force: true });
+    });
+
+    if (process.platform === 'win32') {
+      // 1. PowerShell ~16K command with CJK, single/double quotes, $, backticks, and emoji at preview boundary 255.
+      const prefix = `$v = '变量OK'; $lit = '中文''单引号''$字面\`反引号'; `;
+      const padCount = 16_000 - prefix.length - 180;
+      const pwsh16k =
+        `${prefix}$pad = '${'a'.repeat(Math.max(1, 255 - prefix.length - 8))}🚀${'汉'.repeat(padCount)}'; ` +
+        `Write-Output ("PWSH16K|" + $pad.Length + "|" + $v + "|" + $lit + "|double=""quote""|env=" + ([string][Environment]::GetEnvironmentVariable('__CC_BG_CMD'))); exit 5`;
+      assert.ok(pwsh16k.length > 15_800 && pwsh16k.length <= MAX_BG_COMMAND_LENGTH);
+
+      const startedPwsh = await manager.run({
+        name: 'pwsh-16k',
+        command: pwsh16k,
+        shell: 'pwsh',
+        cwd: root,
+      });
+      assert.equal(startedPwsh.ok, true);
+      assert.equal(startedPwsh.service.commandTruncated, true);
+      assert.ok(startedPwsh.service.command.length <= MAX_BG_COMMAND_PREVIEW_LENGTH);
+      assert.equal(startedPwsh.service.command.isWellFormed(), true);
+
+      await waitUntil(
+        () => manager.getOffer().find((s) => s.name === 'pwsh-16k')?.state === 'exited',
+        'pwsh-16k exited',
+      );
+      assert.equal(manager.getOffer().find((s) => s.name === 'pwsh-16k')?.exitCode, 5);
+
+      const pwshLog = await manager.log('pwsh-16k', 200, { command: true });
+      assert.equal(pwshLog.ok, true);
+      assert.equal(pwshLog.command, pwsh16k);
+      assert.match(
+        pwshLog.log,
+        /PWSH16K\|\d+\|变量OK\|中文'单引号'\$字面`反引号\|double="quote"\|env=/,
+      );
+      assert.doesNotMatch(pwshLog.log, /env=.+/);
+
+      // Restart uses the full ~16K command stored on the client.
+      const restartedPwsh = await manager.restart('pwsh-16k', { byUser: true });
+      assert.equal(restartedPwsh.ok, true);
+      await waitUntil(
+        () => manager.getOffer().find((s) => s.name === 'pwsh-16k')?.state === 'exited',
+        'pwsh-16k restarted exited',
+      );
+      const restartedLog = await manager.log('pwsh-16k', 200, { command: true });
+      assert.equal(restartedLog.command, pwsh16k);
+      assert.match(restartedLog.log, /PWSH16K\|/);
+
+      // 2. Git Bash ~16K command with CJK, single/double quotes, $, and backticks.
+      const gitBash = await findGitBash();
+      if (gitBash) {
+        const bashPad = '汉'.repeat(15_700);
+        const bash16k =
+          `v="变量OK"; pad="${bashPad}"; bytes=$(printf '%s' "$pad" | wc -c | tr -d ' '); ` +
+          `printf 'BASH16K|%s|%s|%s|%s|env=%s\\n' "$bytes" "$v" '中文$字面\`反引号\`' "双引号\\\`字面" "\${__CC_BG_CMD:-EMPTY}"`;
+        assert.ok(bash16k.length > 15_800 && bash16k.length <= MAX_BG_COMMAND_LENGTH);
+
+        const startedBash = await manager.run({
+          name: 'bash-16k',
+          command: bash16k,
+          shell: 'bash',
+          cwd: root,
+        });
+        assert.equal(startedBash.ok, true);
+        assert.equal(startedBash.service.commandTruncated, true);
+        await waitUntil(
+          () => manager.getOffer().find((s) => s.name === 'bash-16k')?.state === 'exited',
+          'bash-16k exited',
+        );
+        assert.equal(manager.getOffer().find((s) => s.name === 'bash-16k')?.exitCode, 0);
+
+        const bashLog = await manager.log('bash-16k', 200, { command: true });
+        assert.equal(bashLog.ok, true);
+        assert.equal(bashLog.command, bash16k);
+        assert.match(
+          bashLog.log,
+          /BASH16K\|47100\|变量OK\|中文\$字面`反引号`\|双引号`字面\|env=EMPTY/,
+        );
+      }
+    }
+
+    // 3. Heavy log + ~16K CJK command deducts command JSON bytes from log budget and stays under MAX_FRAME_BYTES.
+    const heavy16k = `${nodeInlineCommand(
+      'process.stdout.write(("\\x1b[33m【输出】" + "重负载日志内容".repeat(12) + "\\x1b[0m\\n").repeat(1000));',
+    )}\n# ${'注'.repeat(15_500)}`;
+    assert.ok(heavy16k.length <= MAX_BG_COMMAND_LENGTH);
+    const heavyRun = await manager.run({ name: 'heavy-cmd-log', command: heavy16k, cwd: root });
+    assert.equal(heavyRun.ok, true);
+    await waitUntil(
+      () => manager.getOffer().find((s) => s.name === 'heavy-cmd-log')?.state === 'exited',
+      'heavy-cmd-log exited',
+    );
+    const withCmd = await manager.log('heavy-cmd-log', 1000, { command: true });
+    assert.equal(withCmd.ok, true);
+    assert.equal(withCmd.command, heavy16k);
+    assert.equal(withCmd.truncated, true);
+    assert.ok(jsonByteLength(withCmd.log) + jsonByteLength(withCmd.command) <= MAX_BG_LOG_BYTES);
+    const frame = {
+      type: 'bg.answer',
+      requestId: randomUUID(),
+      ok: true,
+      log: withCmd.log,
+      truncated: withCmd.truncated,
+      command: withCmd.command,
+    };
+    assert.equal(bgAnswerSchema.safeParse(frame).success, true);
+    assert.ok(Buffer.byteLength(JSON.stringify(frame), 'utf8') < MAX_FRAME_BYTES);
   },
 );

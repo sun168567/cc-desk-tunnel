@@ -15,11 +15,12 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { BgServiceSummary, DeviceShell } from '@cc-desk-tunnel/protocol';
 
 const MAX_RUNNING = 16;
-const MAX_COMMAND_LEN = 1024;
-const MAX_CWD_LEN = 512;
+const MAX_COMMAND_LEN = 16 * 1024;
+const MAX_CWD_LEN = 1024;
 const MAX_TAIL_LINES = 1000;
-const MAX_SOCKET_REQUEST = 32 * 1024;
+const MAX_SOCKET_REQUEST = 128 * 1024;
 const MAX_SOCKET_RESPONSE = 512 * 1024;
+const LONE_SURROGATE_RE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
 const NAME_PATTERN = /^[a-z0-9][a-z0-9._-]{0,39}$/;
 const SHELLS = new Set(['pwsh', 'bash', 'zsh']);
 
@@ -270,7 +271,12 @@ export function parseBgArgs(args: string[]): ParsedBgCli {
       if (sub !== 'run')
         return { kind: 'error', message: `--cwd is only supported with "bg run".` };
       const val = takeValue('--cwd');
-      if (!val || /[\x00-\x1f]/.test(val) || val.length > MAX_CWD_LEN)
+      if (
+        !val ||
+        /[\x00-\x1f\x7f]/.test(val) ||
+        LONE_SURROGATE_RE.test(val) ||
+        val.length > MAX_CWD_LEN
+      )
         return {
           kind: 'error',
           message: !val
@@ -337,11 +343,17 @@ export function parseBgArgs(args: string[]): ParsedBgCli {
         message:
           'Missing command line. Usage: bg run <name> [--on <host>] [--shell <shell>] [--cwd <dir>] -- <command>',
       };
-    const joinedLength = cmdTokens.join(' ').length;
-    if (cmdTokens.some((part) => part.includes('\0')) || joinedLength > MAX_COMMAND_LEN)
+    const cmdLength =
+      cmdTokens.length === 1 ? cmdTokens[0].trim().length : cmdTokens.join(' ').length;
+    if (
+      cmdTokens.some(
+        (part) => /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(part) || LONE_SURROGATE_RE.test(part),
+      ) ||
+      cmdLength > MAX_COMMAND_LEN
+    )
       return {
         kind: 'error',
-        message: `Command line must be 1-${MAX_COMMAND_LEN} characters without NUL.`,
+        message: `Command line must be 1-${MAX_COMMAND_LEN} characters without control characters.`,
       };
     return {
       kind: 'request',
@@ -437,7 +449,7 @@ export function formatBgList(devices: BgDeviceRow[], filtered: boolean, computer
         svc.endedAt ?? '-',
         svc.session ? `${svc.session.id} "${cleanCell(svc.session.title)}"` : '-',
         cleanCell(svc.cwd),
-        cleanCell(svc.command),
+        `${cleanCell(svc.command)}${svc.commandTruncated ? '…' : ''}`,
       ]);
     }
   }

@@ -48,7 +48,9 @@ import {
   bgServiceNameSchema,
   MAX_BG_COMMAND_LENGTH,
   MAX_BG_CWD_LENGTH,
+  MAX_BG_LOG_BYTES,
   MAX_BG_LOG_LINES,
+  jsonByteLength,
   truncateBgLogTail,
   terminalControlSchema,
   webActivitySchema,
@@ -2178,7 +2180,12 @@ export function createProxyServer(options: ServerOptions) {
         const answer = await requestDeviceBg(
           carrier,
           command.type === 'bg.log'
-            ? { action: 'log', name: command.name, tail: command.tail }
+            ? {
+                action: 'log',
+                name: command.name,
+                tail: command.tail,
+                ...(command.command ? { command: true as const } : {}),
+              }
             : command.type === 'bg.restart'
               ? { action: 'restart', name: command.name, byUser: true }
               : { action: command.type === 'bg.stop' ? 'stop' : 'rm', name: command.name },
@@ -2211,7 +2218,12 @@ export function createProxyServer(options: ServerOptions) {
           );
         }
         if (command.type === 'bg.log') {
-          const bounded = truncateBgLogTail(answer.log ?? '');
+          const fullCommand = command.command ? answer.command : undefined;
+          const commandBytes = fullCommand !== undefined ? jsonByteLength(fullCommand) : 0;
+          const bounded = truncateBgLogTail(
+            answer.log ?? '',
+            Math.max(2, MAX_BG_LOG_BYTES - commandBytes),
+          );
           send(peer, {
             type: 'bg.log',
             requestId: command.requestId,
@@ -2219,6 +2231,7 @@ export function createProxyServer(options: ServerOptions) {
             name: command.name,
             content: bounded.text,
             truncated: answer.truncated === true || bounded.truncated,
+            ...(fullCommand !== undefined ? { command: fullCommand } : {}),
           });
         }
         return undefined;
@@ -2900,7 +2913,14 @@ export function createProxyServer(options: ServerOptions) {
         raw.argv.every((item) => typeof item === 'string')
       )
         commandText = quoteShellCommand(raw.argv, chosenShell).trim();
-      if (!commandText || commandText.length > MAX_BG_COMMAND_LENGTH || commandText.includes('\0'))
+      const loneSurrogate =
+        /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+      if (
+        !commandText ||
+        commandText.length > MAX_BG_COMMAND_LENGTH ||
+        /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(commandText) ||
+        loneSurrogate.test(commandText)
+      )
         return { outcome: 'invalid' };
       let cwd: string | undefined;
       if (raw.cwd !== undefined) {
@@ -2908,7 +2928,8 @@ export function createProxyServer(options: ServerOptions) {
           typeof raw.cwd !== 'string' ||
           !raw.cwd.trim() ||
           raw.cwd.length > MAX_BG_CWD_LENGTH ||
-          /[\x00-\x1f]/.test(raw.cwd)
+          /[\x00-\x1f\x7f]/.test(raw.cwd) ||
+          loneSurrogate.test(raw.cwd)
         )
           return { outcome: 'invalid' };
         cwd = raw.cwd.trim();

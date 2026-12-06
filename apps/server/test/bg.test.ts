@@ -13,6 +13,7 @@ import { WebSocket } from 'ws';
 import {
   PROTOCOL_VERSION,
   serverMessageSchema,
+  truncateBgCommandPreview,
   type BgRequest,
   type BgServiceSummary,
   type ServerMessage,
@@ -277,6 +278,18 @@ test('bg CLI parses subcommands, options, quoting, tables, and actionable error 
             endedAt: null,
             exitCode: null,
           },
+          {
+            name: 'long-cmd',
+            command: 'a'.repeat(256),
+            commandTruncated: true,
+            shell: 'pwsh',
+            cwd: 'D:\\work\\app',
+            state: 'running',
+            pid: 4322,
+            startedAt: '2026-12-06T08:00:00.000Z',
+            endedAt: null,
+            exitCode: null,
+          },
         ],
       },
     ],
@@ -287,6 +300,7 @@ test('bg CLI parses subcommands, options, quoting, tables, and actionable error 
     table,
     /device-work "Work PC".*dev-web.*running.*4321.*11111111-1111-4111-8111-111111111111 "前端调试".*D:\\work\\app.*npm run dev/,
   );
+  assert.match(table, new RegExp(`long-cmd.*${'a'.repeat(256)}…`));
 
   const already = formatBgOutcome(
     { outcome: 'already_running', computer: 'device-work "Work PC"', serviceName: 'dev-web' },
@@ -425,9 +439,11 @@ test('server aggregates bg.offer into devices[].bg and forwards bg CLI commands 
           );
           return;
         }
+        const preview = truncateBgCommandPreview(String(msg.command));
         const record: BgServiceSummary = {
           name: msg.name,
-          command: msg.command!,
+          command: preview.command,
+          ...(preview.truncated ? { commandTruncated: true } : {}),
           shell: msg.shell ?? 'pwsh',
           cwd: msg.cwd ?? defaultHome,
           ...(msg.session ? { session: msg.session } : {}),
@@ -647,6 +663,14 @@ test('server aggregates bg.offer into devices[].bg and forwards bg CLI commands 
   assert.equal(removed.code, 0);
   assert.match(removed.stdout, /Removed "dev-api"/);
 
+  // 8b. ~16K command passes over the enlarged socket request budget and `bg list` shows 256-char preview + `…`.
+  const cmd16k = `echo ${'汉'.repeat(16_000)}`;
+  const run16k = await runBgCli(fx.socketPath, sessionId, ['run', 'big-cmd', '--', cmd16k]);
+  assert.equal(run16k.code, 0, run16k.stderr);
+  const list16k = await runBgCli(fx.socketPath, sessionId, ['list', '--on', 'device']);
+  assert.equal(list16k.code, 0);
+  assert.match(list16k.stdout, /big-cmd.*echo 汉{251}…/);
+
   // 9. Out-of-turn `bg.offer` from a non-tunnel connection closes that connection with 4002.
   const closedPromise = once(viewer.socket, 'close');
   viewer.socket.send(JSON.stringify({ type: 'bg.offer', services: [] }));
@@ -819,6 +843,7 @@ test('window and browser connections can view bg.log and send bg.stop, desktop w
           ok: true,
           log: 'Local: http://localhost:5173/\n',
           truncated: false,
+          ...(msg.command ? { command: `npx vite -- --flag=${'长'.repeat(400)}` } : {}),
         }),
       );
     } else if (msg.action === 'stop') {
@@ -867,7 +892,7 @@ test('window and browser connections can view bg.log and send bg.stop, desktop w
   );
   assert.equal(browserDevices.devices.find((d) => d.id === devId)?.bg?.[0]?.state, 'running');
 
-  // Browser can read `bg.log`.
+  // Browser can read `bg.log` (both with and without `command: true`).
   const logReqId = randomUUID();
   browser.socket.send(
     JSON.stringify({ type: 'bg.log', requestId: logReqId, deviceId: devId, name: 'vite' }),
@@ -876,6 +901,22 @@ test('window and browser connections can view bg.log and send bg.stop, desktop w
   const logResp = await browser.next('response', (m) => m.requestId === logReqId);
   assert.equal(logResp.ok, true);
   assert.equal(logData.content, 'Local: http://localhost:5173/\n');
+  assert.equal(logData.command, undefined);
+
+  const logCmdReqId = randomUUID();
+  browser.socket.send(
+    JSON.stringify({
+      type: 'bg.log',
+      requestId: logCmdReqId,
+      deviceId: devId,
+      name: 'vite',
+      command: true,
+    }),
+  );
+  const logCmdData = await browser.next('bg.log', (m) => m.requestId === logCmdReqId);
+  const logCmdResp = await browser.next('response', (m) => m.requestId === logCmdReqId);
+  assert.equal(logCmdResp.ok, true);
+  assert.equal(logCmdData.command, `npx vite -- --flag=${'长'.repeat(400)}`);
 
   // Browser can stop a running service via `bg.stop`.
   const stopReqId = randomUUID();

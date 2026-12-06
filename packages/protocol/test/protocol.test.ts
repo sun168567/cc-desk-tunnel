@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import {
   MAX_BG_COMMAND_LENGTH,
+  MAX_BG_COMMAND_PREVIEW_LENGTH,
   MAX_BG_CWD_LENGTH,
   MAX_BG_LOG_BYTES,
   MAX_BG_LOG_LINES,
@@ -21,6 +22,7 @@ import {
   bgRequestSchema,
   bgServiceNameSchema,
   jsonByteLength,
+  truncateBgCommandPreview,
   truncateBgLogTail,
   runWorking,
   commandSchema,
@@ -486,12 +488,52 @@ test('background service frames and commands enforce name safety, bounds, and ac
     }).success,
     false,
   );
+  assert.equal(MAX_BG_COMMAND_LENGTH, 16_384);
+  assert.equal(MAX_BG_COMMAND_PREVIEW_LENGTH, 256);
+  assert.equal(MAX_BG_CWD_LENGTH, 1024);
+
+  // Preview truncation respects surrogate pairs and sets `truncated: true` past 256 code units.
+  assert.deepEqual(truncateBgCommandPreview('x'.repeat(256)), {
+    command: 'x'.repeat(256),
+    truncated: false,
+  });
+  const emojiBoundary = `${'a'.repeat(255)}🚀tail`;
+  const emojiPreview = truncateBgCommandPreview(emojiBoundary);
+  assert.equal(emojiPreview.truncated, true);
+  assert.equal(emojiPreview.command, 'a'.repeat(255));
+  assert.equal(
+    /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(
+      emojiPreview.command,
+    ),
+    false,
+  );
+
   assert.equal(
     bgOfferSchema.safeParse({
       type: 'bg.offer',
       services: [{ ...summary, command: 'a\0b' }],
     }).success,
     false,
+  );
+  assert.equal(
+    bgOfferSchema.safeParse({
+      type: 'bg.offer',
+      services: [{ ...summary, command: 'a'.repeat(MAX_BG_COMMAND_PREVIEW_LENGTH + 1) }],
+    }).success,
+    false,
+  );
+  assert.equal(
+    bgOfferSchema.safeParse({
+      type: 'bg.offer',
+      services: [
+        {
+          ...summary,
+          command: 'a'.repeat(MAX_BG_COMMAND_PREVIEW_LENGTH),
+          commandTruncated: true,
+        },
+      ],
+    }).success,
+    true,
   );
 
   const requestId = randomUUID();
@@ -543,11 +585,55 @@ test('background service frames and commands enforce name safety, bounds, and ac
     bgRequestSchema.safeParse({
       type: 'bg.request',
       requestId,
+      action: 'run',
+      name: 'dev-web',
+      command: 'echo line1\n\techo line2\r\n',
+    }).success,
+    true,
+  );
+  for (const badCtrl of ['\x00', '\x07', '\x1b', '\x7f']) {
+    assert.equal(
+      bgRequestSchema.safeParse({
+        type: 'bg.request',
+        requestId,
+        action: 'run',
+        name: 'dev-web',
+        command: `echo ${badCtrl}bad`,
+      }).success,
+      false,
+    );
+  }
+  assert.equal(
+    bgRequestSchema.safeParse({
+      type: 'bg.request',
+      requestId,
       action: 'log',
       name: 'dev-web',
       tail: 100,
     }).success,
     true,
+  );
+  assert.equal(
+    bgRequestSchema.safeParse({
+      type: 'bg.request',
+      requestId,
+      action: 'log',
+      name: 'dev-web',
+      tail: 100,
+      command: true,
+    }).success,
+    true,
+  );
+  assert.equal(
+    bgRequestSchema.safeParse({
+      type: 'bg.request',
+      requestId,
+      action: 'log',
+      name: 'dev-web',
+      tail: 100,
+      command: 'not-a-boolean',
+    }).success,
+    false,
   );
   assert.equal(
     bgRequestSchema.safeParse({
@@ -633,8 +719,10 @@ test('background service frames and commands enforce name safety, bounds, and ac
     requestId,
     deviceId,
     name: 'dev-web',
+    command: true,
   });
   assert.equal(parsedLogCmd.type === 'bg.log' && parsedLogCmd.tail, 200);
+  assert.equal(parsedLogCmd.type === 'bg.log' && parsedLogCmd.command, true);
   assert.equal(
     serverMessageSchema.safeParse({
       type: 'bg.log',
@@ -643,6 +731,7 @@ test('background service frames and commands enforce name safety, bounds, and ac
       name: 'dev-web',
       content: 'ready on :5173\n',
       truncated: false,
+      command: 'npm run dev -- --port 5173',
     }).success,
     true,
   );
@@ -696,11 +785,48 @@ test('background service frames and commands enforce name safety, bounds, and ac
   assert.equal(serverMessageSchema.safeParse(validLogMsg).success, true);
   assert.ok(Buffer.byteLength(JSON.stringify(validLogMsg), 'utf8') < MAX_FRAME_BYTES);
 
-  // Worst-case 16 running services with max-length Chinese command/cwd/title fit inside MAX_BG_OFFER_BYTES,
-  // while 50 maximal entries exceeding MAX_BG_OFFER_BYTES are rejected by bgOfferSchema unless trimmed.
+  // Including a 16K CJK full `command` deducts its JSON bytes from the log budget so `bg.answer` and `bg.log`
+  // stay strictly within `MAX_BG_LOG_BYTES` and well below `MAX_FRAME_BYTES`.
+  const maxFullCommand = '令'.repeat(MAX_BG_COMMAND_LENGTH);
+  const logWithFullCommand = truncateBgLogTail(
+    heavyLines,
+    MAX_BG_LOG_BYTES - jsonByteLength(maxFullCommand),
+  );
+  const answerWithCmd = {
+    type: 'bg.answer' as const,
+    requestId,
+    ok: true,
+    log: logWithFullCommand.text,
+    truncated: true,
+    command: maxFullCommand,
+  };
+  assert.equal(bgAnswerSchema.safeParse(answerWithCmd).success, true);
+  assert.ok(Buffer.byteLength(JSON.stringify(answerWithCmd), 'utf8') < MAX_FRAME_BYTES);
+  assert.equal(
+    bgAnswerSchema.safeParse({
+      ...answerWithCmd,
+      log: clipped.text,
+    }).success,
+    false,
+  );
+  const logMsgWithCmd = {
+    type: 'bg.log' as const,
+    requestId,
+    deviceId,
+    name: 'dev-web',
+    content: logWithFullCommand.text,
+    truncated: true,
+    command: maxFullCommand,
+  };
+  assert.equal(serverMessageSchema.safeParse(logMsgWithCmd).success, true);
+  assert.ok(Buffer.byteLength(JSON.stringify(logMsgWithCmd), 'utf8') < MAX_FRAME_BYTES);
+
+  // Worst-case 16 running services with 256-char CJK command preview, 1024-char CJK cwd, and 120-char CJK title
+  // fit comfortably inside MAX_BG_OFFER_BYTES, while 50 maximal entries exceeding MAX_BG_OFFER_BYTES are rejected.
   const maxSummary = (idx: number) => ({
     name: `svc-${idx}`,
-    command: '中'.repeat(MAX_BG_COMMAND_LENGTH),
+    command: '中'.repeat(MAX_BG_COMMAND_PREVIEW_LENGTH),
+    commandTruncated: true as const,
     shell: 'pwsh' as const,
     cwd: `D:\\${'目'.repeat(MAX_BG_CWD_LENGTH - 3)}`,
     session: { id: randomUUID(), title: '标'.repeat(120) },
