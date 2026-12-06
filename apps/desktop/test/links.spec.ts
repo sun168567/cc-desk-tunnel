@@ -145,7 +145,8 @@ test('links are followed by the conversation and pictures from the web are not f
   const docs = answer.getByRole('link', { name: '文档', exact: true });
   await expect(card).toHaveCount(0, { timeout: 6000 });
   await docs.hover();
-  await expect(card).toContainText('单击确认后打开');
+  // The card names the address and no more: what a click does is what links do.
+  await expect(card).toHaveText('https://example.com/docs');
   await docs.click();
   const leave = page.getByRole('dialog').filter({ hasText: '打开外部链接' });
   await expect(leave).toContainText('https://example.com/docs');
@@ -169,7 +170,7 @@ test('links are followed by the conversation and pictures from the web are not f
   // The menu of a link starts with its own choices.
   await config.click({ button: 'right' });
   const menu = page.getByRole('menu', { name: '对话文字操作' });
-  await expect(menu).toContainText('在浏览器里打不开电脑上的文件');
+  await expect(menu).toContainText('浏览器里打不开');
   await expect(menu.getByRole('menuitem')).toHaveText([
     '复制路径',
     '复制',

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { linkTarget, localPicture } from '../src/links.ts';
+import { filesWhere, linkTarget, localPicture } from '../src/links.ts';
 import { pictureNote, toolPictures } from '../src/pictures.ts';
 import { t } from '../src/i18n.ts';
 
@@ -90,4 +90,29 @@ test('pictures a tool looked at are taken out of its output', () => {
     toolPictures(JSON.stringify([{ type: 'image', source: { type: 'url', url: 'https://x' } }])),
     null,
   );
+});
+
+// A click on a path shows it in the file panel among this computer's files, the session's computer's, or the
+// service's; one the panel cannot find (a share, a partial path, a path in a browser) is not sent there.
+test('a path is looked at in the file panel of the computer it is on, its line kept', () => {
+  const away = { projectPath: 'C:\\Work\\App', here: false, browser: false };
+  assert.equal(filesWhere(linkTarget('src/a.ts:12', windows)), 'here');
+  const there = linkTarget('src/a.ts#L12', away);
+  assert.deepEqual(there, {
+    kind: 'elsewhere',
+    path: 'C:\\Work\\App\\src\\a.ts',
+    reason: 'away',
+    line: 12,
+  });
+  assert.equal(filesWhere(there), 'session');
+  assert.equal(filesWhere(linkTarget('/data/state/x.txt', windows)), 'server');
+  assert.equal(filesWhere(linkTarget('\\\\host\\share\\a.txt', windows)), undefined);
+  assert.equal(filesWhere(linkTarget('~/a.txt', windows)), undefined);
+  assert.equal(
+    filesWhere(
+      linkTarget('src/a.ts', { projectPath: 'C:\\Work\\App', here: false, browser: true }),
+    ),
+    undefined,
+  );
+  assert.equal(filesWhere(linkTarget('https://example.com', windows)), undefined);
 });

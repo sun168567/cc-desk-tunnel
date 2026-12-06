@@ -1521,7 +1521,10 @@ export type Resources = {
               text: '在不同位置之间复制粘贴，就是在电脑之间传文件。';
             },
           ];
-          list1: readonly ['给 Claude 文件不用经过面板：拖进输入框即可。'];
+          list1: readonly [
+            '给 Claude 文件不用经过面板：拖进输入框即可。',
+            '回复里的文件和文件夹点一下就在面板里打开，带行号的定位到那一行；会话在别的电脑上也一样。Ctrl（Mac 上 ⌘）+ 点击用默认程序打开。',
+          ];
           list2: readonly [
             '服务端上以编号命名的文件夹是会话的工作目录，旁边标出它属于哪个项目或会话。',
             '在服务端时，路径栏右端的两个按钮分别打开会话的工作目录，和 Claude 为它记下的记忆、对话记录。',
@@ -3296,21 +3299,18 @@ export type Resources = {
       waiting: '等待批准';
     };
     link: {
-      webHint: '单击确认后打开 · {{key}} + 单击直接打开 · 右键可复制地址';
-      elsewhereHint: '{{reason}}右键可复制路径。';
-      pathHint: '点击打开 · 右键查看更多操作';
       leaveTitle: '打开外部链接';
       leaveMail: '将用邮件程序打开：';
       leaveWeb: '将在浏览器中打开：';
       open: '打开';
       showInFiles: '在文件面板显示';
       elsewhere: {
-        share: '这是网络共享上的路径，不直接打开。';
-        partial: '这个路径不完整，没法确定在哪里。';
-        server: '这是服务端上的路径，本机没有这个文件。';
-        windows: '这是 Windows 上的路径，不在这个会话的电脑上。';
-        browser: '在浏览器里打不开电脑上的文件。';
-        away: '这个会话的项目在另一台电脑上。';
+        share: '网络共享上的路径';
+        partial: '路径不完整';
+        server: '在服务端上';
+        windows: '不在会话的电脑上';
+        browser: '浏览器里打不开';
+        away: '在会话的电脑上';
       };
       openFailed: '没能打开这个链接。';
       openLink: '打开链接';
@@ -5520,6 +5520,7 @@ export type Messages = {
   'help:articles.files.blocks.steps1.2.title': Record<string, never>;
   'help:articles.files.blocks.steps1.2.text': Record<string, never>;
   'help:articles.files.blocks.list1.0': Record<string, never>;
+  'help:articles.files.blocks.list1.1': Record<string, never>;
   'help:articles.files.blocks.list2.0': Record<string, never>;
   'help:articles.files.blocks.list2.1': Record<string, never>;
   'help:articles.files.blocks.prompts1.title': Record<string, never>;
@@ -6668,9 +6669,6 @@ export type Messages = {
   'session:plan.returned': Record<string, never>;
   'session:plan.open': Record<string, never>;
   'session:plan.waiting': Record<string, never>;
-  'session:link.webHint': { key: Value };
-  'session:link.elsewhereHint': { reason: Value };
-  'session:link.pathHint': Record<string, never>;
   'session:link.leaveTitle': Record<string, never>;
   'session:link.leaveMail': Record<string, never>;
   'session:link.leaveWeb': Record<string, never>;

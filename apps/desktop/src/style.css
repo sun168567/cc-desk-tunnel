@@ -1968,6 +1968,16 @@ dialog:has(.picture-view) {
   padding: 2px 4px;
   font-size: 12px;
 }
+/* A path written as code is a link: the code keeps its ground and takes the link's colour, underlined when pointed at. */
+.message-content a > code {
+  color: inherit;
+}
+.message-content a:has(> code:only-child) {
+  text-decoration: none;
+}
+.message-content a:has(> code:only-child):hover {
+  text-decoration: underline;
+}
 .message-content table {
   display: block;
   max-width: 100%;

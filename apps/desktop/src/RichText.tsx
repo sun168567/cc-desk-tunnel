@@ -10,6 +10,7 @@ import { Code, Image } from 'lucide-react';
 import { useT } from './i18n.ts';
 import { CopyButton } from './copy.tsx';
 import { isPicture, LinkPlace, linkTarget, localPicture } from './links.ts';
+import { remarkPathCode } from './pathCode.ts';
 import { Picture } from './Picture.tsx';
 
 // A finished drawing in a block of `svg` is shown as the picture it is, its source one click away. As an image
@@ -177,14 +178,17 @@ export function dollars(text: string) {
 }
 
 const remarkPlugins = [remarkGfm, remarkMath];
+// Where there is a session's folder for a path to be in, a path written as code is a link to it.
+const withPaths = [...remarkPlugins, remarkPathCode];
 const rehypePlugins: [typeof rehypeKatex, { strict: boolean }][] = [
   [rehypeKatex, { strict: false }],
 ];
 
 export default memo(function RichText({ text }: { text: string }) {
+  const place = useContext(LinkPlace);
   return (
     <Markdown
-      remarkPlugins={remarkPlugins}
+      remarkPlugins={place ? withPaths : remarkPlugins}
       rehypePlugins={rehypePlugins}
       skipHtml
       urlTransform={urlTransform}
