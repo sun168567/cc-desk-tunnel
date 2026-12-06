@@ -182,7 +182,9 @@
       "server": "This path is on the server; this computer doesn’t have the file.",
       "windows": "This is a Windows path, not on this session’s computer.",
       "browser": "A browser can’t open files on a computer.",
-      "away": "This session’s project is on another computer."
+      "away": "This session’s project is on another computer.",
+      "other": "This file is on the computer “{{name}}”.",
+      "offline": "No computer online is called {{name}}."
     },
     "openFailed": "Couldn’t open this link.",
     "openLink": "Open link",
@@ -470,6 +472,7 @@
   },
   "files": {
     "offline": "The computer this path is on is offline, so the file panel can’t open it.",
+    "foundOn": "This path is on more than one computer",
     "title": "Files",
     "resize": "Resize the file panel"
   },

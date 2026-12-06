@@ -369,7 +369,8 @@
         ],
         "list1": [
           "Giving Claude a file needs no panel: drag it into the input box.",
-          "Click a file or folder in a reply to open it in the panel, at its line if it has one, also for a session on another computer. Ctrl+click (⌘ on a Mac) opens it in its own application."
+          "Click a file or folder in a reply to open it in the panel, at its line if it has one, also for a session on another computer. Ctrl+click (⌘ on a Mac) opens it in its own application.",
+          "A file a reply names on the server or another computer opens in the panel on that computer. A path missing from the session’s computer is looked for on the server and your other computers online."
         ],
         "list2": [
           "The numbered folders on the server are the sessions’ working folders; each is marked with the project or session it belongs to.",

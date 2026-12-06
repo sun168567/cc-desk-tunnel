@@ -1524,6 +1524,7 @@ export type Resources = {
           list1: readonly [
             '给 Claude 文件不用经过面板：拖进输入框即可。',
             '回复里的文件和文件夹点一下就在面板里打开，带行号的定位到那一行；会话在别的电脑上也一样。Ctrl（Mac 上 ⌘）+ 点击用默认程序打开。',
+            '回复里提到服务端或其他电脑上的文件，点一下就在面板里打开那台电脑上的这个文件。会话所在电脑上找不到的路径，会去服务端和其他在线电脑找。',
           ];
           list2: readonly [
             '服务端上以编号命名的文件夹是会话的工作目录，旁边标出它属于哪个项目或会话。',
@@ -3315,6 +3316,8 @@ export type Resources = {
         windows: '这是 Windows 上的路径，不在这个会话的电脑上。';
         browser: '在浏览器里打不开电脑上的文件。';
         away: '这个会话的项目在另一台电脑上。';
+        other: '这个文件在电脑“{{name}}”上。';
+        offline: '{{name}} 不是在线的电脑。';
       };
       openFailed: '没能打开这个链接。';
       openLink: '打开链接';
@@ -3599,6 +3602,7 @@ export type Resources = {
     };
     files: {
       offline: '这个路径所在的电脑现在不在线，文件面板打不开它。';
+      foundOn: '这个路径在几台电脑上都有';
       title: '文件';
       resize: '调整文件面板宽度';
     };
@@ -5525,6 +5529,7 @@ export type Messages = {
   'help:articles.files.blocks.steps1.2.text': Record<string, never>;
   'help:articles.files.blocks.list1.0': Record<string, never>;
   'help:articles.files.blocks.list1.1': Record<string, never>;
+  'help:articles.files.blocks.list1.2': Record<string, never>;
   'help:articles.files.blocks.list2.0': Record<string, never>;
   'help:articles.files.blocks.list2.1': Record<string, never>;
   'help:articles.files.blocks.prompts1.title': Record<string, never>;
@@ -6688,6 +6693,8 @@ export type Messages = {
   'session:link.elsewhere.windows': Record<string, never>;
   'session:link.elsewhere.browser': Record<string, never>;
   'session:link.elsewhere.away': Record<string, never>;
+  'session:link.elsewhere.other': { name: Value };
+  'session:link.elsewhere.offline': { name: Value };
   'session:link.openFailed': Record<string, never>;
   'session:link.openLink': Record<string, never>;
   'session:link.copyLink': Record<string, never>;
@@ -6905,6 +6912,7 @@ export type Messages = {
   'session:elsewhere.takeOver': Record<string, never>;
   'session:elsewhere.forkHere': Record<string, never>;
   'session:files.offline': Record<string, never>;
+  'session:files.foundOn': Record<string, never>;
   'session:files.title': Record<string, never>;
   'session:files.resize': Record<string, never>;
   'session:statusFailed': Record<string, never>;

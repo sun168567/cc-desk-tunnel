@@ -11,7 +11,7 @@ export async function followLink(link: Link, tell: Tell) {
       if (window.desktop) await window.desktop.openLink(link.url);
       else window.open(link.url, '_blank', 'noopener,noreferrer');
     } else if (link.kind === 'elsewhere')
-      tell(t('session:link.elsewhereHint', { reason: elsewhereText(t, link.reason) }));
+      tell(t('session:link.elsewhereHint', { reason: elsewhereText(t, link) }));
     else {
       const { line, column } = link;
       const said = await window.desktop!.actOnPath('open', link.path, { line, column });
@@ -35,8 +35,7 @@ export async function linkMenu(
       ],
     };
   const copyPath: MenuItem = { label: t('session:link.copyPath'), run: () => copy(link.path) };
-  if (link.kind === 'elsewhere')
-    return { heading: elsewhereText(t, link.reason), items: [copyPath] };
+  if (link.kind === 'elsewhere') return { heading: elsewhereText(t, link), items: [copyPath] };
   const desktop = window.desktop!;
   const info = await desktop.inspectPath(link.path);
   const act = (action: Parameters<typeof desktop.actOnPath>[0], editor?: string) => () =>

@@ -64,7 +64,7 @@ import {
   linkTarget,
   localPicture,
 } from './links.ts';
-import type { FilesWhere, Link } from './links.ts';
+import type { FilesWhere, Link, Place } from './links.ts';
 import { followLink, linkMenu } from './linkActions.ts';
 import { pictureUrl, toolPictures } from './pictures.ts';
 import { Picture, PictureDialog } from './Picture.tsx';
@@ -180,8 +180,8 @@ function LinkCardView({ card }: { card: LinkCard }) {
           ? t('session:link.pathFilesHint', { key })
           : t('session:link.pathHint')
         : card.files && filesWhere(link)
-          ? t('session:link.elsewhereFilesHint', { reason: elsewhereText(t, link.reason) })
-          : t('session:link.elsewhereHint', { reason: elsewhereText(t, link.reason) });
+          ? t('session:link.elsewhereFilesHint', { reason: elsewhereText(t, link) })
+          : t('session:link.elsewhereHint', { reason: elsewhereText(t, link) });
   return (
     <div
       className={`link-card${card.above ? ' above' : ''}`}
@@ -905,6 +905,7 @@ export default function Conversation({
   edit,
   findRequest,
   here,
+  hosts,
   openInFiles,
   suggestions,
   suggest,
@@ -946,8 +947,16 @@ export default function Conversation({
   clock: Clock;
   // What the session's background tasks last said of themselves, by task.
   progress: Record<string, TaskProgress> | undefined;
-  // Shows a path in the file panel: one on this computer (`here`), or on the computer the session is on.
-  openInFiles?: (path: string, where: FilesWhere, line?: number) => void;
+  // Which computer a host before a path in a reply is (see links.ts).
+  hosts?: Place['host'];
+  // Shows a path in the file panel: one on this computer (`here`), the session's, the service's or another's; `at`
+  // is where it was clicked, for a choice of computers to be offered there.
+  openInFiles?: (
+    path: string,
+    where: FilesWhere,
+    line?: number,
+    at?: { x: number; y: number },
+  ) => void;
 }) {
   const t = useT();
   const turns = useMemo(() => conversation(events, t), [events, t]);
@@ -992,9 +1001,10 @@ export default function Conversation({
             projectPath: session.projectPath,
             here: here && !!window.desktop,
             browser: !window.desktop,
+            host: hosts,
           }
         : null,
-    [session?.projectPath, here],
+    [session?.projectPath, here, hosts],
   );
   const [linkCard, setLinkCard] = useState<LinkCard | null>(null);
   // The web address a plain click asks about.
@@ -1328,7 +1338,7 @@ export default function Conversation({
           ) {
             // A file or folder is looked at in the file panel; the key held opens it in its own application.
             setLinkCard(null);
-            openInFiles(link.path, where, link.line);
+            openInFiles(link.path, where, link.line, { x: event.clientX, y: event.clientY });
           } else if (link) void followLink(link, (note) => showLink(anchor, link, note));
         }}
         onPointerOver={(event) => {
