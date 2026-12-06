@@ -385,7 +385,7 @@ const shapes: ArticleShape[] = [
       {
         kind: 'list',
         key: 'list1',
-        since: '0.3.26',
+        since: '0.3.27',
         news: true,
       },
       {
@@ -500,7 +500,7 @@ const shapes: ArticleShape[] = [
     id: 'bg-services',
     group: 'devices',
     icon: Activity,
-    since: '0.3.26',
+    since: '0.3.27',
     blocks: [
       { kind: 'p', key: 'p1' },
       { kind: 'figure', name: 'bg-services' },
@@ -660,7 +660,7 @@ const shapes: ArticleShape[] = [
         kind: 'callout',
         key: 'note1',
         tone: 'note',
-        since: '0.3.26',
+        since: '0.3.27',
         news: true,
       },
       {
@@ -1190,12 +1190,12 @@ const shapes: ArticleShape[] = [
       {
         kind: 'heading',
         id: 'long-lived',
-        since: '0.3.26',
+        since: '0.3.27',
       },
       {
         kind: 'list',
         key: 'list5',
-        since: '0.3.26',
+        since: '0.3.27',
       },
       {
         kind: 'heading',
@@ -1322,8 +1322,8 @@ const shapes: ArticleShape[] = [
       { kind: 'list', key: 'list2', since: '0.3.23' },
       { kind: 'heading', id: 'quiet-devices', since: '0.3.25', news: true },
       { kind: 'list', key: 'list3', since: '0.3.25' },
-      { kind: 'heading', id: 'terminal', since: '0.3.26', news: true },
-      { kind: 'p', key: 'p2', since: '0.3.26' },
+      { kind: 'heading', id: 'terminal', since: '0.3.27', news: true },
+      { kind: 'p', key: 'p2', since: '0.3.27' },
       {
         kind: 'actions',
         key: 'actions1',
