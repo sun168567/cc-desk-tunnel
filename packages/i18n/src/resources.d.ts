@@ -1572,6 +1572,7 @@ export type Resources = {
           ];
           list1: readonly [
             '由这台电脑上的客户端到点发送：客户端要开着并已连接。关窗口只是收到托盘，不影响。',
+            '会话开在终端（ccdt）里时，等终端空闲、输入框空着，再像手打一样输进去，用的是终端当前的模型。',
             '晚了 10 分钟还发不出的那一次跳过，并通知你。',
             '用自动审批，否则会停在审批处等人；怎么让它一路做完见[让任务自己跑完](#unattended)。',
           ];
@@ -5540,6 +5541,7 @@ export type Messages = {
   'help:articles.schedules.blocks.list1.0': Record<string, never>;
   'help:articles.schedules.blocks.list1.1': Record<string, never>;
   'help:articles.schedules.blocks.list1.2': Record<string, never>;
+  'help:articles.schedules.blocks.list1.3': Record<string, never>;
   'help:articles.devices.title': Record<string, never>;
   'help:articles.devices.lead': Record<string, never>;
   'help:articles.devices.words': Record<string, never>;

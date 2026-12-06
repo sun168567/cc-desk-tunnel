@@ -73,7 +73,7 @@ import { useDrawerSwipe } from './useDrawerSwipe.ts';
 import { useWebNavigation } from './useWebNavigation.ts';
 import type { Place } from './useWebNavigation.ts';
 import SchedulePanel from './SchedulePanel.tsx';
-import { outcomeText, taskMessage, useSchedules } from './schedules.ts';
+import { outcomeText, taskMessage, typeIntoTerminal, useSchedules } from './schedules.ts';
 import type { Scenario } from './Composer.tsx';
 import Conversation from './Conversation.tsx';
 import FilePanel from './FilePanel.tsx';
@@ -1140,7 +1140,8 @@ export function App({
     return made;
   }
   // A due task is an ordinary message: to its session once that is idle, or to a session made for it. It is
-  // never queued into a run, and waits while a terminal holds a session of this computer.
+  // never queued into a run. A session open in a terminal of ccdt takes it as if typed there, once the CLI is at
+  // rest at its prompt; with the terminal's model and effort, which only the terminal changes.
   const notifications = useNotifications(client, () =>
     place.page === 'chat' ? client.state.selectedId : null,
   );
@@ -1175,20 +1176,22 @@ export function App({
   );
   const schedules = useSchedules(
     async (task, due) => {
-      const { status, sessions, selectedId, device } = client.state;
-      if (
-        status !== 'connected' ||
-        sessions.some(
-          (session) => session.activeRun?.surface === 'terminal' && isHere(session, device),
-        )
-      )
-        return false;
+      const { status, sessions, selectedId } = client.state;
+      if (status !== 'connected') return false;
       let session: Session | undefined;
       if (task.target.type === 'session') {
         const { sessionId } = task.target;
         session = sessions.find((item) => item.id === sessionId);
         if (!session) throw new Error(t('session:schedule.targetGone'));
-        if (session.activeRun) return false;
+        const run = session.activeRun;
+        if (run?.surface === 'terminal')
+          return typeIntoTerminal(
+            (command) => client.request(command),
+            sessionId,
+            run,
+            taskMessage(t, task, due),
+          );
+        if (run) return false;
       } else {
         const created = await client.request({
           type: 'session.create',
