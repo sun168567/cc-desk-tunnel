@@ -1,4 +1,12 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import type {
   DragEvent,
   KeyboardEvent as ReactKeyboardEvent,
@@ -9,56 +17,36 @@ import { Tree } from 'react-arborist';
 import type { NodeRendererProps, TreeApi } from 'react-arborist';
 import {
   AlertCircle,
-  ArrowLeft,
   ArrowUp,
-  BookOpen,
   Brain,
   ChevronDown,
   ChevronRight,
   ClipboardPaste,
-  Code2,
   Copy,
-  CornerDownLeft,
-  Database,
   Download,
-  Ellipsis,
   Expand,
-  File,
-  FileArchive,
-  FileCode,
-  FileCode2,
-  FileImage,
-  FileJson2,
-  FileSpreadsheet,
-  FileTerminal,
-  FileText,
-  FileType,
-  Folder,
+  Files,
   FolderCode,
   FolderOpen,
   FolderPlus,
   FolderSearch,
-  Laptop,
   LoaderCircle,
   Maximize2,
   Minimize2,
-  Monitor,
   Pencil,
   RefreshCw,
   Search,
-  Server,
   ServerOff,
   ShieldAlert,
   SquareArrowOutUpRight,
   Trash2,
   Upload,
-  WrapText,
   X,
 } from 'lucide-react';
-import { useT } from './i18n.ts';
-import RichText from './RichText.tsx';
 import './file-panel.css';
 import { copyText } from './copy.tsx';
+import FileHeader from './FileHeader.tsx';
+import { iconOf, placeIcon } from './fileIcons.tsx';
 import {
   baseName,
   crumbs,
@@ -67,40 +55,23 @@ import {
   isDirectory,
   joinPath,
   parentOf,
-  previewOf,
   within,
 } from './files.ts';
-import type { FileEntry, FilePlace, FilesInfo, Preview } from './files.ts';
-import {
-  activateTab,
-  closeOtherTabs,
-  closeTab,
-  closeTabsToRight,
-  collapseBreadcrumbs,
-  emptyTabs,
-  fileBreadcrumbs,
-  fileIconKind,
-  openTab,
-  pinTab,
-  removeTabsUnder,
-  renameTabs,
-  tabKey,
-  updateTab,
-} from './fileViewer.ts';
-import type { FileTab, TabsState } from './fileViewer.ts';
-import { LinkPlace } from './links.ts';
-import { followLink, linkMenu } from './linkActions.ts';
+import type { FileEntry, FilePlace, FilesInfo } from './files.ts';
+import FileTabs from './FileTabs.tsx';
+import { tabKey } from './fileViewer.ts';
+import FileViewerBody from './FileViewerBody.tsx';
+import HelpLink from './HelpLink.tsx';
+import { useT } from './i18n.ts';
+import { followLink } from './linkActions.ts';
 import { isMac } from './platform.ts';
 import { IconButton, Menu, Modal } from './ui.tsx';
 import type { MenuItem, MenuPosition } from './ui.tsx';
-import HelpLink from './HelpLink.tsx';
-
-const CodeViewer = lazy(() => import('./CodeViewer.tsx'));
+import { useFileTabs } from './useFileTabs.ts';
 
 // The file panel: the files of this computer, of the service and of the user's other connected computers, in a
-// tree with a tabbed IDE-style viewer beside it, and what is copied between them. Everything is done by the
-// desktop's main process (window.desktop.files, see electron/files.mjs): this computer's files directly, the others
-// over SFTP.
+// tree with a tabbed viewer beside it, and what is copied between them. Everything is done by the desktop's main
+// process (window.desktop.files, see electron/files.mjs): this computer's files directly, the others over SFTP.
 
 type Node = { id: string; name: string; entry: FileEntry; children?: Node[] };
 type Folder = { entries?: FileEntry[]; error?: string };
@@ -121,23 +92,11 @@ type Ask =
       names: string[];
       resolve: (value: 'replace' | 'skip' | 'resume' | null) => void;
     };
-type TabContent = {
-  size: number;
-  truncated: boolean;
-  fullLoaded?: boolean;
-  shown: Preview | null;
-  error?: string;
-};
 export type PanelLayout = 'narrow' | 'wide' | 'page';
 
 const api = () => window.desktop!.files;
-// How long a finished copy stays in the list under the panel.
 const KEEP_DONE_MS = 6000;
-const FULL_READ_LIMIT = 10 * 1024 * 1024;
 const WRAP_STORAGE_KEY = 'files:wordWrap';
-
-// Keeps each session's open tabs in memory across session switches and panel toggles without touching disk.
-const sessionTabStore = new Map<string, TabsState>();
 
 const sorted = (entries: FileEntry[]) =>
   [...entries].sort(
@@ -146,56 +105,107 @@ const sorted = (entries: FileEntry[]) =>
       a.name.localeCompare(b.name, 'zh-CN', { numeric: true, sensitivity: 'base' }),
   );
 
-function iconOf(name: string, directory = false, open = false) {
-  const kind = fileIconKind(name, directory);
-  if (kind === 'folder')
-    return open ? (
-      <FolderOpen className="file-icon folder" />
-    ) : (
-      <Folder className="file-icon folder" />
-    );
-  switch (kind) {
-    case 'image':
-      return <FileImage className="file-icon image" />;
-    case 'archive':
-      return <FileArchive className="file-icon archive" />;
-    case 'ts':
-      return <FileCode2 className="file-icon ts" />;
-    case 'js':
-      return <FileCode2 className="file-icon js" />;
-    case 'json':
-      return <FileJson2 className="file-icon json" />;
-    case 'style':
-      return <FileType className="file-icon style" />;
-    case 'markup':
-      return <Code2 className="file-icon markup" />;
-    case 'markdown':
-      return <FileText className="file-icon markdown" />;
-    case 'python':
-      return <FileCode className="file-icon python" />;
-    case 'go':
-      return <FileCode className="file-icon go" />;
-    case 'rust':
-      return <FileCode className="file-icon rust" />;
-    case 'jvm':
-      return <FileCode className="file-icon jvm" />;
-    case 'systems':
-      return <FileCode className="file-icon systems" />;
-    case 'sql':
-      return <Database className="file-icon sql" />;
-    case 'config':
-      return <FileSpreadsheet className="file-icon config" />;
-    case 'shell':
-      return <FileTerminal className="file-icon shell" />;
-    case 'text':
-      return <FileText className="file-icon text" />;
-    default:
-      return <File className="file-icon" />;
-  }
-}
+const foldPath = (style: FilePlace['style'], path: string) =>
+  style === 'windows' ? path.toLowerCase() : path;
 
-const placeIcon = (place: FilePlace) =>
-  place.kind === 'local' ? <Laptop /> : place.kind === 'server' ? <Server /> : <Monitor />;
+const samePath = (style: FilePlace['style'], left: string | null, right: string | null) =>
+  left !== null && right !== null && foldPath(style, left) === foldPath(style, right);
+
+type TreeRowContextValue = {
+  style: FilePlace['style'];
+  placeKind: FilePlace['kind'];
+  selected: string | null;
+  viewerVisible: boolean;
+  changed: Map<string, string>;
+  folders: Record<string, Folder>;
+  openTabPaths: Map<string, 'active' | 'open'>;
+  aliasMark: (name: string) => ReactNode;
+  onDropOnFolder: (event: DragEvent, directory: string) => void;
+  onSelectFolder: (directory: string) => void;
+  onPinFile: (path: string) => void;
+  onContextMenu: (event: ReactMouseEvent, path: string, directory: boolean) => void;
+};
+
+const TreeRowContext = createContext<TreeRowContextValue | null>(null);
+
+function TreeRow({ node, style: position }: NodeRendererProps<Node>) {
+  const ctx = useContext(TreeRowContext)!;
+  const directory = isDirectory(node.data.entry);
+  const lookupKey = foldPath(ctx.style, node.id);
+  const status = ctx.placeKind === 'local' ? ctx.changed.get(lookupKey) : undefined;
+  const folder = ctx.folders[node.id];
+  const rawMark = ctx.openTabPaths.get(lookupKey);
+  const tabMark = rawMark === 'active' && !ctx.viewerVisible ? 'open' : rawMark;
+  const isSelected = samePath(ctx.style, node.id, ctx.selected);
+  const indentPx = Number.parseFloat(String(position.paddingLeft ?? 0)) || 0;
+  return (
+    <div
+      style={{ ...position, paddingLeft: `${indentPx + 6}px` }}
+      className={[
+        'file-row',
+        isSelected ? 'selected' : '',
+        tabMark === 'active' ? 'active-tab' : tabMark === 'open' ? 'open-tab' : '',
+        node.isFocused ? 'focused' : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
+      draggable={ctx.placeKind === 'local' && !directory}
+      title={node.id}
+      onDragStart={(event) => {
+        event.preventDefault();
+        api().drag(node.id);
+      }}
+      onDragOver={(event) => {
+        if (directory && event.dataTransfer.types.includes('Files')) event.preventDefault();
+      }}
+      onDrop={(event) => directory && ctx.onDropOnFolder(event, node.id)}
+      onClick={(event) => {
+        if (directory) {
+          event.stopPropagation();
+          node.toggle();
+          ctx.onSelectFolder(node.id);
+        } else if (event.detail > 1) {
+          event.stopPropagation();
+        }
+      }}
+      onDoubleClick={() => {
+        if (!directory) ctx.onPinFile(node.id);
+      }}
+      onContextMenu={(event) => ctx.onContextMenu(event, node.id, directory)}
+    >
+      {node.level > 0 &&
+        Array.from({ length: node.level }, (_, depth) => (
+          <span
+            key={depth}
+            className="file-indent-guide"
+            style={{ left: `${13 + depth * 16}px` }}
+            aria-hidden="true"
+          />
+        ))}
+      {directory ? (
+        node.isOpen ? (
+          <ChevronDown className="file-chevron" />
+        ) : (
+          <ChevronRight className="file-chevron" />
+        )
+      ) : (
+        <span className="file-chevron" />
+      )}
+      {iconOf(node.data.name, directory, node.isOpen)}
+      <span className="file-name">{node.data.name}</span>
+      {directory && ctx.aliasMark(node.data.name)}
+      {directory && node.isOpen && folder?.error && (
+        <small className="file-error">{folder.error}</small>
+      )}
+      {tabMark === 'open' && !status && <span className="file-open-dot" aria-hidden="true" />}
+      {status && (
+        <span className={`file-status status-${status === '?' ? 'new' : status}`}>
+          {status === '?' ? 'U' : status}
+        </span>
+      )}
+    </div>
+  );
+}
 
 export default function FilePanel({
   places,
@@ -212,23 +222,16 @@ export default function FilePanel({
   sessionFolders,
 }: {
   places: FilePlace[];
-  // Where the panel opens in a place for the selected session, or null for wherever the place starts.
   start: (place: FilePlace) => string | null;
-  // Changes when another session is selected, which the panel then follows.
   sessionKey: string;
   info: FilesInfo | null;
   layout: PanelLayout;
   setPage: (page: boolean) => void;
   close: () => void;
-  // Names the service, so that its notice once closed stays closed.
   noticeKey: string;
-  // The selected session's project on this computer, whose changes git tells.
   project: string | null;
-  // A path to show, from a link in the conversation; a new `at` asks again.
   request?: { place: string; path: string; line?: number; endLine?: number; at: number } | null;
-  // What a directory of the service's is for, where its name does not tell (see `nativeLabels`).
   aliasOf: (name: string) => string | undefined;
-  // On the service, the selected session's working directory and where Claude Code keeps its memory and records.
   sessionFolders?: { work: string; records: string } | null;
 }) {
   const t = useT();
@@ -250,20 +253,26 @@ export default function FilePanel({
   const [root, setRoot] = useState<string | null>(null);
   const [folders, setFolders] = useState<Record<string, Folder>>({});
   const [selected, setSelected] = useState<string | null>(null);
-  // The folder the list shows, as a page, and where new things go: the one last opened or of the file selected.
   const [current, setCurrent] = useState<string | null>(null);
 
-  // Per-session tabs and loaded file contents.
-  const [tabsState, setTabsState] = useState<TabsState>(
-    () => sessionTabStore.get(sessionKey) ?? emptyTabs(),
-  );
-  const [contents, setContents] = useState<Record<string, TabContent>>({});
-  const contentsRef = useRef(contents);
-  contentsRef.current = contents;
+  const {
+    tabsState,
+    activeTab,
+    activeContent,
+    contents,
+    openFileTab,
+    loadTabContent,
+    selectTab,
+    pinOpenTab,
+    patchOpenTab,
+    closeOpenTab,
+    closeOthers,
+    closeRight,
+    renameOpenTabs,
+    removeOpenTabs,
+  } = useFileTabs(sessionKey, styleOf);
 
-  // In narrow mode the single column shows either the folder tree or the active tab's viewer.
   const [narrowViewing, setNarrowViewing] = useState(false);
-
   const [wordWrap, setWordWrap] = useState(() => localStorage.getItem(WRAP_STORAGE_KEY) !== 'off');
   const [findOpen, setFindOpen] = useState(false);
   const [findFocusAt, setFindFocusAt] = useState(0);
@@ -272,126 +281,52 @@ export default function FilePanel({
   const [filter, setFilter] = useState('');
   const [transfers, setTransfers] = useState<Transfer[]>([]);
   const [clipboard, setClipboard] = useState<{ place: string; paths: string[] } | null>(null);
-  const [menu, setMenu] = useState<(MenuPosition & { heading?: string; items: MenuItem[] }) | null>(
-    null,
-  );
+  const [menu, setMenu] = useState<
+    (MenuPosition & { heading?: string; items: MenuItem[]; fromSplit?: boolean }) | null
+  >(null);
   const [ask, setAsk] = useState<Ask | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [changes, setChanges] = useState<{ path: string; status: string }[] | null>(null);
   const [noticeClosed, setNoticeClosed] = useState(
     () => localStorage.getItem(`files-notice:${noticeKey}`) === 'closed',
   );
+
   const generation = useRef(0);
   const treeRef = useRef<TreeApi<Node> | null>(null);
+  const loadedScopeRef = useRef<{ sessionKey: string; placeId: string } | null>(null);
+  const sessionKeyRef = useRef(sessionKey);
+  const lastTreePointerRef = useRef({ x: 0, y: 0 });
+  const narrowTreeOpenRef = useRef<{ key: string; at: number; x: number; y: number } | null>(null);
 
-  const updateSessionTabs = useCallback(
-    (updater: (prev: TabsState) => TabsState) => {
-      setTabsState((prev) => {
-        const next = updater(prev);
-        sessionTabStore.set(sessionKey, next);
-        return next;
-      });
-    },
-    [sessionKey],
-  );
-
-  // Switches tab state when another session is selected, keeping each session's tabs in memory.
-  const lastSessionRef = useRef(sessionKey);
   useEffect(() => {
-    if (lastSessionRef.current === sessionKey) return;
-    lastSessionRef.current = sessionKey;
-    setTabsState(sessionTabStore.get(sessionKey) ?? emptyTabs());
+    if (sessionKeyRef.current === sessionKey) return;
+    sessionKeyRef.current = sessionKey;
     setNarrowViewing(false);
     setFindOpen(false);
   }, [sessionKey]);
 
-  // Releases object URLs created for image previews when tabs close or unmount.
-  useEffect(() => {
-    const openKeys = new Set(tabsState.tabs.map((tab) => tab.key));
-    setContents((all) => {
-      let changed = false;
-      const kept: Record<string, TabContent> = {};
-      for (const [key, item] of Object.entries(all)) {
-        if (openKeys.has(key)) {
-          kept[key] = item;
-        } else {
-          if (item.shown?.kind === 'image') URL.revokeObjectURL(item.shown.url);
-          changed = true;
-        }
-      }
-      return changed ? kept : all;
-    });
-  }, [tabsState.tabs]);
-
-  useEffect(
-    () => () => {
-      for (const item of Object.values(contentsRef.current)) {
-        if (item.shown?.kind === 'image') URL.revokeObjectURL(item.shown.url);
-      }
+  // Switches place and drops stale tree state immediately so cross-place reveals never read the previous place's root.
+  const switchPlace = useCallback(
+    (nextPlaceId: string) => {
+      if (nextPlaceId === placeId) return;
+      generation.current++;
+      loadedScopeRef.current = null;
+      setPlaceId(nextPlaceId);
+      setRoot(null);
+      setFolders({});
+      setCurrent(null);
+      setSelected(null);
+      setMessage(null);
     },
-    [],
+    [placeId],
   );
 
-  const activeTab = useMemo(
-    () => tabsState.tabs.find((tab) => tab.key === tabsState.active) ?? null,
-    [tabsState],
-  );
-  const activeContent = activeTab ? contents[activeTab.key] : undefined;
-
-  // Keeps the tree's selection aligned with whichever tab on this place is active, avoiding orphaned selection bars.
+  // Aligns tree selection when activating a tab on the current place.
   useEffect(() => {
     if (activeTab && activeTab.place === place.id) {
       setSelected(activeTab.path);
     }
   }, [activeTab?.key, activeTab?.path, activeTab?.place, place.id]);
-
-  const loadTabContent = useCallback(
-    async (tab: Pick<FileTab, 'key' | 'place' | 'path'>, limit?: number, fullLoaded = false) => {
-      const targetStyle = styleOf(tab.place);
-      setContents((all) => {
-        const prev = all[tab.key];
-        if (prev?.shown?.kind === 'image') URL.revokeObjectURL(prev.shown.url);
-        return {
-          ...all,
-          [tab.key]: { size: prev?.size ?? 0, truncated: false, shown: null },
-        };
-      });
-      try {
-        const read = await api().read(tab.place, tab.path, limit);
-        const shown = previewOf(baseName(targetStyle, tab.path), read.bytes);
-        setContents((all) => {
-          const prev = all[tab.key];
-          if (prev?.shown?.kind === 'image') URL.revokeObjectURL(prev.shown.url);
-          return {
-            ...all,
-            [tab.key]: {
-              size: read.size,
-              truncated: read.truncated,
-              fullLoaded,
-              shown,
-            },
-          };
-        });
-      } catch (error) {
-        setContents((all) => ({
-          ...all,
-          [tab.key]: {
-            size: 0,
-            truncated: false,
-            shown: null,
-            error: (error as Error).message,
-          },
-        }));
-      }
-    },
-    [styleOf],
-  );
-
-  useEffect(() => {
-    if (activeTab && !contents[activeTab.key]) {
-      void loadTabContent(activeTab);
-    }
-  }, [activeTab, contents, loadTabContent]);
 
   const load = useCallback(
     async (directory: string, targetPlaceId = place.id) => {
@@ -407,14 +342,13 @@ export default function FilePanel({
     [place.id],
   );
 
-  // Opens a place at a folder: the session's, or where the place starts. Tabs stay untouched.
   const go = useCallback(
     async (directory?: string | null) => {
       generation.current++;
+      loadedScopeRef.current = null;
       setFolders({});
       setSelected(null);
       setMessage(null);
-      // A service whose image has no SFTP server has nothing to list; the panel says so instead.
       if (place.kind === 'server' && info && !info.server) {
         setRoot(null);
         return;
@@ -428,14 +362,14 @@ export default function FilePanel({
           setMessage((error as Error).message);
           return;
         }
+      loadedScopeRef.current = { sessionKey, placeId: place.id };
       setRoot(where);
       setCurrent(where);
       void load(where);
     },
-    [place, start, load, info],
+    [info, load, place, sessionKey, start],
   );
 
-  // Opens a file in a preview or pinned tab, and selects it in the tree when the tree is on the same place.
   const openFile = useCallback(
     (
       path: string,
@@ -445,7 +379,6 @@ export default function FilePanel({
         line?: number;
         endLine?: number;
         at?: number;
-        reload?: boolean;
       } = {},
     ) => {
       const targetPlace = options.targetPlace ?? place.id;
@@ -454,39 +387,19 @@ export default function FilePanel({
         setSelected(path);
         setCurrent(parentOf(targetStyle, path));
       }
-      const key = tabKey(targetStyle, targetPlace, path);
-      updateSessionTabs((prev) =>
-        openTab(
-          prev,
-          { style: targetStyle, place: targetPlace, path },
-          {
-            pin: options.pin,
-            line: options.line,
-            endLine: options.endLine,
-            at: options.at,
-          },
-        ),
-      );
+      openFileTab(targetPlace, path, options);
       setNarrowViewing(true);
-      if (options.reload || !contentsRef.current[key]) {
-        void loadTabContent({ key, place: targetPlace, path });
-      }
     },
-    [place.id, styleOf, updateSessionTabs, loadTabContent],
+    [openFileTab, place.id, styleOf],
   );
 
-  // Expands ancestors inside the existing root when possible instead of throwing away the project root.
   const expandInCurrentTree = useCallback(
     async (baseRoot: string, targetPath: string, isFile: boolean) => {
       const folderTarget = isFile ? parentOf(style, targetPath) : targetPath;
       const chain: string[] = [];
       for (let cursor = folderTarget; within(style, cursor, baseRoot);) {
         chain.unshift(cursor);
-        if (
-          (style === 'windows' ? cursor.toLowerCase() : cursor) ===
-          (style === 'windows' ? baseRoot.toLowerCase() : baseRoot)
-        )
-          break;
+        if (samePath(style, cursor, baseRoot)) break;
         const up = parentOf(style, cursor);
         if (up === cursor) break;
         cursor = up;
@@ -498,7 +411,7 @@ export default function FilePanel({
       setSelected(targetPath);
       requestAnimationFrame(() => {
         for (const dir of chain) {
-          if (dir !== baseRoot) treeRef.current?.open(dir);
+          if (!samePath(style, dir, baseRoot)) treeRef.current?.open(dir);
         }
         treeRef.current?.openParents(targetPath);
         void treeRef.current?.scrollTo(targetPath, 'smart');
@@ -507,7 +420,6 @@ export default function FilePanel({
     [folders, load, style],
   );
 
-  // One of the session's folders on the service; Claude Code makes the one of its records only when it has some.
   async function openFolder(path: string, missing: string) {
     try {
       await api().stat(place.id, path);
@@ -518,7 +430,6 @@ export default function FilePanel({
     await go(path);
   }
 
-  // A path asked for opens its folder, and a file in a preview tab at its line/range; one in another place waits.
   const pending = useRef<{
     place: string;
     path: string;
@@ -543,20 +454,25 @@ export default function FilePanel({
       setMessage((error as Error).message);
       return;
     }
+    const scopeMatches =
+      loadedScopeRef.current?.sessionKey === sessionKey &&
+      loadedScopeRef.current?.placeId === place.id;
+    const validRoot = scopeMatches ? root : null;
+
     if (directory || folderOnly) {
       setNarrowViewing(false);
       const targetFolder = directory ? path : parentOf(style, path);
-      if (root && within(style, path, root) && root !== path) {
-        await expandInCurrentTree(root, path, !directory);
+      if (validRoot && within(style, path, validRoot) && !samePath(style, validRoot, path)) {
+        await expandInCurrentTree(validRoot, path, !directory);
       } else {
         await go(targetFolder);
         setSelected(path);
       }
       return;
     }
-    const preferredRoot = root && within(style, path, root) ? root : start(place);
+    const preferredRoot = validRoot && within(style, path, validRoot) ? validRoot : start(place);
     if (preferredRoot && within(style, path, preferredRoot)) {
-      if (root !== preferredRoot) await go(preferredRoot);
+      if (!validRoot || !samePath(style, validRoot, preferredRoot)) await go(preferredRoot);
       await expandInCurrentTree(preferredRoot, path, true);
     } else {
       await go(parentOf(style, path));
@@ -564,11 +480,10 @@ export default function FilePanel({
     openFile(path, { targetPlace: place.id, pin: false, line, endLine, at });
   }
 
-  // Reveals a breadcrumb folder or a tab's file in the tree, switching place only when explicitly asked.
   function revealInTree(targetPlaceId: string, targetPath: string, folderOnly: boolean) {
     if (targetPlaceId !== placeId) {
       pending.current = { place: targetPlaceId, path: targetPath, folderOnly };
-      setPlaceId(targetPlaceId);
+      switchPlace(targetPlaceId);
       return;
     }
     void reveal(targetPath, undefined, undefined, undefined, folderOnly);
@@ -583,8 +498,9 @@ export default function FilePanel({
       endLine: request.endLine,
       at: request.at,
     };
-    if (request.place !== placeId) setPlaceId(request.place);
-    else if (opened.current) {
+    if (request.place !== placeId) {
+      switchPlace(request.place);
+    } else if (opened.current) {
       pending.current = null;
       void reveal(request.path, request.line, request.endLine, request.at);
     }
@@ -600,7 +516,6 @@ export default function FilePanel({
       return;
     }
     void go();
-    // A new session or place opens where it belongs; nothing else moves the panel.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionKey, place.id]);
 
@@ -627,7 +542,6 @@ export default function FilePanel({
     [],
   );
 
-  // Finished copies leave the list after a while; failed ones stay to be resumed.
   useEffect(() => {
     if (!transfers.some((transfer) => transfer.state === 'done' || transfer.state === 'cancelled'))
       return;
@@ -646,9 +560,14 @@ export default function FilePanel({
     if (activeTab) void loadTabContent(activeTab);
   };
 
-  const reloadAround = (paths: string[]) => {
-    for (const directory of new Set(paths.map((path) => parentOf(style, path))))
-      void load(directory);
+  const reloadAround = (
+    targetPlaceId: string,
+    targetStyle: FilePlace['style'],
+    paths: string[],
+  ) => {
+    if (targetPlaceId !== place.id) return;
+    for (const directory of new Set(paths.map((path) => parentOf(targetStyle, path))))
+      void load(directory, targetPlaceId);
   };
 
   const askFor = <T,>(requestAsk: (resolve: (value: T) => void) => Ask) =>
@@ -661,7 +580,6 @@ export default function FilePanel({
       ),
     );
 
-  // Copies into a folder of a place, asking first when names there are taken.
   async function copy(
     from: { place: string; paths: string[] },
     to: { place: FilePlace; dir: string },
@@ -721,7 +639,27 @@ export default function FilePanel({
       );
   }
 
+  async function act(
+    change: () => Promise<unknown>,
+    targetPlaceId: string,
+    targetStyle: FilePlace['style'],
+    around: string[],
+  ): Promise<boolean> {
+    let ok = false;
+    try {
+      await change();
+      setMessage(null);
+      ok = true;
+    } catch (error) {
+      setMessage((error as Error).message);
+    }
+    reloadAround(targetPlaceId, targetStyle, around);
+    return ok;
+  }
+
   async function makeFolder(directory: string) {
+    const atPlace = place.id;
+    const atStyle = style;
     const name = await askFor<string | null>((resolve) => ({
       kind: 'name',
       title: t('files:newFolder'),
@@ -729,51 +667,50 @@ export default function FilePanel({
       resolve,
     }));
     if (!name) return;
-    await act(
-      () => api().mkdir(place.id, joinPath(style, directory, name)),
-      [joinPath(style, directory, name)],
-    );
+    const created = joinPath(atStyle, directory, name);
+    await act(() => api().mkdir(atPlace, created), atPlace, atStyle, [created]);
   }
 
   async function renameEntry(path: string) {
+    const atSession = sessionKey;
+    const atPlace = place.id;
+    const atStyle = style;
     const name = await askFor<string | null>((resolve) => ({
       kind: 'name',
       title: t('files:rename'),
-      value: baseName(style, path),
+      value: baseName(atStyle, path),
       resolve,
     }));
-    if (!name || name === baseName(style, path)) return;
-    const to = joinPath(style, parentOf(style, path), name);
-    await act(() => api().rename(place.id, path, to), [path]);
-    updateSessionTabs((prev) => renameTabs(prev, style, place.id, path, to));
-    if (selected === path) setSelected(to);
+    if (!name || name === baseName(atStyle, path)) return;
+    const to = joinPath(atStyle, parentOf(atStyle, path), name);
+    const ok = await act(() => api().rename(atPlace, path, to), atPlace, atStyle, [path]);
+    if (!ok) return;
+    renameOpenTabs(atSession, atStyle, atPlace, path, to);
+    if (atSession === sessionKeyRef.current && samePath(atStyle, selected, path)) {
+      setSelected(to);
+    }
   }
 
   async function removeEntries(paths: string[]) {
+    const atSession = sessionKey;
+    const atPlace = place.id;
+    const atStyle = style;
+    const atKind = place.kind;
     const yes = await askFor<boolean>((resolve) => ({
       kind: 'confirm',
       title: t('files:delete.title'),
       text:
         paths.length === 1
-          ? t(place.kind === 'local' ? 'files:delete.one' : 'files:delete.oneRemote', {
-              name: baseName(style, paths[0]!),
+          ? t(atKind === 'local' ? 'files:delete.one' : 'files:delete.oneRemote', {
+              name: baseName(atStyle, paths[0]!),
             })
           : t('files:delete.many', { count: paths.length }),
       resolve,
     }));
     if (!yes) return;
-    await act(() => api().remove(place.id, paths), paths);
-    updateSessionTabs((prev) => removeTabsUnder(prev, style, place.id, paths));
-  }
-
-  async function act(change: () => Promise<unknown>, around: string[]) {
-    try {
-      await change();
-      setMessage(null);
-    } catch (error) {
-      setMessage((error as Error).message);
-    }
-    reloadAround(around);
+    const ok = await act(() => api().remove(atPlace, paths), atPlace, atStyle, paths);
+    if (!ok) return;
+    removeOpenTabs(atSession, atStyle, atPlace, paths);
   }
 
   async function upload(directory: string) {
@@ -836,7 +773,7 @@ export default function FilePanel({
             ]),
         {
           label: t('files:copy'),
-          icon: <Copy />,
+          icon: <Files />,
           separated: true,
           run: () => setClipboard({ place: place.id, paths: [path] }),
         },
@@ -899,157 +836,36 @@ export default function FilePanel({
     });
   }
 
-  function tabContextMenu(event: ReactMouseEvent, tab: FileTab, index: number) {
-    event.preventDefault();
-    event.stopPropagation();
-    setMenu({
-      x: event.clientX,
-      y: event.clientY,
-      items: [
-        {
-          label: t('files:tab.close'),
-          icon: <X />,
-          run: () => updateSessionTabs((prev) => closeTab(prev, tab.key)),
-        },
-        {
-          label: t('files:tab.closeOthers'),
-          disabled: tabsState.tabs.length <= 1,
-          run: () => updateSessionTabs((prev) => closeOtherTabs(prev, tab.key)),
-        },
-        {
-          label: t('files:tab.closeRight'),
-          disabled: index >= tabsState.tabs.length - 1,
-          run: () => updateSessionTabs((prev) => closeTabsToRight(prev, tab.key)),
-        },
-        {
-          label: t('files:copyPath'),
-          icon: <Copy />,
-          separated: true,
-          run: () => void copyText(tab.path),
-        },
-        {
-          label: t('files:tab.revealInTree'),
-          icon: <FolderSearch />,
-          run: () => revealInTree(tab.place, tab.path, true),
-        },
-      ],
-    });
-  }
-
-  // Reuses linkActions.ts for local files and offers SFTP equivalents on remote tabs.
-  async function openSplitMenu(event: ReactMouseEvent<HTMLButtonElement>, tab: FileTab) {
-    const rect = event.currentTarget.getBoundingClientRect();
-    const content = contents[tab.key];
-    const isCode =
-      content?.shown?.kind === 'text' ||
-      (content?.shown?.kind === 'markdown' && Boolean(tab.source));
-    const treeItem: MenuItem = {
-      label: t('files:tab.revealInTree'),
-      icon: <FolderSearch />,
-      run: () => revealInTree(tab.place, tab.path, true),
-    };
-    const gotoItem: MenuItem[] = isCode
-      ? [
-          {
-            label: t('files:goto.open'),
-            icon: <CornerDownLeft />,
-            hint: isMac ? '⌘G' : 'Ctrl+G',
-            run: () => setGotoSignal((value) => value + 1),
-          },
-        ]
-      : [];
-
-    if (tab.place === 'local') {
-      const built = await linkMenu(
-        { kind: 'path', path: tab.path, line: tab.line, endLine: tab.endLine },
-        (said) => said && setMessage(said),
-        (text) => void copyText(text),
-      );
-      const iconForLabel = (label: string): ReactNode => {
-        if (label === t('session:link.reveal')) return <FolderSearch />;
-        if (label === t('session:link.copyPath')) return <Copy />;
-        if (label === t('session:link.copyContent')) return <FileText />;
-        if (label === t('session:link.saveAs')) return <Download />;
-        if (
-          label === t('session:link.open') ||
-          label === t('session:link.openDefault') ||
-          label === t('session:link.openWith') ||
-          label === t('session:link.openFolder')
-        )
-          return <SquareArrowOutUpRight />;
-        return <Code2 />;
-      };
-      setMenu({
-        x: rect.right,
-        y: rect.bottom + 4,
-        heading: built.heading,
-        items: [
-          ...built.items.map((item) => ({ ...item, icon: item.icon ?? iconForLabel(item.label) })),
-          { ...treeItem, separated: true },
-          ...gotoItem,
-        ],
-      });
-      return;
-    }
-
-    const textBody =
-      content?.shown?.kind === 'text' || content?.shown?.kind === 'markdown'
-        ? content.shown.text
-        : null;
-    setMenu({
-      x: rect.right,
-      y: rect.bottom + 4,
-      items: [
-        {
-          label: t('files:downloadHere'),
-          icon: <Download />,
-          run: () => void downloadFrom(tab.place, [tab.path]),
-        },
-        {
-          label: t('files:copyPath'),
-          icon: <Copy />,
-          separated: true,
-          run: () => void copyText(tab.path),
-        },
-        ...(textBody !== null
-          ? [
-              {
-                label: t('session:link.copyContent'),
-                icon: <Copy />,
-                run: () => void copyText(textBody),
-              },
-            ]
-          : []),
-        { ...treeItem, separated: true },
-        ...gotoItem,
-      ],
-    });
-  }
-
+  const localStyle = styleOf('local');
   const changed = useMemo(() => {
     if (!changes || !project) return new Map<string, string>();
     return new Map(
-      changes.map((change) => [
-        joinPath(
-          style,
+      changes.map((change) => {
+        const joined = joinPath(
+          localStyle,
           project,
-          change.path.replaceAll('/', style === 'windows' ? '\\' : '/').replace(/[\\/]$/, ''),
-        ),
-        change.status,
-      ]),
+          change.path.replaceAll('/', localStyle === 'windows' ? '\\' : '/').replace(/[\\/]$/, ''),
+        );
+        return [foldPath(localStyle, joined), change.status];
+      }),
     );
-  }, [changes, project, style]);
+  }, [changes, localStyle, project]);
 
-  // Tracks which files on the current place are open in tabs so the tree highlights them.
+  const changedLookup = useCallback(
+    (path: string) => changed.has(foldPath(localStyle, path)),
+    [changed, localStyle],
+  );
+
   const openTabPaths = useMemo(() => {
     const map = new Map<string, 'active' | 'open'>();
     for (const tab of tabsState.tabs) {
       if (tab.place !== place.id) continue;
-      const key = style === 'windows' ? tab.path.toLowerCase() : tab.path;
-      map.set(key, tab.key === tabsState.active ? 'active' : 'open');
+      map.set(foldPath(style, tab.path), tab.key === tabsState.active ? 'active' : 'open');
     }
     return map;
-  }, [tabsState, place.id, style]);
+  }, [place.id, style, tabsState]);
+
+  const openTabKeys = useMemo(() => tabsState.tabs.map((tab) => tab.key), [tabsState.tabs]);
 
   const data = useMemo(() => {
     const build = (directory: string): Node[] =>
@@ -1062,111 +878,43 @@ export default function FilePanel({
     return root ? build(root) : [];
   }, [folders, root, style]);
 
-  const rowContextRef = useRef({
-    style,
-    placeKind: place.kind,
-    selected,
-    changed,
-    folders,
-    openTabPaths,
-    aliasMark,
-    dropped,
-    openFile,
-    setCurrent,
-    entryMenu,
-  });
-  rowContextRef.current = {
-    style,
-    placeKind: place.kind,
-    selected,
-    changed,
-    folders,
-    openTabPaths,
-    aliasMark,
-    dropped,
-    openFile,
-    setCurrent,
-    entryMenu,
-  };
+  const narrow = layout === 'narrow';
+  const previewing = narrow && narrowViewing && !!activeTab;
+  const viewerVisible = !narrow || previewing;
 
-  const Row = useCallback(({ node, style: position }: NodeRendererProps<Node>) => {
-    const ctx = rowContextRef.current;
-    const directory = isDirectory(node.data.entry);
-    const status = ctx.changed.get(node.id);
-    const folder = ctx.folders[node.id];
-    const lookupKey = ctx.style === 'windows' ? node.id.toLowerCase() : node.id;
-    const tabMark = ctx.openTabPaths.get(lookupKey);
-    const indentPx = Number.parseFloat(String(position.paddingLeft ?? 0)) || 0;
-    return (
-      <div
-        style={{ ...position, paddingLeft: `${indentPx + 6}px` }}
-        className={[
-          'file-row',
-          node.id === ctx.selected ? 'selected' : '',
-          tabMark === 'active' ? 'active-tab' : tabMark === 'open' ? 'open-tab' : '',
-          node.isFocused ? 'focused' : '',
-        ]
-          .filter(Boolean)
-          .join(' ')}
-        role="treeitem"
-        aria-expanded={directory ? node.isOpen : undefined}
-        aria-selected={node.id === ctx.selected || tabMark === 'active'}
-        draggable={ctx.placeKind === 'local' && !directory}
-        title={node.id}
-        onDragStart={(event) => {
-          event.preventDefault();
-          api().drag(node.id);
-        }}
-        onDragOver={(event) => {
-          if (directory && event.dataTransfer.types.includes('Files')) event.preventDefault();
-        }}
-        onDrop={(event) => directory && ctx.dropped(event, node.id)}
-        onClick={(event) => {
-          if (directory) {
-            node.toggle();
-            ctx.setCurrent(node.id);
-          } else {
-            ctx.openFile(node.id, { pin: event.detail >= 2 });
-          }
-        }}
-        onDoubleClick={() => {
-          if (!directory) ctx.openFile(node.id, { pin: true });
-        }}
-        onContextMenu={(event) => ctx.entryMenu(event, node.id, directory)}
-      >
-        {node.level > 0 &&
-          Array.from({ length: node.level }, (_, depth) => (
-            <span
-              key={depth}
-              className="file-indent-guide"
-              style={{ left: `${13 + depth * 16}px` }}
-              aria-hidden="true"
-            />
-          ))}
-        {directory ? (
-          node.isOpen ? (
-            <ChevronDown className="file-chevron" />
-          ) : (
-            <ChevronRight className="file-chevron" />
-          )
-        ) : (
-          <span className="file-chevron" />
-        )}
-        {iconOf(node.data.name, directory, node.isOpen)}
-        <span className="file-name">{node.data.name}</span>
-        {directory && ctx.aliasMark(node.data.name)}
-        {directory && node.isOpen && folder?.error && (
-          <small className="file-error">{folder.error}</small>
-        )}
-        {tabMark === 'open' && !status && <span className="file-open-dot" aria-hidden="true" />}
-        {status && (
-          <span className={`file-status status-${status === '?' ? 'new' : status}`}>
-            {status === '?' ? 'U' : status}
-          </span>
-        )}
-      </div>
-    );
-  }, []);
+  const pinTreeFile = useCallback(
+    (filePath: string) => {
+      const key = tabKey(style, place.id, filePath);
+      if (tabsState.tabs.some((tab) => tab.key === key)) {
+        selectTab(key);
+        pinOpenTab(key);
+        setSelected(filePath);
+        setCurrent(parentOf(style, filePath));
+        setNarrowViewing(true);
+      } else {
+        openFile(filePath, { pin: true });
+      }
+    },
+    [openFile, pinOpenTab, place.id, selectTab, style, tabsState.tabs],
+  );
+
+  const treeRowContextValue: TreeRowContextValue = {
+    style,
+    placeKind: place.kind,
+    selected,
+    viewerVisible,
+    changed,
+    folders,
+    openTabPaths,
+    aliasMark,
+    onDropOnFolder: dropped,
+    onSelectFolder: (dir) => {
+      setCurrent(dir);
+      setSelected(dir);
+    },
+    onPinFile: pinTreeFile,
+    onContextMenu: entryMenu,
+  };
 
   const treeBox = useRef<HTMLDivElement>(null);
   const [treeHeight, setTreeHeight] = useState(300);
@@ -1182,34 +930,9 @@ export default function FilePanel({
   useEffect(() => {
     const list = crumbList.current;
     if (list) list.scrollLeft = list.scrollWidth;
-  }, [root, layout]);
-
-  // Keeps the active tab scrolled into view when opening or switching tabs.
-  const tabBarRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!activeTab || !tabBarRef.current) return;
-    const activeEl = tabBarRef.current.querySelector<HTMLElement>('.file-tab.active');
-    activeEl?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [activeTab?.key, tabsState.tabs.length]);
-
-  // Measures the file header's breadcrumb width so middle segments collapse into "…" cleanly.
-  const viewerCrumbsRef = useRef<HTMLElement>(null);
-  const [viewerCrumbsWidth, setViewerCrumbsWidth] = useState(360);
-  useEffect(() => {
-    const box = viewerCrumbsRef.current;
-    if (!box) return;
-    setViewerCrumbsWidth(box.clientWidth || 360);
-    const observer = new ResizeObserver(() => {
-      if (box.clientWidth > 0) setViewerCrumbsWidth(box.clientWidth);
-    });
-    observer.observe(box);
-    return () => observer.disconnect();
-  }, [activeTab?.key, layout, narrowViewing]);
+  }, [root, layout, previewing]);
 
   const rootFolder = root ? folders[root] : undefined;
-  const narrow = layout === 'narrow';
-  const previewing = narrow && narrowViewing && !!activeTab;
-  // The service's image is older than the file panel: it has no SFTP server.
   const outdated = place.kind === 'server' && !!info && !info.server;
   const unprotected =
     place.kind === 'server' && info && info.server && !info.protected && !noticeClosed;
@@ -1220,10 +943,9 @@ export default function FilePanel({
     if (!content?.shown || content.shown.kind === 'image' || content.shown.kind === 'binary')
       return;
     if (content.shown.kind === 'markdown' && !activeTab.source) {
-      updateSessionTabs((prev) => updateTab(prev, activeTab.key, { pinned: true, source: true }));
-    } else {
-      updateSessionTabs((prev) => pinTab(prev, activeTab.key));
+      patchOpenTab(activeTab.key, { source: true });
     }
+    setNarrowViewing(true);
     setFindOpen(true);
     setFindFocusAt((value) => value + 1);
   }
@@ -1236,29 +958,12 @@ export default function FilePanel({
     });
   }
 
-  // Intercepts Ctrl/Cmd+F when focus is inside the file panel (or when expanded to a full page) so it searches the
-  // open file rather than the conversation behind it.
   const canSearchActive =
     !!activeTab &&
     (contents[activeTab.key]?.shown?.kind === 'text' ||
       contents[activeTab.key]?.shown?.kind === 'markdown');
 
-  useEffect(() => {
-    if (layout !== 'page' || !canSearchActive) return;
-    const onWindowKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || document.querySelector('dialog[open]')) return;
-      const mod = isMac ? event.metaKey : event.ctrlKey;
-      if (mod && !event.altKey && !event.shiftKey && event.code === 'KeyF') {
-        event.preventDefault();
-        triggerFind();
-      }
-    };
-    window.addEventListener('keydown', onWindowKey, true);
-    return () => window.removeEventListener('keydown', onWindowKey, true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [layout, canSearchActive, activeTab?.key, activeTab?.source]);
-
-  function handlePanelKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+  function handlePanelKeyDownCapture(event: ReactKeyboardEvent<HTMLDivElement>) {
     if (event.defaultPrevented) return;
     const mod = isMac ? event.metaKey : event.ctrlKey;
     if (mod && !event.altKey && !event.shiftKey && event.code === 'KeyF' && canSearchActive) {
@@ -1267,27 +972,95 @@ export default function FilePanel({
     }
   }
 
-  const tree = (
-    <div className="file-tree-pane">
-      <label className="file-filter">
-        <Search className="file-filter-icon" />
-        <input
-          placeholder={t('files:filterHint')}
-          aria-label={t('files:filter')}
-          value={filter}
-          onChange={(event) => setFilter(event.target.value)}
-        />
-        {filter && (
+  const tabsBar = tabsState.tabs.length > 0 && (
+    <FileTabs
+      tabs={tabsState.tabs}
+      activeKey={tabsState.active}
+      currentPlaceId={place.id}
+      places={places}
+      styleOf={styleOf}
+      changedLookup={changedLookup}
+      narrow={narrow}
+      narrowViewing={previewing}
+      onToggleNarrowTree={() => setNarrowViewing((viewing) => !viewing)}
+      onSelect={(key) => {
+        selectTab(key);
+        setNarrowViewing(true);
+      }}
+      onPin={pinOpenTab}
+      onClose={closeOpenTab}
+      onCloseOthers={closeOthers}
+      onCloseRight={closeRight}
+      onRevealInTree={(targetPlaceId, targetPath) => revealInTree(targetPlaceId, targetPath, true)}
+      onOpenMenu={setMenu}
+    />
+  );
+
+  const treeLocationBar = root && (
+    <nav className="file-crumbs" aria-label={t('files:current')}>
+      <IconButton
+        title={t('files:up')}
+        disabled={parentOf(style, root) === root}
+        onClick={() => void go(parentOf(style, root))}
+      >
+        <ArrowUp />
+      </IconButton>
+      <span className="file-crumb-list" ref={crumbList}>
+        {crumbs(style, root).map((step, index, all) => (
           <button
             type="button"
-            className="file-filter-clear"
-            aria-label={t('common:close')}
-            onClick={() => setFilter('')}
+            key={step.path}
+            className={index === all.length - 1 ? 'current' : ''}
+            onClick={() => index < all.length - 1 && void go(step.path)}
           >
-            <X />
+            <span>{step.label}</span>
+            {aliasMark(step.label)}
           </button>
-        )}
-      </label>
+        ))}
+      </span>
+      {place.kind === 'server' && sessionFolders && (
+        <span className="file-crumb-folders">
+          <IconButton
+            title={t('files:folders.work')}
+            onClick={() => void openFolder(sessionFolders.work, t('files:folders.none'))}
+          >
+            <FolderCode />
+          </IconButton>
+          <IconButton
+            title={t('files:folders.records')}
+            onClick={() => void openFolder(sessionFolders.records, t('files:folders.noRecords'))}
+          >
+            <Brain />
+          </IconButton>
+        </span>
+      )}
+    </nav>
+  );
+
+  const tree = (
+    <div className="file-tree-pane">
+      {treeLocationBar}
+      <div className="file-filter-row">
+        <label className="file-filter">
+          <Search className="file-filter-icon" />
+          <input
+            placeholder={t('files:filterHint')}
+            aria-label={t('files:filter')}
+            value={filter}
+            onChange={(event) => setFilter(event.target.value)}
+          />
+          {filter && (
+            <button
+              type="button"
+              className="file-filter-clear"
+              aria-label={t('common:close')}
+              onClick={() => setFilter('')}
+            >
+              <X />
+            </button>
+          )}
+        </label>
+      </div>
       {changes && changes.length > 0 && project && root && within(style, root, project) && (
         <details className="file-changes" open>
           <summary>
@@ -1300,21 +1073,26 @@ export default function FilePanel({
                 project,
                 change.path.replaceAll('/', style === 'windows' ? '\\' : '/'),
               );
-              const lookupKey = style === 'windows' ? path.toLowerCase() : path;
-              const tabMark = openTabPaths.get(lookupKey);
+              const rawMark = openTabPaths.get(foldPath(style, path));
+              const tabMark = rawMark === 'active' && !viewerVisible ? 'open' : rawMark;
+              const isSelected = samePath(style, path, selected);
               return (
                 <button
                   type="button"
                   key={change.path}
                   className={[
                     'file-row change',
-                    path === selected ? 'selected' : '',
+                    isSelected ? 'selected' : '',
                     tabMark === 'active' ? 'active-tab' : tabMark === 'open' ? 'open-tab' : '',
                   ]
                     .filter(Boolean)
                     .join(' ')}
                   title={change.path}
-                  onClick={() => !change.path.endsWith('/') && openFile(path, { pin: false })}
+                  onClick={(event) => {
+                    if (!change.path.endsWith('/') && event.detail < 2) {
+                      openFile(path, { pin: false });
+                    }
+                  }}
                   onDoubleClick={() => !change.path.endsWith('/') && openFile(path, { pin: true })}
                   onContextMenu={(event) => entryMenu(event, path, change.path.endsWith('/'))}
                 >
@@ -1335,6 +1113,9 @@ export default function FilePanel({
       <div
         className="file-tree"
         ref={treeBox}
+        onMouseDownCapture={(event) => {
+          lastTreePointerRef.current = { x: event.clientX, y: event.clientY };
+        }}
         onContextMenu={(event) => root && blankMenu(event, root)}
         onDragOver={(event) => event.dataTransfer.types.includes('Files') && event.preventDefault()}
         onDrop={(event) => root && dropped(event, root)}
@@ -1348,6 +1129,7 @@ export default function FilePanel({
           if (isDirectory(focused.data.entry)) {
             focused.toggle();
             setCurrent(focused.id);
+            setSelected(focused.id);
           } else {
             openFile(focused.id, { pin: true });
           }
@@ -1397,33 +1179,46 @@ export default function FilePanel({
             )}
           </div>
         ) : (
-          <Tree<Node>
-            ref={treeRef}
-            data={data}
-            width="100%"
-            height={treeHeight}
-            rowHeight={24}
-            indent={16}
-            openByDefault={false}
-            disableDrag
-            disableDrop
-            disableEdit
-            disableMultiSelection
-            searchTerm={filter}
-            searchMatch={(node, term) =>
-              `${node.data.name} ${alias(node.data.name) ?? ''}`
-                .toLowerCase()
-                .includes(term.toLowerCase())
-            }
-            onActivate={(node) => {
-              if (!isDirectory(node.data.entry)) openFile(node.id, { pin: false });
-            }}
-            onToggle={(id) => {
-              if (!folders[id]) void load(id);
-            }}
-          >
-            {Row}
-          </Tree>
+          <TreeRowContext.Provider value={treeRowContextValue}>
+            <Tree<Node>
+              ref={treeRef}
+              data={data}
+              selection={selected ?? undefined}
+              width="100%"
+              height={treeHeight}
+              rowHeight={24}
+              indent={16}
+              openByDefault={false}
+              disableDrag
+              disableDrop
+              disableEdit
+              disableMultiSelection
+              searchTerm={filter}
+              searchMatch={(node, term) =>
+                `${node.data.name} ${alias(node.data.name) ?? ''}`
+                  .toLowerCase()
+                  .includes(term.toLowerCase())
+              }
+              onActivate={(node) => {
+                if (!isDirectory(node.data.entry)) {
+                  if (narrow) {
+                    narrowTreeOpenRef.current = {
+                      key: tabKey(style, place.id, node.id),
+                      at: performance.now(),
+                      x: lastTreePointerRef.current.x,
+                      y: lastTreePointerRef.current.y,
+                    };
+                  }
+                  openFile(node.id, { pin: false });
+                }
+              }}
+              onToggle={(id) => {
+                if (!folders[id]) void load(id);
+              }}
+            >
+              {TreeRow}
+            </Tree>
+          </TreeRowContext.Provider>
         )}
       </div>
     </div>
@@ -1454,23 +1249,26 @@ export default function FilePanel({
           {sorted(folders[listFolder]?.entries ?? []).map((entry) => {
             const path = joinPath(style, listFolder, entry.name);
             const directory = isDirectory(entry);
-            const lookupKey = style === 'windows' ? path.toLowerCase() : path;
-            const tabMark = openTabPaths.get(lookupKey);
+            const tabMark = openTabPaths.get(foldPath(style, path));
+            const isSelected = samePath(style, path, selected);
             return (
               <tr
                 key={entry.name}
-                className={
-                  path === selected || tabMark === 'active'
-                    ? 'selected'
-                    : tabMark === 'open'
-                      ? 'open-tab'
-                      : ''
-                }
-                onClick={(event) =>
-                  directory
-                    ? (setCurrent(path), folders[path] || void load(path))
-                    : openFile(path, { pin: event.detail >= 2 })
-                }
+                className={[
+                  isSelected ? 'selected' : '',
+                  tabMark === 'active' ? 'active-tab' : tabMark === 'open' ? 'open-tab' : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
+                onClick={(event) => {
+                  if (directory) {
+                    setCurrent(path);
+                    setSelected(path);
+                    if (!folders[path]) void load(path);
+                  } else if (event.detail < 2) {
+                    openFile(path, { pin: false });
+                  }
+                }}
                 onDoubleClick={() => !directory && openFile(path, { pin: true })}
                 onContextMenu={(event) => entryMenu(event, path, directory)}
               >
@@ -1479,6 +1277,7 @@ export default function FilePanel({
                     {iconOf(entry.name, directory)}
                     <span>{entry.name}</span>
                     {directory && aliasMark(entry.name)}
+                    {tabMark === 'open' && <span className="file-open-dot" aria-hidden="true" />}
                   </div>
                 </td>
                 <td>{directory ? '' : formatSize(entry.size)}</td>
@@ -1506,266 +1305,60 @@ export default function FilePanel({
         ? project
         : start(activePlaceObj)
       : null;
-  const breadcrumbSteps = useMemo(
-    () => (activeTab ? fileBreadcrumbs(activeStyle, activeTab.path, activeProject) : []),
-    [activeTab, activeStyle, activeProject],
-  );
-  const collapsedCrumbs = useMemo(
-    () => collapseBreadcrumbs(breadcrumbSteps, viewerCrumbsWidth),
-    [breadcrumbSteps, viewerCrumbsWidth],
-  );
   const showingCode =
     activeContent?.shown?.kind === 'text' ||
     (activeContent?.shown?.kind === 'markdown' && Boolean(activeTab?.source));
 
-  const renderCrumbStep = (step: (typeof breadcrumbSteps)[number], isLast: boolean) =>
-    isLast ? (
-      <span className="file-viewer-crumb current" key={step.path} title={step.path}>
-        {iconOf(step.label)}
-        <b className="file-viewer-crumb-name">{step.label}</b>
-      </span>
-    ) : (
-      <button
-        type="button"
-        className="file-viewer-crumb"
-        key={step.path}
-        title={step.path}
-        onClick={() => activeTab && revealInTree(activeTab.place, step.path, true)}
-      >
-        <span>{step.label}</span>
-      </button>
-    );
-
   const previewPane = activeTab ? (
     <section className="file-preview" aria-label={t('files:previewLabel')}>
-      <div
-        className="file-tabs"
-        role="tablist"
-        aria-label={t('files:tab.list')}
-        ref={tabBarRef}
-        onWheel={(event) => {
-          if (event.deltaY && !event.deltaX && tabBarRef.current) {
-            tabBarRef.current.scrollLeft += event.deltaY;
-          }
+      {!narrow && tabsBar}
+      <FileHeader
+        tab={activeTab}
+        tabStyle={activeStyle}
+        projectPath={activeProject}
+        content={activeContent}
+        wordWrap={wordWrap}
+        findOpen={findOpen}
+        splitMenuOpen={Boolean(menu?.fromSplit)}
+        onToggleSource={() =>
+          patchOpenTab(activeTab.key, { pinned: true, source: !activeTab.source })
+        }
+        onToggleWordWrap={toggleWordWrap}
+        onToggleFind={() => {
+          if (findOpen && showingCode) setFindOpen(false);
+          else triggerFind();
         }}
-      >
-        {tabsState.tabs.map((tab, index) => {
-          const tabStyle = styleOf(tab.place);
-          const name = baseName(tabStyle, tab.path);
-          const isActive = tab.key === activeTab.key;
-          const tabPlace = places.find((entry) => entry.id === tab.place);
-          const foreign = tab.place !== place.id;
-          const modified = tab.place === 'local' && Boolean(changed.get(tab.path));
-          return (
-            <div
-              key={tab.key}
-              role="tab"
-              tabIndex={isActive ? 0 : -1}
-              aria-selected={isActive}
-              className={`file-tab ${isActive ? 'active' : ''} ${tab.pinned ? 'pinned' : 'preview'}`}
-              title={foreign && tabPlace ? `${tabPlace.label} · ${tab.path}` : tab.path}
-              onMouseDown={(event) => {
-                if (event.button === 1) event.preventDefault();
-              }}
-              onAuxClick={(event) => {
-                if (event.button === 1) {
-                  event.preventDefault();
-                  updateSessionTabs((prev) => closeTab(prev, tab.key));
-                }
-              }}
-              onClick={(event) =>
-                updateSessionTabs((prev) =>
-                  event.detail >= 2
-                    ? pinTab(activateTab(prev, tab.key), tab.key)
-                    : activateTab(prev, tab.key),
-                )
-              }
-              onDoubleClick={() => updateSessionTabs((prev) => pinTab(prev, tab.key))}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' || event.key === ' ') {
-                  event.preventDefault();
-                  updateSessionTabs((prev) => activateTab(prev, tab.key));
-                }
-              }}
-              onContextMenu={(event) => tabContextMenu(event, tab, index)}
-            >
-              {iconOf(name)}
-              <span className="file-tab-name">{name}</span>
-              {modified && <span className="file-tab-modified" title={t('files:changed')} />}
-              {foreign && tabPlace && (
-                <span
-                  className="file-tab-device"
-                  title={t('files:tab.onDevice', { place: tabPlace.label })}
-                >
-                  {placeIcon(tabPlace)}
-                </span>
-              )}
-              <button
-                type="button"
-                className="file-tab-close"
-                title={t('files:tab.close')}
-                aria-label={`${t('files:tab.close')} ${name}`}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  updateSessionTabs((prev) => closeTab(prev, tab.key));
-                }}
-              >
-                <X />
-              </button>
-            </div>
-          );
-        })}
-      </div>
-
-      <header className="file-preview-head">
-        {narrow && (
-          <IconButton title={t('files:backToFolder')} onClick={() => setNarrowViewing(false)}>
-            <ArrowLeft />
-          </IconButton>
-        )}
-        <nav
-          className="file-viewer-crumbs"
-          aria-label={t('files:crumbs.path')}
-          ref={viewerCrumbsRef}
-        >
-          {collapsedCrumbs.head.map((step, index) =>
-            renderCrumbStep(
-              step,
-              collapsedCrumbs.collapsed.length === 0 &&
-                collapsedCrumbs.tail.length === 0 &&
-                index === collapsedCrumbs.head.length - 1,
-            ),
-          )}
-          {collapsedCrumbs.collapsed.length > 0 && (
-            <button
-              type="button"
-              className="file-viewer-crumb ellipsis"
-              title={t('files:crumbs.more')}
-              aria-label={t('files:crumbs.more')}
-              onClick={(event) => {
-                const rect = event.currentTarget.getBoundingClientRect();
-                setMenu({
-                  x: rect.left,
-                  y: rect.bottom + 4,
-                  items: collapsedCrumbs.collapsed.map((step) => ({
-                    label: step.label,
-                    icon: <Folder className="file-icon folder" />,
-                    run: () => revealInTree(activeTab.place, step.path, true),
-                  })),
-                });
-              }}
-            >
-              <Ellipsis />
-            </button>
-          )}
-          {collapsedCrumbs.tail.map((step, index) =>
-            renderCrumbStep(step, index === collapsedCrumbs.tail.length - 1),
-          )}
-        </nav>
-
-        <div className="file-viewer-actions">
-          {activeContent?.shown?.kind === 'markdown' && (
-            <IconButton
-              title={activeTab.source ? t('files:rendered') : t('files:source')}
-              className={activeTab.source ? 'active' : ''}
-              onClick={() =>
-                updateSessionTabs((prev) =>
-                  updateTab(prev, activeTab.key, { pinned: true, source: !activeTab.source }),
-                )
-              }
-            >
-              {activeTab.source ? <BookOpen /> : <Code2 />}
-            </IconButton>
-          )}
-          {showingCode && (
-            <IconButton
-              title={t('files:wordWrap')}
-              className={wordWrap ? 'active' : ''}
-              onClick={toggleWordWrap}
-            >
-              <WrapText />
-            </IconButton>
-          )}
-          {canSearchActive && (
-            <IconButton
-              title={t('files:find.open')}
-              className={findOpen && showingCode ? 'active' : ''}
-              onClick={() => {
-                if (findOpen && showingCode) setFindOpen(false);
-                else triggerFind();
-              }}
-            >
-              <Search />
-            </IconButton>
-          )}
-          <div className="file-open-split">
-            {activeTab.place === 'local' ? (
-              <button
-                type="button"
-                className="icon-button split-main"
-                title={t('files:openDefault')}
-                aria-label={t('files:openDefault')}
-                onClick={() =>
-                  void followLink(
-                    {
-                      kind: 'path',
-                      path: activeTab.path,
-                      line: activeTab.line,
-                      endLine: activeTab.endLine,
-                    },
-                    (said) => said && setMessage(said),
-                  )
-                }
-              >
-                <SquareArrowOutUpRight />
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="icon-button split-main"
-                title={t('files:downloadHere')}
-                aria-label={t('files:downloadHere')}
-                onClick={() => void downloadFrom(activeTab.place, [activeTab.path])}
-              >
-                <Download />
-              </button>
-            )}
-            <button
-              type="button"
-              className="icon-button split-arrow"
-              title={t('files:openMore')}
-              aria-label={t('files:openMore')}
-              onClick={(event) => void openSplitMenu(event, activeTab)}
-            >
-              <ChevronDown />
-            </button>
-          </div>
-        </div>
-      </header>
-
-      {activeContent?.truncated && activeContent.shown?.kind !== 'image' && (
-        <div className="file-truncated">
-          <span>
-            {t('files:truncated')}
-            {activeContent.size ? ` (${formatSize(activeContent.size)})` : ''}
-          </span>
-          {!activeContent.fullLoaded && activeContent.size <= FULL_READ_LIMIT && (
-            <button
-              type="button"
-              className="link-button"
-              onClick={() => void loadTabContent(activeTab, FULL_READ_LIMIT, true)}
-            >
-              {t('files:loadFull')}
-            </button>
-          )}
-        </div>
-      )}
-
-      <div className={`file-preview-body ${showingCode ? 'is-code' : ''}`}>
-        {renderViewerBody(activeTab, activeContent)}
-      </div>
+        onGotoLine={() => setGotoSignal((value) => value + 1)}
+        onRevealFolder={(targetPlaceId, folderPath) =>
+          revealInTree(targetPlaceId, folderPath, true)
+        }
+        onRevealFileInTree={(targetPlaceId, filePath) =>
+          revealInTree(targetPlaceId, filePath, true)
+        }
+        onDownload={(fromPlaceId, paths) => void downloadFrom(fromPlaceId, paths)}
+        onMessage={setMessage}
+        onOpenMenu={setMenu}
+      />
+      <FileViewerBody
+        tab={activeTab}
+        tabStyle={activeStyle}
+        openTabKeys={openTabKeys}
+        content={activeContent}
+        wordWrap={wordWrap}
+        findOpen={findOpen}
+        findFocusAt={findFocusAt}
+        gotoSignal={gotoSignal}
+        onFindOpenChange={setFindOpen}
+        onClearTargetLine={() =>
+          patchOpenTab(activeTab.key, { line: undefined, endLine: undefined })
+        }
+        onRefresh={() => void loadTabContent(activeTab)}
+        onLoadFull={() => void loadTabContent(activeTab, { full: true })}
+        onDownload={(fromPlaceId, paths) => void downloadFrom(fromPlaceId, paths)}
+        onMessage={setMessage}
+      />
     </section>
-  ) : layout !== 'narrow' ? (
+  ) : !narrow ? (
     <section className="file-preview empty" aria-label={t('files:previewLabel')}>
       <span className="file-state-badge">
         <FolderOpen />
@@ -1774,129 +1367,6 @@ export default function FilePanel({
       <span className="file-empty-hint">{t('files:choosePreviewHint')}</span>
     </section>
   ) : null;
-
-  function renderViewerBody(tab: FileTab, content: TabContent | undefined): ReactNode {
-    const tabStyle = styleOf(tab.place);
-    const fileName = baseName(tabStyle, tab.path);
-    if (content?.error)
-      return (
-        <div className="file-state error" role="alert">
-          <span className="file-state-badge">
-            <AlertCircle />
-          </span>
-          <p className="file-empty-note">{content.error}</p>
-          <button
-            type="button"
-            className="button secondary compact"
-            onClick={() => void loadTabContent(tab)}
-          >
-            <RefreshCw />
-            <span>{t('files:refresh')}</span>
-          </button>
-        </div>
-      );
-    if (!content?.shown)
-      return (
-        <div className="file-state loading" role="status">
-          <LoaderCircle className="file-spin" />
-          <p className="file-empty-note">{t('files:reading')}</p>
-        </div>
-      );
-    const shown = content.shown;
-    if (shown.kind === 'image')
-      return (
-        <div className="file-image-stage">
-          <img className="file-image" src={shown.url} alt={fileName} />
-          <span className="file-image-caption">
-            {fileName} · {formatSize(content.size)}
-          </span>
-        </div>
-      );
-    if (shown.kind === 'binary')
-      return (
-        <div className="file-state" role="note">
-          <span className="file-state-badge">{iconOf(fileName)}</span>
-          <b>{t('files:noPreview')}</b>
-          <span className="file-empty-hint">
-            {t('files:binaryHint')}
-            {content.size ? ` · ${formatSize(content.size)}` : ''}
-          </span>
-          <div className="file-state-actions">
-            {tab.place === 'local' ? (
-              <button
-                type="button"
-                className="button secondary compact"
-                onClick={() =>
-                  void followLink(
-                    { kind: 'path', path: tab.path },
-                    (said) => said && setMessage(said),
-                  )
-                }
-              >
-                <SquareArrowOutUpRight />
-                <span>{t('files:openDefault')}</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="button secondary compact"
-                onClick={() => void downloadFrom(tab.place, [tab.path])}
-              >
-                <Download />
-                <span>{t('files:downloadHere')}</span>
-              </button>
-            )}
-          </div>
-        </div>
-      );
-    if (shown.kind === 'markdown' && !tab.source) {
-      const localContext =
-        tab.place === 'local'
-          ? { projectPath: parentOf(tabStyle, tab.path), here: true, browser: false }
-          : null;
-      return (
-        <div className="file-markdown message-content">
-          <LinkPlace.Provider value={localContext}>
-            <RichText text={shown.text} />
-          </LinkPlace.Provider>
-        </div>
-      );
-    }
-    return (
-      <Suspense
-        fallback={
-          <div className="file-state loading" role="status">
-            <LoaderCircle className="file-spin" />
-            <p className="file-empty-note">{t('files:reading')}</p>
-          </div>
-        }
-      >
-        <CodeViewer
-          path={tab.path}
-          text={shown.text}
-          wordWrap={wordWrap}
-          line={tab.line}
-          endLine={tab.endLine}
-          lineAt={tab.lineAt}
-          findOpen={findOpen}
-          findFocusAt={findFocusAt}
-          gotoSignal={gotoSignal}
-          onFindOpenChange={setFindOpen}
-          onInteract={() => updateSessionTabs((prev) => pinTab(prev, tab.key))}
-          onSelectRange={(nextLine, nextEnd) =>
-            updateSessionTabs((prev) =>
-              updateTab(prev, tab.key, {
-                pinned: true,
-                line: nextLine,
-                endLine: nextEnd,
-                lineAt: (tab.lineAt ?? 0) + 1,
-              }),
-            )
-          }
-        />
-      </Suspense>
-    );
-  }
 
   const placesBar =
     places.length === 1 ? (
@@ -1913,7 +1383,7 @@ export default function FilePanel({
             key={entry.id}
             aria-selected={entry.id === place.id}
             className={entry.id === place.id ? 'active' : ''}
-            onClick={() => setPlaceId(entry.id)}
+            onClick={() => switchPlace(entry.id)}
           >
             {placeIcon(entry)}
             <span>{entry.label}</span>
@@ -1926,7 +1396,7 @@ export default function FilePanel({
         <select
           aria-label={t('files:place.label')}
           value={place.id}
-          onChange={(event) => setPlaceId(event.target.value)}
+          onChange={(event) => switchPlace(event.target.value)}
         >
           {places.map((entry) => (
             <option key={entry.id} value={entry.id}>
@@ -1938,7 +1408,7 @@ export default function FilePanel({
     );
 
   return (
-    <div className={`file-panel layout-${layout}`} onKeyDown={handlePanelKeyDown}>
+    <div className={`file-panel layout-${layout}`} onKeyDownCapture={handlePanelKeyDownCapture}>
       <header className="file-panel-head">
         {placesBar}
         <span className="grow" />
@@ -1970,48 +1440,6 @@ export default function FilePanel({
           <X />
         </IconButton>
       </header>
-      {root && !previewing && (
-        <nav className="file-crumbs" aria-label={t('files:current')}>
-          <IconButton
-            title={t('files:up')}
-            disabled={parentOf(style, root) === root}
-            onClick={() => void go(parentOf(style, root))}
-          >
-            <ArrowUp />
-          </IconButton>
-          <span className="file-crumb-list" ref={crumbList}>
-            {crumbs(style, root).map((step, index, all) => (
-              <button
-                type="button"
-                key={step.path}
-                className={index === all.length - 1 ? 'current' : ''}
-                onClick={() => index < all.length - 1 && void go(step.path)}
-              >
-                <span>{step.label}</span>
-                {aliasMark(step.label)}
-              </button>
-            ))}
-          </span>
-          {place.kind === 'server' && sessionFolders && (
-            <span className="file-crumb-folders">
-              <IconButton
-                title={t('files:folders.work')}
-                onClick={() => void openFolder(sessionFolders.work, t('files:folders.none'))}
-              >
-                <FolderCode />
-              </IconButton>
-              <IconButton
-                title={t('files:folders.records')}
-                onClick={() =>
-                  void openFolder(sessionFolders.records, t('files:folders.noRecords'))
-                }
-              >
-                <Brain />
-              </IconButton>
-            </span>
-          )}
-        </nav>
-      )}
       {unprotected && (
         <div className="file-notice" role="note">
           <ShieldAlert />
@@ -2035,7 +1463,23 @@ export default function FilePanel({
           </IconButton>
         </div>
       )}
-      <div className={`file-panel-body ${previewing ? 'is-previewing' : ''}`}>
+      {narrow && tabsBar}
+      <div
+        className={`file-panel-body ${previewing ? 'is-previewing' : ''}`}
+        onMouseDownCapture={(event) => {
+          const recent = narrowTreeOpenRef.current;
+          if (
+            narrow &&
+            recent &&
+            event.button === 0 &&
+            performance.now() - recent.at < 400 &&
+            Math.hypot(event.clientX - recent.x, event.clientY - recent.y) <= 8
+          ) {
+            narrowTreeOpenRef.current = null;
+            pinOpenTab(recent.key);
+          }
+        }}
+      >
         {outdated ? (
           <div className="file-preview empty file-outdated" role="note">
             <span className="file-state-badge">

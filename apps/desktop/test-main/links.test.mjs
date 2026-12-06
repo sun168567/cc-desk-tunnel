@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { filesWhere, linkTarget, localPicture, parseLineRange } from '../src/links.ts';
+import { filesWhere, linkTarget, localPicture } from '../src/links.ts';
 import { pictureNote, toolPictures } from '../src/pictures.ts';
 import { t } from '../src/i18n.ts';
 
@@ -131,16 +131,4 @@ test('a path is looked at in the file panel of the computer it is on, its line k
     undefined,
   );
   assert.equal(filesWhere(linkTarget('https://example.com', windows)), undefined);
-});
-
-test('Go-to-line inputs parse single lines and inclusive line ranges', () => {
-  assert.deepEqual(parseLineRange('42'), { line: 42 });
-  assert.deepEqual(parseLineRange(':42:5'), { line: 42 });
-  assert.deepEqual(parseLineRange('42-50'), { line: 42, endLine: 50 });
-  assert.deepEqual(parseLineRange('#L10-L20'), { line: 10, endLine: 20 });
-  assert.deepEqual(parseLineRange('L20-10'), { line: 10, endLine: 20 });
-  assert.deepEqual(parseLineRange('15-15'), { line: 15 });
-  assert.equal(parseLineRange(''), null);
-  assert.equal(parseLineRange('0'), null);
-  assert.equal(parseLineRange('abc'), null);
 });

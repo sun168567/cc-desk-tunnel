@@ -27,17 +27,6 @@ export const elsewhereText = (t: T, reason: Elsewhere) => t(`session:link.elsewh
 // A line, a column, or a range of lines at the end of a path: a.ts:12, a.ts:12:3, a.ts:12-20, a.ts#L12, a.ts#L12C3, a.ts#L12-L20.
 const position = /(?:#L(\d+)(?:C(\d+))?(?:-L?(\d+)(?:C\d+)?)?|:(\d+)(?::(\d+))?(?:-L?(\d+))?)$/;
 
-// Reads a line number or range typed into "Go to line" (`42`, `:42-50`, `L42-L50`, `#L10-20`).
-export function parseLineRange(input: string): { line: number; endLine?: number } | null {
-  const match = /^[#:]?L?(\d+)(?:C\d+|:\d+)?(?:\s*[-–]\s*L?(\d+)(?:C\d+)?)?$/i.exec(input.trim());
-  if (!match) return null;
-  const first = Number(match[1]);
-  const second = match[2] ? Number(match[2]) : undefined;
-  if (!first) return null;
-  if (!second || second === first) return { line: first };
-  return { line: Math.min(first, second), endLine: Math.max(first, second) };
-}
-
 function decoded(text: string) {
   try {
     return decodeURIComponent(text);

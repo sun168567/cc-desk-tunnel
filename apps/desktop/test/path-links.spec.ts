@@ -54,7 +54,7 @@ test('Electron: paths a reply writes as code are links, and a click shows them i
     await page
       .getByRole('textbox', { name: '消息' })
       .fill(
-        '入口在 `src/main.ts:42`，区间在 `src/main.ts:60-63`，说明见 `README.md`，文档在 `docs/`。`npm test` 和 `process.env` 不是路径。',
+        '入口在 `src/main.ts:42`，区间在 `src/main.ts#L42-L50` 与 `src/main.ts:60-63`，全文件见 `src/main.ts`，说明见 `README.md`，文档在 `docs/`。`npm test` 和 `process.env` 不是路径。',
       );
     await page.getByRole('button', { name: '发送消息', exact: true }).click();
     // The simulated reply says the message back in its first part, which shows once opened.
@@ -64,10 +64,12 @@ test('Electron: paths a reply writes as code are links, and a click shows them i
       .click();
     const reply = page.locator('.transcript');
     const link = (text: string) =>
-      reply.locator('a', { has: page.locator('code', { hasText: text }) });
-    await expect(link('src/main.ts:42')).toBeVisible();
-    await expect(link('src/main.ts:60-63')).toBeVisible();
-    await expect(link('README.md')).toBeVisible();
+      reply.locator('a', { has: page.locator('code', { hasText: new RegExp(`^${text}$`) }) });
+    await expect(link('src/main\\.ts:42')).toBeVisible();
+    await expect(link('src/main\\.ts#L42-L50')).toBeVisible();
+    await expect(link('src/main\\.ts:60-63')).toBeVisible();
+    await expect(link('src/main\\.ts')).toBeVisible();
+    await expect(link('README\\.md')).toBeVisible();
     await expect(link('docs/')).toBeVisible();
     await expect(
       reply.locator('a', { has: page.locator('code', { hasText: 'npm test' }) }),
@@ -75,22 +77,32 @@ test('Electron: paths a reply writes as code are links, and a click shows them i
     await expect(
       reply.locator('a', { has: page.locator('code', { hasText: 'process.env' }) }),
     ).toHaveCount(0);
-    await link('src/main.ts:42').hover();
+    await link('src/main\\.ts:42').hover();
     await expect(page.getByRole('tooltip')).toContainText('单击在文件面板查看');
     await shot(page, '1-回复里的路径链接-悬停');
 
     // A file at its single target line, opened as a preview tab.
-    await link('src/main.ts:42').click();
+    await link('src/main\\.ts:42').click();
     const panel = page.getByRole('complementary', { name: '文件' });
     const preview = panel.getByRole('region', { name: '文件预览' });
-    await expect(preview.locator('.file-tab.preview')).toContainText('main.ts');
+    await expect(panel.locator('.file-tab.preview')).toContainText('main.ts');
     await expect(preview.locator('.file-line-target')).toHaveCount(1);
     await expect(preview.locator('.file-line-target')).toContainText('export const value42 = 42;');
     await expect(preview.locator('.file-line-target')).toBeInViewport();
     await shot(page, '2-点文件-面板定位到第42行');
 
-    // A file at a line range: all 4 lines (60..63) are highlighted and scrolled into view.
-    await link('src/main.ts:60-63').click();
+    // A `#L42-L50` range link highlights all 9 lines (42..50).
+    await link('src/main\\.ts#L42-L50').click();
+    await expect(preview.locator('.file-line-target')).toHaveCount(9);
+    await expect(preview.locator('.file-line-target').first()).toContainText(
+      'export const value42 = 42;',
+    );
+    await expect(preview.locator('.file-line-target').last()).toContainText(
+      'export const value50 = 50;',
+    );
+
+    // A `:60-63` range link highlights all 4 lines (60..63) and scrolls them into view.
+    await link('src/main\\.ts:60-63').click();
     await expect(preview.locator('.file-line-target')).toHaveCount(4);
     await expect(preview.locator('.file-line-target').first()).toContainText(
       'export const value60 = 60;',
@@ -101,14 +113,18 @@ test('Electron: paths a reply writes as code are links, and a click shows them i
     await expect(preview.locator('.file-line-target').first()).toBeInViewport();
     await shot(page, '3-点区间-面板高亮60至63行');
 
-    // A folder, in the tree.
-    await page.keyboard.press('Escape');
+    // Re-opening `src/main.ts` without a line number clears the old target range highlight.
+    await link('src/main\\.ts').click();
+    await expect(preview.locator('.file-line-target')).toHaveCount(0);
+
+    // A folder, in the tree, while open tabs remain reachable at the top of the narrow panel.
     await link('docs/').click();
     await expect(panel.locator('.file-tree .file-row', { hasText: 'notes.txt' })).toBeVisible();
+    await expect(panel.locator('.file-tab')).toContainText('main.ts');
     await shot(page, '4-点文件夹-面板展开');
 
-    // Its menu still opens it elsewhere.
-    await link('README.md').click({ button: 'right' });
+    // Its menu still opens it elsewhere, with icons on items.
+    await link('README\\.md').click({ button: 'right' });
     await expect(page.getByRole('menuitem', { name: '在文件面板显示' })).toBeVisible();
     await shot(page, '5-右键菜单');
   } finally {

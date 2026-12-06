@@ -56,7 +56,11 @@ function makeSampleProject(base: string) {
     [
       '# 示例项目',
       '',
+      '## 功能概览',
+      '',
       '面向桌面端的远程开发工作台，支持多标签代码浏览与跨设备传输。',
+      '',
+      '### 查看器要点',
       '',
       '- 第一条：单击预览，双击固定标签页',
       '- 第二条：语法高亮、代码折叠与文件内查找',
@@ -95,6 +99,7 @@ function makeSampleProject(base: string) {
     'FROM node:24-alpine\nWORKDIR /app\nCMD ["node", "index.js"]\n',
   );
   writeFileSync(join(project, 'docs', 'notes.txt'), '开发笔记：第一阶段验证记录');
+  writeFileSync(join(project, 'scratch.txt'), '临时草稿');
   writeFileSync(join(project, 'data.bin'), Buffer.from([0, 1, 2, 3, 0, 5]));
   writeFileSync(
     join(project, 'docs', 'icon.png'),
@@ -113,9 +118,10 @@ function launchEnv() {
   return env;
 }
 
-// The file panel on this computer's files: project tree, preview, upload conflict, mkdir/rename/remove, and layouts.
+// The file panel on this computer's files: project tree, preview, upload conflict, mkdir/rename/remove with tab sync,
+// and full-page middle folder table.
 test('Electron: the file panel shows the project, previews files and copies, renames and removes them', async () => {
-  test.slow();
+  test.setTimeout(150_000);
   const profile = resolve('.local/ui-test/profile-files');
   rmSync(profile, { recursive: true, force: true });
   const base = mkdtempSync(join(tmpdir(), 'cc-file-panel-'));
@@ -153,13 +159,15 @@ test('Electron: the file panel shows the project, previews files and copies, ren
     await expect(row('README.md')).toBeVisible();
     await expect(page.getByRole('textbox', { name: '消息' })).toBeInViewport();
 
-    // Narrow preview and back to folder tree.
+    // Narrow preview and back to folder tree while tabs remain reachable at the top.
     await row('README.md').click();
     const preview = panel.getByRole('region', { name: '文件预览' });
     await expect(preview.getByRole('heading', { name: '示例项目' })).toBeVisible();
     await preview.getByRole('button', { name: '原文', exact: true }).click();
     await expect(preview.locator('.file-code .cm-content')).toContainText('- 第一条');
-    await preview.getByRole('button', { name: '返回目录', exact: true }).click();
+    await panel.getByRole('button', { name: '返回目录', exact: true }).click();
+    await expect(panel.locator('.file-tree')).toBeVisible();
+    await expect(panel.locator('.file-tab', { hasText: 'README.md' })).toBeVisible();
 
     // Side-by-side wide layout: image and binary previews.
     await page.getByRole('button', { name: '收起侧栏', exact: true }).click();
@@ -181,6 +189,32 @@ test('Electron: the file panel shows the project, previews files and copies, ren
     const conflict = page.getByRole('dialog').filter({ hasText: '目标位置已有同名项' });
     await expect(conflict).toContainText('upload.txt');
     await conflict.getByRole('button', { name: '跳过', exact: true }).click();
+
+    // Renaming and deleting an open file synchronizes its open tab.
+    await row('scratch.txt').dblclick();
+    await expect(panel.locator('.file-tab.pinned', { hasText: 'scratch.txt' })).toBeVisible();
+    await row('scratch.txt').click({ button: 'right' });
+    await page.getByRole('menuitem', { name: '重命名' }).click();
+    await page
+      .getByRole('dialog')
+      .filter({ hasText: '重命名' })
+      .getByLabel('名称')
+      .fill('scratch-renamed.txt');
+    await page.getByRole('button', { name: '确定', exact: true }).click();
+    await expect(row('scratch-renamed.txt')).toBeVisible();
+    await expect(
+      panel.locator('.file-tab.pinned', { hasText: 'scratch-renamed.txt' }),
+    ).toBeVisible();
+
+    await row('scratch-renamed.txt').click({ button: 'right' });
+    await page.getByRole('menuitem', { name: '删除' }).click();
+    await page
+      .getByRole('dialog')
+      .filter({ hasText: '删除' })
+      .getByRole('button', { name: '删除' })
+      .click();
+    await expect(row('scratch-renamed.txt')).toHaveCount(0);
+    await expect(panel.locator('.file-tab', { hasText: 'scratch-renamed.txt' })).toHaveCount(0);
 
     // Create, rename and delete folder via context menu.
     await panel.locator('.file-tree').click({ button: 'right', position: { x: 60, y: 360 } });
@@ -209,6 +243,19 @@ test('Electron: the file panel shows the project, previews files and copies, ren
     expect(existsSync(join(project, '改名后'))).toBe(false);
     expect(readFileSync(join(project, 'upload.txt'), 'utf8')).toBe('uploaded');
 
+    // Full-page layout: middle folder table navigates into `src` and previews `main.ts`.
+    await row('data.bin').click();
+    await panel.getByRole('button', { name: '展开为整页', exact: true }).click();
+    const list = panel.locator('.file-list');
+    await expect(list).toContainText('README.md');
+    await list.getByRole('row', { name: /src/ }).click();
+    await expect(list).toContainText('main.ts');
+    await list.getByRole('row', { name: /main\.ts/ }).click();
+    await expect(panel.getByRole('region', { name: '文件预览' })).toContainText('value39');
+    await expect(page.locator('.workspace')).toBeHidden();
+    await panel.getByRole('button', { name: '收回侧栏', exact: true }).click();
+    await expect(page.getByRole('textbox', { name: '消息' })).toBeInViewport();
+
     // Toggle shortcut preserves panel location.
     const filePanelShortcut =
       process.platform === 'darwin' ? 'Meta+Shift+KeyE' : 'Control+Shift+KeyE';
@@ -222,10 +269,129 @@ test('Electron: the file panel shows the project, previews files and copies, ren
   }
 });
 
-// Tabs (preview replacement, pinning, middle-click close), collapsible breadcrumbs, CodeMirror syntax & search, and
-// light/dark review screenshots across narrow (~560px) and full-page layouts.
-test('Electron: tabs, breadcrumbs, syntax highlighting and in-file search work across light and dark themes', async () => {
+// Content freshness on disk edits, per-session tab restoration, keyboard tab switching, tab context menu, Ctrl+F
+// selection seeding, and built-in Go-to-line dialog.
+test('Electron: viewer reloads files modified on disk and supports keyboard tabs, session restore, Ctrl+F and Go-to-line', async () => {
   test.slow();
+  const profile = resolve('.local/ui-test/profile-files-actions');
+  rmSync(profile, { recursive: true, force: true });
+  const base = mkdtempSync(join(tmpdir(), 'cc-file-actions-'));
+  const { project } = makeSampleProject(base);
+  const application = await _electron.launch({
+    args: [resolve('apps/desktop'), '--smoke-test', '--lang=zh-CN', ...connectionArgs(profile)],
+    env: launchEnv(),
+  });
+  try {
+    const page = await signInWindow(application);
+    await application.evaluate(({ BrowserWindow }) => {
+      const win =
+        BrowserWindow.getAllWindows().find((entry) => entry.isVisible()) ??
+        BrowserWindow.getAllWindows()[0];
+      win?.setContentSize(1440, 900);
+    });
+    await application.evaluate(
+      ({ dialog }, { project }) => {
+        dialog.showOpenDialog = (async () => ({
+          canceled: false,
+          filePaths: [project],
+        })) as typeof dialog.showOpenDialog;
+      },
+      { project },
+    );
+    await page.getByRole('button', { name: '添加项目', exact: true }).click();
+    await page.getByRole('button', { name: `新建会话 · ${project}`, exact: true }).click();
+    await page.getByRole('button', { name: /打开文件面板/ }).click();
+
+    const panel = page.getByRole('complementary', { name: '文件' });
+    const preview = panel.getByRole('region', { name: '文件预览' });
+    const row = (name: string) => panel.locator('.file-tree .file-row', { hasText: name }).first();
+
+    // Open two pinned tabs in session 1, then verify a second session starts empty and switching back restores them.
+    await row('docs').click();
+    await row('notes.txt').dblclick();
+    await expect(preview.locator('.file-code .cm-content')).toContainText(
+      '开发笔记：第一阶段验证记录',
+    );
+    await panel.getByRole('button', { name: '返回目录', exact: true }).click();
+    await row('README.md').dblclick();
+    await expect(panel.locator('.file-tab')).toHaveCount(2);
+
+    await page.locator('.sidebar .project-group > h2').first().hover();
+    await page.getByRole('button', { name: `新建会话 · ${project}`, exact: true }).click();
+    await expect(panel.locator('.file-tab')).toHaveCount(0);
+    await page.locator('.sidebar .session-row:not(.selected) .session-select').first().click();
+    await expect(panel.locator('.file-tab')).toHaveCount(2);
+
+    // Disk freshness: modifying `notes.txt` on disk and explicitly opening it from the tree shows the updated content.
+    writeFileSync(join(project, 'docs', 'notes.txt'), '开发笔记：磁盘已更新的最新内容\n');
+    await row('docs').click();
+    await row('notes.txt').click();
+    await expect(preview.locator('.file-code .cm-content')).toContainText(
+      '开发笔记：磁盘已更新的最新内容',
+    );
+
+    // Side-by-side wide layout: keyboard navigation on tab bar + context menu (close right & close others).
+    await page.getByRole('button', { name: '收起侧栏', exact: true }).click();
+    await setPanelWidth(page, 760);
+    await row('src').click();
+    await row('main.ts').dblclick();
+    await row('Dockerfile').dblclick();
+    const dockerTab = panel.locator('.file-tab.pinned', { hasText: 'Dockerfile' });
+    await expect(dockerTab).toBeVisible();
+    await dockerTab.focus();
+    await page.keyboard.press('ArrowLeft');
+    await expect(panel.locator('.file-tab', { hasText: 'main.ts' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await page.keyboard.press('ArrowRight');
+    await expect(dockerTab).toHaveAttribute('aria-selected', 'true');
+
+    await panel.locator('.file-tab', { hasText: 'main.ts' }).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: '关闭右侧' }).click();
+    await expect(panel.locator('.file-tab', { hasText: 'Dockerfile' })).toHaveCount(0);
+
+    await panel.locator('.file-tab', { hasText: 'main.ts' }).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: '关闭其他' }).click();
+    await expect(panel.locator('.file-tab')).toHaveCount(1);
+    await expect(panel.locator('.file-tab')).toContainText('main.ts');
+
+    // Ctrl/Cmd+F opens search from the tree, and pressing Ctrl/Cmd+F again while open seeds the newly selected word.
+    const findKey = process.platform === 'darwin' ? 'Meta+KeyF' : 'Control+KeyF';
+    await panel.locator('[role="treeitem"]', { hasText: 'main.ts' }).first().focus();
+    await page.keyboard.press(findKey);
+    const searchInput = preview.locator('.cm-file-search-input');
+    await expect(searchInput).toBeFocused();
+    await searchInput.fill('summarizeTasks');
+    await expect(preview.locator('.cm-file-search-count')).toHaveText('1 / 1');
+    await preview.locator('.file-code .cm-line span', { hasText: 'TaskItem' }).first().dblclick();
+    await page.keyboard.press(findKey);
+    await expect(searchInput).toHaveValue('TaskItem');
+    await expect(preview.locator('.cm-file-search-count')).toHaveText('1 / 2');
+    await searchInput.press('Escape');
+    await expect(preview.locator('.cm-file-search')).toHaveCount(0);
+
+    // Built-in Go-to-line dialog via split menu, and closing automatically on tab switch.
+    await preview.getByRole('button', { name: '更多打开方式', exact: true }).click();
+    await page.getByRole('menuitem', { name: '跳到行' }).click();
+    const gotoDialog = preview.locator('.cm-dialog.cm-goto-line');
+    await expect(gotoDialog).toBeVisible();
+    await gotoDialog.locator('input[name="line"]').fill('48');
+    await gotoDialog.locator('input[name="line"]').press('Enter');
+    await expect(gotoDialog).toHaveCount(0);
+    await expect(preview.locator('.file-code .cm-content')).toContainText(
+      'export const value32 = 32;',
+    );
+  } finally {
+    await application.close();
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+// Preview replacement, collapsible breadcrumbs, word wrap persistence, and light/dark review screenshots across
+// narrow (~560px) and full-page layouts (including narrow tree view with open tabs).
+test('Electron: tabs, breadcrumbs, syntax highlighting and in-file search work across light and dark themes', async () => {
+  test.setTimeout(150_000);
   const profile = resolve('.local/ui-test/profile-files-viewer');
   rmSync(profile, { recursive: true, force: true });
   const base = mkdtempSync(join(tmpdir(), 'cc-file-viewer-'));
@@ -268,25 +434,26 @@ test('Electron: tabs, breadcrumbs, syntax highlighting and in-file search work a
     // Preview tab replacement: single-clicking notes.txt then README.md reuses the single preview tab.
     await row('notes.txt').click();
     const preview = panel.getByRole('region', { name: '文件预览' });
-    await expect(preview.locator('.file-tab.preview')).toContainText('notes.txt');
-    await expect(preview.locator('.file-tab')).toHaveCount(1);
-    await preview.getByRole('button', { name: '返回目录', exact: true }).click();
+    await expect(panel.locator('.file-tab.preview')).toContainText('notes.txt');
+    await expect(panel.locator('.file-tab')).toHaveCount(1);
+    await panel.getByRole('button', { name: '返回目录', exact: true }).click();
 
     await row('README.md').click();
-    await expect(preview.locator('.file-tab')).toHaveCount(1);
-    await expect(preview.locator('.file-tab.preview')).toContainText('README.md');
+    await expect(panel.locator('.file-tab')).toHaveCount(1);
+    await expect(panel.locator('.file-tab.preview')).toContainText('README.md');
     await expect(preview.getByRole('heading', { name: '示例项目' })).toBeVisible();
+    await page.mouse.move(100, 100);
     await shot(page, '亮色-2-窄栏-Markdown与标签页');
 
     // Pinning README.md via double-click on its tab keeps it open when opening main.ts.
-    await preview.locator('.file-tab.active').dblclick();
-    await expect(preview.locator('.file-tab.pinned')).toContainText('README.md');
-    await preview.getByRole('button', { name: '返回目录', exact: true }).click();
+    await panel.locator('.file-tab.active').dblclick();
+    await expect(panel.locator('.file-tab.pinned')).toContainText('README.md');
+    await panel.getByRole('button', { name: '返回目录', exact: true }).click();
 
     await row('main.ts').click();
-    await expect(preview.locator('.file-tab')).toHaveCount(2);
-    await expect(preview.locator('.file-tab.pinned')).toContainText('README.md');
-    await expect(preview.locator('.file-tab.preview')).toContainText('main.ts');
+    await expect(panel.locator('.file-tab')).toHaveCount(2);
+    await expect(panel.locator('.file-tab.pinned')).toContainText('README.md');
+    await expect(panel.locator('.file-tab.preview')).toContainText('main.ts');
     await expect(preview.locator('.file-code .cm-content')).toContainText('summarizeTasks');
     await expect(
       preview.locator('.file-code .cm-lineNumbers .cm-gutterElement', { hasText: /^1$/ }),
@@ -294,6 +461,13 @@ test('Electron: tabs, breadcrumbs, syntax highlighting and in-file search work a
     await expect
       .poll(() => preview.locator('.file-code .cm-line span[class]').count())
       .toBeGreaterThan(5);
+
+    // Narrow mode back to tree: open tabs stay reachable at the top and clicking one returns to viewer.
+    await panel.getByRole('button', { name: '返回目录', exact: true }).click();
+    await expect(panel.locator('.file-tree')).toBeVisible();
+    await expect(panel.locator('.file-tab')).toHaveCount(2);
+    await shot(page, '亮色-5-窄栏-树与打开标签');
+    await panel.locator('.file-tab', { hasText: 'main.ts' }).click();
 
     // Project-relative breadcrumbs: 示例项目 › src › main.ts
     await expect(preview.locator('.file-viewer-crumbs')).toContainText('示例项目');
@@ -317,10 +491,10 @@ test('Electron: tabs, breadcrumbs, syntax highlighting and in-file search work a
     expect(await page.evaluate(() => localStorage.getItem('files:wordWrap'))).toBe('on');
 
     // Deep nested file collapses middle breadcrumb folders into "…" when narrow.
-    await preview.getByRole('button', { name: '返回目录', exact: true }).click();
+    await panel.getByRole('button', { name: '返回目录', exact: true }).click();
     await row('components').click();
     await row('viewer').click();
-    await row('CodeCard.tsx').click();
+    await row('CodeCard.tsx').dblclick();
     await setPanelWidth(page, 380);
     const moreCrumbs = preview.getByRole('button', { name: '中间文件夹', exact: true });
     await expect(moreCrumbs).toBeVisible();
@@ -328,30 +502,35 @@ test('Electron: tabs, breadcrumbs, syntax highlighting and in-file search work a
     await expect(page.getByRole('menuitem', { name: 'components' })).toBeVisible();
     await page.keyboard.press('Escape');
 
-    // Wide layout: double-clicking Dockerfile in the tree pins it directly; middle-click closes it.
+    // Wide layout: double-clicking Dockerfile in the tree pins it; middle-click closes it.
     await setPanelWidth(page, 760);
     await expect(row('CodeCard.tsx')).toHaveClass(/active-tab/);
     await expect(row('README.md')).toHaveClass(/open-tab/);
     await row('Dockerfile').dblclick();
-    await expect(preview.locator('.file-tab.pinned', { hasText: 'Dockerfile' })).toBeVisible();
-    await preview.locator('.file-tab', { hasText: 'Dockerfile' }).click({ button: 'middle' });
-    await expect(preview.locator('.file-tab', { hasText: 'Dockerfile' })).toHaveCount(0);
+    await expect(panel.locator('.file-tab.pinned', { hasText: 'Dockerfile' })).toBeVisible();
+    await panel.locator('.file-tab', { hasText: 'Dockerfile' }).click({ button: 'middle' });
+    await expect(panel.locator('.file-tab', { hasText: 'Dockerfile' })).toHaveCount(0);
+
+    // Also pin main.ts so full-page screenshot shows 3 tabs.
+    await row('main.ts').dblclick();
 
     // Full-page layout in light and dark themes.
     await panel.getByRole('button', { name: '展开为整页', exact: true }).click();
     const list = panel.locator('.file-list');
     await row('README.md').click({ button: 'right' });
+    await expect(page.getByRole('menuitem', { name: '预览' })).toBeVisible();
     await page.keyboard.press('Escape');
-    await list.getByRole('row', { name: /CodeCard\.tsx/ }).count();
-    await preview.locator('.file-tab', { hasText: 'main.ts' }).click();
+    await expect(list.getByRole('row', { name: /main\.ts/ })).toBeVisible();
     await expect(preview.locator('.file-code .cm-content')).toContainText('summarizeTasks');
     await expect(page.locator('.workspace')).toBeHidden();
+    await page.mouse.move(10, 10);
     await shot(page, '亮色-4-整页-树与代码查看器');
 
     await setTheme(application, page, 'dark');
+    await page.mouse.move(10, 10);
     await shot(page, '暗色-4-整页-树与代码查看器');
 
-    // Narrow ~560px dark theme views: code + search + Open menu, Markdown, and tree.
+    // Narrow ~560px dark theme views: code + search + Open menu, Markdown, narrow tree with open tabs, and empty tree.
     await panel.getByRole('button', { name: '收回侧栏', exact: true }).click();
     await expect(page.getByRole('textbox', { name: '消息' })).toBeInViewport();
     await setPanelWidth(page, 560);
@@ -365,11 +544,21 @@ test('Electron: tabs, breadcrumbs, syntax highlighting and in-file search work a
     await page.keyboard.press('Escape');
     await preview.locator('.cm-file-search-input').press('Escape');
 
-    await preview.locator('.file-tab', { hasText: 'README.md' }).click();
+    await panel.locator('.file-tab', { hasText: 'README.md' }).click();
     await expect(preview.getByRole('heading', { name: '示例项目' })).toBeVisible();
+    await page.mouse.move(100, 100);
     await shot(page, '暗色-2-窄栏-Markdown与标签页');
 
-    await preview.getByRole('button', { name: '返回目录', exact: true }).click();
+    await panel.getByRole('button', { name: '返回目录', exact: true }).click();
+    await expect(panel.locator('.file-tree')).toBeVisible();
+    await expect(panel.locator('.file-tab')).toHaveCount(3);
+    await shot(page, '暗色-5-窄栏-树与打开标签');
+
+    await panel.locator('.file-tab').first().click({ button: 'right' });
+    await page.getByRole('menuitem', { name: '关闭其他' }).click();
+    await panel.locator('.file-tab').first().click({ button: 'middle' });
+    await expect(panel.locator('.file-tab')).toHaveCount(0);
+    await page.mouse.move(10, 10);
     await shot(page, '暗色-1-窄栏-目录树');
   } finally {
     await application.close();

@@ -1133,7 +1133,6 @@ export type Resources = {
     };
     goto: {
       open: '跳到行';
-      placeholder: '行号或区间，如 42 或 42-50';
       go: '跳转';
     };
     place: {
@@ -5313,7 +5312,6 @@ export type Messages = {
   'files:find.next': Record<string, never>;
   'files:find.close': Record<string, never>;
   'files:goto.open': Record<string, never>;
-  'files:goto.placeholder': Record<string, never>;
   'files:goto.go': Record<string, never>;
   'files:place.label': Record<string, never>;
   'files:place.local': Record<string, never>;

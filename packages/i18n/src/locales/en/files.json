@@ -66,7 +66,6 @@
   },
   "goto": {
     "open": "Go to line",
-    "placeholder": "Line or range, e.g. 42 or 42-50",
     "go": "Go"
   },
   "place": {

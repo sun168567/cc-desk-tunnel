@@ -214,7 +214,7 @@ export type FileTab = {
   pinned: boolean;
   line?: number;
   endLine?: number;
-  // Bumped when a link or Go-to-line asks for a line again on an already-open tab, so the viewer scrolls anew.
+  // Bumped when a link asks for a line again on an already-open tab, so the viewer scrolls anew.
   lineAt?: number;
   // For Markdown: true shows CodeMirror source instead of rendered prose.
   source?: boolean;
@@ -243,13 +243,15 @@ export function openTab(
   const existingIndex = state.tabs.findIndex((tab) => tab.key === key);
   if (existingIndex >= 0) {
     const existing = state.tabs[existingIndex]!;
+    // An explicit re-open without a line clears any stale target-line highlight left over from an earlier link;
+    // switching tabs via `activateTab` preserves it.
     const updated: FileTab = {
       ...existing,
       path: target.path,
       pinned: existing.pinned || pin,
-      ...(line !== undefined
-        ? { line, endLine, lineAt: at ?? (existing.lineAt ?? 0) + 1, source: true }
-        : {}),
+      line,
+      endLine: line !== undefined ? endLine : undefined,
+      ...(line !== undefined ? { lineAt: at ?? (existing.lineAt ?? 0) + 1, source: true } : {}),
     };
     const tabs = state.tabs.map((tab, index) => (index === existingIndex ? updated : tab));
     return { tabs, active: key };
@@ -268,6 +270,15 @@ export function openTab(
       const tabs = state.tabs.map((tab, index) => (index === previewIndex ? fresh : tab));
       return { tabs, active: key };
     }
+  }
+  const activeIndex = state.active ? state.tabs.findIndex((tab) => tab.key === state.active) : -1;
+  if (activeIndex >= 0) {
+    const tabs = [
+      ...state.tabs.slice(0, activeIndex + 1),
+      fresh,
+      ...state.tabs.slice(activeIndex + 1),
+    ];
+    return { tabs, active: key };
   }
   return { tabs: [...state.tabs, fresh], active: key };
 }
@@ -399,42 +410,48 @@ export function fileBreadcrumbs(
   }));
 }
 
-// Estimates how wide a breadcrumb chip renders in pixels so middle segments fold cleanly before overflowing.
-export function crumbWidth(label: string, isFile: boolean): number {
-  let width = isFile ? 30 : 20;
-  for (const ch of label) width += ch.charCodeAt(0) > 0x7f ? 12.5 : 7.2;
-  return Math.min(width, 220);
-}
-
 export type CollapsedBreadcrumbs = {
   head: BreadcrumbStep[];
   collapsed: BreadcrumbStep[];
   tail: BreadcrumbStep[];
 };
 
-// Folds middle folder segments into `collapsed` ("…") when `availableWidth` cannot hold the whole trail, keeping the
-// leading folder and the filename visible instead of clipping from the left.
+const ELLIPSIS_WIDTH = 30;
+const MIN_FILE_WIDTH = 64;
+
+// Folds middle folder segments into `collapsed` ("…") using measured pixel widths `measure`. When `availableWidth`
+// is too narrow even for `[first] › … › [file]` while keeping at least 64px for the filename, folds every parent
+// folder into `collapsed` ("… › file") rather than squeezing the filename out of view.
 export function collapseBreadcrumbs(
   steps: readonly BreadcrumbStep[],
   availableWidth: number,
-  measure: (step: BreadcrumbStep, isFile: boolean) => number = (step, isFile) =>
-    crumbWidth(step.label, isFile),
+  measure: (step: BreadcrumbStep, isFile: boolean) => number,
 ): CollapsedBreadcrumbs {
-  if (steps.length <= 2) return { head: [...steps], collapsed: [], tail: [] };
+  if (steps.length <= 1) return { head: [...steps], collapsed: [], tail: [] };
   const costs = steps.map((step, index) => measure(step, index === steps.length - 1));
   const total = costs.reduce((sum, cost) => sum + cost, 0);
   if (total <= availableWidth) return { head: [...steps], collapsed: [], tail: [] };
 
-  const ellipsisCost = 34;
-  let used = costs[0]! + ellipsisCost + costs[steps.length - 1]!;
-  let tailStart = steps.length - 1;
-  for (let index = steps.length - 2; index >= 1; index--) {
+  const last = steps.length - 1;
+  const fileFloor = Math.max(
+    MIN_FILE_WIDTH,
+    Math.min(costs[last]!, availableWidth - ELLIPSIS_WIDTH),
+  );
+  if (steps.length === 2 || costs[0]! + ELLIPSIS_WIDTH + fileFloor > availableWidth) {
+    return {
+      head: [],
+      collapsed: steps.slice(0, last),
+      tail: [steps[last]!],
+    };
+  }
+
+  let used = costs[0]! + ELLIPSIS_WIDTH + costs[last]!;
+  let tailStart = last;
+  for (let index = last - 1; index >= 2; index--) {
     if (used + costs[index]! > availableWidth) break;
     used += costs[index]!;
     tailStart = index;
   }
-  // Collapsing zero folders would accomplish nothing; if we got all the way back to index 1 they all fit.
-  if (tailStart <= 1) return { head: [...steps], collapsed: [], tail: [] };
   return {
     head: [steps[0]!],
     collapsed: steps.slice(1, tailStart),

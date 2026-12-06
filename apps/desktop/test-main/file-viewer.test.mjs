@@ -74,9 +74,8 @@ test('classifies file icon categories consistently', () => {
   assert.equal(fileIconKind('data.bin'), 'file');
 });
 
-test('preview tabs replace in place until pinned, following VS Code rules', () => {
+test('preview tabs replace in place, insert new tabs to the right of active, and clear stale line highlights on re-open', () => {
   let state = emptyTabs();
-  // Single click opens a preview tab.
   state = openTab(state, { style: 'windows', place: 'local', path: 'C:\\Repo\\a.ts' });
   assert.equal(state.tabs.length, 1);
   assert.equal(state.tabs[0].pinned, false);
@@ -88,31 +87,43 @@ test('preview tabs replace in place until pinned, following VS Code rules', () =
   assert.equal(state.tabs[0].path, 'C:\\Repo\\b.ts');
   assert.equal(state.tabs[0].pinned, false);
 
-  // Pinning fixes the tab; the next single click opens a new preview tab beside it.
+  // Pinning fixes the tab; the next single click opens a new preview tab right beside it.
   state = pinTab(state, state.active);
   assert.equal(state.tabs[0].pinned, true);
-  state = openTab(state, { style: 'windows', place: 'local', path: 'C:\\Repo\\c.ts' });
-  assert.deepEqual(
-    state.tabs.map((tab) => [tab.path, tab.pinned]),
-    [
-      ['C:\\Repo\\b.ts', true],
-      ['C:\\Repo\\c.ts', false],
-    ],
-  );
-
-  // Single-clicking an already-pinned file activates it (case-insensitively on Windows) and keeps it pinned.
-  state = openTab(state, { style: 'windows', place: 'local', path: 'c:\\repo\\b.ts' });
-  assert.equal(state.active, 'local:c:\\repo\\b.ts');
-  assert.equal(state.tabs[0].pinned, true);
-  assert.equal(state.tabs.length, 2);
-
-  // Double-clicking the preview tab's file pins it in place.
   state = openTab(
     state,
     { style: 'windows', place: 'local', path: 'C:\\Repo\\c.ts' },
     { pin: true },
   );
+  // Activate the first tab, then open a new tab: it inserts immediately to the right of `b.ts` rather than at the end.
+  state = activateTab(state, 'local:c:\\repo\\b.ts');
+  state = openTab(
+    state,
+    { style: 'windows', place: 'local', path: 'C:\\Repo\\middle.ts' },
+    { line: 12, endLine: 18, at: 1 },
+  );
+  assert.deepEqual(
+    state.tabs.map((tab) => tab.path),
+    ['C:\\Repo\\b.ts', 'C:\\Repo\\middle.ts', 'C:\\Repo\\c.ts'],
+  );
+  assert.equal(state.tabs[1].line, 12);
+  assert.equal(state.tabs[1].endLine, 18);
+
+  // Switching tabs via `activateTab` preserves the target line highlight on `middle.ts`.
+  state = activateTab(state, 'local:c:\\repo\\c.ts');
+  state = activateTab(state, 'local:c:\\repo\\middle.ts');
+  assert.equal(state.tabs[1].line, 12);
+  assert.equal(state.tabs[1].endLine, 18);
+
+  // Explicitly re-opening `middle.ts` without a line clears its old target line highlight.
+  state = openTab(
+    state,
+    { style: 'windows', place: 'local', path: 'c:\\repo\\middle.ts' },
+    { pin: true },
+  );
   assert.equal(state.tabs[1].pinned, true);
+  assert.equal(state.tabs[1].line, undefined);
+  assert.equal(state.tabs[1].endLine, undefined);
 
   // Tabs from another computer or the server coexist even with identical paths.
   state = openTab(
@@ -120,10 +131,11 @@ test('preview tabs replace in place until pinned, following VS Code rules', () =
     { style: 'posix', place: 'server', path: '/work/a.md' },
     { line: 15, endLine: 25, at: 99 },
   );
-  assert.equal(state.tabs.length, 3);
-  assert.equal(state.tabs[2].source, true);
-  assert.equal(state.tabs[2].line, 15);
-  assert.equal(state.tabs[2].endLine, 25);
+  assert.equal(state.tabs.length, 4);
+  const remoteTab = state.tabs.find((tab) => tab.place === 'server');
+  assert.equal(remoteTab?.source, true);
+  assert.equal(remoteTab?.line, 15);
+  assert.equal(remoteTab?.endLine, 25);
 });
 
 test('closing, renaming and deleting update open tabs and active selection cleanly', () => {
@@ -136,7 +148,6 @@ test('closing, renaming and deleting update open tabs and active selection clean
     );
   }
   state = activateTab(state, 'local:/repo/src/b.ts');
-  // Closing the active tab selects its right neighbor.
   state = closeTab(state, 'local:/repo/src/b.ts');
   assert.equal(state.active, 'local:/repo/src/c.ts');
   assert.deepEqual(
@@ -144,13 +155,11 @@ test('closing, renaming and deleting update open tabs and active selection clean
     ['/repo/src/a.ts', '/repo/src/c.ts', '/repo/src/d.ts'],
   );
 
-  // Close to the right trims trailing tabs and pulls active back if needed.
   state = activateTab(state, 'local:/repo/src/d.ts');
   state = closeTabsToRight(state, 'local:/repo/src/c.ts');
   assert.equal(state.active, 'local:/repo/src/c.ts');
   assert.equal(state.tabs.length, 2);
 
-  // Renaming a parent directory updates every tab inside it.
   state = renameTabs(state, 'posix', 'local', '/repo/src', '/repo/lib');
   assert.deepEqual(
     state.tabs.map((tab) => tab.path),
@@ -158,14 +167,12 @@ test('closing, renaming and deleting update open tabs and active selection clean
   );
   assert.equal(state.active, 'local:/repo/lib/c.ts');
 
-  // Close others leaves only the chosen tab.
   state = closeOtherTabs(state, 'local:/repo/lib/a.ts');
   assert.deepEqual(
     state.tabs.map((tab) => tab.path),
     ['/repo/lib/a.ts'],
   );
 
-  // Deleting a folder closes tabs inside it while leaving tabs on other places untouched.
   state = openTab(
     state,
     { style: 'posix', place: 'server', path: '/repo/lib/a.ts' },
@@ -178,7 +185,7 @@ test('closing, renaming and deleting update open tabs and active selection clean
   );
 });
 
-test('breadcrumbs show project-relative paths inside the project and fold middle folders when narrow', () => {
+test('breadcrumbs show project-relative paths inside the project and fold middle or all folders by measured width', () => {
   const inside = fileBreadcrumbs(
     'windows',
     'D:\\work\\app\\packages\\ui\\src\\components\\Button.tsx',
@@ -204,13 +211,15 @@ test('breadcrumbs show project-relative paths inside the project and fold middle
     ['/', 'etc', 'nginx', 'nginx.conf'],
   );
 
+  const measure = (_step, isFile) => (isFile ? 90 : 55);
+
   // Plenty of width: nothing collapsed.
-  const wide = collapseBreadcrumbs(inside, 900, () => 60);
+  const wide = collapseBreadcrumbs(inside, 900, measure);
   assert.equal(wide.collapsed.length, 0);
   assert.equal(wide.head.length, 6);
 
-  // Tight width: keeps project root + "…" + trailing segments that fit.
-  const medium = collapseBreadcrumbs(inside, 230, () => 50);
+  // Medium width: keeps project root + "…" + trailing segments that fit.
+  const medium = collapseBreadcrumbs(inside, 250, measure);
   assert.deepEqual(
     medium.head.map((step) => step.label),
     ['app'],
@@ -224,8 +233,8 @@ test('breadcrumbs show project-relative paths inside the project and fold middle
     ['components', 'Button.tsx'],
   );
 
-  // Very narrow width: collapses all middle folders into "…", keeping root and filename.
-  const tight = collapseBreadcrumbs(inside, 120, () => 50);
+  // Narrow width where `[root] + … + [file]` still fits (>= 64px reserved for filename).
+  const tight = collapseBreadcrumbs(inside, 180, measure);
   assert.deepEqual(
     tight.head.map((step) => step.label),
     ['app'],
@@ -236,6 +245,18 @@ test('breadcrumbs show project-relative paths inside the project and fold middle
   );
   assert.deepEqual(
     tight.tail.map((step) => step.label),
+    ['Button.tsx'],
+  );
+
+  // Extreme narrow width: folds every parent folder into `…` so the filename still keeps >= 64px.
+  const extreme = collapseBreadcrumbs(inside, 130, measure);
+  assert.deepEqual(extreme.head, []);
+  assert.deepEqual(
+    extreme.collapsed.map((step) => step.label),
+    ['app', 'packages', 'ui', 'src', 'components'],
+  );
+  assert.deepEqual(
+    extreme.tail.map((step) => step.label),
     ['Button.tsx'],
   );
 });
