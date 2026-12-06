@@ -835,7 +835,6 @@ export class BgServiceManager {
       return stopPromise;
     };
 
-    const startToken = await this.#readProcessStart(pid);
     child.once('close', async (code, signal) => {
       // Ensure no detached grandchild lingers in the service's process group after the shell exits.
       await stopGroup(200);
@@ -847,6 +846,9 @@ export class BgServiceManager {
       onExit(1, false);
     });
 
+    // Only now its start time is read (by `ps` on macOS, which takes a while): a service that ends at once must not
+    // end unseen while this waits, so the listeners above come first.
+    const startToken = await this.#readProcessStart(pid);
     return {
       pid,
       startToken,

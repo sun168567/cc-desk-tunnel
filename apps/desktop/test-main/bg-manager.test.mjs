@@ -805,3 +805,33 @@ test(
     assert.ok(Buffer.byteLength(JSON.stringify(frame), 'utf8') < MAX_FRAME_BYTES);
   },
 );
+
+test(
+  'a service that ends while its start time is still being read is seen to end',
+  { skip: process.platform === 'win32', timeout: 30_000 },
+  async (t) => {
+    const root = realpathSync.native(await mkdtemp(join(tmpdir(), 'cc-bg-quick-')));
+    const manager = new BgServiceManager({
+      baseDir: root,
+      serviceUrl: 'wss://quick.example.test/ws',
+      skipLoginEnv: true,
+      // As slow as `ps` can be on macOS.
+      readProcessStart: async (pid) => {
+        await delay(800);
+        return `slow:${pid}`;
+      },
+    });
+    t.after(async () => {
+      await manager.close(300);
+      await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    });
+    const started = await manager.run({ name: 'quick', command: 'exit 3', cwd: root });
+    assert.equal(started.ok, true, started.message);
+    await waitUntil(
+      () => manager.getOffer().find((s) => s.name === 'quick')?.state === 'exited',
+      'quick exit',
+      5000,
+    );
+    assert.equal(manager.getOffer().find((s) => s.name === 'quick').exitCode, 3);
+  },
+);
