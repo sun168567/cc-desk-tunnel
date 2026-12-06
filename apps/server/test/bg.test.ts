@@ -3,6 +3,7 @@ import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { connect, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
@@ -640,11 +641,34 @@ test('bg wait resolves on state change, survives transient reconnects, and retur
   assert.equal(timedOut.code, 124);
   assert.match(timedOut.stderr, /Timed out after 1s waiting for "long-job"/);
 
-  // 2. Start `bg wait` in background, simulate abrupt carrier/control drop and reconnect, then report exitCode 0!
-  const waitPromise = runBgCli(fx.socketPath, sessionId, ['wait', 'long-job', '--timeout', '10']);
-  await delay(80);
+  // 2. Start `bg wait` in background, wait until the request actually reaches the server socket
+  // (avoids racing Node subprocess startup under heavy parallel test load), simulate abrupt drop
+  // and reconnect, then report exitCode 7.
+  const relayPath =
+    process.platform === 'win32'
+      ? `\\\\.\\pipe\\ccdt-bg-relay-${randomUUID()}`
+      : join(tmpdir(), `ccdt-bg-relay-${randomUUID().slice(0, 8)}.sock`);
+  let markWaitSent!: () => void;
+  const waitSent = new Promise<void>((resolveSent) => {
+    markWaitSent = resolveSent;
+  });
+  const relay = createServer((client) => {
+    const upstream = connect(fx.socketPath);
+    client.once('data', () => {
+      // Let upstream deliver the request line to `listenBgRequests` before dropping the device.
+      setTimeout(markWaitSent, 30);
+    });
+    client.pipe(upstream);
+    upstream.pipe(client);
+  });
+  relay.listen(relayPath);
+  await once(relay, 'listening');
+  t.after(() => relay.close());
+
+  const waitPromise = runBgCli(relayPath, sessionId, ['wait', 'long-job', '--timeout', '10']);
+  await waitSent;
   dev.socket.terminate();
-  await delay(80);
+  await delay(50);
 
   dev = await fx.connectPeer({ deviceName: 'WorkerBox', deviceId: devId });
   dev.socket.send(

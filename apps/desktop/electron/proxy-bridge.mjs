@@ -200,6 +200,17 @@ export async function openProxyBridge(
   let bgManager;
   let unsubBg;
   let lastBgOffer;
+  function resolveBgManager() {
+    if (!bgManager && binaries.bg) {
+      bgManager =
+        binaries.bg.manager ??
+        (typeof binaries.bg.getManager === 'function'
+          ? binaries.bg.getManager(address.href)
+          : undefined);
+      if (bgManager) unsubBg = bgManager.subscribe(() => offerBg());
+    }
+    return bgManager;
+  }
   function offerBg(force = false) {
     if (!bgManager || !carried || pair?.remote.readyState !== WebSocket.OPEN) return;
     const payload = JSON.stringify({
@@ -426,7 +437,8 @@ export async function openProxyBridge(
       if (message.type === 'connection.error')
         log(`The service refused or ended the connection: ${message.code}.`);
       if (message.type === 'bg.request') {
-        if (!bgManager) {
+        const manager = resolveBgManager();
+        if (!manager) {
           if (remote.readyState === WebSocket.OPEN) {
             remote.send(
               JSON.stringify({
@@ -441,7 +453,7 @@ export async function openProxyBridge(
           }
           return;
         }
-        void bgManager
+        void manager
           .handleRequest(message)
           .then((result) => {
             if (closed || remote.readyState !== WebSocket.OPEN) return;
@@ -508,14 +520,7 @@ export async function openProxyBridge(
               }
               if (mcpHub) unsubMcp = mcpHub.subscribe(() => scheduleMcpOffer());
             }
-            if (binaries.bg && !bgManager) {
-              bgManager =
-                binaries.bg.manager ??
-                (typeof binaries.bg.getManager === 'function'
-                  ? binaries.bg.getManager(address.href)
-                  : undefined);
-              if (bgManager) unsubBg = bgManager.subscribe(() => offerBg());
-            }
+            resolveBgManager();
             current.channels = openCarrier(
               message,
               (authority) => {

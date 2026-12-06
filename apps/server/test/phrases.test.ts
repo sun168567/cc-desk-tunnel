@@ -164,6 +164,8 @@ const said: [ReturnType<typeof phrase>, string][] = [
   ],
   [phrase('service:plugins.option.min', { title: '次数', min: 0 }), '“次数”不能小于 0。'],
   [phrase('service:plugins.option.max', { title: '次数', max: 1000 }), '“次数”不能大于 1,000。'],
+  [phrase('service:bg.notFound', { name: 'dev-web' }), '没有名为“dev-web”的后台服务。'],
+  [phrase('service:bg.stillRunning', { name: 'dev-web' }), '后台服务“dev-web”仍在运行，请先停止。'],
 ];
 
 test('in Chinese the service says what it said before it sent phrases', () => {
