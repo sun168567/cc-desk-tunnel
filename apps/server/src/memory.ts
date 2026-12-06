@@ -13,7 +13,8 @@ function read(path: string) {
 }
 
 // The memory each cgroup v2 group the service runs in still allows, from its own up to the root: a container's
-// or a service unit's limit. Page cache it could drop counts as free, as MemAvailable counts it.
+// or a service unit's limit. Page cache it could drop counts as free, as MemAvailable counts it; `swap` is the swap
+// the group may still use (unlimited where it sets none).
 function groupsLeft(root: string) {
   const own = read(`${root}/proc/self/cgroup`)
     ?.split('\n')
@@ -21,14 +22,20 @@ function groupsLeft(root: string) {
     ?.slice(3)
     .trim();
   if (own === undefined) return [];
-  const left: { max: number; left: number }[] = [];
+  const left: { max: number; left: number; swap: number }[] = [];
   for (let path = own; ; path = path.slice(0, path.lastIndexOf('/'))) {
     const dir = `${root}/sys/fs/cgroup${path === '/' ? '' : path}`;
     const max = Number(read(`${dir}/memory.max`));
     const current = Number(read(`${dir}/memory.current`));
     if (Number.isFinite(max) && Number.isFinite(current)) {
       const cache = Number(read(`${dir}/memory.stat`)?.match(/^inactive_file (\d+)$/m)?.[1] ?? 0);
-      left.push({ max, left: max - current + cache });
+      const swap =
+        Number(read(`${dir}/memory.swap.max`)) - Number(read(`${dir}/memory.swap.current`));
+      left.push({
+        max,
+        left: max - current + cache,
+        swap: Number.isFinite(swap) ? swap : Infinity,
+      });
     }
     if (path === '/' || !path) return left;
   }
@@ -39,11 +46,20 @@ export function memoryTotal(root = '') {
   return Math.min(totalmem(), ...groupsLeft(root).map((group) => group.max));
 }
 
-/** The memory a new process can still take without pushing others out; undefined where the system does not say (outside Linux). */
+/**
+ * The memory a new process can still take: what is available, and the free swap the idle pages of other processes
+ * can go to, as they do on a small server with swap; undefined where the system does not say (outside Linux).
+ */
 export function memoryFree(root = '') {
-  const available = read(`${root}/proc/meminfo`)?.match(/^MemAvailable:\s+(\d+) kB$/m)?.[1];
+  const meminfo = read(`${root}/proc/meminfo`);
+  const kB = (field: string) => meminfo?.match(new RegExp(`^${field}:\\s+(\\d+) kB$`, 'm'))?.[1];
+  const available = kB('MemAvailable');
   if (available === undefined) return undefined;
-  return Math.min(Number(available) * 1024, ...groupsLeft(root).map((group) => group.left));
+  const swap = Number(kB('SwapFree') ?? 0) * 1024;
+  return Math.min(
+    Number(available) * 1024 + swap,
+    ...groupsLeft(root).map((group) => group.left + Math.min(swap, Math.max(0, group.swap))),
+  );
 }
 
 /** Has the kernel end this process before others when memory runs out, so the service and the rest stay up. */

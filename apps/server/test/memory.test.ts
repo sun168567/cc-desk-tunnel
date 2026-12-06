@@ -16,8 +16,8 @@ function machine(files: Record<string, string>) {
   return root;
 }
 
-test('free memory is what the machine has available, or less where a cgroup up the line allows less', () => {
-  const meminfo = `MemTotal:       16000000 kB\nMemAvailable:    ${2048 * 1024} kB\n`;
+test('free memory is what the machine has available with its free swap, or less where a cgroup up the line allows less', () => {
+  const meminfo = `MemTotal:       16000000 kB\nMemAvailable:    ${2048 * 1024} kB\nSwapFree:        ${512 * 1024} kB\n`;
   const bare = machine({ 'proc/meminfo': meminfo });
   const limited = machine({
     'proc/meminfo': meminfo,
@@ -28,6 +28,9 @@ test('free memory is what the machine has available, or less where a cgroup up t
     'sys/fs/cgroup/system.slice/memory.max': `${1024 * MB}\n`,
     'sys/fs/cgroup/system.slice/memory.current': `${900 * MB}\n`,
     'sys/fs/cgroup/system.slice/memory.stat': `anon 1\ninactive_file ${100 * MB}\nactive_file 5\n`,
+    // It may still swap 64 MB.
+    'sys/fs/cgroup/system.slice/memory.swap.max': `${96 * MB}\n`,
+    'sys/fs/cgroup/system.slice/memory.swap.current': `${32 * MB}\n`,
   });
   const container = machine({
     'proc/meminfo': meminfo,
@@ -36,9 +39,9 @@ test('free memory is what the machine has available, or less where a cgroup up t
     'sys/fs/cgroup/memory.current': `${1024 * MB}\n`,
   });
   try {
-    assert.equal(memoryFree(bare), 2048 * MB);
-    assert.equal(memoryFree(limited), 224 * MB);
-    assert.equal(memoryFree(container), 2048 * MB);
+    assert.equal(memoryFree(bare), 2560 * MB);
+    assert.equal(memoryFree(limited), 288 * MB);
+    assert.equal(memoryFree(container), 2560 * MB);
     assert.equal(memoryTotal(bare), totalmem());
     assert.equal(memoryTotal(limited), Math.min(totalmem(), 1024 * MB));
     assert.equal(memoryTotal(container), Math.min(totalmem(), 4096 * MB));
