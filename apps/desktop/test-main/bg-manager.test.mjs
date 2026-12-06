@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { access, mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -47,13 +48,19 @@ async function waitUntil(predicate, label, timeoutMs = 10_000) {
   assert.fail(`Timed out waiting for ${label}`);
 }
 
+// A command line running a script of the test's with this Node: the script goes in a file of its own.
+const scripts = mkdtempSync(join(tmpdir(), 'cc-bg-scripts-'));
+process.on('exit', () => rmSync(scripts, { recursive: true, force: true }));
+let scriptCount = 0;
 function nodeInlineCommand(jsSource) {
-  const b64 = Buffer.from(jsSource, 'utf8').toString('base64');
-  const exe = process.execPath;
+  const file = join(scripts, `script-${scriptCount++}.cjs`);
+  writeFileSync(file, jsSource);
   if (process.platform === 'win32') {
-    return `& '${exe.replaceAll("'", "''")}' -e "eval(Buffer.from('${b64}','base64').toString('utf8'))"`;
+    const quote = (value) => `'${value.replaceAll("'", "''")}'`;
+    return `& ${quote(process.execPath)} ${quote(file)}`;
   }
-  return `'${exe.replaceAll("'", "'\\''")}' -e 'eval(Buffer.from("${b64}","base64").toString("utf8"))'`;
+  const quote = (value) => `'${value.replaceAll("'", "'\\''")}'`;
+  return `${quote(process.execPath)} ${quote(file)}`;
 }
 
 test('sanitizeServiceEnvironment strips client credentials and internal variables while keeping user and service vars', () => {
