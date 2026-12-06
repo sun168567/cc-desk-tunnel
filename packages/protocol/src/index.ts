@@ -8,6 +8,7 @@ export * from './web.ts';
 export * from './web-certificate.ts';
 export * from './plugins.ts';
 export * from './tasks.ts';
+export * from './pictures.ts';
 export * from './hosts.ts';
 
 export const PROTOCOL_VERSION = 33;

@@ -571,7 +571,11 @@ export type Resources = {
       mcpIgnored: 'ccdt acp 暂不连接客户端传来的 MCP 服务（{{names, series}}）。';
       noOption: '没有这个选项：{{id}}';
       noValue: '{{option}}没有这个值：{{value}}';
-      noText: '提示里没有文字。';
+      noText: '提示里没有内容。';
+      badImageType: '不支持的图片格式：{{type}}，只支持 PNG、JPEG、GIF 和 WebP。';
+      emptyImage: '图片内容为空。';
+      badImage: '图片数据无效。';
+      imageTooLarge: '图片不能超过 20 MB。';
       unsupported: '不支持 {{method}}';
       notJson: '不是 JSON。';
       inputEnded: '输入已结束。';
@@ -1998,6 +2002,7 @@ export type Resources = {
             '会话建在编辑器打开的文件夹对应的项目里，这里同样看得到。',
             '审批变成编辑器里的权限请求；模型、推理强度和审批模式在编辑器里直接选。',
             'Claude 的任务清单作为 ACP 的计划（plan）交给编辑器，编辑器支持就会显示。',
+            '编辑器里发的图片保存在这台电脑上，由 Claude 经执行通道读取，与图形客户端粘贴截图相同；工具返回的图片也会交给编辑器。',
             'ACP 没有“提问”：Claude 的问题作为回复显示，下一条消息就是回答。',
             '不能往进行中的一轮追加内容，要纠偏就取消后重发。',
           ];
@@ -4878,6 +4883,10 @@ export type Messages = {
   'cli:acp.noOption': { id: Value };
   'cli:acp.noValue': { option: Value; value: Value };
   'cli:acp.noText': Record<string, never>;
+  'cli:acp.badImageType': { type: Value };
+  'cli:acp.emptyImage': Record<string, never>;
+  'cli:acp.badImage': Record<string, never>;
+  'cli:acp.imageTooLarge': Record<string, never>;
   'cli:acp.unsupported': { method: Value };
   'cli:acp.notJson': Record<string, never>;
   'cli:acp.inputEnded': Record<string, never>;
@@ -5805,6 +5814,7 @@ export type Messages = {
   'help:articles.acp.blocks.list1.2': Record<string, never>;
   'help:articles.acp.blocks.list1.3': Record<string, never>;
   'help:articles.acp.blocks.list1.4': Record<string, never>;
+  'help:articles.acp.blocks.list1.5': Record<string, never>;
   'help:articles.acp.blocks.note1.title': Record<string, never>;
   'help:articles.acp.blocks.note1.text': Record<string, never>;
   'help:articles.quota.title': Record<string, never>;

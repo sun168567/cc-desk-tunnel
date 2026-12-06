@@ -384,7 +384,11 @@
     "mcpIgnored": "ccdt acp doesn’t connect MCP servers passed by the client yet ({{names, series}}).",
     "noOption": "No such option: {{id}}",
     "noValue": "{{option}} has no value {{value}}",
-    "noText": "The prompt has no text.",
+    "noText": "The prompt has no content.",
+    "badImageType": "Unsupported image type: {{type}}. Only PNG, JPEG, GIF and WebP are supported.",
+    "emptyImage": "The image is empty.",
+    "badImage": "Invalid image data.",
+    "imageTooLarge": "Only images up to 20 MB are supported.",
     "unsupported": "{{method}} isn’t supported",
     "notJson": "Not JSON.",
     "inputEnded": "Input ended."

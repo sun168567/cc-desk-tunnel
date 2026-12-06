@@ -2,14 +2,26 @@ import './zh.mjs';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import { mkdtempSync, rmSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { createInterface } from 'node:readline';
 import { PassThrough } from 'node:stream';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { pathToFileURL } from 'node:url';
+import { pieces } from '../../desktop/src/attachments.ts';
 import { createProxyServer } from '../../server/src/server.ts';
-import { promptText, serveAcp } from '../src/acp.mjs';
+import { IMAGE_LIMIT, promptText, serveAcp } from '../src/acp.mjs';
 import { EXIT, Follow, findSession, follow } from '../src/agent.mjs';
 import { Service } from '../src/connection.mjs';
 import { printing } from '../src/main.mjs';
@@ -36,6 +48,7 @@ const here = process.platform === 'win32' ? 'D:\\工作\\agent' : '/work/agent';
 
 async function fixture(t, stepMs = 2) {
   const directory = mkdtempSync(join(tmpdir(), 'ccdt-agent-test-'));
+  const pastedDir = join(directory, 'pasted');
   const server = createProxyServer({ token, dataDir: directory, stepMs });
   const url = (await server.listen(0)).replace('http', 'ws') + '/ws';
   const deviceId = randomUUID();
@@ -61,6 +74,7 @@ async function fixture(t, stepMs = 2) {
     const err = [];
     const context = {
       here,
+      pastedDir,
       out: (text) => out.push(text),
       err: (text) => err.push(text),
       newest: (sessions) => sessions.toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
@@ -78,7 +92,7 @@ async function fixture(t, stepMs = 2) {
     await service.request({ type: 'message.send', sessionId, text, scenario });
     return service;
   }
-  return { connect, run, send, server };
+  return { connect, pastedDir, run, send, server };
 }
 
 // The token is read from the system's store while the connection is made: given as a promise, it signs in once it
@@ -452,6 +466,7 @@ test('ccdt acp: a session of this directory, its reply streamed, and a tool put 
   const init = await client.request('initialize', { protocolVersion: 1, clientCapabilities: {} });
   assert.equal(init.result.protocolVersion, 1);
   assert.equal(init.result.agentCapabilities.loadSession, true);
+  assert.equal(init.result.agentCapabilities.promptCapabilities.image, true);
   const created = await client.request('session/new', { cwd: here, mcpServers: [] });
   const sessionId = created.result.sessionId;
   assert.equal(created.result.modes.currentModeId, 'auto');
@@ -675,16 +690,207 @@ test('ccdt acp: the models Claude Code offers are chosen in the client, with how
   await client.served;
 });
 
-test('a prompt is the text of its blocks: files referred to by address, embedded ones with their text', () => {
+test('a prompt is the text of its blocks: files referred to by address, embedded ones with their text, pictures as quoted paths', () => {
+  const sample = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const saved = [];
+  const saveImage = (bytes, extension) => {
+    saved.push({ bytes: Buffer.from(bytes), extension });
+    return `/tmp/pasted/img-${saved.length}.${extension}`;
+  };
+  const localFile = process.platform === 'win32' ? 'C:\\tmp\\shot.png' : '/tmp/shot.png';
   assert.equal(
-    promptText([
-      { type: 'text', text: '看看' },
-      { type: 'resource_link', uri: 'file:///a.ts', name: 'a.ts' },
-      { type: 'resource', resource: { uri: 'file:///b.ts', text: 'x = 1' } },
-      { type: 'image', data: '', mimeType: 'image/png' },
-    ]),
-    '看看\n@file:///a.ts\n@file:///b.ts\n```\nx = 1\n```',
+    promptText(
+      [
+        { type: 'text', text: '看看' },
+        { type: 'resource_link', uri: 'file:///a.ts', name: 'a.ts' },
+        { type: 'resource', resource: { uri: 'file:///b.ts', text: 'x = 1' } },
+        { type: 'image', data: sample.toString('base64'), mimeType: 'image/png' },
+        {
+          type: 'image',
+          data: '',
+          mimeType: 'image/png',
+          uri: pathToFileURL(localFile).href,
+        },
+        {
+          type: 'resource',
+          resource: {
+            uri: 'file:///c.jpg',
+            mimeType: 'image/jpeg; charset=binary',
+            blob: sample.toString('base64'),
+          },
+        },
+        { type: 'audio', data: 'AAAA', mimeType: 'audio/wav' },
+      ],
+      { saveImage },
+    ),
+    `看看\n@file:///a.ts\n@file:///b.ts\n\`\`\`\nx = 1\n\`\`\`\n"/tmp/pasted/img-1.png"\n"${localFile}"\n"/tmp/pasted/img-2.jpg"`,
   );
+  assert.deepEqual(saved, [
+    { bytes: sample, extension: 'png' },
+    { bytes: sample, extension: 'jpg' },
+  ]);
+
+  // Every image block is validated before any file is written.
+  let writes = 0;
+  assert.throws(
+    () =>
+      promptText(
+        [
+          { type: 'image', data: sample.toString('base64'), mimeType: 'image/png' },
+          { type: 'image', data: sample.toString('base64'), mimeType: 'image/svg+xml' },
+        ],
+        {
+          saveImage: () => {
+            writes++;
+            return '/tmp/never.png';
+          },
+        },
+      ),
+    (error) => error.code === -32602 && /不支持的图片格式/.test(error.message),
+  );
+  assert.equal(writes, 0);
+  // Claude Code's Read does not take a BMP for a picture.
+  assert.throws(
+    () =>
+      promptText([{ type: 'image', data: sample.toString('base64'), mimeType: 'image/bmp' }], {
+        saveImage,
+      }),
+    (error) => error.code === -32602 && /不支持的图片格式/.test(error.message),
+  );
+  assert.throws(
+    () => promptText([{ type: 'image', data: '', mimeType: 'image/png' }], { saveImage }),
+    (error) => error.code === -32602 && /图片内容为空/.test(error.message),
+  );
+  assert.throws(
+    () => promptText([{ type: 'image', data: 'not!base64', mimeType: 'image/png' }], { saveImage }),
+    (error) => error.code === -32602 && /图片数据无效/.test(error.message),
+  );
+  assert.throws(
+    () =>
+      promptText(
+        [
+          {
+            type: 'image',
+            data: 'A'.repeat(Math.ceil(IMAGE_LIMIT / 3) * 4 + 4),
+            mimeType: 'image/png',
+          },
+        ],
+        { saveImage },
+      ),
+    (error) => error.code === -32602 && /20 MB/.test(error.message),
+  );
+});
+
+test('ccdt acp: image prompts are saved locally as quoted paths, expired files are cleared, and image tool results pass back as ACP images', async (t) => {
+  const f = await fixture(t);
+  const client = acpClient(f, () => ({ outcome: 'cancelled' }));
+  await client.request('initialize', { protocolVersion: 1, clientCapabilities: {} });
+  const created = await client.request('session/new', { cwd: here, mcpServers: [] });
+  const sessionId = created.result.sessionId;
+  const pngBase64 =
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  const png = Buffer.from(pngBase64, 'base64');
+
+  // An invalid image prompt fails with -32602 and creates no file.
+  const bad = await client.request('session/prompt', {
+    sessionId,
+    prompt: [{ type: 'image', data: 'bad!data', mimeType: 'image/png' }],
+  });
+  assert.equal(bad.error.code, -32602);
+  assert.equal(existsSync(f.pastedDir), false);
+
+  // Seed a stale (>7d) and a fresh file in pastedDir before the first valid image prompt.
+  mkdirSync(f.pastedDir, { recursive: true });
+  const stale = join(f.pastedDir, 'stale.png');
+  const fresh = join(f.pastedDir, 'fresh.png');
+  writeFileSync(stale, png);
+  writeFileSync(fresh, png);
+  const eightDaysAgo = new Date(Date.now() - 8 * 24 * 3600 * 1000);
+  utimesSync(stale, eightDaysAgo, eightDaysAgo);
+
+  // Image-only prompt (no text block) succeeds, saves the bytes privately, clears stale files, and formats as a
+  // quoted path that the desktop client renders as a picture chip.
+  const replied = await client.request('session/prompt', {
+    sessionId,
+    prompt: [{ type: 'image', data: pngBase64, mimeType: 'image/png' }],
+  });
+  assert.equal(replied.result.stopReason, 'end_turn');
+  assert.equal(existsSync(stale), false);
+  assert.equal(existsSync(fresh), true);
+  const savedName = readdirSync(f.pastedDir).find((name) => name !== 'fresh.png');
+  assert.ok(savedName && /\.png$/.test(savedName));
+  const savedPath = join(f.pastedDir, savedName);
+  assert.deepEqual(readFileSync(savedPath), png);
+  if (process.platform !== 'win32') assert.equal(statSync(savedPath).mode & 0o777, 0o600);
+  const sentUser = f.server.store
+    .get(sessionId)
+    .events.filter((event) => event.payload.type === 'message.user')
+    .at(-1).payload.text;
+  assert.equal(sentUser, `"${savedPath}"`);
+  assert.deepEqual(pieces(sentUser, process.platform === 'win32'), [{ path: savedPath }]);
+
+  // Tool results with Claude/MCP image blocks become ACP image content instead of truncated JSON text.
+  const output = JSON.stringify([
+    { type: 'text', text: '截图' },
+    { type: 'image', source: { type: 'base64', media_type: 'image/png', data: pngBase64 } },
+  ]);
+  f.server.store.append(sessionId, randomUUID(), {
+    type: 'tool.requested',
+    toolId: 'img-read',
+    name: 'Read',
+    input: JSON.stringify({ file_path: '/tmp/shot.png' }),
+    target: 'Linux',
+  });
+  f.server.store.append(sessionId, randomUUID(), {
+    type: 'tool.result',
+    toolId: 'img-read',
+    status: 'completed',
+    output,
+    exitCode: null,
+  });
+  client.made[0].emit('message', {
+    type: 'session.event',
+    event: {
+      sessionId,
+      sequence: 3000,
+      payload: {
+        type: 'tool.result',
+        toolId: 'img-read',
+        status: 'completed',
+        output,
+        exitCode: null,
+      },
+    },
+  });
+  const imageUpdate = () =>
+    client
+      .updates(sessionId)
+      .find(
+        (update) => update.sessionUpdate === 'tool_call_update' && update.toolCallId === 'img-read',
+      );
+  while (!imageUpdate()) await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.deepEqual(imageUpdate().content, [
+    { type: 'content', content: { type: 'text', text: '截图' } },
+    { type: 'content', content: { type: 'image', mimeType: 'image/png', data: pngBase64 } },
+  ]);
+
+  // Replaying the session via session/load delivers the same structured image block too.
+  const loader = acpClient(f, () => ({ outcome: 'cancelled' }));
+  await loader.request('initialize', { protocolVersion: 1, clientCapabilities: {} });
+  await loader.request('session/load', { sessionId, cwd: here, mcpServers: [] });
+  const replayedImage = loader
+    .updates(sessionId)
+    .find(
+      (update) => update.sessionUpdate === 'tool_call_update' && update.toolCallId === 'img-read',
+    );
+  assert.deepEqual(replayedImage?.content, [
+    { type: 'content', content: { type: 'text', text: '截图' } },
+    { type: 'content', content: { type: 'image', mimeType: 'image/png', data: pngBase64 } },
+  ]);
+
+  client.end();
+  loader.end();
+  await Promise.all([client.served, loader.served]);
 });
 
 test('with -p, -r takes the session it continues, as claude -p’s does; alone it still opens the list', () => {

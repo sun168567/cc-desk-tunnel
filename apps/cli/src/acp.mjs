@@ -1,7 +1,9 @@
-import { basename } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { lstatSync, mkdirSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import { createInterface } from 'node:readline';
-import { TaskList, terminalStatuses } from '@cc-desk-tunnel/protocol';
+import { fileURLToPath } from 'node:url';
+import { TaskList, terminalStatuses, toolPictures } from '@cc-desk-tunnel/protocol';
 import { Follow, catchUp, findSession } from './agent.mjs';
 import { t } from './i18n.mjs';
 
@@ -135,19 +137,148 @@ function toolCall(name, input) {
 }
 const text = (words) => ({ type: 'text', text: words });
 
+// Pictures sent in an ACP prompt have no file on this computer yet: like the desktop client's clipboard paste, they
+// are written into ccdt's own `pasted` folder and quoted in the message so Claude reads them through the execution
+// channel (and the desktop client shows them as pictures too); a week later they are removed on the next save. The
+// types are those Claude Code's Read takes as pictures; the desktop client saves its pastes the same way (image:save in
+// apps/desktop/electron/main.cjs).
+const IMAGE_TYPES = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/gif': 'gif',
+  'image/webp': 'webp',
+};
+export const IMAGE_LIMIT = 20 << 20;
+const IMAGE_MAX_BASE64 = Math.ceil(IMAGE_LIMIT / 3) * 4;
+const PASTED_TTL_MS = 7 * 24 * 3600 * 1000;
+
+const mimeOf = (value) =>
+  String(value ?? '')
+    .split(';')[0]
+    .trim()
+    .toLowerCase();
+
+function decodeImage(data, mimeType) {
+  const type = mimeOf(mimeType);
+  const extension = IMAGE_TYPES[type];
+  if (!extension)
+    throw Object.assign(new Error(t('cli:acp.badImageType', { type: type || '?' })), {
+      code: -32602,
+    });
+  const encoded = typeof data === 'string' ? data.replace(/\s+/g, '') : '';
+  if (!encoded) throw Object.assign(new Error(t('cli:acp.emptyImage')), { code: -32602 });
+  if (encoded.length > IMAGE_MAX_BASE64)
+    throw Object.assign(new Error(t('cli:acp.imageTooLarge')), { code: -32602 });
+  // Node decodes whatever it can of any text; what decodes and encodes back the same is base64.
+  const bytes = Buffer.from(encoded, 'base64');
+  if (bytes.toString('base64').replace(/=+$/, '') !== encoded.replace(/=+$/, ''))
+    throw Object.assign(new Error(t('cli:acp.badImage')), { code: -32602 });
+  if (bytes.length > IMAGE_LIMIT)
+    throw Object.assign(new Error(t('cli:acp.imageTooLarge')), { code: -32602 });
+  return { bytes, extension };
+}
+
+function localImageUri(uri) {
+  if (typeof uri !== 'string' || !/^file:/i.test(uri)) return null;
+  try {
+    const file = fileURLToPath(uri);
+    if (!file || /["\r\n\0]/.test(file)) return null;
+    return file;
+  } catch {
+    return null;
+  }
+}
+
+export function writePastedImage(directory, bytes, extension) {
+  mkdirSync(directory, { recursive: true, mode: 0o700 });
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
+  const target = join(directory, `${stamp}-${randomUUID().slice(0, 6)}.${extension}`);
+  writeFileSync(target, bytes, { mode: 0o600, flag: 'wx' });
+  return target;
+}
+
+export function clearPastedImages(directory, now = Date.now()) {
+  const cutoff = now - PASTED_TTL_MS;
+  let names;
+  try {
+    names = readdirSync(directory);
+  } catch {
+    return;
+  }
+  for (const name of names) {
+    const file = join(directory, name);
+    try {
+      const info = lstatSync(file);
+      if (info.isFile() && info.mtimeMs < cutoff) unlinkSync(file);
+    } catch {
+      // Another ccdt process may have removed it meanwhile.
+    }
+  }
+}
+
+// Tool output that holds pictures (Read on an image, a screenshot from MCP) becomes ACP image blocks instead of
+// raw JSON text.
+function toolResultContent(output) {
+  if (!output) return undefined;
+  const pictures = toolPictures(output);
+  if (!pictures) return [{ type: 'content', content: text(output.slice(0, 20000)) }];
+  return [
+    ...(pictures.text ? [{ type: 'content', content: text(pictures.text.slice(0, 20000)) }] : []),
+    ...pictures.pictures.map((picture) => ({
+      type: 'content',
+      content: { type: 'image', mimeType: picture.type, data: picture.data },
+    })),
+  ];
+}
+
 // What a prompt's content blocks say, as one message: text as it is, a file referred to by its address, an embedded
-// one with its text.
-export function promptText(blocks = []) {
-  return blocks
-    .map((block) =>
-      block.type === 'text'
-        ? block.text
-        : block.type === 'resource_link'
-          ? `@${block.uri}`
-          : block.type === 'resource' && typeof block.resource?.text === 'string'
-            ? `@${block.resource.uri}\n\`\`\`\n${block.resource.text}\n\`\`\``
-            : '',
-    )
+// one with its text, and a picture as its quoted path on this computer (written when given as base64 data). Every
+// image block is validated before any file is written so a rejected prompt leaves nothing on disk.
+export function promptText(blocks = [], { saveImage } = {}) {
+  const list = Array.isArray(blocks) ? blocks : [];
+  const parts = [];
+  for (const block of list) {
+    if (!block || typeof block !== 'object') continue;
+    if (block.type === 'text') {
+      if (typeof block.text === 'string' && block.text)
+        parts.push({ kind: 'text', value: block.text });
+    } else if (block.type === 'resource_link') {
+      if (typeof block.uri === 'string' && block.uri)
+        parts.push({ kind: 'text', value: `@${block.uri}` });
+    } else if (block.type === 'resource' && typeof block.resource?.text === 'string') {
+      parts.push({
+        kind: 'text',
+        value: `@${block.resource.uri}\n\`\`\`\n${block.resource.text}\n\`\`\``,
+      });
+    } else if (block.type === 'image') {
+      if (typeof block.data === 'string' && block.data.trim())
+        parts.push({ kind: 'image', ...decodeImage(block.data, block.mimeType) });
+      else {
+        const local = localImageUri(block.uri);
+        if (local) parts.push({ kind: 'text', value: `"${local}"` });
+        else decodeImage(block.data, block.mimeType);
+      }
+    } else if (
+      block.type === 'resource' &&
+      typeof block.resource?.blob === 'string' &&
+      mimeOf(block.resource.mimeType).startsWith('image/')
+    ) {
+      if (block.resource.blob.trim())
+        parts.push({ kind: 'image', ...decodeImage(block.resource.blob, block.resource.mimeType) });
+      else {
+        const local = localImageUri(block.resource.uri);
+        if (local) parts.push({ kind: 'text', value: `"${local}"` });
+        else decodeImage(block.resource.blob, block.resource.mimeType);
+      }
+    }
+  }
+  return parts
+    .map((part) => {
+      if (part.kind === 'text') return part.value;
+      if (typeof saveImage !== 'function')
+        throw Object.assign(new Error(t('cli:acp.badImage')), { code: -32603 });
+      return `"${saveImage(part.bytes, part.extension)}"`;
+    })
     .filter(Boolean)
     .join('\n')
     .trim();
@@ -162,6 +293,8 @@ export async function serveAcp(context, { input = process.stdin, output = proces
   // The account's models as Claude Code last gave them in any session served, for the sessions made after.
   let models = [];
   let nextId = 1;
+  const { pastedDir } = context;
+  let cleanedPasted = false;
   const write = (message) => output.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
   const notify = (sessionId, update) =>
     write({ method: 'session/update', params: { sessionId, update } });
@@ -296,16 +429,16 @@ export async function serveAcp(context, { input = process.stdin, output = proces
         });
         break;
       }
-      case 'tool.result':
+      case 'tool.result': {
+        const content = toolResultContent(payload.output);
         notify(id, {
           sessionUpdate: 'tool_call_update',
           toolCallId: payload.toolId,
           status: payload.status === 'completed' ? 'completed' : 'failed',
-          ...(payload.output
-            ? { content: [{ type: 'content', content: text(payload.output.slice(0, 20000)) }] }
-            : {}),
+          ...(content ? { content } : {}),
         });
         break;
+      }
       case 'approval.requested':
         if (live) void permission(served, payload.approvalId);
         break;
@@ -449,7 +582,7 @@ export async function serveAcp(context, { input = process.stdin, output = proces
       protocolVersion: ACP_VERSION,
       agentCapabilities: {
         loadSession: true,
-        promptCapabilities: { image: false, audio: false, embeddedContext: true },
+        promptCapabilities: { image: true, audio: false, embeddedContext: true },
         mcpCapabilities: { http: false, sse: false },
         sessionCapabilities: { close: {} },
       },
@@ -531,7 +664,27 @@ export async function serveAcp(context, { input = process.stdin, output = proces
     },
     async 'session/prompt'({ sessionId, prompt }) {
       const entry = served(sessionId);
-      const words = promptText(prompt);
+      const written = [];
+      let words;
+      try {
+        words = promptText(prompt, {
+          saveImage: (bytes, extension) => {
+            if (!cleanedPasted) {
+              cleanedPasted = true;
+              clearPastedImages(pastedDir);
+            }
+            const file = writePastedImage(pastedDir, bytes, extension);
+            written.push(file);
+            return file;
+          },
+        });
+      } catch (error) {
+        for (const file of written)
+          try {
+            unlinkSync(file);
+          } catch {}
+        throw error;
+      }
       if (!words) throw Object.assign(new Error(t('cli:acp.noText')), { code: -32602 });
       let made = await connected();
       // A terminal of ccdt the session is open in gets the prompt as if typed there; its turn is followed from what the
