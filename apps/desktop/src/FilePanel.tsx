@@ -1,44 +1,52 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { DragEvent, MouseEvent as ReactMouseEvent, ReactNode } from 'react';
-import { Tree } from 'react-arborist';
-import type { NodeRendererProps } from 'react-arborist';
 import {
-  ArrowLeft,
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import type {
+  DragEvent,
+  KeyboardEvent as ReactKeyboardEvent,
+  MouseEvent as ReactMouseEvent,
+  ReactNode,
+} from 'react';
+import { Tree } from 'react-arborist';
+import type { NodeRendererProps, TreeApi } from 'react-arborist';
+import {
+  AlertCircle,
   ArrowUp,
   Brain,
-  FolderCode,
   ChevronDown,
   ChevronRight,
   ClipboardPaste,
   Copy,
   Download,
   Expand,
-  File,
-  FileCode,
-  FileImage,
-  FileText,
-  Folder,
+  Files,
+  FolderCode,
   FolderOpen,
   FolderPlus,
   FolderSearch,
-  Laptop,
+  LoaderCircle,
   Maximize2,
   Minimize2,
-  Monitor,
   Pencil,
   RefreshCw,
-  Server,
+  Search,
+  ServerOff,
   ShieldAlert,
   SquareArrowOutUpRight,
   Trash2,
   Upload,
   X,
-  ServerOff,
 } from 'lucide-react';
-import { useT } from './i18n.ts';
-import RichText from './RichText.tsx';
 import './file-panel.css';
 import { copyText } from './copy.tsx';
+import FileHeader from './FileHeader.tsx';
+import { iconOf, placeIcon } from './fileIcons.tsx';
 import {
   baseName,
   crumbs,
@@ -47,19 +55,23 @@ import {
   isDirectory,
   joinPath,
   parentOf,
-  previewOf,
   within,
 } from './files.ts';
-import type { FileEntry, FilePlace, FilesInfo, Preview } from './files.ts';
+import type { FileEntry, FilePlace, FilesInfo } from './files.ts';
+import FileTabs from './FileTabs.tsx';
+import { tabKey } from './fileViewer.ts';
+import FileViewerBody from './FileViewerBody.tsx';
+import HelpLink from './HelpLink.tsx';
+import { useT } from './i18n.ts';
+import { followLink } from './linkActions.ts';
+import { isMac } from './platform.ts';
 import { IconButton, Menu, Modal } from './ui.tsx';
 import type { MenuItem, MenuPosition } from './ui.tsx';
-import HelpLink from './HelpLink.tsx';
+import { useFileTabs } from './useFileTabs.ts';
 
 // The file panel: the files of this computer, of the service and of the user's other connected computers, in a
-// tree with a preview beside it, and what is copied between them. It is as wide as the user makes it; wide
-// enough, the tree and the preview sit side by side, and as a page of its own the folder's list goes between
-// them. Everything is done by the desktop's main process (window.desktop.files, see electron/files.mjs): this
-// computer's files directly, the others over SFTP.
+// tree with a tabbed viewer beside it, and what is copied between them. Everything is done by the desktop's main
+// process (window.desktop.files, see electron/files.mjs): this computer's files directly, the others over SFTP.
 
 type Node = { id: string; name: string; entry: FileEntry; children?: Node[] };
 type Folder = { entries?: FileEntry[]; error?: string };
@@ -83,10 +95,8 @@ type Ask =
 export type PanelLayout = 'narrow' | 'wide' | 'page';
 
 const api = () => window.desktop!.files;
-// How long a finished copy stays in the list under the panel.
 const KEEP_DONE_MS = 6000;
-// How many lines of a text file are drawn; the rest is said, not shown.
-const SHOWN_LINES = 5000;
+const WRAP_STORAGE_KEY = 'files:wordWrap';
 
 const sorted = (entries: FileEntry[]) =>
   [...entries].sort(
@@ -94,22 +104,117 @@ const sorted = (entries: FileEntry[]) =>
       Number(isDirectory(b)) - Number(isDirectory(a)) ||
       a.name.localeCompare(b.name, 'zh-CN', { numeric: true, sensitivity: 'base' }),
   );
-function iconOf(name: string, directory = false, open = false) {
-  if (directory) return open ? <FolderOpen /> : <Folder />;
-  if (/\.(png|jpe?g|gif|webp|bmp|ico|svg|avif)$/i.test(name))
-    return <FileImage className="file-icon image" />;
-  if (/\.(md|markdown|txt|log|rst)$/i.test(name) || !name.includes('.'))
-    return <FileText className="file-icon text" />;
-  if (
-    /\.(tsx?|jsx?|c?js|mjs|json|css|s?html?|ya?ml|toml|py|go|rs|java|kt|cs|cpp|c|h|sh|ps1|sql|vue|rb|php)$/i.test(
-      name,
-    )
-  )
-    return <FileCode className="file-icon code" />;
-  return <File className="file-icon" />;
+
+const foldPath = (style: FilePlace['style'], path: string) =>
+  style === 'windows' ? path.toLowerCase() : path;
+
+const samePath = (style: FilePlace['style'], left: string | null, right: string | null) =>
+  left !== null && right !== null && foldPath(style, left) === foldPath(style, right);
+
+type TreeRowContextValue = {
+  style: FilePlace['style'];
+  placeKind: FilePlace['kind'];
+  selected: string | null;
+  viewerVisible: boolean;
+  changed: Map<string, string>;
+  folders: Record<string, Folder>;
+  openTabPaths: Map<string, 'active' | 'open'>;
+  aliasMark: (name: string) => ReactNode;
+  onDropOnFolder: (event: DragEvent, directory: string) => void;
+  onSelectFolder: (directory: string) => void;
+  onPinFile: (path: string) => void;
+  onContextMenu: (event: ReactMouseEvent, path: string, directory: boolean) => void;
+};
+
+const TreeRowContext = createContext<TreeRowContextValue | null>(null);
+let nextFindFocusSeq = 0;
+
+function TreeRow({ node, style: position }: NodeRendererProps<Node>) {
+  const ctx = useContext(TreeRowContext)!;
+  const directory = isDirectory(node.data.entry);
+  const lookupKey = foldPath(ctx.style, node.id);
+  const status = ctx.placeKind === 'local' ? ctx.changed.get(lookupKey) : undefined;
+  const folder = ctx.folders[node.id];
+  const rawMark = ctx.openTabPaths.get(lookupKey);
+  const tabMark = rawMark === 'active' && !ctx.viewerVisible ? 'open' : rawMark;
+  const isSelected = samePath(ctx.style, node.id, ctx.selected);
+  const indentPx = Number.parseFloat(String(position.paddingLeft ?? 0)) || 0;
+  return (
+    <div
+      style={{
+        ...position,
+        height: '24px',
+        marginTop: '1px',
+        paddingLeft: `${indentPx + 6}px`,
+      }}
+      className={[
+        'file-row',
+        isSelected ? 'selected' : '',
+        tabMark === 'active' ? 'active-tab' : tabMark === 'open' ? 'open-tab' : '',
+        node.isFocused ? 'focused' : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
+      draggable={ctx.placeKind === 'local' && !directory}
+      title={node.id}
+      onDragStart={(event) => {
+        event.preventDefault();
+        api().drag(node.id);
+      }}
+      onDragOver={(event) => {
+        if (directory && event.dataTransfer.types.includes('Files')) event.preventDefault();
+      }}
+      onDrop={(event) => directory && ctx.onDropOnFolder(event, node.id)}
+      onClick={(event) => {
+        if (directory) {
+          event.stopPropagation();
+          node.toggle();
+          ctx.onSelectFolder(node.id);
+        } else if (event.detail > 1) {
+          event.stopPropagation();
+        }
+      }}
+      onDoubleClick={() => {
+        if (!directory) ctx.onPinFile(node.id);
+      }}
+      onContextMenu={(event) => ctx.onContextMenu(event, node.id, directory)}
+    >
+      {node.level > 0 &&
+        Array.from({ length: node.level }, (_, depth) => (
+          <span
+            key={depth}
+            className="file-indent-guide"
+            style={{ left: `${13 + depth * 16}px` }}
+            aria-hidden="true"
+          />
+        ))}
+      {directory ? (
+        node.isOpen ? (
+          <ChevronDown className="file-chevron" />
+        ) : (
+          <ChevronRight className="file-chevron" />
+        )
+      ) : (
+        <span className="file-chevron" />
+      )}
+      {iconOf(node.data.name, directory, node.isOpen)}
+      <span className="file-name">{node.data.name}</span>
+      {directory && ctx.aliasMark(node.data.name)}
+      {directory && node.isOpen && folder?.error && (
+        <small className="file-error">{folder.error}</small>
+      )}
+      {tabMark === 'open' && !status && <span className="file-open-dot" aria-hidden="true" />}
+      {tabMark === 'active' && !isSelected && !status && (
+        <span className="file-open-dot active" aria-hidden="true" />
+      )}
+      {status && (
+        <span className={`file-status status-${status === '?' ? 'new' : status}`}>
+          {status === '?' ? 'U' : status}
+        </span>
+      )}
+    </div>
+  );
 }
-const placeIcon = (place: FilePlace) =>
-  place.kind === 'local' ? <Laptop /> : place.kind === 'server' ? <Server /> : <Monitor />;
 
 export default function FilePanel({
   places,
@@ -126,65 +231,124 @@ export default function FilePanel({
   sessionFolders,
 }: {
   places: FilePlace[];
-  // Where the panel opens in a place for the selected session, or null for wherever the place starts.
   start: (place: FilePlace) => string | null;
-  // Changes when another session is selected, which the panel then follows.
   sessionKey: string;
   info: FilesInfo | null;
   layout: PanelLayout;
   setPage: (page: boolean) => void;
   close: () => void;
-  // Names the service, so that its notice once closed stays closed.
   noticeKey: string;
-  // The selected session's project on this computer, whose changes git tells.
   project: string | null;
-  // A path to show, from a link in the conversation; a new `at` asks again.
-  request?: { place: string; path: string; at: number } | null;
-  // What a directory of the service's is for, where its name does not tell (see `nativeLabels`).
+  request?: { place: string; path: string; line?: number; endLine?: number; at: number } | null;
   aliasOf: (name: string) => string | undefined;
-  // On the service, the selected session's working directory and where Claude Code keeps its memory and records.
   sessionFolders?: { work: string; records: string } | null;
 }) {
   const t = useT();
   const [placeId, setPlaceId] = useState(() => places.find((place) => start(place))?.id ?? 'local');
   const place = places.find((entry) => entry.id === placeId) ?? places[0]!;
   const style = place.style;
-  const alias = (name: string) => (place.kind === 'server' ? aliasOf(name) : undefined);
-  const aliasMark = (name: string) => {
-    const label = alias(name);
-    return label && <small className="file-alias">{label}</small>;
-  };
+  const styleOf = useCallback(
+    (targetPlaceId: string) =>
+      places.find((entry) => entry.id === targetPlaceId)?.style ??
+      (targetPlaceId === 'local' ? places[0]!.style : 'posix'),
+    [places],
+  );
+  const alias = useCallback(
+    (name: string) => (place.kind === 'server' ? aliasOf(name) : undefined),
+    [aliasOf, place.kind],
+  );
+  const aliasMark = useCallback(
+    (name: string) => {
+      const label = alias(name);
+      return label && <small className="file-alias">{label}</small>;
+    },
+    [alias],
+  );
+
   const [root, setRoot] = useState<string | null>(null);
   const [folders, setFolders] = useState<Record<string, Folder>>({});
   const [selected, setSelected] = useState<string | null>(null);
-  // The folder the list shows, as a page, and where new things go: the one last opened or of the file selected.
   const [current, setCurrent] = useState<string | null>(null);
-  const [preview, setPreview] = useState<{
-    path: string;
-    size: number;
-    truncated: boolean;
-    shown: Preview | null;
-    error?: string;
-    source?: boolean;
-  } | null>(null);
-  const [reading, setReading] = useState(false);
+
+  const {
+    tabsState,
+    activeTab,
+    activeContent,
+    contents,
+    openFileTab,
+    loadTabContent,
+    selectTab,
+    pinOpenTab,
+    patchOpenTab,
+    closeOpenTab,
+    closeOthers,
+    closeRight,
+    renameOpenTabs,
+    removeOpenTabs,
+  } = useFileTabs(sessionKey, styleOf);
+
+  const [narrowViewing, setNarrowViewing] = useState(false);
+  const [wordWrap, setWordWrap] = useState(() => localStorage.getItem(WRAP_STORAGE_KEY) !== 'off');
+  const [findOpen, setFindOpen] = useState(false);
+  const [findFocusAt, setFindFocusAt] = useState(0);
+  const [gotoSignal, setGotoSignal] = useState(0);
+
   const [filter, setFilter] = useState('');
   const [transfers, setTransfers] = useState<Transfer[]>([]);
   const [clipboard, setClipboard] = useState<{ place: string; paths: string[] } | null>(null);
-  const [menu, setMenu] = useState<(MenuPosition & { items: MenuItem[] }) | null>(null);
+  const [menu, setMenu] = useState<
+    (MenuPosition & { heading?: string; items: MenuItem[]; fromSplit?: boolean }) | null
+  >(null);
   const [ask, setAsk] = useState<Ask | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [changes, setChanges] = useState<{ path: string; status: string }[] | null>(null);
   const [noticeClosed, setNoticeClosed] = useState(
     () => localStorage.getItem(`files-notice:${noticeKey}`) === 'closed',
   );
+  const [crumbScrolled, setCrumbScrolled] = useState(false);
+
   const generation = useRef(0);
+  const treeRef = useRef<TreeApi<Node> | null>(null);
+  const loadedScopeRef = useRef<{ sessionKey: string; placeId: string } | null>(null);
+  const handledScopeRef = useRef<{ sessionKey: string; placeId: string } | null>(null);
+  const handledRequestAtRef = useRef<number | null>(null);
+  const sessionKeyRef = useRef(sessionKey);
+
+  useEffect(() => {
+    if (sessionKeyRef.current === sessionKey) return;
+    sessionKeyRef.current = sessionKey;
+    setNarrowViewing(false);
+    setFindOpen(false);
+  }, [sessionKey]);
+
+  // Switches place and drops stale tree state immediately so cross-place reveals never read the previous place's root.
+  const switchPlace = useCallback(
+    (nextPlaceId: string) => {
+      if (nextPlaceId === placeId) return;
+      generation.current++;
+      loadedScopeRef.current = null;
+      setPlaceId(nextPlaceId);
+      setRoot(null);
+      setFolders({});
+      setCurrent(null);
+      setSelected(null);
+      setMessage(null);
+    },
+    [placeId],
+  );
+
+  // Aligns tree selection when activating a tab on the current place.
+  useEffect(() => {
+    if (activeTab && activeTab.place === place.id) {
+      setSelected(activeTab.path);
+    }
+  }, [activeTab?.key, activeTab?.path, activeTab?.place, place.id]);
 
   const load = useCallback(
-    async (directory: string) => {
+    async (directory: string, targetPlaceId = place.id) => {
       const at = generation.current;
       try {
-        const entries = await api().list(place.id, directory);
+        const entries = await api().list(targetPlaceId, directory);
         if (at === generation.current) setFolders((all) => ({ ...all, [directory]: { entries } }));
       } catch (error) {
         if (at === generation.current)
@@ -193,15 +357,14 @@ export default function FilePanel({
     },
     [place.id],
   );
-  // Opens a place at a folder: the session's, or where the place starts.
+
   const go = useCallback(
     async (directory?: string | null) => {
       generation.current++;
+      loadedScopeRef.current = null;
       setFolders({});
       setSelected(null);
-      setPreview(null);
       setMessage(null);
-      // A service whose image has no SFTP server has nothing to list; the panel says so instead.
       if (place.kind === 'server' && info && !info.server) {
         setRoot(null);
         return;
@@ -215,13 +378,64 @@ export default function FilePanel({
           setMessage((error as Error).message);
           return;
         }
+      loadedScopeRef.current = { sessionKey, placeId: place.id };
       setRoot(where);
       setCurrent(where);
       void load(where);
     },
-    [place, start, load, info],
+    [info, load, place, sessionKey, start],
   );
-  // One of the session's folders on the service; Claude Code makes the one of its records only when it has some.
+
+  const openFile = useCallback(
+    (
+      path: string,
+      options: {
+        targetPlace?: string;
+        pin?: boolean;
+        line?: number;
+        endLine?: number;
+        at?: number;
+      } = {},
+    ) => {
+      const targetPlace = options.targetPlace ?? place.id;
+      const targetStyle = styleOf(targetPlace);
+      if (targetPlace === place.id) {
+        setSelected(path);
+        setCurrent(parentOf(targetStyle, path));
+      }
+      openFileTab(targetPlace, path, options);
+      setNarrowViewing(true);
+    },
+    [openFileTab, place.id, styleOf],
+  );
+
+  const expandInCurrentTree = useCallback(
+    async (baseRoot: string, targetPath: string, isFile: boolean) => {
+      const folderTarget = isFile ? parentOf(style, targetPath) : targetPath;
+      const chain: string[] = [];
+      for (let cursor = folderTarget; within(style, cursor, baseRoot);) {
+        chain.unshift(cursor);
+        if (samePath(style, cursor, baseRoot)) break;
+        const up = parentOf(style, cursor);
+        if (up === cursor) break;
+        cursor = up;
+      }
+      await Promise.all(
+        chain.map((dir) => (folders[dir]?.entries ? Promise.resolve() : load(dir))),
+      );
+      setCurrent(folderTarget);
+      setSelected(targetPath);
+      requestAnimationFrame(() => {
+        for (const dir of chain) {
+          if (!samePath(style, dir, baseRoot)) treeRef.current?.open(dir);
+        }
+        treeRef.current?.openParents(targetPath);
+        void treeRef.current?.scrollTo(targetPath, 'smart');
+      });
+    },
+    [folders, load, style],
+  );
+
   async function openFolder(path: string, missing: string) {
     try {
       await api().stat(place.id, path);
@@ -231,43 +445,105 @@ export default function FilePanel({
     }
     await go(path);
   }
-  // A path asked for opens its folder, and the file itself; one in another place waits for that place.
-  const pending = useRef<{ place: string; path: string } | null>(null);
-  // Whether the panel has opened its first place, before which a request waits for it.
-  const opened = useRef(false);
-  async function reveal(path: string) {
-    let directory = true;
-    try {
-      directory = (await api().stat(place.id, path)).kind === 'directory';
-    } catch (error) {
-      setMessage((error as Error).message);
-      return;
-    }
-    await go(directory ? path : parentOf(style, path));
-    if (!directory) void show(path);
-  }
+
+  const pending = useRef<{
+    place: string;
+    path: string;
+    line?: number;
+    endLine?: number;
+    at?: number;
+    folderOnly?: boolean;
+  } | null>(null);
+
+  const reveal = useCallback(
+    async (path: string, line?: number, endLine?: number, at?: number, folderOnly = false) => {
+      let directory = true;
+      try {
+        directory = (await api().stat(place.id, path)).kind === 'directory';
+      } catch (error) {
+        setMessage((error as Error).message);
+        return;
+      }
+      const scopeMatches =
+        loadedScopeRef.current?.sessionKey === sessionKey &&
+        loadedScopeRef.current?.placeId === place.id;
+      const validRoot = scopeMatches ? root : null;
+
+      if (directory || folderOnly) {
+        setNarrowViewing(false);
+        const targetFolder = directory ? path : parentOf(style, path);
+        if (validRoot && within(style, path, validRoot) && !samePath(style, validRoot, path)) {
+          await expandInCurrentTree(validRoot, path, !directory);
+        } else {
+          await go(targetFolder);
+          setSelected(path);
+        }
+        return;
+      }
+      const preferredRoot = validRoot && within(style, path, validRoot) ? validRoot : start(place);
+      if (preferredRoot && within(style, path, preferredRoot)) {
+        if (!validRoot || !samePath(style, validRoot, preferredRoot)) await go(preferredRoot);
+        await expandInCurrentTree(preferredRoot, path, true);
+      } else {
+        await go(parentOf(style, path));
+      }
+      openFile(path, { targetPlace: place.id, pin: false, line, endLine, at });
+    },
+    [expandInCurrentTree, go, openFile, place, root, sessionKey, start, style],
+  );
+
+  const revealInTree = useCallback(
+    (targetPlaceId: string, targetPath: string, folderOnly: boolean) => {
+      if (targetPlaceId !== placeId) {
+        pending.current = { place: targetPlaceId, path: targetPath, folderOnly };
+        switchPlace(targetPlaceId);
+        return;
+      }
+      void reveal(targetPath, undefined, undefined, undefined, folderOnly);
+    },
+    [placeId, reveal, switchPlace],
+  );
+
+  // Handles conversation path-link requests once per unique `request.at`.
   useEffect(() => {
-    if (!request) return;
-    pending.current = { place: request.place, path: request.path };
-    if (request.place !== placeId) setPlaceId(request.place);
-    else if (opened.current) {
-      pending.current = null;
-      void reveal(request.path);
+    if (!request || handledRequestAtRef.current === request.at) return;
+    handledRequestAtRef.current = request.at;
+    if (request.place !== placeId) {
+      pending.current = {
+        place: request.place,
+        path: request.path,
+        line: request.line,
+        endLine: request.endLine,
+        at: request.at,
+      };
+      switchPlace(request.place);
+    } else if (handledScopeRef.current) {
+      void reveal(request.path, request.line, request.endLine, request.at);
+    } else {
+      pending.current = {
+        place: request.place,
+        path: request.path,
+        line: request.line,
+        endLine: request.endLine,
+        at: request.at,
+      };
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [request?.at]);
+  }, [placeId, request, reveal, switchPlace]);
+
+  // Opens the initial folder on mount and whenever `(sessionKey, place.id)` changes.
   useEffect(() => {
-    opened.current = true;
+    const prev = handledScopeRef.current;
+    if (prev && prev.sessionKey === sessionKey && prev.placeId === place.id) return;
+    handledScopeRef.current = { sessionKey, placeId: place.id };
     const asked = pending.current;
     if (asked?.place === place.id) {
       pending.current = null;
-      void reveal(asked.path);
+      void reveal(asked.path, asked.line, asked.endLine, asked.at, asked.folderOnly);
       return;
     }
     void go();
-    // A new session or place opens where it belongs; nothing else moves the panel.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionKey, place.id]);
+  }, [go, place.id, reveal, sessionKey]);
+
   useEffect(() => {
     if (place.kind !== 'local' || !project) return setChanges(null);
     let live = true;
@@ -278,6 +554,7 @@ export default function FilePanel({
       live = false;
     };
   }, [place.kind, project, folders]);
+
   useEffect(
     () =>
       api().onProgress((id, report) =>
@@ -289,7 +566,7 @@ export default function FilePanel({
       ),
     [],
   );
-  // Finished copies leave the list after a while; failed ones stay to be resumed.
+
   useEffect(() => {
     if (!transfers.some((transfer) => transfer.state === 'done' || transfer.state === 'cancelled'))
       return;
@@ -303,237 +580,299 @@ export default function FilePanel({
     return () => clearTimeout(timer);
   }, [transfers]);
 
-  const refresh = () => {
+  const refresh = useCallback(() => {
     for (const directory of Object.keys(folders)) void load(directory);
-    if (preview) void show(preview.path);
-  };
-  const reloadAround = (paths: string[]) => {
-    for (const directory of new Set(paths.map((path) => parentOf(style, path))))
-      void load(directory);
-  };
-  async function show(path: string) {
-    setSelected(path);
-    setCurrent(parentOf(style, path));
-    setPreview({ path, size: 0, truncated: false, shown: null });
-    try {
-      const read = await api().read(place.id, path);
-      const shown = previewOf(baseName(style, path), read.bytes);
-      setPreview((now) =>
-        now?.path === path ? { path, size: read.size, truncated: read.truncated, shown } : now,
-      );
-    } catch (error) {
-      setPreview((now) =>
-        now?.path === path
-          ? { path, size: 0, truncated: false, shown: null, error: (error as Error).message }
-          : now,
-      );
-    }
-  }
-  useEffect(
-    () => () => {
-      if (preview?.shown?.kind === 'image') URL.revokeObjectURL(preview.shown.url);
+    if (activeTab) void loadTabContent(activeTab);
+  }, [activeTab, folders, load, loadTabContent]);
+
+  const reloadAround = useCallback(
+    (targetPlaceId: string, targetStyle: FilePlace['style'], paths: string[]) => {
+      if (targetPlaceId !== place.id) return;
+      for (const directory of new Set(paths.map((path) => parentOf(targetStyle, path))))
+        void load(directory, targetPlaceId);
     },
-    [preview],
+    [load, place.id],
   );
 
-  const askFor = <T,>(request: (resolve: (value: T) => void) => Ask) =>
+  const askFor = <T,>(requestAsk: (resolve: (value: T) => void) => Ask) =>
     new Promise<T>((resolve) =>
       setAsk(
-        request((value) => {
+        requestAsk((value) => {
           setAsk(null);
           resolve(value);
         }),
       ),
     );
-  // Copies into a folder of a place, asking first when names there are taken.
-  async function copy(
-    from: { place: string; paths: string[] },
-    to: { place: FilePlace; dir: string },
-  ) {
-    const names = from.paths.map((path) =>
-      baseName(from.place === 'local' ? places[0]!.style : 'posix', path),
-    );
-    let conflict: 'replace' | 'skip' | 'resume' = 'replace';
-    try {
-      const taken = await api().exists(to.place.id, to.dir, names);
-      const clashing = names.filter((_name, index) => taken[index]);
-      if (clashing.length) {
-        const answer = await askFor<'replace' | 'skip' | 'resume' | null>((resolve) => ({
-          kind: 'conflict',
-          names: clashing,
-          resolve,
-        }));
-        if (!answer) return;
-        conflict = answer;
+
+  const run = useCallback(
+    ({ label, request: transferRequest }: Pick<Transfer, 'label' | 'request'>) => {
+      const id = crypto.randomUUID();
+      setTransfers((all) => [
+        ...all,
+        { id, label, request: transferRequest, done: 0, total: 0, state: 'running' },
+      ]);
+      const finish = (change: Partial<Transfer>) =>
+        setTransfers((all) =>
+          all.map((transfer) => (transfer.id === id ? { ...transfer, ...change } : transfer)),
+        );
+      api()
+        .transfer(id, transferRequest)
+        .then(
+          (result) => {
+            if (result.cancelled) return finish({ state: 'cancelled' });
+            finish({ state: 'done', done: result.bytes, total: result.bytes });
+            if (transferRequest.to.target === place.id) void load(transferRequest.to.dir);
+          },
+          (error: Error) => finish({ state: 'failed', error: error.message }),
+        );
+    },
+    [load, place.id],
+  );
+
+  const copy = useCallback(
+    async (from: { place: string; paths: string[] }, to: { place: FilePlace; dir: string }) => {
+      const names = from.paths.map((path) => baseName(styleOf(from.place), path));
+      let conflict: 'replace' | 'skip' | 'resume' = 'replace';
+      try {
+        const taken = await api().exists(to.place.id, to.dir, names);
+        const clashing = names.filter((_name, index) => taken[index]);
+        if (clashing.length) {
+          const answer = await askFor<'replace' | 'skip' | 'resume' | null>((resolve) => ({
+            kind: 'conflict',
+            names: clashing,
+            resolve,
+          }));
+          if (!answer) return;
+          conflict = answer;
+        }
+      } catch (error) {
+        setMessage((error as Error).message);
+        return;
       }
-    } catch (error) {
-      setMessage((error as Error).message);
-      return;
-    }
-    const fromLabel = places.find((entry) => entry.id === from.place)?.label ?? '';
-    run({
-      label: t('files:transfer.label', {
-        what: names.length === 1 ? names[0] : t('files:items', { count: names.length }),
-        from: fromLabel,
-        to: to.place.label,
-      }),
-      request: {
-        from: { target: from.place, paths: from.paths },
-        to: { target: to.place.id, dir: to.dir },
-        conflict,
-      },
-    });
-  }
-  function run({ label, request }: Pick<Transfer, 'label' | 'request'>) {
-    const id = crypto.randomUUID();
-    setTransfers((all) => [...all, { id, label, request, done: 0, total: 0, state: 'running' }]);
-    const finish = (change: Partial<Transfer>) =>
-      setTransfers((all) =>
-        all.map((transfer) => (transfer.id === id ? { ...transfer, ...change } : transfer)),
-      );
-    api()
-      .transfer(id, request)
-      .then(
-        (result) => {
-          if (result.cancelled) return finish({ state: 'cancelled' });
-          finish({ state: 'done', done: result.bytes, total: result.bytes });
-          if (request.to.target === place.id) void load(request.to.dir);
+      const fromLabel = places.find((entry) => entry.id === from.place)?.label ?? '';
+      run({
+        label: t('files:transfer.label', {
+          what: names.length === 1 ? names[0] : t('files:items', { count: names.length }),
+          from: fromLabel,
+          to: to.place.label,
+        }),
+        request: {
+          from: { target: from.place, paths: from.paths },
+          to: { target: to.place.id, dir: to.dir },
+          conflict,
         },
-        (error: Error) => finish({ state: 'failed', error: error.message }),
-      );
-  }
+      });
+    },
+    [places, run, styleOf, t],
+  );
 
-  async function makeFolder(directory: string) {
-    const name = await askFor<string | null>((resolve) => ({
-      kind: 'name',
-      title: t('files:newFolder'),
-      value: '',
-      resolve,
-    }));
-    if (!name) return;
-    await act(
-      () => api().mkdir(place.id, joinPath(style, directory, name)),
-      [joinPath(style, directory, name)],
-    );
-  }
-  async function renameEntry(path: string) {
-    const name = await askFor<string | null>((resolve) => ({
-      kind: 'name',
-      title: t('files:rename'),
-      value: baseName(style, path),
-      resolve,
-    }));
-    if (!name || name === baseName(style, path)) return;
-    const to = joinPath(style, parentOf(style, path), name);
-    await act(() => api().rename(place.id, path, to), [path]);
-    if (selected === path) void show(to);
-  }
-  async function removeEntries(paths: string[]) {
-    const yes = await askFor<boolean>((resolve) => ({
-      kind: 'confirm',
-      title: t('files:delete.title'),
-      text:
-        paths.length === 1
-          ? t(place.kind === 'local' ? 'files:delete.one' : 'files:delete.oneRemote', {
-              name: baseName(style, paths[0]!),
-            })
-          : t('files:delete.many', { count: paths.length }),
-      resolve,
-    }));
-    if (!yes) return;
-    await act(() => api().remove(place.id, paths), paths);
-    if (preview && paths.some((path) => within(style, preview.path, path))) setPreview(null);
-  }
-  async function act(change: () => Promise<unknown>, around: string[]) {
-    try {
-      await change();
-      setMessage(null);
-    } catch (error) {
-      setMessage((error as Error).message);
-    }
-    reloadAround(around);
-  }
-  async function upload(directory: string) {
-    const paths = await window.desktop!.chooseFiles();
-    if (paths.length) await copy({ place: 'local', paths }, { place, dir: directory });
-  }
-  async function download(paths: string[]) {
-    const folder = await api().chooseFolder();
-    if (folder) await copy({ place: place.id, paths }, { place: places[0]!, dir: folder });
-  }
-  function dropped(event: DragEvent, directory: string) {
-    event.preventDefault();
-    event.stopPropagation();
-    const paths = [...event.dataTransfer.files]
-      .map((file) => window.desktop!.pathForFile(file))
-      .filter(Boolean);
-    if (paths.length) void copy({ place: 'local', paths }, { place, dir: directory });
-  }
+  const act = useCallback(
+    async (
+      change: () => Promise<unknown>,
+      targetPlaceId: string,
+      targetStyle: FilePlace['style'],
+      around: string[],
+    ): Promise<boolean> => {
+      let ok = false;
+      try {
+        await change();
+        setMessage(null);
+        ok = true;
+      } catch (error) {
+        setMessage((error as Error).message);
+      }
+      reloadAround(targetPlaceId, targetStyle, around);
+      return ok;
+    },
+    [reloadAround],
+  );
 
-  function entryMenu(event: ReactMouseEvent, path: string, directory: boolean) {
-    event.preventDefault();
-    event.stopPropagation();
-    const into = directory ? path : parentOf(style, path);
-    const local = place.kind === 'local';
-    setMenu({
-      x: event.clientX,
-      y: event.clientY,
-      items: [
-        ...(directory
-          ? []
-          : [{ label: t('files:preview'), icon: <Expand />, run: () => void show(path) }]),
-        ...(local
-          ? [
-              {
-                label: t('files:openEditor'),
-                icon: <SquareArrowOutUpRight />,
-                run: () => void window.desktop!.actOnPath(directory ? 'open' : 'editor', path),
-              },
-              {
-                label: t('files:reveal'),
-                icon: <FolderSearch />,
-                run: () => void window.desktop!.actOnPath('reveal', path),
-              },
-            ]
-          : [{ label: t('files:download'), icon: <Download />, run: () => void download([path]) }]),
-        {
-          label: t('files:copy'),
-          icon: <Copy />,
-          separated: true,
-          run: () => setClipboard({ place: place.id, paths: [path] }),
-        },
-        ...(clipboard && directory
-          ? [
-              {
-                label: t('files:paste'),
-                icon: <ClipboardPaste />,
-                run: () => void copy(clipboard, { place, dir: into }),
-              },
-            ]
-          : []),
-        { label: t('files:copyPath'), icon: <Copy />, run: () => void copyText(path) },
-        {
-          label: t('files:upload'),
-          icon: <Upload />,
-          separated: true,
-          run: () => void upload(into),
-        },
-        { label: t('files:newFolder'), icon: <FolderPlus />, run: () => void makeFolder(into) },
-        {
-          label: t('files:rename'),
-          icon: <Pencil />,
-          separated: true,
-          run: () => void renameEntry(path),
-        },
-        {
-          label: t('files:delete.title'),
-          icon: <Trash2 />,
-          danger: true,
-          run: () => void removeEntries([path]),
-        },
-      ],
-    });
-  }
+  const makeFolder = useCallback(
+    async (directory: string) => {
+      const atPlace = place.id;
+      const atStyle = style;
+      const name = await askFor<string | null>((resolve) => ({
+        kind: 'name',
+        title: t('files:newFolder'),
+        value: '',
+        resolve,
+      }));
+      if (!name) return;
+      const created = joinPath(atStyle, directory, name);
+      await act(() => api().mkdir(atPlace, created), atPlace, atStyle, [created]);
+    },
+    [act, place.id, style, t],
+  );
+
+  const renameEntry = useCallback(
+    async (path: string) => {
+      const atSession = sessionKey;
+      const atPlace = place.id;
+      const atStyle = style;
+      const name = await askFor<string | null>((resolve) => ({
+        kind: 'name',
+        title: t('files:rename'),
+        value: baseName(atStyle, path),
+        resolve,
+      }));
+      if (!name || name === baseName(atStyle, path)) return;
+      const to = joinPath(atStyle, parentOf(atStyle, path), name);
+      const ok = await act(() => api().rename(atPlace, path, to), atPlace, atStyle, [path]);
+      if (!ok) return;
+      renameOpenTabs(atSession, atStyle, atPlace, path, to);
+      if (atSession === sessionKeyRef.current && samePath(atStyle, selected, path)) {
+        setSelected(to);
+      }
+    },
+    [act, place.id, renameOpenTabs, selected, sessionKey, style, t],
+  );
+
+  const removeEntries = useCallback(
+    async (paths: string[]) => {
+      const atSession = sessionKey;
+      const atPlace = place.id;
+      const atStyle = style;
+      const atKind = place.kind;
+      const yes = await askFor<boolean>((resolve) => ({
+        kind: 'confirm',
+        title: t('files:delete.title'),
+        text:
+          paths.length === 1
+            ? t(atKind === 'local' ? 'files:delete.one' : 'files:delete.oneRemote', {
+                name: baseName(atStyle, paths[0]!),
+              })
+            : t('files:delete.many', { count: paths.length }),
+        resolve,
+      }));
+      if (!yes) return;
+      const ok = await act(() => api().remove(atPlace, paths), atPlace, atStyle, paths);
+      if (!ok) return;
+      removeOpenTabs(atSession, atStyle, atPlace, paths);
+    },
+    [act, place.id, place.kind, removeOpenTabs, sessionKey, style, t],
+  );
+
+  const upload = useCallback(
+    async (directory: string) => {
+      const paths = await window.desktop!.chooseFiles();
+      if (paths.length) await copy({ place: 'local', paths }, { place, dir: directory });
+    },
+    [copy, place],
+  );
+
+  const downloadFrom = useCallback(
+    async (fromPlaceId: string, paths: string[]) => {
+      const folder = await api().chooseFolder();
+      if (folder) await copy({ place: fromPlaceId, paths }, { place: places[0]!, dir: folder });
+    },
+    [copy, places],
+  );
+
+  const dropped = useCallback(
+    (event: DragEvent, directory: string) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const paths = [...event.dataTransfer.files]
+        .map((file) => window.desktop!.pathForFile(file))
+        .filter(Boolean);
+      if (paths.length) void copy({ place: 'local', paths }, { place, dir: directory });
+    },
+    [copy, place],
+  );
+
+  const entryMenu = useCallback(
+    (event: ReactMouseEvent, path: string, directory: boolean) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const into = directory ? path : parentOf(style, path);
+      const local = place.kind === 'local';
+      setMenu({
+        x: event.clientX,
+        y: event.clientY,
+        items: [
+          ...(directory
+            ? []
+            : [
+                {
+                  label: t('files:preview'),
+                  icon: <Expand />,
+                  run: () => openFile(path, { pin: false }),
+                },
+              ]),
+          ...(local
+            ? [
+                {
+                  label: t('files:openEditor'),
+                  icon: <SquareArrowOutUpRight />,
+                  run: () =>
+                    void followLink({ kind: 'path', path }, (said) => said && setMessage(said)),
+                },
+                {
+                  label: t('files:reveal'),
+                  icon: <FolderSearch />,
+                  run: () => void window.desktop!.actOnPath('reveal', path),
+                },
+              ]
+            : [
+                {
+                  label: t('files:download'),
+                  icon: <Download />,
+                  run: () => void downloadFrom(place.id, [path]),
+                },
+              ]),
+          {
+            label: t('files:copy'),
+            icon: <Files />,
+            separated: true,
+            run: () => setClipboard({ place: place.id, paths: [path] }),
+          },
+          ...(clipboard && directory
+            ? [
+                {
+                  label: t('files:paste'),
+                  icon: <ClipboardPaste />,
+                  run: () => void copy(clipboard, { place, dir: into }),
+                },
+              ]
+            : []),
+          { label: t('files:copyPath'), icon: <Copy />, run: () => void copyText(path) },
+          {
+            label: t('files:upload'),
+            icon: <Upload />,
+            separated: true,
+            run: () => void upload(into),
+          },
+          { label: t('files:newFolder'), icon: <FolderPlus />, run: () => void makeFolder(into) },
+          {
+            label: t('files:rename'),
+            icon: <Pencil />,
+            separated: true,
+            run: () => void renameEntry(path),
+          },
+          {
+            label: t('files:delete.title'),
+            icon: <Trash2 />,
+            danger: true,
+            run: () => void removeEntries([path]),
+          },
+        ],
+      });
+    },
+    [
+      clipboard,
+      copy,
+      downloadFrom,
+      makeFolder,
+      openFile,
+      place,
+      removeEntries,
+      renameEntry,
+      style,
+      t,
+      upload,
+    ],
+  );
+
   function blankMenu(event: ReactMouseEvent, directory: string) {
     event.preventDefault();
     setMenu({
@@ -560,19 +899,35 @@ export default function FilePanel({
     });
   }
 
+  const localStyle = styleOf('local');
   const changed = useMemo(() => {
     if (!changes || !project) return new Map<string, string>();
     return new Map(
-      changes.map((change) => [
-        joinPath(
-          style,
+      changes.map((change) => {
+        const joined = joinPath(
+          localStyle,
           project,
-          change.path.replaceAll('/', style === 'windows' ? '\\' : '/').replace(/[\\/]$/, ''),
-        ),
-        change.status,
-      ]),
+          change.path.replaceAll('/', localStyle === 'windows' ? '\\' : '/').replace(/[\\/]$/, ''),
+        );
+        return [foldPath(localStyle, joined), change.status];
+      }),
     );
-  }, [changes, project, style]);
+  }, [changes, localStyle, project]);
+
+  const changedLookup = useCallback(
+    (path: string) => changed.has(foldPath(localStyle, path)),
+    [changed, localStyle],
+  );
+
+  const openTabPaths = useMemo(() => {
+    const map = new Map<string, 'active' | 'open'>();
+    for (const tab of tabsState.tabs) {
+      if (tab.place !== place.id) continue;
+      map.set(foldPath(style, tab.path), tab.key === tabsState.active ? 'active' : 'open');
+    }
+    return map;
+  }, [place.id, style, tabsState]);
+
   const data = useMemo(() => {
     const build = (directory: string): Node[] =>
       sorted(folders[directory]?.entries ?? []).map((entry) => {
@@ -584,92 +939,213 @@ export default function FilePanel({
     return root ? build(root) : [];
   }, [folders, root, style]);
 
-  function Row({ node, style: position }: NodeRendererProps<Node>) {
-    const directory = isDirectory(node.data.entry);
-    const status = changed.get(node.id);
-    const folder = folders[node.id];
-    return (
-      <div
-        style={position}
-        className={`file-row ${node.id === selected ? 'selected' : ''} ${node.isFocused ? 'focused' : ''}`}
-        role="treeitem"
-        aria-expanded={directory ? node.isOpen : undefined}
-        aria-selected={node.id === selected}
-        draggable={place.kind === 'local' && !directory}
-        title={node.id}
-        onDragStart={(event) => {
-          event.preventDefault();
-          api().drag(node.id);
-        }}
-        onDragOver={(event) => {
-          if (directory && event.dataTransfer.types.includes('Files')) event.preventDefault();
-        }}
-        onDrop={(event) => directory && dropped(event, node.id)}
-        onClick={() => {
-          if (directory) {
-            node.toggle();
-            setCurrent(node.id);
-          } else void show(node.id);
-        }}
-        onContextMenu={(event) => entryMenu(event, node.id, directory)}
-      >
-        {directory ? (
-          node.isOpen ? (
-            <ChevronDown className="file-chevron" />
-          ) : (
-            <ChevronRight className="file-chevron" />
-          )
-        ) : (
-          <span className="file-chevron" />
-        )}
-        {iconOf(node.data.name, directory, node.isOpen)}
-        <span className="file-name">{node.data.name}</span>
-        {directory && aliasMark(node.data.name)}
-        {directory && node.isOpen && folder?.error && (
-          <small className="file-error">{folder.error}</small>
-        )}
-        {status && (
-          <span className={`file-status status-${status === '?' ? 'new' : status}`}>
-            {status === '?' ? 'U' : status}
-          </span>
-        )}
-      </div>
-    );
-  }
+  const narrow = layout === 'narrow';
+  const previewing = narrow && narrowViewing && !!activeTab;
+  const viewerVisible = !narrow || previewing;
+
+  const selectFolder = useCallback((directory: string) => {
+    setCurrent(directory);
+    setSelected(directory);
+  }, []);
+
+  const pinTreeFile = useCallback(
+    (filePath: string) => {
+      const key = tabKey(style, place.id, filePath);
+      if (tabsState.tabs.some((tab) => tab.key === key)) {
+        selectTab(key);
+        pinOpenTab(key);
+        setSelected(filePath);
+        setCurrent(parentOf(style, filePath));
+        setNarrowViewing(true);
+      } else {
+        openFile(filePath, { pin: true });
+      }
+    },
+    [openFile, pinOpenTab, place.id, selectTab, style, tabsState.tabs],
+  );
+
+  const treeRowContextValue = useMemo<TreeRowContextValue>(
+    () => ({
+      style,
+      placeKind: place.kind,
+      selected,
+      viewerVisible,
+      changed,
+      folders,
+      openTabPaths,
+      aliasMark,
+      onDropOnFolder: dropped,
+      onSelectFolder: selectFolder,
+      onPinFile: pinTreeFile,
+      onContextMenu: entryMenu,
+    }),
+    [
+      aliasMark,
+      changed,
+      dropped,
+      entryMenu,
+      folders,
+      openTabPaths,
+      pinTreeFile,
+      place.kind,
+      selectFolder,
+      selected,
+      style,
+      viewerVisible,
+    ],
+  );
 
   const treeBox = useRef<HTMLDivElement>(null);
   const [treeHeight, setTreeHeight] = useState(300);
   useEffect(() => {
     const box = treeBox.current;
     if (!box) return;
-    const observer = new ResizeObserver(() => setTreeHeight(box.clientHeight));
+    const observer = new ResizeObserver(() => setTreeHeight(Math.max(120, box.clientHeight - 6)));
     observer.observe(box);
     return () => observer.disconnect();
-  });
+  }, [layout, narrowViewing]);
 
   const crumbList = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     const list = crumbList.current;
-    if (list) list.scrollLeft = list.scrollWidth;
-  }, [root, layout]);
+    if (!list) return;
+    list.scrollLeft = list.scrollWidth;
+    setCrumbScrolled(list.scrollLeft > 2);
+  }, [root, layout, previewing]);
+
   const rootFolder = root ? folders[root] : undefined;
-  const narrow = layout === 'narrow';
-  const previewing = narrow && preview;
-  // The service's image is older than the file panel: it has no SFTP server.
   const outdated = place.kind === 'server' && !!info && !info.server;
   const unprotected =
     place.kind === 'server' && info && info.server && !info.protected && !noticeClosed;
 
+  function triggerFind() {
+    if (!activeTab) return;
+    const content = contents[activeTab.key];
+    if (!content?.shown || content.shown.kind === 'image' || content.shown.kind === 'binary')
+      return;
+    setNarrowViewing(true);
+    setFindOpen(true);
+    if (content.shown.kind === 'markdown' && !activeTab.source) {
+      patchOpenTab(activeTab.key, { source: true });
+    }
+    setFindFocusAt(() => ++nextFindFocusSeq);
+  }
+
+  function toggleWordWrap() {
+    setWordWrap((prev) => {
+      const next = !prev;
+      localStorage.setItem(WRAP_STORAGE_KEY, next ? 'on' : 'off');
+      return next;
+    });
+  }
+
+  const canSearchActive =
+    !!activeTab &&
+    (contents[activeTab.key]?.shown?.kind === 'text' ||
+      contents[activeTab.key]?.shown?.kind === 'markdown');
+
+  function handlePanelKeyDownCapture(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if (event.defaultPrevented) return;
+    const mod = isMac ? event.metaKey : event.ctrlKey;
+    if (mod && !event.altKey && !event.shiftKey && event.code === 'KeyF' && canSearchActive) {
+      event.preventDefault();
+      triggerFind();
+    }
+  }
+
+  const tabsBar = tabsState.tabs.length > 0 && (
+    <FileTabs
+      tabs={tabsState.tabs}
+      activeKey={tabsState.active}
+      currentPlaceId={place.id}
+      places={places}
+      styleOf={styleOf}
+      changedLookup={changedLookup}
+      narrow={narrow}
+      narrowViewing={previewing}
+      onToggleNarrowTree={() => setNarrowViewing((viewing) => !viewing)}
+      onSelect={(key) => {
+        selectTab(key);
+        setNarrowViewing(true);
+      }}
+      onPin={pinOpenTab}
+      onClose={closeOpenTab}
+      onCloseOthers={closeOthers}
+      onCloseRight={closeRight}
+      onRevealInTree={(targetPlaceId, targetPath) => revealInTree(targetPlaceId, targetPath, true)}
+      onOpenMenu={setMenu}
+    />
+  );
+
+  const treeLocationBar = root && (
+    <nav className="file-crumbs" aria-label={t('files:current')}>
+      <IconButton
+        title={t('files:up')}
+        disabled={parentOf(style, root) === root}
+        onClick={() => void go(parentOf(style, root))}
+      >
+        <ArrowUp />
+      </IconButton>
+      <span
+        className={`file-crumb-list ${crumbScrolled ? 'is-scrolled' : ''}`}
+        ref={crumbList}
+        onScroll={(event) => setCrumbScrolled(event.currentTarget.scrollLeft > 2)}
+      >
+        {crumbs(style, root).map((step, index, all) => (
+          <button
+            type="button"
+            key={step.path}
+            className={index === all.length - 1 ? 'current' : ''}
+            onClick={() => index < all.length - 1 && void go(step.path)}
+          >
+            <span>{step.label}</span>
+            {aliasMark(step.label)}
+          </button>
+        ))}
+      </span>
+      {place.kind === 'server' && sessionFolders && (
+        <span className="file-crumb-folders">
+          <IconButton
+            title={t('files:folders.work')}
+            onClick={() => void openFolder(sessionFolders.work, t('files:folders.none'))}
+          >
+            <FolderCode />
+          </IconButton>
+          <IconButton
+            title={t('files:folders.records')}
+            onClick={() => void openFolder(sessionFolders.records, t('files:folders.noRecords'))}
+          >
+            <Brain />
+          </IconButton>
+        </span>
+      )}
+    </nav>
+  );
+
   const tree = (
     <div className="file-tree-pane">
-      <label className="file-filter">
-        <input
-          placeholder={t('files:filterHint')}
-          aria-label={t('files:filter')}
-          value={filter}
-          onChange={(event) => setFilter(event.target.value)}
-        />
-      </label>
+      {treeLocationBar}
+      <div className="file-filter-row">
+        <label className="file-filter">
+          <Search className="file-filter-icon" />
+          <input
+            placeholder={t('files:filterHint')}
+            aria-label={t('files:filter')}
+            value={filter}
+            onChange={(event) => setFilter(event.target.value)}
+          />
+          {filter && (
+            <button
+              type="button"
+              className="file-filter-clear"
+              aria-label={t('common:close')}
+              onClick={() => setFilter('')}
+            >
+              <X />
+            </button>
+          )}
+        </label>
+      </div>
       {changes && changes.length > 0 && project && root && within(style, root, project) && (
         <details className="file-changes" open>
           <summary>
@@ -682,13 +1158,27 @@ export default function FilePanel({
                 project,
                 change.path.replaceAll('/', style === 'windows' ? '\\' : '/'),
               );
+              const rawMark = openTabPaths.get(foldPath(style, path));
+              const tabMark = rawMark === 'active' && !viewerVisible ? 'open' : rawMark;
+              const isSelected = samePath(style, path, selected);
               return (
                 <button
                   type="button"
                   key={change.path}
-                  className={`file-row change ${path === selected ? 'selected' : ''}`}
+                  className={[
+                    'file-row change',
+                    isSelected ? 'selected' : '',
+                    tabMark === 'active' ? 'active-tab' : tabMark === 'open' ? 'open-tab' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
                   title={change.path}
-                  onClick={() => !change.path.endsWith('/') && void show(path)}
+                  onClick={(event) => {
+                    if (!change.path.endsWith('/') && event.detail < 2) {
+                      openFile(path, { pin: false });
+                    }
+                  }}
+                  onDoubleClick={() => !change.path.endsWith('/') && openFile(path, { pin: true })}
                   onContextMenu={(event) => entryMenu(event, path, change.path.endsWith('/'))}
                 >
                   {iconOf(change.path, change.path.endsWith('/'))}
@@ -711,37 +1201,95 @@ export default function FilePanel({
         onContextMenu={(event) => root && blankMenu(event, root)}
         onDragOver={(event) => event.dataTransfer.types.includes('Files') && event.preventDefault()}
         onDrop={(event) => root && dropped(event, root)}
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter') return;
+          const target = event.target as HTMLElement;
+          if (target.closest('input, textarea, select, button')) return;
+          const focused = treeRef.current?.focusedNode;
+          if (!focused) return;
+          event.preventDefault();
+          if (isDirectory(focused.data.entry)) {
+            focused.toggle();
+            selectFolder(focused.id);
+          } else {
+            openFile(focused.id, { pin: true });
+          }
+        }}
       >
         {rootFolder?.error ? (
-          <p className="file-empty-note">{rootFolder.error}</p>
+          <div className="file-state error" role="alert">
+            <span className="file-state-badge">
+              <AlertCircle />
+            </span>
+            <p className="file-empty-note">{rootFolder.error}</p>
+            <button type="button" className="button secondary compact" onClick={refresh}>
+              <RefreshCw />
+              <span>{t('files:refresh')}</span>
+            </button>
+          </div>
         ) : !rootFolder ? (
-          <p className="file-empty-note">{t('files:reading')}</p>
+          <div className="file-state loading" role="status">
+            <LoaderCircle className="file-spin" />
+            <p className="file-empty-note">{t('files:reading')}</p>
+          </div>
         ) : !data.length ? (
-          <p className="file-empty-note">{t('files:empty')}</p>
+          <div className="file-state" role="note">
+            <span className="file-state-badge">
+              <FolderOpen />
+            </span>
+            <p className="file-empty-note">{t('files:empty')}</p>
+            {root && (
+              <div className="file-state-actions">
+                <button
+                  type="button"
+                  className="button secondary compact"
+                  onClick={() => void upload(root)}
+                >
+                  <Upload />
+                  <span>{t('files:upload')}</span>
+                </button>
+                <button
+                  type="button"
+                  className="button secondary compact"
+                  onClick={() => void makeFolder(root)}
+                >
+                  <FolderPlus />
+                  <span>{t('files:newFolder')}</span>
+                </button>
+              </div>
+            )}
+          </div>
         ) : (
-          <Tree<Node>
-            data={data}
-            width="100%"
-            height={treeHeight}
-            rowHeight={28}
-            indent={14}
-            openByDefault={false}
-            disableDrag
-            disableDrop
-            disableEdit
-            disableMultiSelection
-            searchTerm={filter}
-            searchMatch={(node, term) =>
-              `${node.data.name} ${alias(node.data.name) ?? ''}`
-                .toLowerCase()
-                .includes(term.toLowerCase())
-            }
-            onToggle={(id) => {
-              if (!folders[id]) void load(id);
-            }}
-          >
-            {Row}
-          </Tree>
+          <TreeRowContext.Provider value={treeRowContextValue}>
+            <Tree<Node>
+              ref={treeRef}
+              data={data}
+              selection={selected ?? undefined}
+              width="100%"
+              height={treeHeight}
+              rowHeight={26}
+              indent={16}
+              openByDefault={false}
+              disableDrag
+              disableDrop
+              disableEdit
+              disableMultiSelection
+              searchTerm={filter}
+              searchMatch={(node, term) =>
+                `${node.data.name} ${alias(node.data.name) ?? ''}`
+                  .toLowerCase()
+                  .includes(term.toLowerCase())
+              }
+              onActivate={(node) => {
+                if (!isDirectory(node.data.entry)) openFile(node.id, { pin: false });
+              }}
+              onToggle={(id) => {
+                if (!folders[id]) void load(id);
+              }}
+            >
+              {TreeRow}
+            </Tree>
+          </TreeRowContext.Provider>
         )}
       </div>
     </div>
@@ -756,7 +1304,7 @@ export default function FilePanel({
       onDrop={(event) => dropped(event, listFolder)}
     >
       <div className="file-list-caption" title={listFolder}>
-        <FolderOpen />
+        <FolderOpen className="file-icon folder" />
         <span className="file-name">{baseName(style, listFolder)}</span>
         {aliasMark(baseName(style, listFolder))}
       </div>
@@ -772,13 +1320,26 @@ export default function FilePanel({
           {sorted(folders[listFolder]?.entries ?? []).map((entry) => {
             const path = joinPath(style, listFolder, entry.name);
             const directory = isDirectory(entry);
+            const tabMark = openTabPaths.get(foldPath(style, path));
+            const isSelected = samePath(style, path, selected);
             return (
               <tr
                 key={entry.name}
-                className={path === selected ? 'selected' : ''}
-                onClick={() =>
-                  directory ? (setCurrent(path), folders[path] || void load(path)) : void show(path)
-                }
+                className={[
+                  isSelected ? 'selected' : '',
+                  tabMark === 'active' ? 'active-tab' : tabMark === 'open' ? 'open-tab' : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
+                onClick={(event) => {
+                  if (directory) {
+                    selectFolder(path);
+                    if (!folders[path]) void load(path);
+                  } else if (event.detail < 2) {
+                    openFile(path, { pin: false });
+                  }
+                }}
+                onDoubleClick={() => !directory && openFile(path, { pin: true })}
                 onContextMenu={(event) => entryMenu(event, path, directory)}
               >
                 <td>
@@ -786,6 +1347,10 @@ export default function FilePanel({
                     {iconOf(entry.name, directory)}
                     <span>{entry.name}</span>
                     {directory && aliasMark(entry.name)}
+                    {tabMark === 'open' && <span className="file-open-dot" aria-hidden="true" />}
+                    {tabMark === 'active' && !isSelected && (
+                      <span className="file-open-dot active" aria-hidden="true" />
+                    )}
                   </div>
                 </td>
                 <td>{directory ? '' : formatSize(entry.size)}</td>
@@ -798,90 +1363,82 @@ export default function FilePanel({
     </div>
   );
 
-  const previewPane = preview ? (
+  const activePlaceObj = activeTab
+    ? (places.find((entry) => entry.id === activeTab.place) ?? {
+        id: activeTab.place,
+        label: activeTab.place,
+        kind: 'device' as const,
+        style: styleOf(activeTab.place),
+      })
+    : null;
+  const activeStyle = activeTab ? styleOf(activeTab.place) : style;
+  const activeProject =
+    activeTab && activePlaceObj
+      ? activeTab.place === 'local'
+        ? project
+        : start(activePlaceObj)
+      : null;
+  const showingCode =
+    activeContent?.shown?.kind === 'text' ||
+    (activeContent?.shown?.kind === 'markdown' && Boolean(activeTab?.source));
+
+  const previewPane = activeTab ? (
     <section className="file-preview" aria-label={t('files:previewLabel')}>
-      <header className="file-preview-head">
-        {narrow && (
-          <IconButton title={t('files:backToFolder')} onClick={() => setPreview(null)}>
-            <ArrowLeft />
-          </IconButton>
-        )}
-        {iconOf(baseName(style, preview.path))}
-        <b title={preview.path}>{baseName(style, preview.path)}</b>
-        <span className="file-meta">
-          {preview.size ? formatSize(preview.size) : ''}
-          {changed.get(preview.path) ? ` · ${t('files:changed')}` : ''}
-        </span>
-        <span className="grow" />
-        {preview.shown?.kind === 'markdown' && (
-          <button
-            type="button"
-            className="file-source-toggle"
-            onClick={() => setPreview({ ...preview, source: !preview.source })}
-          >
-            {preview.source ? t('files:rendered') : t('files:source')}
-          </button>
-        )}
-        {place.kind === 'local' ? (
-          <IconButton
-            title={t('files:openEditor')}
-            onClick={() => void window.desktop!.actOnPath('editor', preview.path)}
-          >
-            <SquareArrowOutUpRight />
-          </IconButton>
-        ) : (
-          <IconButton title={t('files:downloadHere')} onClick={() => void download([preview.path])}>
-            <Download />
-          </IconButton>
-        )}
-        {preview.shown && preview.shown.kind !== 'binary' && (
-          <IconButton title={t('files:readFull')} onClick={() => setReading(true)}>
-            <Maximize2 />
-          </IconButton>
-        )}
-      </header>
-      {preview.truncated && preview.shown?.kind !== 'image' && (
-        <p className="file-truncated">{t('files:truncated')}</p>
-      )}
-      <div className="file-preview-body">{previewBody(preview)}</div>
+      {!narrow && tabsBar}
+      <FileHeader
+        tab={activeTab}
+        tabStyle={activeStyle}
+        projectPath={activeProject}
+        content={activeContent}
+        wordWrap={wordWrap}
+        findOpen={findOpen}
+        splitMenuOpen={Boolean(menu?.fromSplit)}
+        onToggleSource={() =>
+          patchOpenTab(activeTab.key, { pinned: true, source: !activeTab.source })
+        }
+        onToggleWordWrap={toggleWordWrap}
+        onToggleFind={() => {
+          if (findOpen && showingCode) setFindOpen(false);
+          else triggerFind();
+        }}
+        onGotoLine={() => setGotoSignal((value) => value + 1)}
+        onRevealFolder={(targetPlaceId, folderPath) =>
+          revealInTree(targetPlaceId, folderPath, true)
+        }
+        onRevealFileInTree={(targetPlaceId, filePath) =>
+          revealInTree(targetPlaceId, filePath, true)
+        }
+        onDownload={(fromPlaceId, paths) => void downloadFrom(fromPlaceId, paths)}
+        onMessage={setMessage}
+        onOpenMenu={setMenu}
+      />
+      <FileViewerBody
+        sessionKey={sessionKey}
+        tab={activeTab}
+        tabStyle={activeStyle}
+        content={activeContent}
+        wordWrap={wordWrap}
+        findOpen={findOpen}
+        findFocusAt={findFocusAt}
+        gotoSignal={gotoSignal}
+        onFindOpenChange={setFindOpen}
+        onClearTargetLine={() =>
+          patchOpenTab(activeTab.key, { line: undefined, endLine: undefined })
+        }
+        onRefresh={() => void loadTabContent(activeTab)}
+        onLoadFull={() => void loadTabContent(activeTab, { full: true })}
+        onDownload={(fromPlaceId, paths) => void downloadFrom(fromPlaceId, paths)}
+        onMessage={setMessage}
+      />
     </section>
-  ) : layout !== 'narrow' ? (
+  ) : !narrow ? (
     <section className="file-preview empty" aria-label={t('files:previewLabel')}>
-      <FolderOpen />
-      <span>{t('files:choosePreview')}</span>
+      <span className="file-state-badge">
+        <FolderOpen />
+      </span>
+      <b>{t('files:choosePreview')}</b>
     </section>
   ) : null;
-
-  function previewBody(shown: NonNullable<typeof preview>): ReactNode {
-    if (shown.error) return <p className="file-empty-note">{shown.error}</p>;
-    if (!shown.shown) return <p className="file-empty-note">{t('files:reading')}</p>;
-    const content = shown.shown;
-    if (content.kind === 'image')
-      return <img className="file-image" src={content.url} alt={baseName(style, shown.path)} />;
-    if (content.kind === 'binary') return <p className="file-empty-note">{t('files:noPreview')}</p>;
-    if (content.kind === 'markdown' && !shown.source)
-      return (
-        <div className="file-markdown message-content">
-          <RichText text={content.text} />
-        </div>
-      );
-    const lines = content.text.split('\n');
-    return (
-      <pre className="file-code">
-        {lines.slice(0, SHOWN_LINES).map((line, index) => (
-          <div key={index}>
-            <span className="line-number">{index + 1}</span>
-            {line || ' '}
-          </div>
-        ))}
-        {lines.length > SHOWN_LINES && (
-          <div className="file-more">
-            {t('files:moreLines', { count: lines.length - SHOWN_LINES })}
-          </div>
-        )}
-      </pre>
-    );
-  }
 
   const placesBar =
     places.length === 1 ? (
@@ -898,7 +1455,7 @@ export default function FilePanel({
             key={entry.id}
             aria-selected={entry.id === place.id}
             className={entry.id === place.id ? 'active' : ''}
-            onClick={() => setPlaceId(entry.id)}
+            onClick={() => switchPlace(entry.id)}
           >
             {placeIcon(entry)}
             <span>{entry.label}</span>
@@ -911,7 +1468,7 @@ export default function FilePanel({
         <select
           aria-label={t('files:place.label')}
           value={place.id}
-          onChange={(event) => setPlaceId(event.target.value)}
+          onChange={(event) => switchPlace(event.target.value)}
         >
           {places.map((entry) => (
             <option key={entry.id} value={entry.id}>
@@ -923,7 +1480,7 @@ export default function FilePanel({
     );
 
   return (
-    <div className={`file-panel layout-${layout}`}>
+    <div className={`file-panel layout-${layout}`} onKeyDownCapture={handlePanelKeyDownCapture}>
       <header className="file-panel-head">
         {placesBar}
         <span className="grow" />
@@ -955,48 +1512,6 @@ export default function FilePanel({
           <X />
         </IconButton>
       </header>
-      {root && (
-        <nav className="file-crumbs" aria-label={t('files:current')}>
-          <IconButton
-            title={t('files:up')}
-            disabled={parentOf(style, root) === root}
-            onClick={() => void go(parentOf(style, root))}
-          >
-            <ArrowUp />
-          </IconButton>
-          <span className="file-crumb-list" ref={crumbList}>
-            {crumbs(style, root).map((step, index, all) => (
-              <button
-                type="button"
-                key={step.path}
-                className={index === all.length - 1 ? 'current' : ''}
-                onClick={() => index < all.length - 1 && void go(step.path)}
-              >
-                <span>{step.label}</span>
-                {aliasMark(step.label)}
-              </button>
-            ))}
-          </span>
-          {place.kind === 'server' && sessionFolders && (
-            <span className="file-crumb-folders">
-              <IconButton
-                title={t('files:folders.work')}
-                onClick={() => void openFolder(sessionFolders.work, t('files:folders.none'))}
-              >
-                <FolderCode />
-              </IconButton>
-              <IconButton
-                title={t('files:folders.records')}
-                onClick={() =>
-                  void openFolder(sessionFolders.records, t('files:folders.noRecords'))
-                }
-              >
-                <Brain />
-              </IconButton>
-            </span>
-          )}
-        </nav>
-      )}
       {unprotected && (
         <div className="file-notice" role="note">
           <ShieldAlert />
@@ -1020,20 +1535,23 @@ export default function FilePanel({
           </IconButton>
         </div>
       )}
-      <div className="file-panel-body">
+      {narrow && tabsBar}
+      <div className={`file-panel-body ${previewing ? 'is-previewing' : ''}`}>
         {outdated ? (
           <div className="file-preview empty file-outdated" role="note">
-            <ServerOff />
+            <span className="file-state-badge">
+              <ServerOff />
+            </span>
             <b>{t('files:oldImage.title')}</b>
-            <span title={t('files:oldImage.detail')}>{t('files:oldImage.action')}</span>
+            <span className="file-empty-hint" title={t('files:oldImage.detail')}>
+              {t('files:oldImage.action')}
+            </span>
           </div>
-        ) : previewing ? (
-          previewPane
         ) : (
           <>
             {tree}
             {list}
-            {!narrow && previewPane}
+            {(!narrow || previewing) && previewPane}
           </>
         )}
       </div>
@@ -1108,11 +1626,6 @@ export default function FilePanel({
         </ul>
       )}
       {menu && <Menu label={t('files:title')} {...menu} onClose={() => setMenu(null)} />}
-      {reading && preview?.shown && preview.shown.kind !== 'binary' && (
-        <Modal title={baseName(style, preview.path)} onClose={() => setReading(false)}>
-          <div className="file-reader">{previewBody(preview)}</div>
-        </Modal>
-      )}
       {ask?.kind === 'name' && <NameDialog ask={ask} />}
       {ask?.kind === 'confirm' && (
         <Modal title={ask.title} onClose={() => ask.resolve(false)}>

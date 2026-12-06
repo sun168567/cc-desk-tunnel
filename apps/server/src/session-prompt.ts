@@ -40,6 +40,11 @@ export function sessionPrompt(
     execution
       ? "device always means this session's own computer. Only when the user refers to another of their computers, run devices: it lists those online, each with host names used as device's are, the one ending in a shell's name taking a script in that shell. Do there only what the user asked, and confirm before changing anything."
       : "When the user refers to one of their computers, run devices: it lists those online, each with the host names that ssh, scp and sftp know it by here. Send a script on standard input, as a quoted here-document, to the host ending in the name of the shell it is written for: pwsh is PowerShell 7, and bash on Windows is Git Bash. The host without a shell's name runs a command line as it is. Do there only what the user asked, and confirm before changing anything.",
+    // The user's client opens a path a reply names where it is (apps/desktop/src/links.ts), which the path alone
+    // tells only for the session's own computer.
+    execution
+      ? "In a reply, name a file on the device by its path alone, and one on another of their computers or on this server by its host and a colon before the path, as scp writes it (device-<name>:<path>, server:<path>): the user's client opens it where it is."
+      : "In a reply, name a file on one of their computers by its host and a colon before the path, as scp writes it (device-<name>:<path>): the user's client opens it where it is.",
     'Commands may run concurrently. One that blocks holds the turn until its Bash timeout: size the timeout to the work, and run anything long-lived, such as a dev server or watcher, as a background Bash task. Do not count on a process outliving the ssh command that started it, nor on ending the command to stop it: keep the command running for as long as the process is needed, and stop the process itself on that computer.',
     "Security software on a computer may block a command without asking anyone. When one fails with access denied, a program it starts exits at once, or a file it just wrote is gone, with no other cause in sight, tell the user it may have been blocked and that their security software's protection history will show it. Do not try to get around a block.",
     '',

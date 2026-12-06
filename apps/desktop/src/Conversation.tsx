@@ -24,6 +24,7 @@ import {
   LoaderCircle,
   MessageSquare,
   CornerDownRight,
+  PanelRight,
   Pencil,
   Plus,
   Search,
@@ -56,8 +57,15 @@ import ConversationFind, { SearchExpanded } from './ConversationFind.tsx';
 import { IconButton, Menu, Modal } from './ui.tsx';
 import { isMac } from './platform.ts';
 import type { MenuItem, MenuPosition } from './ui.tsx';
-import { elsewhereText, isPicture, LinkPlace, linkTarget, localPicture } from './links.ts';
-import type { Link } from './links.ts';
+import {
+  elsewhereText,
+  filesWhere,
+  isPicture,
+  LinkPlace,
+  linkTarget,
+  localPicture,
+} from './links.ts';
+import type { FilesWhere, Link, Place } from './links.ts';
 import { followLink, linkMenu } from './linkActions.ts';
 import { pictureUrl, toolPictures } from './pictures.ts';
 import { Picture, PictureDialog } from './Picture.tsx';
@@ -144,8 +152,17 @@ function Fold({
 }
 
 // What a link leads to, beside it: shown while the pointer rests on the link, and after a click with what came of
-// it (a note), so that why a path cannot be opened is read where it was clicked.
-type LinkCard = { top: number; left: number; above: boolean; link: Link; note?: string };
+// it (a note). It names the target and no more: a click, the key held and the menu are what links do anywhere.
+// A path elsewhere also says where it is, briefly, marked when a click cannot show it (`files`: it can).
+type LinkCard = {
+  top: number;
+  left: number;
+  above: boolean;
+  link: Link;
+  note?: string;
+  files?: boolean;
+};
+
 function LinkCardView({ card }: { card: LinkCard }) {
   const t = useT();
   const { link, note } = card;
@@ -155,12 +172,8 @@ function LinkCardView({ card }: { card: LinkCard }) {
       : link.kind === 'path' && link.line
         ? `${link.path}:${link.line}`
         : link.path;
-  const hint =
-    link.kind === 'web'
-      ? t('session:link.webHint', { key: commandKey ? '⌘' : 'Ctrl' })
-      : link.kind === 'path'
-        ? t('session:link.pathHint')
-        : t('session:link.elsewhereHint', { reason: elsewhereText(t, link.reason) });
+  const where = link.kind === 'elsewhere' && link.reason !== 'away' ? link : null;
+  const shown = !!where && !!card.files && !!filesWhere(where);
   return (
     <div
       className={`link-card${card.above ? ' above' : ''}`}
@@ -171,7 +184,9 @@ function LinkCardView({ card }: { card: LinkCard }) {
       {note ? (
         <strong>{note}</strong>
       ) : (
-        <small className={link.kind === 'elsewhere' ? 'link-card-warn' : undefined}>{hint}</small>
+        where && (
+          <small className={shown ? undefined : 'link-card-warn'}>{elsewhereText(t, where)}</small>
+        )
       )}
     </div>
   );
@@ -884,6 +899,7 @@ export default function Conversation({
   edit,
   findRequest,
   here,
+  hosts,
   openInFiles,
   suggestions,
   suggest,
@@ -925,8 +941,17 @@ export default function Conversation({
   clock: Clock;
   // What the session's background tasks last said of themselves, by task.
   progress: Record<string, TaskProgress> | undefined;
-  // Shows a path in the file panel: one on this computer (`here`), or on the computer the session is on.
-  openInFiles?: (path: string, here: boolean) => void;
+  // Which computer a host before a path in a reply is (see links.ts).
+  hosts?: Place['host'];
+  // Shows a path in the file panel: one on this computer (`here`), the session's, the service's or another's, at
+  // its line or range; `at` is where it was clicked, for a choice of computers to be offered there.
+  openInFiles?: (
+    path: string,
+    where: FilesWhere,
+    line?: number,
+    endLine?: number,
+    at?: { x: number; y: number },
+  ) => void;
 }) {
   const t = useT();
   const turns = useMemo(() => conversation(events, t), [events, t]);
@@ -971,9 +996,10 @@ export default function Conversation({
             projectPath: session.projectPath,
             here: here && !!window.desktop,
             browser: !window.desktop,
+            host: hosts,
           }
         : null,
-    [session?.projectPath, here],
+    [session?.projectPath, here, hosts],
   );
   const [linkCard, setLinkCard] = useState<LinkCard | null>(null);
   // The web address a plain click asks about.
@@ -984,6 +1010,7 @@ export default function Conversation({
     const box = element.getBoundingClientRect();
     const above = box.bottom + 110 > innerHeight;
     setLinkCard({
+      files: !!openInFiles,
       top: above ? box.top - 6 : box.bottom + 6,
       left: Math.max(8, Math.min(box.left, innerWidth - 368)),
       above,
@@ -1273,7 +1300,14 @@ export default function Conversation({
                     ? [
                         {
                           label: t('session:link.showInFiles'),
-                          run: () => openInFiles(link.path, link.kind === 'path'),
+                          icon: <PanelRight />,
+                          run: () =>
+                            openInFiles(
+                              link.path,
+                              filesWhere(link) ?? 'session',
+                              link.line,
+                              link.endLine,
+                            ),
                         },
                       ]
                     : []),
@@ -1291,9 +1325,24 @@ export default function Conversation({
           event.preventDefault();
           const link = anchor.dataset.link ? linkTarget(anchor.dataset.link, place) : null;
           clearTimeout(resting.current);
-          if (link?.kind === 'web' && !(commandKey ? event.metaKey : event.ctrlKey)) {
+          const held = commandKey ? event.metaKey : event.ctrlKey;
+          const where = link && filesWhere(link);
+          if (link?.kind === 'web' && !held) {
             setLinkCard(null);
             setLeaving(link.url);
+          } else if (
+            link &&
+            link.kind !== 'web' &&
+            where &&
+            openInFiles &&
+            !(held && link.kind === 'path')
+          ) {
+            // A file or folder is looked at in the file panel; the key held opens it in its own application.
+            setLinkCard(null);
+            openInFiles(link.path, where, link.line, link.endLine, {
+              x: event.clientX,
+              y: event.clientY,
+            });
           } else if (link) void followLink(link, (note) => showLink(anchor, link, note));
         }}
         onPointerOver={(event) => {

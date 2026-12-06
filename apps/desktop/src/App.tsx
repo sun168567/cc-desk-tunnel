@@ -50,6 +50,7 @@ import type {
 } from '@cc-desk-tunnel/protocol';
 import {
   FORCED_UPGRADE_SINCE,
+  isWindowsPath,
   platformOf,
   projectOf,
   runWorking,
@@ -115,6 +116,8 @@ import { SetupTokenDialog } from './SetupTokenDialog.tsx';
 import { ForwardRequestDialog } from './ForwardSettings.tsx';
 import { IconButton, Menu, Modal } from './ui.tsx';
 import type { MenuItem, MenuPosition } from './ui.tsx';
+import { hostTargets } from './links.ts';
+import type { FilesWhere } from './links.ts';
 
 // The notes of every version so far are read only when asked for, and stay out of what the window starts with.
 const ReleaseNotes = lazy(() => import('./ReleaseNotes.tsx'));
@@ -139,6 +142,8 @@ type OpenMenu = MenuPosition &
     | { kind: 'bar'; label: string }
   );
 const narrow = () => matchMedia('(max-width: 700px)').matches;
+// How long a computer is given to say whether a path a reply named is there, before it counts as not.
+const LOOK_MS = 4000;
 
 // Owns the connection, the selection and every request; the components below render and report user intent.
 // On the desktop the window is a connection's: it signs in with what its sign-in window handed over, tells that
@@ -384,6 +389,19 @@ export function App({
     }));
   };
   const serverDevice = state.devices.find((device) => device.server)?.id;
+  // Prefetches the Markdown/KaTeX renderer during browser idle time so opening a reply or README never flashes raw text.
+  useEffect(() => {
+    if ('requestIdleCallback' in window) {
+      const handle = window.requestIdleCallback(() => {
+        void import('./RichText.tsx');
+      });
+      return () => window.cancelIdleCallback(handle);
+    }
+    const timer = setTimeout(() => {
+      void import('./RichText.tsx');
+    }, 120);
+    return () => clearTimeout(timer);
+  }, []);
   const filesPlaces = useMemo(
     () => filePlaces(t, state.device, state.devices, state.files),
     [t, state.device, state.devices, state.files],
@@ -408,22 +426,94 @@ export function App({
   const [filesRequest, setFilesRequest] = useState<{
     place: string;
     path: string;
+    line?: number;
+    endLine?: number;
     at: number;
   } | null>(null);
-  const openInFiles = (path: string, here: boolean) => {
-    const device = selected?.device;
-    const placeId = here ? 'local' : device?.id === serverDevice ? 'server' : device?.id;
-    if (!placeId || !filesPlaces.some((entry) => entry.id === placeId)) {
-      setError(t('session:files.offline'));
-      return;
-    }
+  // Which computer a host a reply writes before a path is, for the selected session.
+  const hosts = useMemo(
+    () => hostTargets(state.devices, state.device?.id, selected?.device?.id),
+    [state.devices, state.device?.id, selected?.device?.id],
+  );
+  // The computers a path was found on, offered where it was clicked.
+  const [foundOn, setFoundOn] = useState<(MenuPosition & { items: MenuItem[] }) | null>(null);
+  // A place's path as its files are reached: another computer's over SFTP, where Windows writes /D:/x.
+  const pathIn = (placeId: string, path: string) =>
+    placeId === 'local' || placeId === 'server'
+      ? path
+      : sftpPath(path, platformOf(state.devices.find((device) => device.id === placeId)));
+  const showInFiles = (placeId: string, path: string, line?: number, endLine?: number) => {
+    setFoundOn(null);
     setFilesPage(false);
     setPrefs((current) => ({ ...current, filePanel: { ...current.filePanel, open: true } }));
     setFilesRequest({
       place: placeId,
-      path: placeId === 'local' || placeId === 'server' ? path : sftpPath(path, platformOf(device)),
+      path: pathIn(placeId, path),
+      line,
+      endLine,
       at: Date.now(),
     });
+  };
+  // `where`: this computer, the computer the session is on, the service (for a path of its own in a session whose
+  // project is on Windows, or one after its host), or another computer a host names. A path not there may be on
+  // another computer whose host the reply left out: it is looked for on those of its kind, Windows or not, and
+  // opens where it is, or where the user chooses when it is on more than one.
+  const openInFiles = async (
+    path: string,
+    where: FilesWhere,
+    line?: number,
+    endLine?: number,
+    at?: { x: number; y: number },
+  ) => {
+    const device = selected?.device;
+    const placeId =
+      typeof where === 'object'
+        ? where.device
+        : where === 'here'
+          ? 'local'
+          : where === 'server' || device?.id === serverDevice
+            ? 'server'
+            : device?.id;
+    if (!placeId || !filesPlaces.some((entry) => entry.id === placeId)) {
+      setError(t('session:files.offline'));
+      return;
+    }
+    const files = window.desktop!.files;
+    const there = (id: string) =>
+      Promise.race([
+        files.stat(id, pathIn(id, path)).then(
+          () => true,
+          () => false,
+        ),
+        new Promise<boolean>((resolve) => setTimeout(resolve, LOOK_MS, false)),
+      ]);
+    if (await there(placeId)) return showInFiles(placeId, path, line, endLine);
+    const windows = isWindowsPath(path);
+    const kindOf = (place: FilePlace) =>
+      place.kind === 'server'
+        ? 'linux'
+        : platformOf(
+            place.kind === 'local'
+              ? state.device
+              : state.devices.find((entry) => entry.id === place.id),
+          );
+    const others = filesPlaces.filter(
+      (place) => place.id !== placeId && (kindOf(place) === 'win32') === windows,
+    );
+    const found = (
+      await Promise.all(others.map(async (place) => ((await there(place.id)) ? place : null)))
+    ).filter((place) => !!place);
+    if (found.length === 1) return showInFiles(found[0]!.id, path, line, endLine);
+    if (found.length > 1 && at)
+      return setFoundOn({
+        ...at,
+        items: found.map((place) => ({
+          label: place.label,
+          run: () => showInFiles(place.id, path, line, endLine),
+        })),
+      });
+    // Found nowhere else: the panel says what is missing where the reply put it.
+    showInFiles(placeId, path, line, endLine);
   };
   function resizeFiles(event: ReactPointerEvent<HTMLDivElement>) {
     const startX = event.clientX;
@@ -2210,7 +2300,8 @@ export function App({
               </div>
             )}
             <Conversation
-              openInFiles={filesAvailable ? openInFiles : undefined}
+              openInFiles={filesAvailable ? (...args) => void openInFiles(...args) : undefined}
+              hosts={hosts}
               findRequest={findRequest}
               session={selected}
               here={!!selected && onThis(selected)}
@@ -2511,6 +2602,16 @@ export function App({
             </aside>
           )}
         </>
+      )}
+      {foundOn && (
+        <Menu
+          label={t('session:files.foundOn')}
+          heading={t('session:files.foundOn')}
+          x={foundOn.x}
+          y={foundOn.y}
+          onClose={() => setFoundOn(null)}
+          items={foundOn.items}
+        />
       )}
       {menu && openMenu && (
         <Menu
