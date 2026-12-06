@@ -1426,7 +1426,6 @@ export default function FilePanel({
         <FolderOpen />
       </span>
       <b>{t('files:choosePreview')}</b>
-      <span className="file-empty-hint">{t('files:choosePreviewHint')}</span>
     </section>
   ) : null;
 

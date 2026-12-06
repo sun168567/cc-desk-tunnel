@@ -1103,9 +1103,7 @@ export type Resources = {
     loadFull: '读取完整内容';
     truncated: '文件较大，只显示开头的部分。';
     choosePreview: '选择文件预览';
-    choosePreviewHint: '单击预览，双击固定到标签页';
     noPreview: '无法预览';
-    binaryHint: '二进制文件，可用外部程序打开';
     wordWrap: '自动换行';
     openDefault: '打开';
     openMore: '更多打开方式';
@@ -5285,9 +5283,7 @@ export type Messages = {
   'files:loadFull': Record<string, never>;
   'files:truncated': Record<string, never>;
   'files:choosePreview': Record<string, never>;
-  'files:choosePreviewHint': Record<string, never>;
   'files:noPreview': Record<string, never>;
-  'files:binaryHint': Record<string, never>;
   'files:wordWrap': Record<string, never>;
   'files:openDefault': Record<string, never>;
   'files:openMore': Record<string, never>;

@@ -88,10 +88,9 @@ export default function FileViewerBody({
         <div className="file-state" role="note">
           <span className="file-state-badge">{iconOf(fileName)}</span>
           <b>{t('files:noPreview')}</b>
-          <span className="file-empty-hint">
-            {t('files:binaryHint')}
-            {content.size ? ` · ${formatSize(content.size)}` : ''}
-          </span>
+          {content.size ? (
+            <span className="file-empty-hint">{formatSize(content.size)}</span>
+          ) : null}
           <div className="file-state-actions">
             {tab.place === 'local' ? (
               <button
