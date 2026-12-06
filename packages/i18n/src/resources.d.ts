@@ -1096,6 +1096,7 @@ export type Resources = {
     };
     previewLabel: '文件预览';
     backToFolder: '返回目录';
+    backToFile: '回到文件';
     rendered: '排版';
     source: '原文';
     downloadHere: '下载到本机…';
@@ -5282,6 +5283,7 @@ export type Messages = {
   'files:col.modified': Record<string, never>;
   'files:previewLabel': Record<string, never>;
   'files:backToFolder': Record<string, never>;
+  'files:backToFile': Record<string, never>;
   'files:rendered': Record<string, never>;
   'files:source': Record<string, never>;
   'files:downloadHere': Record<string, never>;

@@ -90,6 +90,12 @@ test('preview tabs replace in place, insert new tabs to the right of active, and
   // Pinning fixes the tab; the next single click opens a new preview tab right beside it.
   state = pinTab(state, state.active);
   assert.equal(state.tabs[0].pinned, true);
+
+  // Re-opening on Windows with different path casing resolves to the same tab and keeps its pinned state.
+  state = openTab(state, { style: 'windows', place: 'local', path: 'c:\\repo\\b.ts' });
+  assert.equal(state.tabs.length, 1);
+  assert.equal(state.active, 'local:c:\\repo\\b.ts');
+  assert.equal(state.tabs[0].pinned, true);
   state = openTab(
     state,
     { style: 'windows', place: 'local', path: 'C:\\Repo\\c.ts' },

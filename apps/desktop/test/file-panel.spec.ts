@@ -87,7 +87,7 @@ function makeSampleProject(base: string) {
     '  return `${completed}/${items.length} completed in ${location}`;',
     '}',
     '',
-    ...Array.from({ length: 40 }, (_, line) => `export const value${line} = ${line};`),
+    ...Array.from({ length: 300 }, (_, line) => `export const value${line} = ${line};`),
   ].join('\n');
   writeFileSync(join(project, 'src', 'main.ts'), sampleCode);
   writeFileSync(
@@ -251,7 +251,7 @@ test('Electron: the file panel shows the project, previews files and copies, ren
     await list.getByRole('row', { name: /src/ }).click();
     await expect(list).toContainText('main.ts');
     await list.getByRole('row', { name: /main\.ts/ }).click();
-    await expect(panel.getByRole('region', { name: '文件预览' })).toContainText('value39');
+    await expect(panel.getByRole('region', { name: '文件预览' })).toContainText('summarizeTasks');
     await expect(page.locator('.workspace')).toBeHidden();
     await panel.getByRole('button', { name: '收回侧栏', exact: true }).click();
     await expect(page.getByRole('textbox', { name: '消息' })).toBeInViewport();
@@ -272,7 +272,7 @@ test('Electron: the file panel shows the project, previews files and copies, ren
 // Content freshness on disk edits, per-session tab restoration, keyboard tab switching, tab context menu, Ctrl+F
 // selection seeding, and built-in Go-to-line dialog.
 test('Electron: viewer reloads files modified on disk and supports keyboard tabs, session restore, Ctrl+F and Go-to-line', async () => {
-  test.slow();
+  test.setTimeout(150_000);
   const profile = resolve('.local/ui-test/profile-files-actions');
   rmSync(profile, { recursive: true, force: true });
   const base = mkdtempSync(join(tmpdir(), 'cc-file-actions-'));
@@ -308,12 +308,16 @@ test('Electron: viewer reloads files modified on disk and supports keyboard tabs
 
     // Open two pinned tabs in session 1, then verify a second session starts empty and switching back restores them.
     await row('docs').click();
-    await row('notes.txt').dblclick();
+    await row('notes.txt').click();
+    await panel.locator('.file-tab.active').dblclick();
+    await expect(panel.locator('.file-tab.pinned', { hasText: 'notes.txt' })).toBeVisible();
     await expect(preview.locator('.file-code .cm-content')).toContainText(
       '开发笔记：第一阶段验证记录',
     );
     await panel.getByRole('button', { name: '返回目录', exact: true }).click();
-    await row('README.md').dblclick();
+    await expect(panel.getByRole('button', { name: '回到文件', exact: true })).toBeVisible();
+    await row('README.md').click();
+    await panel.locator('.file-tab.active').dblclick();
     await expect(panel.locator('.file-tab')).toHaveCount(2);
 
     await page.locator('.sidebar .project-group > h2').first().hover();
@@ -322,7 +326,14 @@ test('Electron: viewer reloads files modified on disk and supports keyboard tabs
     await page.locator('.sidebar .session-row:not(.selected) .session-select').first().click();
     await expect(panel.locator('.file-tab')).toHaveCount(2);
 
-    // Disk freshness: modifying `notes.txt` on disk and explicitly opening it from the tree shows the updated content.
+    // Side-by-side wide layout: make `notes.txt` the active displayed tab so its content is cached, modify it on disk,
+    // and verify clicking `notes.txt` in the tree re-reads the updated content in place.
+    await page.getByRole('button', { name: '收起侧栏', exact: true }).click();
+    await setPanelWidth(page, 760);
+    await panel.locator('.file-tab', { hasText: 'notes.txt' }).click();
+    await expect(preview.locator('.file-code .cm-content')).toContainText(
+      '开发笔记：第一阶段验证记录',
+    );
     writeFileSync(join(project, 'docs', 'notes.txt'), '开发笔记：磁盘已更新的最新内容\n');
     await row('docs').click();
     await row('notes.txt').click();
@@ -330,9 +341,7 @@ test('Electron: viewer reloads files modified on disk and supports keyboard tabs
       '开发笔记：磁盘已更新的最新内容',
     );
 
-    // Side-by-side wide layout: keyboard navigation on tab bar + context menu (close right & close others).
-    await page.getByRole('button', { name: '收起侧栏', exact: true }).click();
-    await setPanelWidth(page, 760);
+    // Keyboard navigation on tab bar + context menu (close right & close others).
     await row('src').click();
     await row('main.ts').dblclick();
     await row('Dockerfile').dblclick();
@@ -368,20 +377,54 @@ test('Electron: viewer reloads files modified on disk and supports keyboard tabs
     await page.keyboard.press(findKey);
     await expect(searchInput).toHaveValue('TaskItem');
     await expect(preview.locator('.cm-file-search-count')).toHaveText('1 / 2');
+
+    // Opening other files (both uncached and cached) while Find is open keeps the search bar open without stealing focus.
+    await panel.locator('[role="treeitem"]', { hasText: 'main.ts' }).first().focus();
+    await expect(searchInput).not.toBeFocused();
+    await row('Dockerfile').click();
+    await expect(preview.locator('.file-code .cm-content')).toContainText('FROM node:24-alpine');
+    await expect(searchInput).toBeVisible();
+    await expect(searchInput).not.toBeFocused();
+    await row('main.ts').click();
+    await expect(preview.locator('.file-code .cm-content')).toContainText('summarizeTasks');
+    await expect(searchInput).toBeVisible();
+    await expect(searchInput).not.toBeFocused();
+    await searchInput.focus();
     await searchInput.press('Escape');
     await expect(preview.locator('.cm-file-search')).toHaveCount(0);
 
-    // Built-in Go-to-line dialog via split menu, and closing automatically on tab switch.
+    // Built-in Go-to-line dialog scrolls a 316-line file to an off-screen target line and marks `.cm-activeLine`.
+    await panel.locator('.file-tab', { hasText: 'main.ts' }).click();
+    expect(await preview.locator('.cm-scroller').evaluate((el) => el.scrollTop)).toBeLessThan(80);
     await preview.getByRole('button', { name: '更多打开方式', exact: true }).click();
     await page.getByRole('menuitem', { name: '跳到行' }).click();
     const gotoDialog = preview.locator('.cm-dialog.cm-goto-line');
     await expect(gotoDialog).toBeVisible();
-    await gotoDialog.locator('input[name="line"]').fill('48');
+    await gotoDialog.locator('input[name="line"]').fill('236');
     await gotoDialog.locator('input[name="line"]').press('Enter');
     await expect(gotoDialog).toHaveCount(0);
-    await expect(preview.locator('.file-code .cm-content')).toContainText(
-      'export const value32 = 32;',
-    );
+    await expect(preview.locator('.cm-activeLine')).toContainText('export const value220 = 220;');
+    await expect(preview.locator('.cm-activeLine')).toBeInViewport();
+    const savedScrollTop = await preview.locator('.cm-scroller').evaluate((el) => el.scrollTop);
+    expect(savedScrollTop).toBeGreaterThan(2000);
+
+    // B6 scroll preservation: switching to another code tab and a rendered Markdown tab (unmounting CodeViewer),
+    // then re-opening `main.ts` from the tree preserves its scroll offset.
+    await row('Dockerfile').dblclick();
+    await expect(preview.locator('.file-code .cm-content')).toContainText('FROM node:24-alpine');
+    expect(await preview.locator('.cm-scroller').evaluate((el) => el.scrollTop)).toBe(0);
+    await row('README.md').click();
+    await expect(preview.getByRole('heading', { name: '示例项目' })).toBeVisible();
+    await row('main.ts').click();
+    await expect
+      .poll(() =>
+        preview
+          .locator('.cm-scroller')
+          .evaluate((el, target) => Math.abs(el.scrollTop - target), savedScrollTop),
+      )
+      .toBeLessThan(40);
+    await expect(preview.locator('.cm-activeLine')).toContainText('export const value220 = 220;');
+    await expect(preview.locator('.cm-activeLine')).toBeInViewport();
   } finally {
     await application.close();
     rmSync(base, { recursive: true, force: true });
@@ -494,7 +537,8 @@ test('Electron: tabs, breadcrumbs, syntax highlighting and in-file search work a
     await panel.getByRole('button', { name: '返回目录', exact: true }).click();
     await row('components').click();
     await row('viewer').click();
-    await row('CodeCard.tsx').dblclick();
+    await row('CodeCard.tsx').click();
+    await panel.locator('.file-tab.active').dblclick();
     await setPanelWidth(page, 380);
     const moreCrumbs = preview.getByRole('button', { name: '中间文件夹', exact: true });
     await expect(moreCrumbs).toBeVisible();

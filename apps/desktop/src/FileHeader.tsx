@@ -8,11 +8,11 @@ import {
   CornerDownLeft,
   Download,
   Ellipsis,
+  ExternalLink,
   FileText,
   Folder,
   FolderTree,
   Search,
-  SquareArrowOutUpRight,
   WrapText,
 } from 'lucide-react';
 import { copyText } from './copy.tsx';
@@ -282,7 +282,7 @@ export default function FileHeader({
                 )
               }
             >
-              <SquareArrowOutUpRight />
+              <ExternalLink />
             </button>
           ) : (
             <button

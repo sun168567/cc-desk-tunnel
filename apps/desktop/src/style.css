@@ -55,7 +55,7 @@
     0 10px 32px light-dark(#1b253324, #00000080), 0 1px 3px light-dark(#1b253314, #0000004d);
   --bar: 40px;
   --font-mono:
-    'Cascadia Mono', 'Cascadia Code', Consolas, 'SF Mono', Menlo, ui-monospace, monospace;
+    Consolas, 'Cascadia Mono', 'Cascadia Code', 'SF Mono', Menlo, ui-monospace, monospace;
   font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
   font-size: 14px;
   color: var(--text);

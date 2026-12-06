@@ -127,6 +127,25 @@ test('Electron: paths a reply writes as code are links, and a click shows them i
     await link('README\\.md').click({ button: 'right' });
     await expect(page.getByRole('menuitem', { name: '在文件面板显示' })).toBeVisible();
     await shot(page, '5-右键菜单');
+    await page.keyboard.press('Escape');
+
+    // Re-opening the active file via a conversation path link re-reads disk changes in place while preserving scroll.
+    await link('src/main\\.ts').click();
+    await expect(preview.locator('.file-code .cm-content')).toContainText(
+      'export const value60 = 60;',
+    );
+    writeFileSync(
+      join(project, 'src', 'main.ts'),
+      Array.from({ length: 80 }, (_, line) =>
+        line + 1 === 60
+          ? 'export const value60 = 999;'
+          : `export const value${line + 1} = ${line + 1};`,
+      ).join('\n'),
+    );
+    await link('src/main\\.ts').click();
+    await expect(preview.locator('.file-code .cm-content')).toContainText(
+      'export const value60 = 999;',
+    );
   } finally {
     await application.close();
     rmSync(base, { recursive: true, force: true });

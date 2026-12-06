@@ -24,6 +24,7 @@ import {
   LoaderCircle,
   MessageSquare,
   CornerDownRight,
+  PanelRight,
   Pencil,
   Plus,
   Search,
@@ -1295,6 +1296,7 @@ export default function Conversation({
                     ? [
                         {
                           label: t('session:link.showInFiles'),
+                          icon: <PanelRight />,
                           run: () =>
                             openInFiles(
                               link.path,

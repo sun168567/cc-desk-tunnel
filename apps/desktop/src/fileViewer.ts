@@ -247,7 +247,6 @@ export function openTab(
     // switching tabs via `activateTab` preserves it.
     const updated: FileTab = {
       ...existing,
-      path: target.path,
       pinned: existing.pinned || pin,
       line,
       endLine: line !== undefined ? endLine : undefined,

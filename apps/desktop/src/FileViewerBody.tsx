@@ -1,11 +1,5 @@
 import { lazy, Suspense } from 'react';
-import {
-  AlertCircle,
-  Download,
-  LoaderCircle,
-  RefreshCw,
-  SquareArrowOutUpRight,
-} from 'lucide-react';
+import { AlertCircle, Download, ExternalLink, LoaderCircle, RefreshCw } from 'lucide-react';
 import { iconOf } from './fileIcons.tsx';
 import { baseName, formatSize, parentOf } from './files.ts';
 import type { FilePlace } from './files.ts';
@@ -13,15 +7,16 @@ import type { FileTab } from './fileViewer.ts';
 import { useT } from './i18n.ts';
 import { followLink } from './linkActions.ts';
 import { LinkPlace } from './links.ts';
-import { FULL_READ_LIMIT } from './useFileTabs.ts';
+import { editorCacheKey, FULL_READ_LIMIT } from './useFileTabs.ts';
 import type { TabContent } from './useFileTabs.ts';
+
 const RichText = lazy(() => import('./RichText.tsx'));
 const CodeViewer = lazy(() => import('./CodeViewer.tsx'));
 
 export default function FileViewerBody({
+  sessionKey,
   tab,
   tabStyle,
-  openTabKeys,
   content,
   wordWrap,
   findOpen,
@@ -34,9 +29,9 @@ export default function FileViewerBody({
   onDownload,
   onMessage,
 }: {
+  sessionKey: string;
   tab: FileTab;
   tabStyle: FilePlace['style'];
-  openTabKeys: readonly string[];
   content: TabContent | undefined;
   wordWrap: boolean;
   findOpen: boolean;
@@ -109,7 +104,7 @@ export default function FileViewerBody({
                   )
                 }
               >
-                <SquareArrowOutUpRight />
+                <ExternalLink />
                 <span>{t('files:openDefault')}</span>
               </button>
             ) : (
@@ -151,8 +146,7 @@ export default function FileViewerBody({
         }
       >
         <CodeViewer
-          tabKey={tab.key}
-          openTabKeys={openTabKeys}
+          cacheKey={editorCacheKey(sessionKey, tab.key)}
           path={tab.path}
           text={shown.text}
           wordWrap={wordWrap}
@@ -184,7 +178,12 @@ export default function FileViewerBody({
           )}
         </div>
       )}
-      <div className={`file-preview-body ${showingCode ? 'is-code' : ''}`}>{renderContent()}</div>
+      <div
+        className={`file-preview-body ${showingCode ? 'is-code' : ''}`}
+        aria-busy={Boolean(content?.refreshing)}
+      >
+        {renderContent()}
+      </div>
     </>
   );
 }

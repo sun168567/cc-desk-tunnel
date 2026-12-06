@@ -44,10 +44,17 @@ import {
 } from '@codemirror/view';
 import type { DecorationSet, Panel, ViewUpdate } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
-import { useT } from './i18n.ts';
-import type { T } from './i18n.ts';
 import { codeLanguageOf } from './fileViewer.ts';
 import type { CodeLanguage } from './fileViewer.ts';
+import { useT } from './i18n.ts';
+import type { T } from './i18n.ts';
+import {
+  getAppliedLineSig,
+  getEditorSnapshot,
+  isEditorCacheKeyOpen,
+  setAppliedLineSig,
+  setEditorSnapshot,
+} from './useFileTabs.ts';
 
 // Each grammar loads only when a file of its kind is first shown, and is kept in memory for the rest of the session.
 const grammarCache = new Map<CodeLanguage, Promise<Extension>>();
@@ -466,13 +473,27 @@ function phrasesFor(t: T): Extension {
   });
 }
 
-// Builds a theme-native search bar inside CodeMirror's panel slot so SearchQuery highlighting, F3/Shift+F3 and
-// selection seeding all come from @codemirror/search while labels update dynamically on language switches.
-function createFileSearchPanel(
-  getT: () => T,
-  shouldAutoFocus: () => boolean,
-): (view: EditorView) => Panel {
+type ViewerBridge = {
+  t: T;
+  suppressSearchCallback: boolean;
+  activeCacheKey: string | null;
+  onFindOpenChange?: (open: boolean) => void;
+  onClearTargetLine?: () => void;
+};
+
+// Module-level compartments and view bridge keep cached EditorStates portable even when CodeViewer unmounts across
+// Markdown, image, or binary tabs and later remounts.
+const languageCompartment = new Compartment();
+const wrapCompartment = new Compartment();
+const phrasesCompartment = new Compartment();
+const viewBridge = new WeakMap<EditorView, ViewerBridge>();
+let sharedSearchQuery: SearchQuery | null = null;
+let lastHandledFindFocusAt = 0;
+
+function createFileSearchPanel(fallbackT: T): (view: EditorView) => Panel {
   return (view: EditorView): Panel => {
+    const getT = () => viewBridge.get(view)?.t ?? fallbackT;
+
     const dom = document.createElement('div');
     dom.className = 'cm-file-search';
     dom.setAttribute('role', 'search');
@@ -483,7 +504,6 @@ function createFileSearchPanel(
     const input = document.createElement('input');
     input.type = 'text';
     input.className = 'cm-file-search-input';
-    input.setAttribute('main-field', 'true');
 
     const toggles = document.createElement('div');
     toggles.className = 'cm-file-search-toggles';
@@ -631,10 +651,6 @@ function createFileSearchPanel(
       mount() {
         applyLabels(getT());
         sync(view.state);
-        if (shouldAutoFocus()) {
-          input.focus();
-          input.select();
-        }
       },
       update(update: ViewUpdate) {
         for (const tr of update.transactions) {
@@ -655,15 +671,96 @@ function createFileSearchPanel(
   };
 }
 
-type CachedTabState = {
-  state: EditorState;
-  scrollTop: number;
-  scrollLeft: number;
-};
+function buildEditorState(
+  docText: string,
+  t: T,
+  wordWrap: boolean,
+  languageExt: Extension = [],
+): EditorState {
+  return EditorState.create({
+    doc: docText,
+    extensions: [
+      EditorState.readOnly.of(true),
+      EditorView.contentAttributes.of({ 'aria-readonly': 'true' }),
+      lineNumbers(),
+      foldGutter({ markerDOM: foldMarker }),
+      highlightActiveLineGutter(),
+      highlightActiveLine(),
+      drawSelection(),
+      bracketMatching(),
+      highlightSelectionMatches(),
+      syntaxHighlighting(syntaxStyle),
+      viewerTheme,
+      targetRangeField,
+      phrasesCompartment.of(phrasesFor(t)),
+      search({
+        top: true,
+        createPanel: createFileSearchPanel(t),
+      }),
+      keymap.of([
+        ...searchKeymap,
+        {
+          key: 'Escape',
+          run: (view) => {
+            const activeRange = view.state.field(targetRangeField, false)?.range;
+            if (!activeRange) return false;
+            view.dispatch({ effects: setTargetRange.of(null) });
+            viewBridge.get(view)?.onClearTargetLine?.();
+            return true;
+          },
+        },
+        ...foldKeymap,
+        ...defaultKeymap,
+      ]),
+      EditorView.domEventHandlers({
+        mousedown: (event, view) => {
+          const activeRange = view.state.field(targetRangeField, false)?.range;
+          if (!activeRange) return false;
+          const pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
+          if (pos === null) return false;
+          const clickedLine = view.state.doc.lineAt(pos).number;
+          if (clickedLine < activeRange.fromLine || clickedLine > activeRange.toLine) {
+            view.dispatch({ effects: setTargetRange.of(null) });
+            viewBridge.get(view)?.onClearTargetLine?.();
+          }
+          return false;
+        },
+      }),
+      EditorView.updateListener.of((update) => {
+        const query = getSearchQuery(update.state);
+        if (!query.eq(getSearchQuery(update.startState))) {
+          sharedSearchQuery = query;
+        }
+        const bridge = viewBridge.get(update.view);
+        if (!bridge || bridge.suppressSearchCallback) return;
+        const isOpen = searchPanelOpen(update.state);
+        const wasOpen = searchPanelOpen(update.startState);
+        if (isOpen !== wasOpen) {
+          bridge.onFindOpenChange?.(isOpen);
+        }
+        const currentKey = bridge.activeCacheKey;
+        if (currentKey !== null && isEditorCacheKeyOpen(currentKey)) {
+          const scrollTop = update.view.scrollDOM.scrollTop;
+          const scrollLeft = update.view.scrollDOM.scrollLeft;
+          const block = update.view.lineBlockAtHeight(scrollTop);
+          const topLine = update.state.doc.lineAt(block.from).number;
+          setEditorSnapshot(currentKey, {
+            state: update.state,
+            scrollTop,
+            scrollLeft,
+            topLine,
+            topOffset: scrollTop - block.top,
+          });
+        }
+      }),
+      languageCompartment.of(languageExt),
+      wrapCompartment.of(wordWrap ? EditorView.lineWrapping : []),
+    ],
+  });
+}
 
 export default function CodeViewer({
-  tabKey,
-  openTabKeys,
+  cacheKey,
   path,
   text,
   wordWrap,
@@ -676,8 +773,7 @@ export default function CodeViewer({
   onFindOpenChange,
   onClearTargetLine,
 }: {
-  tabKey: string;
-  openTabKeys: readonly string[];
+  cacheKey: string;
   path: string;
   text: string;
   wordWrap: boolean;
@@ -693,178 +789,125 @@ export default function CodeViewer({
   const t = useT();
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
-  const activeTabKeyRef = useRef<string | null>(null);
-  const tabCacheRef = useRef(new Map<string, CachedTabState>());
-  const appliedLineSigRef = useRef(new Map<string, string>());
-
-  const languageCompartment = useRef(new Compartment());
-  const wrapCompartment = useRef(new Compartment());
-  const phrasesCompartment = useRef(new Compartment());
-
   const tRef = useRef(t);
   const wordWrapRef = useRef(wordWrap);
   const findOpenRef = useRef(findOpen);
-  const sharedQueryRef = useRef<SearchQuery | null>(null);
-  const suppressSearchCallbackRef = useRef(false);
-  const autoFocusSearchRef = useRef(true);
-  const onFindOpenChangeRef = useRef(onFindOpenChange);
-  const onClearTargetLineRef = useRef(onClearTargetLine);
+  const restoringScrollRef = useRef(false);
+  const bridgeRef = useRef<ViewerBridge>({
+    t,
+    suppressSearchCallback: false,
+    activeCacheKey: null,
+    onFindOpenChange,
+    onClearTargetLine,
+  });
 
   useEffect(() => {
     tRef.current = t;
     wordWrapRef.current = wordWrap;
     findOpenRef.current = findOpen;
-    onFindOpenChangeRef.current = onFindOpenChange;
-    onClearTargetLineRef.current = onClearTargetLine;
+    bridgeRef.current.t = t;
+    bridgeRef.current.onFindOpenChange = onFindOpenChange;
+    bridgeRef.current.onClearTargetLine = onClearTargetLine;
   });
 
-  const buildEditorState = useCallback(
-    (docText: string, languageExt: Extension = []) =>
-      EditorState.create({
-        doc: docText,
-        extensions: [
-          EditorState.readOnly.of(true),
-          EditorView.contentAttributes.of({ 'aria-readonly': 'true' }),
-          lineNumbers(),
-          foldGutter({ markerDOM: foldMarker }),
-          highlightActiveLineGutter(),
-          highlightActiveLine(),
-          drawSelection(),
-          bracketMatching(),
-          highlightSelectionMatches(),
-          syntaxHighlighting(syntaxStyle),
-          viewerTheme,
-          targetRangeField,
-          phrasesCompartment.current.of(phrasesFor(tRef.current)),
-          search({
-            top: true,
-            createPanel: createFileSearchPanel(
-              () => tRef.current,
-              () => autoFocusSearchRef.current,
-            ),
-          }),
-          keymap.of([
-            ...searchKeymap,
-            {
-              key: 'Escape',
-              run: (view) => {
-                const activeRange = view.state.field(targetRangeField, false)?.range;
-                if (!activeRange) return false;
-                view.dispatch({ effects: setTargetRange.of(null) });
-                onClearTargetLineRef.current?.();
-                return true;
-              },
-            },
-            ...foldKeymap,
-            ...defaultKeymap,
-          ]),
-          EditorView.domEventHandlers({
-            mousedown: (event, view) => {
-              const activeRange = view.state.field(targetRangeField, false)?.range;
-              if (!activeRange) return false;
-              const pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
-              if (pos === null) return false;
-              const clickedLine = view.state.doc.lineAt(pos).number;
-              if (clickedLine < activeRange.fromLine || clickedLine > activeRange.toLine) {
-                view.dispatch({ effects: setTargetRange.of(null) });
-                onClearTargetLineRef.current?.();
-              }
-              return false;
-            },
-          }),
-          EditorView.updateListener.of((update) => {
-            const query = getSearchQuery(update.state);
-            if (!query.eq(getSearchQuery(update.startState))) {
-              sharedQueryRef.current = query;
-            }
-            if (suppressSearchCallbackRef.current) return;
-            const isOpen = searchPanelOpen(update.state);
-            const wasOpen = searchPanelOpen(update.startState);
-            if (isOpen !== wasOpen) {
-              onFindOpenChangeRef.current?.(isOpen);
-            }
-          }),
-          languageCompartment.current.of(languageExt),
-          wrapCompartment.current.of(wordWrapRef.current ? EditorView.lineWrapping : []),
-        ],
-      }),
-    [],
-  );
+  const saveSnapshot = useCallback((key: string, view: EditorView) => {
+    if (!isEditorCacheKeyOpen(key)) return;
+    const scrollTop = view.scrollDOM.scrollTop;
+    const scrollLeft = view.scrollDOM.scrollLeft;
+    const block = view.lineBlockAtHeight(scrollTop);
+    const topLine = view.state.doc.lineAt(block.from).number;
+    let stateToSave = view.state;
+    if (getDialog(view, 'cm-goto-line')) {
+      // Drops the open Go-to-line dialog field from the saved snapshot so returning to the tab starts clean.
+      const clean = buildEditorState(view.state.doc.toString(), tRef.current, wordWrapRef.current);
+      const prevRange = view.state.field(targetRangeField, false)?.range ?? null;
+      const prevQuery = getSearchQuery(view.state);
+      stateToSave = clean.update({
+        selection: view.state.selection,
+        effects: [setTargetRange.of(prevRange), setSearchQuery.of(prevQuery)],
+      }).state;
+    }
+    setEditorSnapshot(key, {
+      state: stateToSave,
+      scrollTop,
+      scrollLeft,
+      topLine,
+      topOffset: scrollTop - block.top,
+    });
+  }, []);
 
-  // Creates the single EditorView host; unmounting does not close `findOpen` so switching across tab kinds preserves it.
+  // Creates the single EditorView host and keeps scroll offsets synced into the module-level snapshot store.
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
-    const view = new EditorView({ state: buildEditorState(''), parent: host });
+    const bridge = bridgeRef.current;
+    const view = new EditorView({
+      state: buildEditorState('', tRef.current, wordWrapRef.current),
+      parent: host,
+    });
+    viewBridge.set(view, bridge);
     viewRef.current = view;
+    const onScroll = () => {
+      if (restoringScrollRef.current) return;
+      const currentKey = bridge.activeCacheKey;
+      if (currentKey !== null) saveSnapshot(currentKey, view);
+    };
+    view.scrollDOM.addEventListener('scroll', onScroll, { passive: true });
     return () => {
-      if (activeTabKeyRef.current !== null && !getDialog(view, 'cm-goto-line')) {
-        tabCacheRef.current.set(activeTabKeyRef.current, {
-          state: view.state,
-          scrollTop: view.scrollDOM.scrollTop,
-          scrollLeft: view.scrollDOM.scrollLeft,
-        });
-      }
+      view.scrollDOM.removeEventListener('scroll', onScroll);
+      viewBridge.delete(view);
       viewRef.current = null;
-      activeTabKeyRef.current = null;
+      bridge.activeCacheKey = null;
       view.destroy();
     };
-  }, [buildEditorState]);
+  }, [saveSnapshot]);
 
-  // Swaps per-tab EditorState + scroll positions on tab switches, and updates the document when re-read from disk.
+  // Swaps per-tab EditorState + scroll positions via `view.setState`, and updates modified documents in place while
+  // mapping the previous top line onto the new document.
   useEffect(() => {
-    const host = hostRef.current;
-    let view = viewRef.current;
-    if (!host || !view) return;
+    const view = viewRef.current;
+    if (!view) return;
+    const bridge = bridgeRef.current;
 
-    if (activeTabKeyRef.current !== tabKey) {
-      const prevKey = activeTabKeyRef.current;
-      const hadGotoDialog = Boolean(getDialog(view, 'cm-goto-line'));
-      if (prevKey !== null) {
-        const scrollTop = view.scrollDOM.scrollTop;
-        const scrollLeft = view.scrollDOM.scrollLeft;
-        if (hadGotoDialog) {
-          // Drops the open dialog field from the cached snapshot so switching back starts with the dialog closed.
-          const clean = buildEditorState(view.state.doc.toString());
-          const prevRange = view.state.field(targetRangeField, false)?.range ?? null;
-          const prevQuery = getSearchQuery(view.state);
-          const patched = clean.update({
-            selection: view.state.selection,
-            effects: [setTargetRange.of(prevRange), setSearchQuery.of(prevQuery)],
-          }).state;
-          tabCacheRef.current.set(prevKey, { state: patched, scrollTop, scrollLeft });
-        } else {
-          tabCacheRef.current.set(prevKey, { state: view.state, scrollTop, scrollLeft });
-        }
-      }
+    if (bridge.activeCacheKey !== cacheKey) {
+      const prevKey = bridge.activeCacheKey;
+      if (prevKey !== null) saveSnapshot(prevKey, view);
 
-      activeTabKeyRef.current = tabKey;
-      const cached = tabCacheRef.current.get(tabKey);
-      let incomingState = cached ? cached.state : buildEditorState(text);
+      bridge.activeCacheKey = cacheKey;
+      const cached = getEditorSnapshot(cacheKey) as
+        | {
+            state: EditorState;
+            scrollTop: number;
+            scrollLeft: number;
+            topLine: number;
+            topOffset: number;
+          }
+        | undefined;
+      let incomingState = cached
+        ? cached.state
+        : buildEditorState(text, tRef.current, wordWrapRef.current);
+      const docChangedSinceCached = Boolean(cached && incomingState.doc.toString() !== text);
       if (incomingState.doc.toString() !== text) {
         const currentDoc = incomingState.doc.toString();
-        const clampedAnchor = Math.min(incomingState.selection.main.anchor, text.length);
+        const sel = incomingState.selection.main;
         incomingState = incomingState.update({
           changes: { from: 0, to: currentDoc.length, insert: text },
-          selection: { anchor: clampedAnchor },
+          selection: {
+            anchor: Math.min(sel.anchor, text.length),
+            head: Math.min(sel.head, text.length),
+          },
         }).state;
       }
 
-      suppressSearchCallbackRef.current = true;
-      autoFocusSearchRef.current = false;
+      restoringScrollRef.current = true;
+      bridge.suppressSearchCallback = true;
       try {
-        if (hadGotoDialog) {
-          view.destroy();
-          view = new EditorView({ state: incomingState, parent: host });
-          viewRef.current = view;
-        } else {
-          view.setState(incomingState);
-        }
+        view.setState(incomingState);
         view.dispatch({
           effects: [
-            wrapCompartment.current.reconfigure(wordWrapRef.current ? EditorView.lineWrapping : []),
-            phrasesCompartment.current.reconfigure(phrasesFor(tRef.current)),
-            ...(sharedQueryRef.current ? [setSearchQuery.of(sharedQueryRef.current)] : []),
+            wrapCompartment.reconfigure(wordWrapRef.current ? EditorView.lineWrapping : []),
+            phrasesCompartment.reconfigure(phrasesFor(tRef.current)),
+            ...(sharedSearchQuery ? [setSearchQuery.of(sharedSearchQuery)] : []),
           ],
         });
         if (findOpenRef.current && !searchPanelOpen(view.state)) {
@@ -873,37 +916,72 @@ export default function CodeViewer({
           closeSearchPanel(view);
         }
       } finally {
-        autoFocusSearchRef.current = true;
-        suppressSearchCallbackRef.current = false;
+        bridge.suppressSearchCallback = false;
       }
 
-      const targetScrollTop = cached?.scrollTop ?? 0;
+      let targetScrollTop = 0;
       const targetScrollLeft = cached?.scrollLeft ?? 0;
+      if (cached) {
+        if (!docChangedSinceCached) {
+          targetScrollTop = cached.scrollTop;
+        } else if (view.state.doc.lines > 0) {
+          const mappedLine = Math.max(1, Math.min(cached.topLine, view.state.doc.lines));
+          const block = view.lineBlockAt(view.state.doc.line(mappedLine).from);
+          targetScrollTop = Math.max(0, block.top + cached.topOffset);
+        }
+      }
       view.scrollDOM.scrollTop = targetScrollTop;
       view.scrollDOM.scrollLeft = targetScrollLeft;
+      restoringScrollRef.current = false;
+      saveSnapshot(cacheKey, view);
+
+      if (
+        Math.abs(view.scrollDOM.scrollTop - targetScrollTop) > 1 ||
+        Math.abs(view.scrollDOM.scrollLeft - targetScrollLeft) > 1
+      ) {
+        const frame = requestAnimationFrame(() => {
+          if (viewRef.current !== view || bridge.activeCacheKey !== cacheKey) return;
+          restoringScrollRef.current = true;
+          view.scrollDOM.scrollTop = targetScrollTop;
+          view.scrollDOM.scrollLeft = targetScrollLeft;
+          restoringScrollRef.current = false;
+          saveSnapshot(cacheKey, view);
+        });
+        return () => cancelAnimationFrame(frame);
+      }
       return;
     }
 
     const current = view.state.doc.toString();
-    if (current !== text) {
-      const clampedAnchor = Math.min(view.state.selection.main.anchor, text.length);
+    if (current === text) return;
+
+    const prevLeft = view.scrollDOM.scrollLeft;
+    const prevTop = view.scrollDOM.scrollTop;
+    const prevBlock = view.lineBlockAtHeight(prevTop);
+    const prevTopLine = view.state.doc.lineAt(prevBlock.from).number;
+    const prevOffset = prevTop - prevBlock.top;
+    const sel = view.state.selection.main;
+
+    restoringScrollRef.current = true;
+    try {
       view.dispatch({
         changes: { from: 0, to: current.length, insert: text },
-        selection: { anchor: clampedAnchor },
+        selection: {
+          anchor: Math.min(sel.anchor, text.length),
+          head: Math.min(sel.head, text.length),
+        },
       });
+      if (view.state.doc.lines > 0) {
+        const mappedLine = Math.max(1, Math.min(prevTopLine, view.state.doc.lines));
+        const nextBlock = view.lineBlockAt(view.state.doc.line(mappedLine).from);
+        view.scrollDOM.scrollTop = Math.max(0, nextBlock.top + prevOffset);
+        view.scrollDOM.scrollLeft = prevLeft;
+      }
+    } finally {
+      restoringScrollRef.current = false;
     }
-  }, [buildEditorState, tabKey, text]);
-
-  // Releases cached EditorStates when tabs close.
-  useEffect(() => {
-    const keep = new Set(openTabKeys);
-    for (const key of tabCacheRef.current.keys()) {
-      if (!keep.has(key)) tabCacheRef.current.delete(key);
-    }
-    for (const key of appliedLineSigRef.current.keys()) {
-      if (!keep.has(key)) appliedLineSigRef.current.delete(key);
-    }
-  }, [openTabKeys]);
+    saveSnapshot(cacheKey, view);
+  }, [cacheKey, saveSnapshot, text]);
 
   // Loads the language grammar chunk dynamically based on file path.
   useEffect(() => {
@@ -911,26 +989,26 @@ export default function CodeViewer({
     if (!view) return;
     const language = codeLanguageOf(path);
     if (!language) {
-      view.dispatch({ effects: languageCompartment.current.reconfigure([]) });
+      view.dispatch({ effects: languageCompartment.reconfigure([]) });
       return;
     }
     let active = true;
     void loadLanguage(language).then((extension) => {
-      if (active && viewRef.current === view) {
-        view.dispatch({ effects: languageCompartment.current.reconfigure(extension) });
+      if (active && viewRef.current === view && bridgeRef.current.activeCacheKey === cacheKey) {
+        view.dispatch({ effects: languageCompartment.reconfigure(extension) });
       }
     });
     return () => {
       active = false;
     };
-  }, [tabKey, path]);
+  }, [cacheKey, path]);
 
   // Toggles soft line wrapping without resetting scroll or search state.
   useEffect(() => {
     const view = viewRef.current;
     if (!view) return;
     view.dispatch({
-      effects: wrapCompartment.current.reconfigure(wordWrap ? EditorView.lineWrapping : []),
+      effects: wrapCompartment.reconfigure(wordWrap ? EditorView.lineWrapping : []),
     });
   }, [wordWrap]);
 
@@ -939,7 +1017,7 @@ export default function CodeViewer({
     const view = viewRef.current;
     if (!view) return;
     view.dispatch({
-      effects: [phrasesCompartment.current.reconfigure(phrasesFor(t)), relabelSearchEffect.of(t)],
+      effects: [phrasesCompartment.reconfigure(phrasesFor(t)), relabelSearchEffect.of(t)],
     });
   }, [t]);
 
@@ -948,7 +1026,7 @@ export default function CodeViewer({
     const view = viewRef.current;
     if (!view) return;
     if (!line || view.state.doc.lines === 0) {
-      appliedLineSigRef.current.delete(tabKey);
+      setAppliedLineSig(cacheKey, null);
       if (view.state.field(targetRangeField, false)?.range) {
         view.dispatch({ effects: setTargetRange.of(null) });
       }
@@ -957,7 +1035,7 @@ export default function CodeViewer({
     const fromLine = Math.max(1, Math.min(line, view.state.doc.lines));
     const toLine = Math.max(fromLine, Math.min(endLine ?? line, view.state.doc.lines));
     const sig = `${line}:${endLine ?? ''}:${lineAt ?? ''}`;
-    const alreadyScrolled = appliedLineSigRef.current.get(tabKey) === sig;
+    const alreadyScrolled = getAppliedLineSig(cacheKey) === sig;
 
     if (alreadyScrolled) {
       const existing = view.state.field(targetRangeField, false)?.range;
@@ -967,7 +1045,7 @@ export default function CodeViewer({
       return;
     }
 
-    appliedLineSigRef.current.set(tabKey, sig);
+    setAppliedLineSig(cacheKey, sig);
     const centerLine = Math.min(
       toLine,
       Math.floor((fromLine + Math.min(toLine, fromLine + 8)) / 2),
@@ -985,7 +1063,7 @@ export default function CodeViewer({
     const frame = requestAnimationFrame(() => {
       if (
         viewRef.current !== view ||
-        activeTabKeyRef.current !== tabKey ||
+        bridgeRef.current.activeCacheKey !== cacheKey ||
         view.state.doc.lines === 0
       )
         return;
@@ -995,14 +1073,17 @@ export default function CodeViewer({
       });
     });
     return () => cancelAnimationFrame(frame);
-  }, [tabKey, text, line, endLine, lineAt]);
+  }, [cacheKey, text, line, endLine, lineAt]);
 
-  // Keeps CodeMirror's search panel synced with the header toggle and seeds selected text on repeated Ctrl/Cmd+F.
-  const prevFindFocusAt = useRef(0);
+  // Keeps CodeMirror's search panel synced with the header toggle; focuses input only when `findFocusAt` advances.
+  const prevFindFocusAt = useRef(findFocusAt);
   useEffect(() => {
     const view = viewRef.current;
-    const focusRequested = findFocusAt !== prevFindFocusAt.current;
+    const focusRequested =
+      findFocusAt > 0 &&
+      (findFocusAt !== prevFindFocusAt.current || findFocusAt !== lastHandledFindFocusAt);
     prevFindFocusAt.current = findFocusAt;
+    if (findFocusAt > 0) lastHandledFindFocusAt = findFocusAt;
     if (!view) return;
     if (findOpen) {
       if (focusRequested) {
@@ -1021,7 +1102,9 @@ export default function CodeViewer({
           }
         }
       }
-      if (!searchPanelOpen(view.state)) openSearchPanel(view);
+      if (!searchPanelOpen(view.state)) {
+        openSearchPanel(view);
+      }
       if (focusRequested) {
         const input = view.dom.querySelector<HTMLInputElement>('.cm-file-search-input');
         input?.focus();

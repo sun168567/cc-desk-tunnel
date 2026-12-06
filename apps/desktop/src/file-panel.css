@@ -210,6 +210,9 @@
 .file-crumb-list::-webkit-scrollbar {
   display: none;
 }
+.file-crumb-list.is-scrolled {
+  mask-image: linear-gradient(90deg, transparent, #000 22px);
+}
 .file-crumb-list button {
   display: flex;
   flex: none;

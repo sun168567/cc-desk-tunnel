@@ -385,6 +385,19 @@ export function App({
     }));
   };
   const serverDevice = state.devices.find((device) => device.server)?.id;
+  // Prefetches the Markdown/KaTeX renderer during browser idle time so opening a reply or README never flashes raw text.
+  useEffect(() => {
+    if ('requestIdleCallback' in window) {
+      const handle = window.requestIdleCallback(() => {
+        void import('./RichText.tsx');
+      });
+      return () => window.cancelIdleCallback(handle);
+    }
+    const timer = setTimeout(() => {
+      void import('./RichText.tsx');
+    }, 120);
+    return () => clearTimeout(timer);
+  }, []);
   const filesPlaces = useMemo(
     () => filePlaces(t, state.device, state.devices, state.files),
     [t, state.device, state.devices, state.files],

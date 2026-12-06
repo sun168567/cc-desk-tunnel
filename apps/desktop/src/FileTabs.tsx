@@ -134,6 +134,7 @@ export default function FileTabs({
   }
 
   const focusableKey = activeKey ?? tabs[0]?.key ?? null;
+  const toggleLabel = narrowViewing ? t('files:backToFolder') : t('files:backToFile');
 
   return (
     <div className="file-tabs-row">
@@ -141,8 +142,8 @@ export default function FileTabs({
         <button
           type="button"
           className={`file-tabs-tree-toggle ${!narrowViewing ? 'active' : ''}`}
-          title={t('files:backToFolder')}
-          aria-label={t('files:backToFolder')}
+          title={toggleLabel}
+          aria-label={toggleLabel}
           aria-pressed={!narrowViewing}
           onClick={onToggleNarrowTree}
         >
@@ -185,10 +186,7 @@ export default function FileTabs({
                   onClose(tab.key);
                 }
               }}
-              onClick={(event) => {
-                onSelect(tab.key);
-                if (event.detail >= 2) onPin(tab.key);
-              }}
+              onClick={() => onSelect(tab.key)}
               onDoubleClick={() => onPin(tab.key)}
               onKeyDown={(event) => {
                 if (event.key === 'Enter' || event.key === ' ') {
