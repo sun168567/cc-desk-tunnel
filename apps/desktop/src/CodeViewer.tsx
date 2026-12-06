@@ -770,6 +770,7 @@ export default function CodeViewer({
   findOpen,
   findFocusAt,
   gotoSignal,
+  followBottom,
   onFindOpenChange,
   onClearTargetLine,
 }: {
@@ -783,6 +784,7 @@ export default function CodeViewer({
   findOpen: boolean;
   findFocusAt: number;
   gotoSignal: number;
+  followBottom?: boolean;
   onFindOpenChange?: (open: boolean) => void;
   onClearTargetLine?: () => void;
 }) {
@@ -792,6 +794,8 @@ export default function CodeViewer({
   const tRef = useRef(t);
   const wordWrapRef = useRef(wordWrap);
   const findOpenRef = useRef(findOpen);
+  const followBottomRef = useRef(Boolean(followBottom));
+  const stickToBottomRef = useRef(true);
   const restoringScrollRef = useRef(false);
   const bridgeRef = useRef<ViewerBridge>({
     t,
@@ -805,6 +809,7 @@ export default function CodeViewer({
     tRef.current = t;
     wordWrapRef.current = wordWrap;
     findOpenRef.current = findOpen;
+    followBottomRef.current = Boolean(followBottom);
     bridgeRef.current.t = t;
     bridgeRef.current.onFindOpenChange = onFindOpenChange;
     bridgeRef.current.onClearTargetLine = onClearTargetLine;
@@ -849,6 +854,10 @@ export default function CodeViewer({
     viewRef.current = view;
     const onScroll = () => {
       if (restoringScrollRef.current) return;
+      if (followBottomRef.current) {
+        const { scrollTop, scrollHeight, clientHeight } = view.scrollDOM;
+        stickToBottomRef.current = scrollHeight - scrollTop - clientHeight <= 32;
+      }
       const currentKey = bridge.activeCacheKey;
       if (currentKey !== null) saveSnapshot(currentKey, view);
     };
@@ -919,6 +928,35 @@ export default function CodeViewer({
         bridge.suppressSearchCallback = false;
       }
 
+      if (followBottomRef.current) {
+        stickToBottomRef.current = true;
+        if (view.state.doc.length > 0) {
+          view.dispatch({
+            effects: EditorView.scrollIntoView(view.state.doc.length, { y: 'end' }),
+          });
+        }
+        view.scrollDOM.scrollTop = view.scrollDOM.scrollHeight;
+        view.scrollDOM.scrollLeft = 0;
+        restoringScrollRef.current = false;
+        const frame = requestAnimationFrame(() => {
+          if (
+            viewRef.current !== view ||
+            bridge.activeCacheKey !== cacheKey ||
+            !stickToBottomRef.current
+          )
+            return;
+          restoringScrollRef.current = true;
+          if (view.state.doc.length > 0) {
+            view.dispatch({
+              effects: EditorView.scrollIntoView(view.state.doc.length, { y: 'end' }),
+            });
+          }
+          view.scrollDOM.scrollTop = view.scrollDOM.scrollHeight;
+          restoringScrollRef.current = false;
+        });
+        return () => cancelAnimationFrame(frame);
+      }
+
       let targetScrollTop = 0;
       const targetScrollLeft = cached?.scrollLeft ?? 0;
       if (cached) {
@@ -961,17 +999,38 @@ export default function CodeViewer({
     const prevTopLine = view.state.doc.lineAt(prevBlock.from).number;
     const prevOffset = prevTop - prevBlock.top;
     const sel = view.state.selection.main;
+    const shouldFollow = followBottomRef.current && stickToBottomRef.current;
+    const appendOnly = current.length > 0 && text.startsWith(current);
 
     restoringScrollRef.current = true;
     try {
-      view.dispatch({
-        changes: { from: 0, to: current.length, insert: text },
-        selection: {
-          anchor: Math.min(sel.anchor, text.length),
-          head: Math.min(sel.head, text.length),
-        },
-      });
-      if (view.state.doc.lines > 0) {
+      if (appendOnly) {
+        view.dispatch({
+          changes: { from: current.length, to: current.length, insert: text.slice(current.length) },
+          ...(shouldFollow && text.length > 0
+            ? { effects: EditorView.scrollIntoView(text.length, { y: 'end' }) }
+            : {}),
+        });
+      } else {
+        view.dispatch({
+          changes: { from: 0, to: current.length, insert: text },
+          selection: {
+            anchor: Math.min(sel.anchor, text.length),
+            head: Math.min(sel.head, text.length),
+          },
+          ...(shouldFollow && text.length > 0
+            ? { effects: EditorView.scrollIntoView(text.length, { y: 'end' }) }
+            : {}),
+        });
+      }
+      if (shouldFollow) {
+        view.scrollDOM.scrollTop = view.scrollDOM.scrollHeight;
+        view.scrollDOM.scrollLeft = prevLeft;
+        stickToBottomRef.current = true;
+      } else if (appendOnly) {
+        view.scrollDOM.scrollTop = prevTop;
+        view.scrollDOM.scrollLeft = prevLeft;
+      } else if (view.state.doc.lines > 0) {
         const mappedLine = Math.max(1, Math.min(prevTopLine, view.state.doc.lines));
         const nextBlock = view.lineBlockAt(view.state.doc.line(mappedLine).from);
         view.scrollDOM.scrollTop = Math.max(0, nextBlock.top + prevOffset);

@@ -207,12 +207,17 @@ declare global {
         body: string;
         sessionId: string | null;
         settingsSection?: string | null;
+        bgService?: { deviceId?: string; name: string } | null;
         silent: boolean;
         always?: boolean;
         attention?: boolean;
       }) => Promise<void>;
       onNotifyClicked: (
-        callback: (sessionId: string | null, settingsSection?: string | null) => void,
+        callback: (
+          sessionId: string | null,
+          settingsSection?: string | null,
+          bgService?: { deviceId?: string; name: string } | null,
+        ) => void,
       ) => () => void;
       // 1 and -1 step the interface size, 0 restores it.
       zoom: (direction: number) => void;

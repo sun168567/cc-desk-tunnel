@@ -12,6 +12,7 @@ export type Notice = {
   body: string;
   sessionId?: string;
   settingsSection?: 'mcp';
+  bgService?: { deviceId?: string; name: string };
   at: number;
   read: boolean;
 };
@@ -21,7 +22,10 @@ export type Notifications = {
   // Reports something that happened outside the session list: a lost connection, a task that was not sent,
   // a local MCP failure, or an unexpected background service exit (`external` keeps it even while viewing that session).
   push: (
-    notice: Pick<Notice, 'kind' | 'title' | 'body' | 'sessionId' | 'settingsSection'> & {
+    notice: Pick<
+      Notice,
+      'kind' | 'title' | 'body' | 'sessionId' | 'settingsSection' | 'bgService'
+    > & {
       external?: boolean;
     },
   ) => void;
@@ -110,6 +114,7 @@ export function useNotifications(client: ProxyClient, viewing: () => string | nu
           body: notice.body,
           sessionId: notice.sessionId ?? null,
           ...(notice.settingsSection ? { settingsSection: notice.settingsSection } : {}),
+          ...(notice.bgService ? { bgService: notice.bgService } : {}),
           silent: !prefs.sound,
           attention: notice.kind === 'approval' || notice.kind === 'question',
         });

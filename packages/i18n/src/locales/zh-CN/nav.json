@@ -61,6 +61,10 @@
     "openWith": "打开文件面板（{{hint}}）",
     "closeWith": "关闭文件面板（{{hint}}）"
   },
+  "bg": {
+    "open": "后台任务",
+    "close": "关闭后台任务"
+  },
   "notice": {
     "kind": {
       "done": "完成",

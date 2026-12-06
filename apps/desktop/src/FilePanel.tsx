@@ -39,11 +39,16 @@ import {
   ServerOff,
   ShieldAlert,
   SquareArrowOutUpRight,
+  SquareTerminal,
   Trash2,
   Upload,
   X,
 } from 'lucide-react';
+import type { Session } from '@cc-desk-tunnel/protocol';
 import './file-panel.css';
+import { BgTasksPane } from './BgTasksPane.tsx';
+import type { BgServiceTarget } from './bgTasks.ts';
+import type { ConnectedDevice, ProxyClient } from './client.ts';
 import { copyText } from './copy.tsx';
 import FileHeader from './FileHeader.tsx';
 import { iconOf, placeIcon } from './fileIcons.tsx';
@@ -229,6 +234,7 @@ export default function FilePanel({
   request,
   aliasOf,
   sessionFolders,
+  bg,
 }: {
   places: FilePlace[];
   start: (place: FilePlace) => string | null;
@@ -242,6 +248,17 @@ export default function FilePanel({
   request?: { place: string; path: string; line?: number; endLine?: number; at: number } | null;
   aliasOf: (name: string) => string | undefined;
   sessionFolders?: { work: string; records: string } | null;
+  bg?: {
+    client: ProxyClient;
+    devices: readonly ConnectedDevice[];
+    sessions: readonly Session[];
+    hereId?: string | null;
+    connected: boolean;
+    open: boolean;
+    setOpen: (open: boolean) => void;
+    runningCount: number;
+    request?: (BgServiceTarget & { at: number }) | null;
+  };
 }) {
   const t = useT();
   const [placeId, setPlaceId] = useState(() => places.find((place) => start(place))?.id ?? 'local');
@@ -1003,7 +1020,7 @@ export default function FilePanel({
     const observer = new ResizeObserver(() => setTreeHeight(Math.max(120, box.clientHeight - 6)));
     observer.observe(box);
     return () => observer.disconnect();
-  }, [layout, narrowViewing]);
+  }, [layout, narrowViewing, bg?.open]);
 
   const crumbList = useRef<HTMLSpanElement>(null);
   useEffect(() => {
@@ -1045,7 +1062,7 @@ export default function FilePanel({
       contents[activeTab.key]?.shown?.kind === 'markdown');
 
   function handlePanelKeyDownCapture(event: ReactKeyboardEvent<HTMLDivElement>) {
-    if (event.defaultPrevented) return;
+    if (bg?.open || event.defaultPrevented) return;
     const mod = isMac ? event.metaKey : event.ctrlKey;
     if (mod && !event.altKey && !event.shiftKey && event.code === 'KeyF' && canSearchActive) {
       event.preventDefault();
@@ -1479,29 +1496,60 @@ export default function FilePanel({
       </label>
     );
 
+  const bgMode = Boolean(bg?.open);
+
   return (
     <div className={`file-panel layout-${layout}`} onKeyDownCapture={handlePanelKeyDownCapture}>
       <header className="file-panel-head">
-        {placesBar}
+        {bgMode ? (
+          <span className="file-place-only">
+            <SquareTerminal />
+            {t('files:bg.title')}
+          </span>
+        ) : (
+          placesBar
+        )}
         <span className="grow" />
-        <HelpLink article="files" title={t('files:help')} />
-        <IconButton
-          title={t('files:uploadFiles')}
-          disabled={!root}
-          onClick={() => root && void upload(current ?? root)}
-        >
-          <Upload />
-        </IconButton>
-        <IconButton
-          title={t('files:newFolder')}
-          disabled={!root}
-          onClick={() => root && void makeFolder(current ?? root)}
-        >
-          <FolderPlus />
-        </IconButton>
-        <IconButton title={t('files:refresh')} onClick={refresh}>
-          <RefreshCw />
-        </IconButton>
+        {bg && (
+          <IconButton
+            className={`bg-mode-toggle ${bgMode ? 'active' : ''}`}
+            title={t('files:bg.title')}
+            aria-pressed={bgMode}
+            onClick={() => bg.setOpen(!bgMode)}
+          >
+            <SquareTerminal />
+            {bg.runningCount > 0 && (
+              <span className="panel-count-badge" aria-hidden="true">
+                {bg.runningCount > 9 ? '9+' : bg.runningCount}
+              </span>
+            )}
+          </IconButton>
+        )}
+        <HelpLink
+          article={bgMode ? 'bg-services' : 'files'}
+          title={t(bgMode ? 'files:bg.help' : 'files:help')}
+        />
+        {!bgMode && (
+          <>
+            <IconButton
+              title={t('files:uploadFiles')}
+              disabled={!root}
+              onClick={() => root && void upload(current ?? root)}
+            >
+              <Upload />
+            </IconButton>
+            <IconButton
+              title={t('files:newFolder')}
+              disabled={!root}
+              onClick={() => root && void makeFolder(current ?? root)}
+            >
+              <FolderPlus />
+            </IconButton>
+            <IconButton title={t('files:refresh')} onClick={refresh}>
+              <RefreshCw />
+            </IconButton>
+          </>
+        )}
         <IconButton
           title={layout === 'page' ? t('files:toSide') : t('files:toPage')}
           onClick={() => setPage(layout !== 'page')}
@@ -1512,118 +1560,135 @@ export default function FilePanel({
           <X />
         </IconButton>
       </header>
-      {unprotected && (
-        <div className="file-notice" role="note">
-          <ShieldAlert />
-          <span title={t('files:landlock.detail')}>{t('files:landlock.title')}</span>
-          <IconButton
-            title={t('files:landlock.dismiss')}
-            onClick={() => {
-              localStorage.setItem(`files-notice:${noticeKey}`, 'closed');
-              setNoticeClosed(true);
-            }}
-          >
-            <X />
-          </IconButton>
-        </div>
-      )}
-      {message && (
-        <div className="file-message" role="alert">
-          <span>{message}</span>
-          <IconButton title={t('files:closeNotice')} onClick={() => setMessage(null)}>
-            <X />
-          </IconButton>
-        </div>
-      )}
-      {narrow && tabsBar}
-      <div className={`file-panel-body ${previewing ? 'is-previewing' : ''}`}>
-        {outdated ? (
-          <div className="file-preview empty file-outdated" role="note">
-            <span className="file-state-badge">
-              <ServerOff />
-            </span>
-            <b>{t('files:oldImage.title')}</b>
-            <span className="file-empty-hint" title={t('files:oldImage.detail')}>
-              {t('files:oldImage.action')}
-            </span>
-          </div>
-        ) : (
-          <>
-            {tree}
-            {list}
-            {(!narrow || previewing) && previewPane}
-          </>
-        )}
-      </div>
-      {transfers.length > 0 && (
-        <ul className="file-transfers" aria-label={t('files:transfer.list')}>
-          {transfers.map((transfer) => (
-            <li key={transfer.id} className={`transfer-${transfer.state}`}>
-              {transfer.request.to.target === 'local' ? <Download /> : <Upload />}
-              <span className="transfer-label" title={transfer.error ?? transfer.label}>
-                {transfer.state === 'failed'
-                  ? t('files:transfer.failedWith', {
-                      label: transfer.label,
-                      error: transfer.error ?? '',
-                    })
-                  : transfer.label}
-              </span>
-              {transfer.state === 'running' && (
-                <span className="transfer-bar">
-                  <i
-                    style={{
-                      width: `${transfer.total ? (transfer.done / transfer.total) * 100 : 0}%`,
-                    }}
-                  />
+      {bgMode && bg ? (
+        <BgTasksPane
+          client={bg.client}
+          devices={bg.devices}
+          sessions={bg.sessions}
+          hereId={bg.hereId}
+          connected={bg.connected}
+          canManage
+          layout={layout}
+          wordWrap={wordWrap}
+          onToggleWordWrap={toggleWordWrap}
+          request={bg.request}
+        />
+      ) : (
+        <>
+          {unprotected && (
+            <div className="file-notice" role="note">
+              <ShieldAlert />
+              <span title={t('files:landlock.detail')}>{t('files:landlock.title')}</span>
+              <IconButton
+                title={t('files:landlock.dismiss')}
+                onClick={() => {
+                  localStorage.setItem(`files-notice:${noticeKey}`, 'closed');
+                  setNoticeClosed(true);
+                }}
+              >
+                <X />
+              </IconButton>
+            </div>
+          )}
+          {message && (
+            <div className="file-message" role="alert">
+              <span>{message}</span>
+              <IconButton title={t('files:closeNotice')} onClick={() => setMessage(null)}>
+                <X />
+              </IconButton>
+            </div>
+          )}
+          {narrow && tabsBar}
+          <div className={`file-panel-body ${previewing ? 'is-previewing' : ''}`}>
+            {outdated ? (
+              <div className="file-preview empty file-outdated" role="note">
+                <span className="file-state-badge">
+                  <ServerOff />
                 </span>
-              )}
-              <span className="transfer-state">
-                {transfer.state === 'running'
-                  ? transfer.total
-                    ? `${formatSize(transfer.done)} / ${formatSize(transfer.total)}`
-                    : t('files:transfer.preparing')
-                  : transfer.state === 'done'
-                    ? t('files:transfer.done')
-                    : transfer.state === 'cancelled'
-                      ? t('files:transfer.cancelled')
-                      : t('files:transfer.failed')}
-              </span>
-              {transfer.state === 'running' ? (
-                <button
-                  type="button"
-                  className="link-button"
-                  onClick={() => void api().cancel(transfer.id)}
-                >
-                  {t('common:cancel')}
-                </button>
-              ) : transfer.state === 'failed' ? (
-                <>
-                  <button
-                    type="button"
-                    className="link-button"
-                    onClick={() => {
-                      setTransfers((all) => all.filter((entry) => entry.id !== transfer.id));
-                      run({
-                        label: transfer.label,
-                        request: { ...transfer.request, conflict: 'resume' },
-                      });
-                    }}
-                  >
-                    {t('files:transfer.resume')}
-                  </button>
-                  <IconButton
-                    title={t('files:transfer.remove')}
-                    onClick={() =>
-                      setTransfers((all) => all.filter((entry) => entry.id !== transfer.id))
-                    }
-                  >
-                    <X />
-                  </IconButton>
-                </>
-              ) : null}
-            </li>
-          ))}
-        </ul>
+                <b>{t('files:oldImage.title')}</b>
+                <span className="file-empty-hint" title={t('files:oldImage.detail')}>
+                  {t('files:oldImage.action')}
+                </span>
+              </div>
+            ) : (
+              <>
+                {tree}
+                {list}
+                {(!narrow || previewing) && previewPane}
+              </>
+            )}
+          </div>
+          {transfers.length > 0 && (
+            <ul className="file-transfers" aria-label={t('files:transfer.list')}>
+              {transfers.map((transfer) => (
+                <li key={transfer.id} className={`transfer-${transfer.state}`}>
+                  {transfer.request.to.target === 'local' ? <Download /> : <Upload />}
+                  <span className="transfer-label" title={transfer.error ?? transfer.label}>
+                    {transfer.state === 'failed'
+                      ? t('files:transfer.failedWith', {
+                          label: transfer.label,
+                          error: transfer.error ?? '',
+                        })
+                      : transfer.label}
+                  </span>
+                  {transfer.state === 'running' && (
+                    <span className="transfer-bar">
+                      <i
+                        style={{
+                          width: `${transfer.total ? (transfer.done / transfer.total) * 100 : 0}%`,
+                        }}
+                      />
+                    </span>
+                  )}
+                  <span className="transfer-state">
+                    {transfer.state === 'running'
+                      ? transfer.total
+                        ? `${formatSize(transfer.done)} / ${formatSize(transfer.total)}`
+                        : t('files:transfer.preparing')
+                      : transfer.state === 'done'
+                        ? t('files:transfer.done')
+                        : transfer.state === 'cancelled'
+                          ? t('files:transfer.cancelled')
+                          : t('files:transfer.failed')}
+                  </span>
+                  {transfer.state === 'running' ? (
+                    <button
+                      type="button"
+                      className="link-button"
+                      onClick={() => void api().cancel(transfer.id)}
+                    >
+                      {t('common:cancel')}
+                    </button>
+                  ) : transfer.state === 'failed' ? (
+                    <>
+                      <button
+                        type="button"
+                        className="link-button"
+                        onClick={() => {
+                          setTransfers((all) => all.filter((entry) => entry.id !== transfer.id));
+                          run({
+                            label: transfer.label,
+                            request: { ...transfer.request, conflict: 'resume' },
+                          });
+                        }}
+                      >
+                        {t('files:transfer.resume')}
+                      </button>
+                      <IconButton
+                        title={t('files:transfer.remove')}
+                        onClick={() =>
+                          setTransfers((all) => all.filter((entry) => entry.id !== transfer.id))
+                        }
+                      >
+                        <X />
+                      </IconButton>
+                    </>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
       )}
       {menu && <Menu label={t('files:title')} {...menu} onClose={() => setMenu(null)} />}
       {ask?.kind === 'name' && <NameDialog ask={ask} />}

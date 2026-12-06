@@ -133,8 +133,8 @@ contextBridge.exposeInMainWorld('desktop', {
   setWindowSettings: (values) => invoke('window:settings:set', values),
   notify: (notice) => invoke('notify:show', notice),
   onNotifyClicked: (callback) => {
-    const listener = (_event, sessionId, settingsSection) =>
-      callback(sessionId, settingsSection ?? null);
+    const listener = (_event, sessionId, settingsSection, bgService) =>
+      callback(sessionId, settingsSection ?? null, bgService ?? null);
     ipcRenderer.on('notify:clicked', listener);
     return () => ipcRenderer.removeListener('notify:clicked', listener);
   },

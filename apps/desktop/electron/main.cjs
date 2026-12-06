@@ -1371,6 +1371,12 @@ handle('notify:show', (event, notice) => {
         'notify:clicked',
         notice?.sessionId ? String(notice.sessionId) : null,
         notice?.settingsSection ? String(notice.settingsSection) : null,
+        notice?.bgService && typeof notice.bgService.name === 'string'
+          ? {
+              ...(notice.bgService.deviceId ? { deviceId: String(notice.bgService.deviceId) } : {}),
+              name: String(notice.bgService.name),
+            }
+          : null,
       );
   });
   toast.show();

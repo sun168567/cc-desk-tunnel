@@ -286,7 +286,8 @@
     "contextUsed": "已使用 {{percent}}%",
     "tooLong": "消息超过 {{limit}} 字，删减后再发送",
     "sync": "同步项目说明与技能",
-    "syncDetail": "让服务器上的 Claude Code 读到项目的 CLAUDE.md、skills"
+    "syncDetail": "让服务器上的 Claude Code 读到项目的 CLAUDE.md、skills",
+    "bgRunning_other": "{{count}} 个后台任务运行中"
   },
   "picture": {
     "title": "图片",

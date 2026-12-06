@@ -119,5 +119,24 @@
   "items_one": "{{count}} item",
   "items_other": "{{count}} items",
   "changes": "Changed files",
-  "changed": "changed"
+  "changed": "changed",
+  "bg": {
+    "title": "Background tasks",
+    "help": "How background services work",
+    "empty": "No background tasks",
+    "choose": "Select a task",
+    "noOutput": "No output yet",
+    "backToList": "Back to list",
+    "stop": "Stop",
+    "restart": "Restart",
+    "remove": "Remove",
+    "copyCommand": "Copy command",
+    "copied": "Copied",
+    "fromSession": "From “{{title}}”",
+    "state": {
+      "running": "Running",
+      "stopped": "Stopped",
+      "exitCode": "Exit {{code}}"
+    }
+  }
 }

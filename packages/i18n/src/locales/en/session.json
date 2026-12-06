@@ -297,7 +297,9 @@
     "contextUsed": "{{percent}}% used",
     "tooLong": "The message is over {{limit}} characters; shorten it to send",
     "sync": "Sync project instructions and skills",
-    "syncDetail": "So Claude Code on the server reads the project’s CLAUDE.md and skills"
+    "syncDetail": "So Claude Code on the server reads the project’s CLAUDE.md and skills",
+    "bgRunning_one": "{{count}} background task running",
+    "bgRunning_other": "{{count}} background tasks running"
   },
   "picture": {
     "title": "Image",

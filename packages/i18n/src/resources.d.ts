@@ -1196,6 +1196,25 @@ export type Resources = {
     items_other: '{{count}} 项';
     changes: '已更改的文件';
     changed: '已更改';
+    bg: {
+      title: '后台任务';
+      help: '后台服务怎么用';
+      empty: '暂无后台任务';
+      choose: '选择一项查看输出';
+      noOutput: '暂无输出';
+      backToList: '返回列表';
+      stop: '停止';
+      restart: '重启';
+      remove: '移除';
+      copyCommand: '复制命令';
+      copied: '已复制';
+      fromSession: '来自「{{title}}」';
+      state: {
+        running: '运行中';
+        stopped: '已停止';
+        exitCode: '退出码 {{code}}';
+      };
+    };
   };
   help: {
     groups: {
@@ -2811,6 +2830,10 @@ export type Resources = {
       openWith: '打开文件面板（{{hint}}）';
       closeWith: '关闭文件面板（{{hint}}）';
     };
+    bg: {
+      open: '后台任务';
+      close: '关闭后台任务';
+    };
     notice: {
       kind: {
         done: '完成';
@@ -3542,6 +3565,7 @@ export type Resources = {
       tooLong: '消息超过 {{limit}} 字，删减后再发送';
       sync: '同步项目说明与技能';
       syncDetail: '让服务器上的 Claude Code 读到项目的 CLAUDE.md、skills';
+      bgRunning_other: '{{count}} 个后台任务运行中';
     };
     picture: {
       title: '图片';
@@ -5447,6 +5471,21 @@ export type Messages = {
   'files:items': { count: number };
   'files:changes': Record<string, never>;
   'files:changed': Record<string, never>;
+  'files:bg.title': Record<string, never>;
+  'files:bg.help': Record<string, never>;
+  'files:bg.empty': Record<string, never>;
+  'files:bg.choose': Record<string, never>;
+  'files:bg.noOutput': Record<string, never>;
+  'files:bg.backToList': Record<string, never>;
+  'files:bg.stop': Record<string, never>;
+  'files:bg.restart': Record<string, never>;
+  'files:bg.remove': Record<string, never>;
+  'files:bg.copyCommand': Record<string, never>;
+  'files:bg.copied': Record<string, never>;
+  'files:bg.fromSession': { title: Value };
+  'files:bg.state.running': Record<string, never>;
+  'files:bg.state.stopped': Record<string, never>;
+  'files:bg.state.exitCode': { code: Value };
   'help:groups.start': Record<string, never>;
   'help:groups.daily': Record<string, never>;
   'help:groups.devices': Record<string, never>;
@@ -6399,6 +6438,8 @@ export type Messages = {
   'nav:files.close': Record<string, never>;
   'nav:files.openWith': { hint: Value };
   'nav:files.closeWith': { hint: Value };
+  'nav:bg.open': Record<string, never>;
+  'nav:bg.close': Record<string, never>;
   'nav:notice.kind.done': Record<string, never>;
   'nav:notice.kind.failed': Record<string, never>;
   'nav:notice.kind.approval': Record<string, never>;
@@ -6969,6 +7010,7 @@ export type Messages = {
   'session:composer.tooLong': { limit: Value };
   'session:composer.sync': Record<string, never>;
   'session:composer.syncDetail': Record<string, never>;
+  'session:composer.bgRunning': { count: number };
   'session:picture.title': Record<string, never>;
   'session:picture.enlarge': Record<string, never>;
   'session:picture.note': { type: Value; size: Value };

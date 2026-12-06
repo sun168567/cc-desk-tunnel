@@ -57,6 +57,7 @@ export type Doing =
   | 'newSession'
   | 'schedules'
   | 'files'
+  | 'bg'
   | 'chat'
   | 'syncInstructions'
   | 'exportSession';

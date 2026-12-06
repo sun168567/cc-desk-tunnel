@@ -62,6 +62,10 @@
     "openWith": "Open the file panel ({{hint}})",
     "closeWith": "Close the file panel ({{hint}})"
   },
+  "bg": {
+    "open": "Background tasks",
+    "close": "Close background tasks"
+  },
   "notice": {
     "kind": {
       "done": "Done",

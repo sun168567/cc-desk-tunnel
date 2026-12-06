@@ -11,8 +11,10 @@ import {
   FolderSync,
   Square,
   SquareSlash,
+  SquareTerminal,
 } from 'lucide-react';
 import { isWindowsPath } from '@cc-desk-tunnel/protocol';
+import type { SessionBgEntry } from './bgTasks.ts';
 import type {
   Task,
   AccountQuota,
@@ -92,10 +94,14 @@ export default function Composer({
   stop,
   syncInstructions,
   here,
+  runningBg,
+  onOpenBg,
 }: {
   session: Session;
   // This computer, as the service knows it.
   here?: { id: string; name: string };
+  runningBg?: readonly SessionBgEntry[];
+  onOpenBg?: (entries: readonly SessionBgEntry[], anchor: MenuPosition) => void;
   // Absent for a session that belongs to no project.
   projectName: string | null;
   // Opens the list of projects the session can be moved to; absent while it cannot be moved.
@@ -336,6 +342,23 @@ export default function Composer({
             <GitBranch />
             <span>{branch}</span>
           </span>
+        )}
+        {runningBg && runningBg.length > 0 && onOpenBg && (
+          <button
+            type="button"
+            className="chip quiet bg-session-chip"
+            aria-label={t('session:composer.bgRunning', { count: runningBg.length })}
+            aria-haspopup={runningBg.length > 1 ? 'menu' : undefined}
+            title={runningBg.map((entry) => entry.service.name).join(', ')}
+            onClick={(event) => {
+              const box = event.currentTarget.getBoundingClientRect();
+              onOpenBg(runningBg, { x: box.left, y: box.top - 6, above: true });
+            }}
+          >
+            <span className="bg-status-dot running" aria-hidden="true" />
+            <SquareTerminal />
+            <span>{runningBg.length === 1 ? runningBg[0]!.service.name : runningBg.length}</span>
+          </button>
         )}
       </div>
       <form
