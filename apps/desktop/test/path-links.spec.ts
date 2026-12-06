@@ -73,7 +73,8 @@ test('Electron: paths a reply writes as code are links, and a click shows them i
       reply.locator('a', { has: page.locator('code', { hasText: 'process.env' }) }),
     ).toHaveCount(0);
     await link('src/main.ts:42').hover();
-    await expect(page.getByRole('tooltip')).toContainText('单击在文件面板查看');
+    // The card names the file and its line, without telling what a click does.
+    await expect(page.getByRole('tooltip')).toHaveText(/src[\\/]main\.ts:42$/);
     await shot(page, '1-回复里的路径链接-悬停');
 
     // A file at its line.

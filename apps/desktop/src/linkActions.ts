@@ -10,8 +10,7 @@ export async function followLink(link: Link, tell: Tell) {
     if (link.kind === 'web') {
       if (window.desktop) await window.desktop.openLink(link.url);
       else window.open(link.url, '_blank', 'noopener,noreferrer');
-    } else if (link.kind === 'elsewhere')
-      tell(t('session:link.elsewhereHint', { reason: elsewhereText(t, link) }));
+    } else if (link.kind === 'elsewhere') tell(elsewhereText(t, link));
     else {
       const { line, column } = link;
       const said = await window.desktop!.actOnPath('open', link.path, { line, column });
