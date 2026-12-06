@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { connect, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -192,8 +192,8 @@ async function serverFixture(t: TestContext, graceMs = 2000) {
 test('bg CLI parses subcommands, options, quoting, tables, and actionable error messages', async (t) => {
   assert.deepEqual(parseBgArgs(['--help']), { kind: 'help' });
   assert.deepEqual(parseBgArgs(['run', '--help']), { kind: 'help' });
-  assert.match(HELP_TEXT, /When to use bg vs a background Bash task/);
-  assert.match(HELP_TEXT, /bg wait/);
+  assert.match(HELP_TEXT, /When to use services vs a background Bash task/);
+  assert.match(HELP_TEXT, /services wait/);
   assert.match(HELP_TEXT, /0-255/);
 
   assert.deepEqual(
@@ -307,9 +307,9 @@ test('bg CLI parses subcommands, options, quoting, tables, and actionable error 
     { action: 'run', name: 'dev-web', on: 'device-work', command: 'npm run dev' },
   );
   assert.equal(already.exitCode, 1);
-  assert.match(already.stderr ?? '', /bg restart dev-web --on device-work/);
+  assert.match(already.stderr ?? '', /services restart dev-web --on device-work/);
 
-  // `bg wait` forwards the service's own exit code (0-255), maps out-of-range/negative codes to 1, and returns 0 on stopped.
+  // `services wait` forwards the service's own exit code (0-255), maps out-of-range/negative codes to 1, and returns 0 on stopped.
   const baseSvc: BgServiceSummary = {
     name: 'task',
     command: 'echo hi',
@@ -370,13 +370,26 @@ test('bg CLI parses subcommands, options, quoting, tables, and actionable error 
     );
   });
   assert.equal(helpRun.code, 0);
-  assert.match(helpRun.stdout, /Usage:\n  bg run/);
+  assert.match(helpRun.stdout, /Usage:\n  services run/);
 
-  // `sessionSsh` installs `bg` alongside `devices` and `forward` on every session's bin directory.
+  // `sessionSsh` installs `services` alongside `devices` and `forward` on every session's bin directory, and the
+  // shell Claude's Bash tool runs finds each of them there: none is shadowed by a builtin (bash's own `bg` was).
   const sessionDir = mkdtempSync(join(tmpdir(), 'cc-bg-sess-'));
   t.after(() => rmSync(sessionDir, { recursive: true, force: true }));
-  const ssh = sessionSsh(sessionDir, randomUUID(), undefined);
-  assert.ok(ssh.bin);
+  const { bin } = sessionSsh(sessionDir, randomUUID(), undefined);
+  const commands = ['devices', 'forward', 'scp', 'services', 'sftp', 'ssh'];
+  assert.ok(bin);
+  assert.deepEqual(readdirSync(bin).sort(), commands);
+  if (process.platform !== 'win32')
+    for (const name of commands)
+      assert.equal(
+        execFileSync('bash', ['-c', `type -t ${name}`], {
+          env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+          encoding: 'utf8',
+        }).trim(),
+        'file',
+        name,
+      );
 });
 
 test('server aggregates bg.offer into devices[].bg and forwards bg CLI commands with project/home cwd rules', async (t) => {
@@ -397,7 +410,7 @@ test('server aggregates bg.offer into devices[].bg and forwards bg CLI commands 
   });
   const viewer = await fx.connectPeer({ tunnel: false, deviceName: 'Viewer' });
 
-  // Create a session belonging to WinBox so `bg` without `--on` targets WinBox and defaults cwd to its projectPath.
+  // Create a session belonging to WinBox so `services` without `--on` targets WinBox and defaults cwd to its projectPath.
   const createReqId = randomUUID();
   win.socket.send(
     JSON.stringify({
@@ -629,28 +642,28 @@ test('server aggregates bg.offer into devices[].bg and forwards bg CLI commands 
   assert.equal(badShell.code, 1);
   assert.match(badShell.stderr, /Shell "zsh" is not available.*available: pwsh, bash/);
 
-  // 4. Duplicate running name suggests `bg restart`.
+  // 4. Duplicate running name suggests `services restart`.
   const dup = await runBgCli(fx.socketPath, sessionId, ['run', 'dev-api', '--', 'npm run dev']);
   assert.equal(dup.code, 1);
-  assert.match(dup.stderr, /already running.*bg restart dev-api/);
+  assert.match(dup.stderr, /already running.*services restart dev-api/);
 
-  // 5. `bg list` without `--on` shows services from both WinBox and MacBook.
+  // 5. `services list` without `--on` shows services from both WinBox and MacBook.
   const listAll = await runBgCli(fx.socketPath, sessionId, ['list']);
   assert.equal(listAll.code, 0);
   assert.match(listAll.stdout, /dev-api/);
   assert.match(listAll.stdout, /watcher/);
 
-  // 6. `bg log` passes `--tail` and prints raw output.
+  // 6. `services log` passes `--tail` and prints raw output.
   const logRes = await runBgCli(fx.socketPath, sessionId, ['log', 'dev-api', '--tail', '42']);
   assert.equal(logRes.code, 0);
   assert.equal(logRes.stdout, 'tail=42 from dev-api\n');
 
-  // 7. `bg rm` while running refuses and tells Claude to run `bg stop` first.
+  // 7. `services rm` while running refuses and tells Claude to run `services stop` first.
   const rmRunning = await runBgCli(fx.socketPath, sessionId, ['rm', 'dev-api']);
   assert.equal(rmRunning.code, 1);
-  assert.match(rmRunning.stderr, /Stop it first with bg stop dev-api/);
+  assert.match(rmRunning.stderr, /Stop it first with services stop dev-api/);
 
-  // 8. `bg restart`, `bg stop`, then `bg rm`.
+  // 8. `services restart`, `services stop`, then `services rm`.
   const restarted = await runBgCli(fx.socketPath, sessionId, ['restart', 'dev-api']);
   assert.equal(restarted.code, 0);
   assert.match(restarted.stdout, /Restarted "dev-api".*pid 5200/);
@@ -663,7 +676,7 @@ test('server aggregates bg.offer into devices[].bg and forwards bg CLI commands 
   assert.equal(removed.code, 0);
   assert.match(removed.stdout, /Removed "dev-api"/);
 
-  // 8b. ~16K command passes over the enlarged socket request budget and `bg list` shows 256-char preview + `…`.
+  // 8b. ~16K command passes over the enlarged socket request budget and `services list` shows 256-char preview + `…`.
   const cmd16k = `echo ${'汉'.repeat(16_000)}`;
   const run16k = await runBgCli(fx.socketPath, sessionId, ['run', 'big-cmd', '--', cmd16k]);
   assert.equal(run16k.code, 0, run16k.stderr);
@@ -678,7 +691,7 @@ test('server aggregates bg.offer into devices[].bg and forwards bg CLI commands 
   assert.equal(closeCode, 4002);
 });
 
-test('bg wait resolves on state change, survives transient reconnects, and returns non-zero on timeout or offline', async (t) => {
+test('services wait resolves on state change, survives transient reconnects, and returns non-zero on timeout or offline', async (t) => {
   const fx = await serverFixture(t, 3000);
   const devId = randomUUID();
   let dev = await fx.connectPeer({ deviceName: 'WorkerBox', deviceId: devId });
@@ -713,7 +726,7 @@ test('bg wait resolves on state change, survives transient reconnects, and retur
   assert.equal(timedOut.code, 124);
   assert.match(timedOut.stderr, /Timed out after 1s waiting for "long-job"/);
 
-  // 2. Start `bg wait` in background, wait until the request actually reaches the server socket
+  // 2. Start `services wait` in background, wait until the request actually reaches the server socket
   // (avoids racing Node subprocess startup under heavy parallel test load), simulate abrupt drop
   // and reconnect, then report exitCode 7.
   const relayPath =

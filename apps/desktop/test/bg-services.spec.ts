@@ -542,7 +542,7 @@ test('side panel Background Tasks view: grouped list, CodeViewer tail follow, st
               payload: {
                 type: 'text.delta',
                 messageId: replyMsgId,
-                text: '已用 `bg` 启动 `dev-web`（端口 5173）和 `tsc-watch`，`unit-test` 有 1 个断言失败（退出码 2），正在定位原因。',
+                text: '已用 `services` 启动 `dev-web`（端口 5173）和 `tsc-watch`，`unit-test` 有 1 个断言失败（退出码 2），正在定位原因。',
               },
             },
           ],

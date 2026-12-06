@@ -431,7 +431,7 @@ export default function Figure({
           </div>
         </div>
       );
-    // Long-lived background services started by Claude with `bg` and held directly by this computer's client.
+    // Long-lived background services started by Claude with `services` and held directly by this computer's client.
     case 'bg-services':
       return (
         <div className="fig fig-sync" aria-hidden="true">
@@ -442,7 +442,7 @@ export default function Figure({
             <ul className="fig-files">
               <li>
                 <SquareTerminal />
-                <code>bg run · bg log</code>
+                <code>services run · services log</code>
               </li>
             </ul>
             <small>{t('help:figures.bg.session')}</small>

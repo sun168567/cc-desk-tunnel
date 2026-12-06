@@ -713,7 +713,7 @@ test('every session knows what else CC Desk Tunnel lets it do, and its help wher
     assert.match(prompt, /Do not count on a process outliving the ssh command that started it/);
     assert.match(
       prompt,
-      /Start anything that needs to stay running on a computer.*with bg \(bg --help tells how\).*run bg wait <name> as a background Bash task/,
+      /Start anything that needs to stay running on a computer.*with the services command \(services --help tells how\).*run services wait <name> as a background Bash task/,
     );
     assert.match(prompt, /local MCP servers configured on this session's computer.*ccdt mcp/);
     // The server is a place to work as well, not only somewhere the project is not; a change to a project on a
