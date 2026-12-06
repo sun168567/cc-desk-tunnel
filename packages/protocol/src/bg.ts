@@ -6,11 +6,51 @@ import { phraseSchema } from './phrase.ts';
 // service restarts leave them running, while closing the owning client stops them cleanly.
 export const MAX_BG_RUNNING = 16;
 export const MAX_BG_SERVICES = 50;
-export const MAX_BG_COMMAND_LENGTH = 2048;
-export const MAX_BG_CWD_LENGTH = 1024;
+// Tightened so even 16 concurrent running services with multibyte UTF-8 or JSON-escaped characters stay
+// strictly under MAX_BG_OFFER_BYTES without ever needing to evict a running entry.
+export const MAX_BG_COMMAND_LENGTH = 1024;
+export const MAX_BG_CWD_LENGTH = 512;
 export const MAX_BG_LOG_LINES = 1000;
-export const MAX_BG_LOG_BYTES = 128 * 1024;
+// UTF-8 byte budget for JSON-encoded `log` / `content` strings (`JSON.stringify(text)`), keeping `bg.answer`
+// and `bg.log` frames well under `MAX_FRAME_BYTES` (256 KiB) even with 3-byte CJK or 6-byte `\u001b` escapes.
+export const MAX_BG_LOG_BYTES = 96 * 1024;
+// UTF-8 byte budget for a serialized `bg.offer` frame (`JSON.stringify(offer)`). Exited records are evicted
+// oldest-first when needed to stay within this budget.
+export const MAX_BG_OFFER_BYTES = 160 * 1024;
 export const BG_LOG_FILE_LIMIT = 8 * 1024 * 1024;
+
+const utf8 = new TextEncoder();
+
+export function jsonByteLength(value: unknown): number {
+  return utf8.encode(JSON.stringify(value)).byteLength;
+}
+
+function isLowSurrogate(code: number): boolean {
+  return code >= 0xdc00 && code <= 0xdfff;
+}
+
+// Truncates `text` from the front (keeping the newest tail) so `JSON.stringify(result.text)` fits within
+// `maxJsonBytes` UTF-8 bytes without splitting surrogate pairs or multibyte code points.
+export function truncateBgLogTail(
+  text: string,
+  maxJsonBytes: number = MAX_BG_LOG_BYTES,
+): { text: string; truncated: boolean } {
+  if (jsonByteLength(text) <= maxJsonBytes) return { text, truncated: false };
+  if (maxJsonBytes <= 2) return { text: '', truncated: text.length > 0 };
+  let lo = 0;
+  let hi = text.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    const safe = mid < text.length && isLowSurrogate(text.charCodeAt(mid)) ? mid + 1 : mid;
+    if (jsonByteLength(text.slice(safe)) <= maxJsonBytes) {
+      hi = mid;
+    } else {
+      lo = mid + 1;
+    }
+  }
+  const start = lo < text.length && isLowSurrogate(text.charCodeAt(lo)) ? lo + 1 : lo;
+  return { text: text.slice(start), truncated: start > 0 };
+}
 
 // Service names double as log filenames under the client's data directory: forbid `..` as well as path
 // separators so a name can never escape that directory.
@@ -22,6 +62,7 @@ export type BgServiceName = z.infer<typeof bgServiceNameSchema>;
 
 const bgShellSchema = z.enum(['pwsh', 'bash', 'zsh']);
 const noNul = (value: string) => !value.includes('\0');
+const noControlChars = (value: string) => !/[\x00-\x1f]/.test(value);
 
 export const bgCommandTextSchema = z
   .string()
@@ -35,7 +76,7 @@ export const bgCwdSchema = z
   .trim()
   .min(1)
   .max(MAX_BG_CWD_LENGTH)
-  .refine(noNul, 'Working directory cannot contain NUL');
+  .refine(noControlChars, 'Working directory cannot contain control characters');
 
 export const bgServiceStateSchema = z.enum(['running', 'exited', 'stopped']);
 export type BgServiceState = z.infer<typeof bgServiceStateSchema>;
@@ -53,7 +94,7 @@ export const bgServiceSummarySchema = z
     name: bgServiceNameSchema,
     command: z.string().min(1).max(MAX_BG_COMMAND_LENGTH).refine(noNul),
     shell: bgShellSchema,
-    cwd: z.string().min(1).max(MAX_BG_CWD_LENGTH).refine(noNul),
+    cwd: z.string().min(1).max(MAX_BG_CWD_LENGTH).refine(noControlChars),
     session: bgSessionOriginSchema.optional(),
     state: bgServiceStateSchema,
     pid: z.number().int().positive().nullable(),
@@ -77,7 +118,11 @@ export const bgOfferSchema = z
         'Duplicate background service names',
       ),
   })
-  .strict();
+  .strict()
+  .refine(
+    (offer) => jsonByteLength(offer) <= MAX_BG_OFFER_BYTES,
+    `Encoded bg.offer exceeds ${MAX_BG_OFFER_BYTES} bytes`,
+  );
 export type BgOffer = z.infer<typeof bgOfferSchema>;
 
 export const bgRequestActionSchema = z.enum(['run', 'stop', 'restart', 'log', 'rm']);
@@ -123,6 +168,13 @@ export const bgAnswerErrorCodeSchema = z.enum([
 ]);
 export type BgAnswerErrorCode = z.infer<typeof bgAnswerErrorCodeSchema>;
 
+export const bgLogTextSchema = z
+  .string()
+  .refine(
+    (value) => jsonByteLength(value) <= MAX_BG_LOG_BYTES,
+    `Encoded log exceeds ${MAX_BG_LOG_BYTES} bytes`,
+  );
+
 export const bgAnswerSchema = z
   .object({
     type: z.literal('bg.answer'),
@@ -132,7 +184,7 @@ export const bgAnswerSchema = z
     message: z.string().max(1000).optional(),
     phrase: phraseSchema.optional(),
     service: bgServiceSummarySchema.optional(),
-    log: z.string().max(MAX_BG_LOG_BYTES).optional(),
+    log: bgLogTextSchema.optional(),
     truncated: z.boolean().optional(),
   })
   .strict();
@@ -161,7 +213,7 @@ export const bgMessageSchemas = [
     requestId: z.uuid(),
     deviceId: z.uuid(),
     name: bgServiceNameSchema,
-    content: z.string().max(MAX_BG_LOG_BYTES),
+    content: bgLogTextSchema,
     truncated: z.boolean(),
   }),
 ] as const;

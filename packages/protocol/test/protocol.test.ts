@@ -6,7 +6,10 @@ import {
   MAX_BG_CWD_LENGTH,
   MAX_BG_LOG_BYTES,
   MAX_BG_LOG_LINES,
+  MAX_BG_OFFER_BYTES,
+  MAX_BG_RUNNING,
   MAX_BG_SERVICES,
+  MAX_FRAME_BYTES,
   MAX_MCP_ERROR_LENGTH,
   MAX_MCP_SERVERS,
   PROTOCOL_HISTORY,
@@ -17,6 +20,8 @@ import {
   bgOfferSchema,
   bgRequestSchema,
   bgServiceNameSchema,
+  jsonByteLength,
+  truncateBgLogTail,
   runWorking,
   commandSchema,
   eventSchema,
@@ -606,6 +611,90 @@ test('background service frames and commands enforce name safety, bounds, and ac
     }).success,
     true,
   );
+  // JSON byte budget on `bg.answer` and `bg.log`: 1000 long Chinese + ANSI lines (~375 KiB JSON) exceeds
+  // MAX_FRAME_BYTES (256 KiB), while `truncateBgLogTail` bounds Chinese + ANSI + emoji cleanly within 96 KiB.
+  const heavyLines = Array.from(
+    { length: 1000 },
+    (_, idx) => `\x1b[31m【错误 ${idx}】🚀 ${'中文构建与编译诊断日志输出内容'.repeat(8)}\x1b[0m`,
+  ).join('\n');
+  assert.ok(jsonByteLength(heavyLines) > MAX_FRAME_BYTES);
+  assert.equal(
+    bgAnswerSchema.safeParse({ type: 'bg.answer', requestId, ok: true, log: heavyLines }).success,
+    false,
+  );
+  assert.equal(
+    serverMessageSchema.safeParse({
+      type: 'bg.log',
+      requestId,
+      deviceId,
+      name: 'dev-web',
+      content: heavyLines,
+      truncated: false,
+    }).success,
+    false,
+  );
+  const clipped = truncateBgLogTail(heavyLines);
+  assert.equal(clipped.truncated, true);
+  assert.ok(jsonByteLength(clipped.text) <= MAX_BG_LOG_BYTES);
+  assert.equal(
+    /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(clipped.text),
+    false,
+  );
+  assert.ok(clipped.text.endsWith('日志输出内容\x1b[0m'));
+  const validAnswer = {
+    type: 'bg.answer' as const,
+    requestId,
+    ok: true,
+    log: clipped.text,
+    truncated: true,
+  };
+  assert.equal(bgAnswerSchema.safeParse(validAnswer).success, true);
+  assert.ok(Buffer.byteLength(JSON.stringify(validAnswer), 'utf8') < MAX_FRAME_BYTES);
+  const validLogMsg = {
+    type: 'bg.log' as const,
+    requestId,
+    deviceId,
+    name: 'dev-web',
+    content: clipped.text,
+    truncated: true,
+  };
+  assert.equal(serverMessageSchema.safeParse(validLogMsg).success, true);
+  assert.ok(Buffer.byteLength(JSON.stringify(validLogMsg), 'utf8') < MAX_FRAME_BYTES);
+
+  // Worst-case 16 running services with max-length Chinese command/cwd/title fit inside MAX_BG_OFFER_BYTES,
+  // while 50 maximal entries exceeding MAX_BG_OFFER_BYTES are rejected by bgOfferSchema unless trimmed.
+  const maxSummary = (idx: number) => ({
+    name: `svc-${idx}`,
+    command: '中'.repeat(MAX_BG_COMMAND_LENGTH),
+    shell: 'pwsh' as const,
+    cwd: `D:\\${'目'.repeat(MAX_BG_CWD_LENGTH - 3)}`,
+    session: { id: randomUUID(), title: '标'.repeat(120) },
+    state: 'running' as const,
+    pid: 1000 + idx,
+    startedAt: now,
+    endedAt: null,
+    exitCode: null,
+  });
+  const sixteenRunning = {
+    type: 'bg.offer' as const,
+    services: Array.from({ length: MAX_BG_RUNNING }, (_, i) => maxSummary(i)),
+  };
+  assert.ok(jsonByteLength(sixteenRunning) <= MAX_BG_OFFER_BYTES);
+  assert.equal(bgOfferSchema.safeParse(sixteenRunning).success, true);
+
+  const fiftyMax = {
+    type: 'bg.offer' as const,
+    services: Array.from({ length: MAX_BG_SERVICES }, (_, i) => ({
+      ...maxSummary(i),
+      state: 'exited' as const,
+      pid: null,
+      endedAt: now,
+      exitCode: 0,
+    })),
+  };
+  assert.ok(jsonByteLength(fiftyMax) > MAX_BG_OFFER_BYTES);
+  assert.equal(bgOfferSchema.safeParse(fiftyMax).success, false);
+
   const devicesMsg = serverMessageSchema.parse({
     type: 'devices',
     devices: [{ id: deviceId, name: 'work-pc', ready: true, bg: [summary] }],

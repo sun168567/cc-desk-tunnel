@@ -9,6 +9,16 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { stayOnline } from '../../cli/src/online.mjs';
 import { useLanguage } from '../../cli/src/i18n.mjs';
 import {
+  MAX_BG_COMMAND_LENGTH,
+  MAX_BG_CWD_LENGTH,
+  MAX_BG_LOG_BYTES,
+  MAX_BG_OFFER_BYTES,
+  MAX_FRAME_BYTES,
+  bgAnswerSchema,
+  bgOfferSchema,
+  jsonByteLength,
+} from '@cc-desk-tunnel/protocol';
+import {
   BgServiceManager,
   readPosixProcessStart,
   sanitizeServiceEnvironment,
@@ -532,4 +542,108 @@ test('ccdt stayOnline stops running background services on exit and prints a sum
   assert.equal(code, 0);
   assert.equal(closedCount, 1);
   assert.ok(lines.some((line) => line.includes('已结束 2 个后台服务')));
+});
+
+test('BgServiceManager bounds log JSON bytes on CJK + ANSI lines and evicts oldest exited records when bg.offer exceeds byte budget', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'ccdt-bg-bytes-'));
+  const workDir = join(root, '中'.repeat(60));
+  await mkdir(workDir, { recursive: true });
+  const manager = new BgServiceManager({
+    baseDir: root,
+    serviceUrl: 'wss://bytes.example.test/ws',
+    graceMs: 300,
+    skipLoginEnv: true,
+    maxOfferBytes: 12 * 1024,
+  });
+  t.after(async () => {
+    await manager.close(300);
+    await rm(root, { recursive: true, force: true });
+  });
+
+  // 1. 1,000 long Chinese + ANSI escape lines produce >350 KB of JSON if unbounded; `log()` clips by JSON bytes.
+  const ansiCmd = nodeInlineCommand(`
+    const line = "\\x1b[31m【中文构建日志】🚀 正在执行大规模模块编译与静态类型检查输出测试\\x1b[0m\\n";
+    process.stdout.write(line.repeat(1000));
+  `);
+  const runAnsi = await manager.run({
+    name: 'ansi-cjk',
+    command: ansiCmd,
+    cwd: workDir,
+    session: { id: randomUUID(), title: '中文会话标题'.repeat(15) },
+  });
+  assert.equal(runAnsi.ok, true);
+  await waitUntil(
+    () => manager.getOffer().find((s) => s.name === 'ansi-cjk')?.state === 'exited',
+    'ansi-cjk exited',
+  );
+
+  const logRes = await manager.log('ansi-cjk', 1000);
+  assert.equal(logRes.ok, true);
+  assert.equal(logRes.truncated, true);
+  assert.equal(logRes.log.isWellFormed(), true);
+  assert.ok(jsonByteLength(logRes.log) <= MAX_BG_LOG_BYTES);
+  const answerFrame = {
+    type: 'bg.answer',
+    requestId: randomUUID(),
+    ok: true,
+    log: logRes.log,
+    truncated: logRes.truncated,
+  };
+  assert.equal(bgAnswerSchema.safeParse(answerFrame).success, true);
+  assert.ok(Buffer.byteLength(JSON.stringify(answerFrame), 'utf8') < MAX_FRAME_BYTES);
+
+  // 2. Keep one service running while adding heavy exited entries: `getOffer()` evicts oldest exited first,
+  // never evicting the running entry, and keeps the serialized `bg.offer` within `maxOfferBytes` (12 KiB).
+  const keepCmd = nodeInlineCommand('setInterval(() => {}, 1000);');
+  const keepRun = await manager.run({
+    name: 'keep-running',
+    command: keepCmd,
+    cwd: workDir,
+    session: { id: randomUUID(), title: '常驻开发服务器' },
+  });
+  assert.equal(keepRun.ok, true);
+
+  const padComment =
+    process.platform === 'win32' ? `# ${'中'.repeat(700)}` : `# ${'中'.repeat(700)}`;
+  const noopCmd = `${nodeInlineCommand('process.exit(0);')}\n${padComment}`;
+  assert.ok(noopCmd.length <= MAX_BG_COMMAND_LENGTH);
+  assert.ok(workDir.length <= MAX_BG_CWD_LENGTH);
+
+  for (let i = 0; i < 8; i++) {
+    const res = await manager.run({
+      name: `heavy-${i}`,
+      command: noopCmd,
+      cwd: workDir,
+      session: { id: randomUUID(), title: `批次任务-${'长'.repeat(90)}-${i}` },
+    });
+    assert.equal(res.ok, true);
+    await waitUntil(
+      () => manager.getOffer().find((s) => s.name === `heavy-${i}`)?.state === 'exited',
+      `heavy-${i} exited`,
+    );
+    await delay(5);
+  }
+
+  const offerServices = manager.getOffer();
+  const offerFrame = { type: 'bg.offer', services: offerServices };
+  assert.ok(jsonByteLength(offerFrame) <= 12 * 1024);
+  assert.ok(jsonByteLength(offerFrame) <= MAX_BG_OFFER_BYTES);
+  assert.equal(bgOfferSchema.safeParse(offerFrame).success, true);
+  assert.equal(
+    offerServices.some((s) => s.name === 'keep-running' && s.state === 'running'),
+    true,
+  );
+  // Oldest exited (`ansi-cjk`, `heavy-0`) were evicted to stay under 12 KiB, while newest `heavy-7` remains.
+  assert.equal(
+    offerServices.some((s) => s.name === 'ansi-cjk'),
+    false,
+  );
+  assert.equal(
+    offerServices.some((s) => s.name === 'heavy-0'),
+    false,
+  );
+  assert.equal(
+    offerServices.some((s) => s.name === 'heavy-7'),
+    true,
+  );
 });

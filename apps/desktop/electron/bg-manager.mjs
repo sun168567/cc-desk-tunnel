@@ -22,9 +22,12 @@ import {
   MAX_BG_CWD_LENGTH,
   MAX_BG_LOG_BYTES,
   MAX_BG_LOG_LINES,
+  MAX_BG_OFFER_BYTES,
   MAX_BG_RUNNING,
   MAX_BG_SERVICES,
   bgServiceNameSchema,
+  jsonByteLength,
+  truncateBgLogTail,
 } from '@cc-desk-tunnel/protocol';
 import { findGitBash } from './git-bash.mjs';
 import { ProcessSupervisor } from './process-supervisor.mjs';
@@ -221,15 +224,6 @@ function createRotatingLogWriter(logPath, rotateBytes) {
   return { writeChunk, close };
 }
 
-function trimSafeUtf16Tail(text, maxChars) {
-  if (text.length <= maxChars) return { text, truncated: false };
-  let start = text.length - maxChars;
-  // Avoid starting on a trailing low surrogate.
-  const code = text.charCodeAt(start);
-  if (code >= 0xdc00 && code <= 0xdfff && start + 1 < text.length) start++;
-  return { text: text.slice(start), truncated: true };
-}
-
 async function readTailFromFile(path, maxBytes) {
   let handle;
   try {
@@ -258,8 +252,8 @@ async function readTailFromFile(path, maxBytes) {
   }
 }
 
-async function readServiceLogTail(logPath, tailLines, maxChars = MAX_BG_LOG_BYTES) {
-  const windowBytes = Math.max(maxChars * 4, 512 * 1024);
+async function readServiceLogTail(logPath, tailLines, maxJsonBytes = MAX_BG_LOG_BYTES) {
+  const windowBytes = Math.max(maxJsonBytes * 4, 512 * 1024);
   const current = await readTailFromFile(logPath, windowBytes);
   const countNewlines = (buf) => {
     let count = 0;
@@ -267,12 +261,10 @@ async function readServiceLogTail(logPath, tailLines, maxChars = MAX_BG_LOG_BYTE
     return count;
   };
   let combined = current.buffer;
-  let hadOlder = current.partial;
   if (!current.partial && countNewlines(current.buffer) <= tailLines) {
     const previous = await readTailFromFile(`${logPath}.1`, windowBytes);
     if (previous.buffer.length > 0) {
       combined = Buffer.concat([previous.buffer, current.buffer]);
-      hadOlder = previous.partial;
     }
   }
   if (combined.length === 0) return { content: '', truncated: false };
@@ -281,12 +273,11 @@ async function readServiceLogTail(logPath, tailLines, maxChars = MAX_BG_LOG_BYTE
   const rawLines = decoded.split(/\r?\n/);
   if (hasTrailingNewline) rawLines.pop();
   const sliced = rawLines.length > tailLines ? rawLines.slice(-tailLines) : rawLines;
-  const lineSliced = rawLines.length > tailLines || (hadOlder && rawLines.length === tailLines);
   const joined = sliced.length === 0 ? '' : `${sliced.join('\n')}${hasTrailingNewline ? '\n' : ''}`;
-  const bounded = trimSafeUtf16Tail(joined, maxChars);
+  const bounded = truncateBgLogTail(joined, maxJsonBytes);
   return {
     content: bounded.text,
-    truncated: bounded.truncated || (lineSliced && bounded.truncated),
+    truncated: bounded.truncated,
   };
 }
 
@@ -501,6 +492,8 @@ export class BgServiceManager {
   #allowStart;
   #graceMs;
   #rotateBytes;
+  #maxLogBytes;
+  #maxOfferBytes;
   #readProcessStart;
   #killGroup;
   #skipLoginEnv;
@@ -523,6 +516,8 @@ export class BgServiceManager {
     allowStart = () => true,
     graceMs = 3000,
     rotateBytes = BG_LOG_FILE_LIMIT,
+    maxLogBytes = MAX_BG_LOG_BYTES,
+    maxOfferBytes = MAX_BG_OFFER_BYTES,
     platform = process.platform,
     ownerPid = process.pid,
     readProcessStart = readPosixProcessStart,
@@ -550,6 +545,8 @@ export class BgServiceManager {
     this.#allowStart = allowStart;
     this.#graceMs = graceMs;
     this.#rotateBytes = rotateBytes;
+    this.#maxLogBytes = maxLogBytes;
+    this.#maxOfferBytes = maxOfferBytes;
     this.#readProcessStart = readProcessStart;
     this.#killGroup = killGroup;
     this.#skipLoginEnv = skipLoginEnv;
@@ -612,8 +609,38 @@ export class BgServiceManager {
     };
   }
 
+  #oldestExited() {
+    let oldest = null;
+    for (const entry of this.#records.values()) {
+      if (entry.state === 'running') continue;
+      if (
+        !oldest ||
+        (entry.endedAtMs ?? entry.startedAtMs) < (oldest.endedAtMs ?? oldest.startedAtMs)
+      ) {
+        oldest = entry;
+      }
+    }
+    return oldest;
+  }
+
+  #deleteLogFiles(name) {
+    const oldLog = this.#logPathFor(name);
+    return Promise.all([
+      rm(oldLog, { force: true }).catch(() => {}),
+      rm(`${oldLog}.1`, { force: true }).catch(() => {}),
+    ]);
+  }
+
   getOffer() {
-    return [...this.#records.values()].map((entry) => this.#toSummary(entry));
+    let summaries = [...this.#records.values()].map((entry) => this.#toSummary(entry));
+    while (jsonByteLength({ type: 'bg.offer', services: summaries }) > this.#maxOfferBytes) {
+      const oldest = this.#oldestExited();
+      if (!oldest) break;
+      this.#records.delete(oldest.name);
+      void this.#deleteLogFiles(oldest.name);
+      summaries = [...this.#records.values()].map((entry) => this.#toSummary(entry));
+    }
+    return summaries;
   }
 
   runningCount() {
@@ -713,23 +740,10 @@ export class BgServiceManager {
   async #evictIfNeeded(incomingName) {
     if (this.#records.has(incomingName)) return;
     while (this.#records.size >= MAX_BG_SERVICES) {
-      let oldest = null;
-      for (const entry of this.#records.values()) {
-        if (entry.state === 'running') continue;
-        if (
-          !oldest ||
-          (entry.endedAtMs ?? entry.startedAtMs) < (oldest.endedAtMs ?? oldest.startedAtMs)
-        ) {
-          oldest = entry;
-        }
-      }
+      const oldest = this.#oldestExited();
       if (!oldest) break;
       this.#records.delete(oldest.name);
-      const oldLog = this.#logPathFor(oldest.name);
-      await Promise.all([
-        rm(oldLog, { force: true }).catch(() => {}),
-        rm(`${oldLog}.1`, { force: true }).catch(() => {}),
-      ]);
+      await this.#deleteLogFiles(oldest.name);
     }
   }
 
@@ -885,7 +899,7 @@ export class BgServiceManager {
     }
 
     const rawCwd = typeof cwd === 'string' && cwd.trim() ? cwd.trim() : homedir();
-    if (rawCwd.length > MAX_BG_CWD_LENGTH || rawCwd.includes('\0')) {
+    if (rawCwd.length > MAX_BG_CWD_LENGTH || /[\x00-\x1f]/.test(rawCwd)) {
       return { ok: false, code: 'invalid_cwd', message: 'Path is invalid' };
     }
     const resolvedCwd = resolve(rawCwd);
@@ -1042,7 +1056,7 @@ export class BgServiceManager {
     if (!entry) return { ok: false, code: 'not_found' };
     const lines = Math.min(Math.max(1, Number(tail) || 100), MAX_BG_LOG_LINES);
     const logPath = this.#logPathFor(name);
-    const { content, truncated } = await readServiceLogTail(logPath, lines, MAX_BG_LOG_BYTES);
+    const { content, truncated } = await readServiceLogTail(logPath, lines, this.#maxLogBytes);
     return { ok: true, log: content, truncated };
   }
 

@@ -49,6 +49,7 @@ import {
   MAX_BG_COMMAND_LENGTH,
   MAX_BG_CWD_LENGTH,
   MAX_BG_LOG_LINES,
+  truncateBgLogTail,
   terminalControlSchema,
   webActivitySchema,
   webAuthSchema,
@@ -2196,15 +2197,17 @@ export function createProxyServer(options: ServerOptions) {
             answer.phrase ?? (answer.message || phrase('service:bg.failed')),
           );
         }
-        if (command.type === 'bg.log')
+        if (command.type === 'bg.log') {
+          const bounded = truncateBgLogTail(answer.log ?? '');
           send(peer, {
             type: 'bg.log',
             requestId: command.requestId,
             deviceId: command.deviceId,
             name: command.name,
-            content: answer.log ?? '',
-            truncated: answer.truncated === true,
+            content: bounded.text,
+            truncated: answer.truncated === true || bounded.truncated,
           });
+        }
         return undefined;
       }
       case 'project.move': {
@@ -2892,7 +2895,7 @@ export function createProxyServer(options: ServerOptions) {
           typeof raw.cwd !== 'string' ||
           !raw.cwd.trim() ||
           raw.cwd.length > MAX_BG_CWD_LENGTH ||
-          raw.cwd.includes('\0')
+          /[\x00-\x1f]/.test(raw.cwd)
         )
           return { outcome: 'invalid' };
         cwd = raw.cwd.trim();
@@ -2928,12 +2931,13 @@ export function createProxyServer(options: ServerOptions) {
       );
       if (!answer) return { outcome: 'device_timeout', computer };
       if (!answer.ok) return mapBgFailure(answer, computer, serviceName);
+      const bounded = truncateBgLogTail(answer.log ?? '');
       return {
         outcome: 'logged',
         computer,
         serviceName,
-        content: answer.log ?? '',
-        truncated: answer.truncated === true,
+        content: bounded.text,
+        truncated: answer.truncated === true || bounded.truncated,
       };
     }
 
