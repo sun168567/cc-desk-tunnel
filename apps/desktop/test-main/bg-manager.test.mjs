@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync, realpathSync } from 'node:fs';
 import { access, mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -104,7 +104,7 @@ test(
   'BgServiceManager runs real processes, merges and rotates raw logs, kills only the target process tree on stop, and tracks unexpected exits',
   { timeout: 45_000 },
   async (t) => {
-    const root = await mkdtemp(join(tmpdir(), 'cc-bg-mgr-'));
+    const root = realpathSync.native(await mkdtemp(join(tmpdir(), 'cc-bg-mgr-')));
     const projectDir = join(root, '项目 目录');
     await mkdir(projectDir, { recursive: true });
     let allow = true;
@@ -122,12 +122,15 @@ test(
     });
     manager.onUnexpectedExit((evt) => unexpected.push(evt));
 
-    t.after(async () => {
-      if (prevSecret === undefined) delete process.env.CCDT_TOKEN;
-      else process.env.CCDT_TOKEN = prevSecret;
-      await manager.close(500);
-      await rm(root, { recursive: true, force: true });
-    });
+    t.after(
+      async () => {
+        if (prevSecret === undefined) delete process.env.CCDT_TOKEN;
+        else process.env.CCDT_TOKEN = prevSecret;
+        await manager.close(500);
+        await rm(root, { recursive: true, force: true });
+      },
+      { timeout: 20_000 },
+    );
 
     // 1. Validation & allowStart toggle.
     for (const badName of ['', '../escape', 'a..b', 'a/b', 'Upper', '-dash', 'a'.repeat(41)]) {
@@ -324,75 +327,84 @@ test(
   },
 );
 
-test('POSIX orphan sweep terminates matching startToken process groups and never kills recycled PIDs', async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), 'cc-bg-orphan-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  const runningPath = join(dir, 'running.json');
+test(
+  'POSIX orphan sweep terminates matching startToken process groups and never kills recycled PIDs',
+  { timeout: 60_000 },
+  async (t) => {
+    const dir = realpathSync.native(await mkdtemp(join(tmpdir(), 'cc-bg-orphan-')));
+    t.after(() => rm(dir, { recursive: true, force: true }), { timeout: 20_000 });
+    const runningPath = join(dir, 'running.json');
 
-  await writeFile(
-    runningPath,
-    JSON.stringify([
-      { name: 'owned-orphan', pid: 22222, pgid: 22222, startToken: 'boot:1001' },
-      { name: 'recycled-pid', pid: 33333, pgid: 33333, startToken: 'boot:1002' },
-      { name: 'dead-pid', pid: 44444, pgid: 44444, startToken: 'boot:1003' },
-    ]),
-  );
-
-  const signals = [];
-  let orphanAlive = true;
-  const reclaimed = await sweepPosixOrphans(runningPath, {
-    graceMs: 120,
-    readProcessStart: async (pid) => {
-      if (pid === 22222) return 'boot:1001'; // Exact match: left over by our crashed client.
-      if (pid === 33333) return 'boot:9999'; // Different start time: OS reused PID! Must NOT kill!
-      return null; // Gone already.
-    },
-    killGroup: (pgid, sig) => {
-      signals.push([pgid, sig]);
-      if (pgid === 22222 && sig === 'SIGTERM') {
-        orphanAlive = false;
-        return true;
-      }
-      if (pgid === 22222 && sig === 0) return orphanAlive;
-      return false;
-    },
-  });
-
-  assert.deepEqual(reclaimed, ['owned-orphan']);
-  assert.equal(
-    signals.some(([pgid]) => pgid === 33333 || pgid === 44444),
-    false,
-    'Recycled or dead PIDs must never receive signals',
-  );
-  assert.deepEqual(signals[0], [22222, 'SIGTERM']);
-
-  if (process.platform !== 'win32') {
-    const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
-      detached: true,
-      stdio: 'ignore',
-    });
-    t.after(() => {
-      try {
-        process.kill(-child.pid, 'SIGKILL');
-      } catch {}
-    });
-    const token = await readPosixProcessStart(child.pid);
-    assert.ok(token);
     await writeFile(
       runningPath,
-      JSON.stringify([{ name: 'real-orphan', pid: child.pid, pgid: child.pid, startToken: token }]),
+      JSON.stringify([
+        { name: 'owned-orphan', pid: 22222, pgid: 22222, startToken: 'boot:1001' },
+        { name: 'recycled-pid', pid: 33333, pgid: 33333, startToken: 'boot:1002' },
+        { name: 'dead-pid', pid: 44444, pgid: 44444, startToken: 'boot:1003' },
+      ]),
     );
-    const realReclaimed = await sweepPosixOrphans(runningPath, { graceMs: 300 });
-    assert.deepEqual(realReclaimed, ['real-orphan']);
-    await waitUntil(() => !pidAlive(child.pid), 'real POSIX orphan killed');
-  }
-});
+
+    const signals = [];
+    let orphanAlive = true;
+    const reclaimed = await sweepPosixOrphans(runningPath, {
+      graceMs: 120,
+      readProcessStart: async (pid) => {
+        if (pid === 22222) return 'boot:1001'; // Exact match: left over by our crashed client.
+        if (pid === 33333) return 'boot:9999'; // Different start time: OS reused PID! Must NOT kill!
+        return null; // Gone already.
+      },
+      killGroup: (pgid, sig) => {
+        signals.push([pgid, sig]);
+        if (pgid === 22222 && sig === 'SIGTERM') {
+          orphanAlive = false;
+          return true;
+        }
+        if (pgid === 22222 && sig === 0) return orphanAlive;
+        return false;
+      },
+    });
+
+    assert.deepEqual(reclaimed, ['owned-orphan']);
+    assert.equal(
+      signals.some(([pgid]) => pgid === 33333 || pgid === 44444),
+      false,
+      'Recycled or dead PIDs must never receive signals',
+    );
+    assert.deepEqual(signals[0], [22222, 'SIGTERM']);
+
+    if (process.platform !== 'win32') {
+      const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+        detached: true,
+        stdio: 'ignore',
+      });
+      t.after(
+        () => {
+          try {
+            process.kill(-child.pid, 'SIGKILL');
+          } catch {}
+        },
+        { timeout: 20_000 },
+      );
+      const token = await readPosixProcessStart(child.pid);
+      assert.ok(token);
+      await writeFile(
+        runningPath,
+        JSON.stringify([
+          { name: 'real-orphan', pid: child.pid, pgid: child.pid, startToken: token },
+        ]),
+      );
+      const realReclaimed = await sweepPosixOrphans(runningPath, { graceMs: 300 });
+      assert.deepEqual(realReclaimed, ['real-orphan']);
+      await waitUntil(() => !pidAlive(child.pid), 'real POSIX orphan killed');
+    }
+  },
+);
 
 test(
   'Windows Job Object automatically terminates background services when the owning client crashes abruptly',
   { skip: process.platform !== 'win32', timeout: 30_000 },
   async (t) => {
-    const root = await mkdtemp(join(tmpdir(), 'cc-bg-wincrash-'));
+    const root = realpathSync.native(await mkdtemp(join(tmpdir(), 'cc-bg-wincrash-')));
     const pidFile = join(root, 'service.pid');
     const mgrModuleUrl = new URL('../electron/bg-manager.mjs', import.meta.url).href;
 
@@ -424,19 +436,22 @@ test(
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
-    t.after(async () => {
-      if (owner.exitCode === null && owner.pid) {
-        await new Promise((res) =>
-          execFile(
-            'taskkill.exe',
-            ['/PID', String(owner.pid), '/T', '/F'],
-            { windowsHide: true },
-            res,
-          ),
-        );
-      }
-      await rm(root, { recursive: true, force: true });
-    });
+    t.after(
+      async () => {
+        if (owner.exitCode === null && owner.pid) {
+          await new Promise((res) =>
+            execFile(
+              'taskkill.exe',
+              ['/PID', String(owner.pid), '/T', '/F'],
+              { windowsHide: true },
+              res,
+            ),
+          );
+        }
+        await rm(root, { recursive: true, force: true });
+      },
+      { timeout: 20_000 },
+    );
 
     const servicePid = await waitUntil(async () => {
       try {
@@ -455,165 +470,179 @@ test(
   },
 );
 
-test('ccdt stayOnline stops running background services on exit and prints a summary line', async () => {
-  useLanguage('zh-CN');
-  const lines = [];
-  let stopResolve;
-  const stop = new Promise((res) => {
-    stopResolve = res;
-  });
-  let closedCount = 0;
+test(
+  'ccdt stayOnline stops running background services on exit and prints a summary line',
+  { timeout: 60_000 },
+  async () => {
+    useLanguage('zh-CN');
+    const lines = [];
+    let stopResolve;
+    const stop = new Promise((res) => {
+      stopResolve = res;
+    });
+    let closedCount = 0;
 
-  let closeConn;
-  const closed = new Promise((res) => {
-    closeConn = res;
-  });
-  const fakeService = {
-    tunnel: true,
-    ended: false,
-    closed,
-    channel: async () => {
-      stopResolve();
-    },
-    close: async () => {
-      fakeService.ended = true;
-      closeConn();
-    },
-  };
+    let closeConn;
+    const closed = new Promise((res) => {
+      closeConn = res;
+    });
+    const fakeService = {
+      tunnel: true,
+      ended: false,
+      closed,
+      channel: async () => {
+        stopResolve();
+      },
+      close: async () => {
+        fakeService.ended = true;
+        closeConn();
+      },
+    };
 
-  const code = await stayOnline({
-    connect: async () => fakeService,
-    say: (line) => lines.push(line),
-    stop,
-    closeServices: async () => {
-      closedCount++;
-      return 2;
-    },
-  });
-  assert.equal(code, 0);
-  assert.equal(closedCount, 1);
-  assert.ok(lines.some((line) => line.includes('已结束 2 个后台服务')));
-});
+    const code = await stayOnline({
+      connect: async () => fakeService,
+      say: (line) => lines.push(line),
+      stop,
+      closeServices: async () => {
+        closedCount++;
+        return 2;
+      },
+    });
+    assert.equal(code, 0);
+    assert.equal(closedCount, 1);
+    assert.ok(lines.some((line) => line.includes('已结束 2 个后台服务')));
+  },
+);
 
-test('BgServiceManager bounds log JSON bytes on CJK + ANSI lines and evicts oldest exited records when bg.offer exceeds byte budget', async (t) => {
-  const root = await mkdtemp(join(tmpdir(), 'ccdt-bg-bytes-'));
-  const workDir = join(root, '中'.repeat(60));
-  await mkdir(workDir, { recursive: true });
-  const manager = new BgServiceManager({
-    baseDir: root,
-    serviceUrl: 'wss://bytes.example.test/ws',
-    graceMs: 300,
-    skipLoginEnv: true,
-    maxOfferBytes: 8 * 1024,
-  });
-  t.after(async () => {
-    await manager.close(300);
-    await rm(root, { recursive: true, force: true });
-  });
+test(
+  'BgServiceManager bounds log JSON bytes on CJK + ANSI lines and evicts oldest exited records when bg.offer exceeds byte budget',
+  { timeout: 60_000 },
+  async (t) => {
+    const root = realpathSync.native(await mkdtemp(join(tmpdir(), 'ccdt-bg-bytes-')));
+    const workDir = join(root, '中'.repeat(60));
+    await mkdir(workDir, { recursive: true });
+    const manager = new BgServiceManager({
+      baseDir: root,
+      serviceUrl: 'wss://bytes.example.test/ws',
+      graceMs: 300,
+      skipLoginEnv: true,
+      maxOfferBytes: 8 * 1024,
+    });
+    t.after(
+      async () => {
+        await manager.close(300);
+        await rm(root, { recursive: true, force: true });
+      },
+      { timeout: 20_000 },
+    );
 
-  // 1. 1,000 long Chinese + ANSI escape lines produce >350 KB of JSON if unbounded; `log()` clips by JSON bytes.
-  const ansiCmd = nodeInlineCommand(`
+    // 1. 1,000 long Chinese + ANSI escape lines produce >350 KB of JSON if unbounded; `log()` clips by JSON bytes.
+    const ansiCmd = nodeInlineCommand(`
     const line = "\\x1b[31m【中文构建日志】🚀 正在执行大规模模块编译与静态类型检查输出测试\\x1b[0m\\n";
     process.stdout.write(line.repeat(1000));
   `);
-  const runAnsi = await manager.run({
-    name: 'ansi-cjk',
-    command: ansiCmd,
-    cwd: workDir,
-    session: { id: randomUUID(), title: '中文会话标题'.repeat(15) },
-  });
-  assert.equal(runAnsi.ok, true);
-  await waitUntil(
-    () => manager.getOffer().find((s) => s.name === 'ansi-cjk')?.state === 'exited',
-    'ansi-cjk exited',
-  );
-
-  const logRes = await manager.log('ansi-cjk', 1000);
-  assert.equal(logRes.ok, true);
-  assert.equal(logRes.truncated, true);
-  assert.equal(logRes.log.isWellFormed(), true);
-  assert.ok(jsonByteLength(logRes.log) <= MAX_BG_LOG_BYTES);
-  const answerFrame = {
-    type: 'bg.answer',
-    requestId: randomUUID(),
-    ok: true,
-    log: logRes.log,
-    truncated: logRes.truncated,
-  };
-  assert.equal(bgAnswerSchema.safeParse(answerFrame).success, true);
-  assert.ok(Buffer.byteLength(JSON.stringify(answerFrame), 'utf8') < MAX_FRAME_BYTES);
-
-  // 2. Keep one service running while adding heavy exited entries: `getOffer()` evicts oldest exited first,
-  // never evicting the running entry, and keeps the serialized `bg.offer` within `maxOfferBytes` (12 KiB).
-  const keepCmd = nodeInlineCommand('setInterval(() => {}, 1000);');
-  const keepRun = await manager.run({
-    name: 'keep-running',
-    command: keepCmd,
-    cwd: workDir,
-    session: { id: randomUUID(), title: '常驻开发服务器' },
-  });
-  assert.equal(keepRun.ok, true);
-
-  const padComment =
-    process.platform === 'win32' ? `# ${'中'.repeat(700)}` : `# ${'中'.repeat(700)}`;
-  const noopCmd = `${nodeInlineCommand('process.exit(0);')}\n${padComment}`;
-  assert.ok(noopCmd.length <= MAX_BG_COMMAND_LENGTH);
-  assert.ok(workDir.length <= MAX_BG_CWD_LENGTH);
-
-  for (let i = 0; i < 8; i++) {
-    const res = await manager.run({
-      name: `heavy-${i}`,
-      command: noopCmd,
+    const runAnsi = await manager.run({
+      name: 'ansi-cjk',
+      command: ansiCmd,
       cwd: workDir,
-      session: { id: randomUUID(), title: `批次任务-${'长'.repeat(90)}-${i}` },
+      session: { id: randomUUID(), title: '中文会话标题'.repeat(15) },
     });
-    assert.equal(res.ok, true);
+    assert.equal(runAnsi.ok, true);
     await waitUntil(
-      () => manager.getOffer().find((s) => s.name === `heavy-${i}`)?.state === 'exited',
-      `heavy-${i} exited`,
+      () => manager.getOffer().find((s) => s.name === 'ansi-cjk')?.state === 'exited',
+      'ansi-cjk exited',
     );
-    await delay(5);
-  }
 
-  const offerServices = manager.getOffer();
-  const offerFrame = { type: 'bg.offer', services: offerServices };
-  assert.ok(jsonByteLength(offerFrame) <= 8 * 1024);
-  assert.ok(jsonByteLength(offerFrame) <= MAX_BG_OFFER_BYTES);
-  assert.equal(bgOfferSchema.safeParse(offerFrame).success, true);
-  assert.equal(
-    offerServices.some((s) => s.name === 'keep-running' && s.state === 'running'),
-    true,
-  );
-  // Oldest exited (`ansi-cjk`, `heavy-0`) were evicted to stay under 12 KiB, while newest `heavy-7` remains.
-  assert.equal(
-    offerServices.some((s) => s.name === 'ansi-cjk'),
-    false,
-  );
-  assert.equal(
-    offerServices.some((s) => s.name === 'heavy-0'),
-    false,
-  );
-  assert.equal(
-    offerServices.some((s) => s.name === 'heavy-7'),
-    true,
-  );
-});
+    const logRes = await manager.log('ansi-cjk', 1000);
+    assert.equal(logRes.ok, true);
+    assert.equal(logRes.truncated, true);
+    assert.equal(logRes.log.isWellFormed(), true);
+    assert.ok(jsonByteLength(logRes.log) <= MAX_BG_LOG_BYTES);
+    const answerFrame = {
+      type: 'bg.answer',
+      requestId: randomUUID(),
+      ok: true,
+      log: logRes.log,
+      truncated: logRes.truncated,
+    };
+    assert.equal(bgAnswerSchema.safeParse(answerFrame).success, true);
+    assert.ok(Buffer.byteLength(JSON.stringify(answerFrame), 'utf8') < MAX_FRAME_BYTES);
+
+    // 2. Keep one service running while adding heavy exited entries: `getOffer()` evicts oldest exited first,
+    // never evicting the running entry, and keeps the serialized `bg.offer` within `maxOfferBytes` (12 KiB).
+    const keepCmd = nodeInlineCommand('setInterval(() => {}, 1000);');
+    const keepRun = await manager.run({
+      name: 'keep-running',
+      command: keepCmd,
+      cwd: workDir,
+      session: { id: randomUUID(), title: '常驻开发服务器' },
+    });
+    assert.equal(keepRun.ok, true);
+
+    const padComment =
+      process.platform === 'win32' ? `# ${'中'.repeat(700)}` : `# ${'中'.repeat(700)}`;
+    const noopCmd = `${nodeInlineCommand('process.exit(0);')}\n${padComment}`;
+    assert.ok(noopCmd.length <= MAX_BG_COMMAND_LENGTH);
+    assert.ok(workDir.length <= MAX_BG_CWD_LENGTH);
+
+    for (let i = 0; i < 8; i++) {
+      const res = await manager.run({
+        name: `heavy-${i}`,
+        command: noopCmd,
+        cwd: workDir,
+        session: { id: randomUUID(), title: `批次任务-${'长'.repeat(90)}-${i}` },
+      });
+      assert.equal(res.ok, true);
+      await waitUntil(
+        () => manager.getOffer().find((s) => s.name === `heavy-${i}`)?.state === 'exited',
+        `heavy-${i} exited`,
+      );
+      await delay(5);
+    }
+
+    const offerServices = manager.getOffer();
+    const offerFrame = { type: 'bg.offer', services: offerServices };
+    assert.ok(jsonByteLength(offerFrame) <= 8 * 1024);
+    assert.ok(jsonByteLength(offerFrame) <= MAX_BG_OFFER_BYTES);
+    assert.equal(bgOfferSchema.safeParse(offerFrame).success, true);
+    assert.equal(
+      offerServices.some((s) => s.name === 'keep-running' && s.state === 'running'),
+      true,
+    );
+    // Oldest exited (`ansi-cjk`, `heavy-0`) were evicted to stay under 12 KiB, while newest `heavy-7` remains.
+    assert.equal(
+      offerServices.some((s) => s.name === 'ansi-cjk'),
+      false,
+    );
+    assert.equal(
+      offerServices.some((s) => s.name === 'heavy-0'),
+      false,
+    );
+    assert.equal(
+      offerServices.some((s) => s.name === 'heavy-7'),
+      true,
+    );
+  },
+);
 
 test(
   'BgServiceManager keeps names unique and at most 16 running under concurrent starts, and frees a name whose start failed',
   { timeout: 60_000 },
   async (t) => {
-    const root = await mkdtemp(join(tmpdir(), 'ccdt-bg-race-'));
+    const root = realpathSync.native(await mkdtemp(join(tmpdir(), 'ccdt-bg-race-')));
     const manager = new BgServiceManager({
       baseDir: root,
       serviceUrl: 'wss://race.example.test/ws',
       graceMs: 300,
       skipLoginEnv: true,
     });
-    t.after(async () => {
-      await manager.close(300);
-      await rm(root, { recursive: true, force: true });
-    });
+    t.after(
+      async () => {
+        await manager.close(300);
+        await rm(root, { recursive: true, force: true });
+      },
+      { timeout: 20_000 },
+    );
 
     const sleepCmd = nodeInlineCommand('setInterval(() => {}, 1000);');
 
@@ -650,17 +679,20 @@ test(
   'BgServiceManager runs ~16K commands with CJK, quotes, $, and backticks via __CC_BG_CMD, truncates offer previews, and serves full command on log(command: true)',
   { timeout: 60_000 },
   async (t) => {
-    const root = await mkdtemp(join(tmpdir(), 'ccdt-bg-16k-'));
+    const root = realpathSync.native(await mkdtemp(join(tmpdir(), 'ccdt-bg-16k-')));
     const manager = new BgServiceManager({
       baseDir: root,
       serviceUrl: 'wss://cmd16k.example.test/ws',
       graceMs: 300,
       skipLoginEnv: true,
     });
-    t.after(async () => {
-      await manager.close(300);
-      await rm(root, { recursive: true, force: true });
-    });
+    t.after(
+      async () => {
+        await manager.close(300);
+        await rm(root, { recursive: true, force: true });
+      },
+      { timeout: 20_000 },
+    );
 
     if (process.platform === 'win32') {
       // 1. PowerShell ~16K command with CJK, single/double quotes, $, backticks, and emoji at preview boundary 255.

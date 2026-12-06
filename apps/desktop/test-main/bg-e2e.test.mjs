@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { X509Certificate, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
+import { realpathSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer as createTcpServer, connect as connectTcp } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -60,9 +61,9 @@ test(
   'end-to-end: session bg run reaches client over proxy-bridge, survives ssh stream close and full carrier/control reconnect, streams logs to bg log, and stops cleanly on bg stop',
   { timeout: 45_000 },
   async (t) => {
-    const serverDir = await mkdtemp(join(tmpdir(), 'cc-bg-e2e-srv-'));
-    const clientDir = await mkdtemp(join(tmpdir(), 'cc-bg-e2e-cli-'));
-    const projectDir = await mkdtemp(join(tmpdir(), 'cc-bg-e2e-proj-'));
+    const serverDir = realpathSync.native(await mkdtemp(join(tmpdir(), 'cc-bg-e2e-srv-')));
+    const clientDir = realpathSync.native(await mkdtemp(join(tmpdir(), 'cc-bg-e2e-cli-')));
+    const projectDir = realpathSync.native(await mkdtemp(join(tmpdir(), 'cc-bg-e2e-proj-')));
     const token = 'bg-e2e-token-' + randomUUID();
     const deviceId = randomUUID();
 
@@ -155,16 +156,19 @@ test(
       return { bridge, local, messages };
     }
 
-    t.after(async () => {
-      activeLocalWs?.terminate();
-      await activeBridge?.close();
-      await bgManager.close(500);
-      await new Promise((res) => echoSshd.close(res));
-      await server.close();
-      await rm(serverDir, { recursive: true, force: true });
-      await rm(clientDir, { recursive: true, force: true });
-      await rm(projectDir, { recursive: true, force: true });
-    });
+    t.after(
+      async () => {
+        activeLocalWs?.terminate();
+        await activeBridge?.close();
+        await bgManager.close(500);
+        await new Promise((res) => echoSshd.close(res));
+        await server.close();
+        await rm(serverDir, { recursive: true, force: true });
+        await rm(clientDir, { recursive: true, force: true });
+        await rm(projectDir, { recursive: true, force: true });
+      },
+      { timeout: 20_000 },
+    );
 
     const first = await connectClientBridge();
 

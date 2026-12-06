@@ -205,9 +205,9 @@ function createRotatingLogWriter(logPath, rotateBytes) {
   const writeChunk = (chunk) => {
     if (closed || !chunk?.length) return;
     const copy = Buffer.from(chunk);
+    // Queued before the writer closed, a chunk is still written: the last lines a service prints matter most.
     chain = chain
       .then(async () => {
-        if (closed) return;
         await ensureOpen(false);
         await handle.write(copy);
         size += copy.length;
