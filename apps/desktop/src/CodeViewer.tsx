@@ -333,7 +333,7 @@ const viewerTheme = EditorView.theme({
     margin: '0 4px',
     padding: '0 6px',
     border: '1px solid var(--line)',
-    borderRadius: '4px',
+    borderRadius: 'var(--radius-xs)',
     backgroundColor: 'var(--surface-2)',
     color: 'var(--muted)',
     fontSize: '11px',
@@ -341,12 +341,12 @@ const viewerTheme = EditorView.theme({
   '.cm-matchingBracket': {
     backgroundColor: 'color-mix(in srgb, var(--accent) 22%, transparent)',
     outline: '1px solid color-mix(in srgb, var(--accent) 50%, transparent)',
-    borderRadius: '2px',
+    borderRadius: 'var(--radius-xs)',
   },
   // Semi-transparent search highlight keeps inner syntax token colors legible in both light and dark themes.
   '.cm-searchMatch': {
     backgroundColor: 'color-mix(in srgb, var(--warn) 28%, transparent)',
-    borderRadius: '2px',
+    borderRadius: 'var(--radius-xs)',
   },
   '.cm-searchMatch.cm-searchMatch-selected': {
     backgroundColor: 'color-mix(in srgb, var(--warn) 48%, transparent)',
@@ -354,7 +354,7 @@ const viewerTheme = EditorView.theme({
   },
   '.cm-selectionMatch': {
     backgroundColor: 'color-mix(in srgb, var(--accent) 18%, transparent)',
-    borderRadius: '2px',
+    borderRadius: 'var(--radius-xs)',
   },
   '.cm-panels': {
     backgroundColor: 'var(--side)',

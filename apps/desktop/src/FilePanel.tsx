@@ -141,7 +141,12 @@ function TreeRow({ node, style: position }: NodeRendererProps<Node>) {
   const indentPx = Number.parseFloat(String(position.paddingLeft ?? 0)) || 0;
   return (
     <div
-      style={{ ...position, paddingLeft: `${indentPx + 6}px` }}
+      style={{
+        ...position,
+        height: '24px',
+        marginTop: '1px',
+        paddingLeft: `${indentPx + 6}px`,
+      }}
       className={[
         'file-row',
         isSelected ? 'selected' : '',
@@ -199,6 +204,9 @@ function TreeRow({ node, style: position }: NodeRendererProps<Node>) {
         <small className="file-error">{folder.error}</small>
       )}
       {tabMark === 'open' && !status && <span className="file-open-dot" aria-hidden="true" />}
+      {tabMark === 'active' && !isSelected && !status && (
+        <span className="file-open-dot active" aria-hidden="true" />
+      )}
       {status && (
         <span className={`file-status status-${status === '?' ? 'new' : status}`}>
           {status === '?' ? 'U' : status}
@@ -1259,7 +1267,7 @@ export default function FilePanel({
               selection={selected ?? undefined}
               width="100%"
               height={treeHeight}
-              rowHeight={24}
+              rowHeight={26}
               indent={16}
               openByDefault={false}
               disableDrag
@@ -1340,6 +1348,9 @@ export default function FilePanel({
                     <span>{entry.name}</span>
                     {directory && aliasMark(entry.name)}
                     {tabMark === 'open' && <span className="file-open-dot" aria-hidden="true" />}
+                    {tabMark === 'active' && !isSelected && (
+                      <span className="file-open-dot active" aria-hidden="true" />
+                    )}
                   </div>
                 </td>
                 <td>{directory ? '' : formatSize(entry.size)}</td>

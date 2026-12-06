@@ -98,7 +98,7 @@
 .file-panel-head .icon-button {
   width: 28px;
   height: 28px;
-  border-radius: 6px;
+  border-radius: var(--radius-s);
 }
 .file-places {
   display: flex;
@@ -106,7 +106,7 @@
   min-width: 0;
   padding: 2px;
   overflow: hidden;
-  border-radius: var(--radius-s);
+  border-radius: var(--radius);
   background: var(--surface-2);
   border: 1px solid var(--line-soft);
 }
@@ -117,7 +117,7 @@
   min-width: 0;
   padding: 3px 9px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-s);
   background: none;
   color: var(--muted);
   font-size: 12.5px;
@@ -153,7 +153,7 @@
   min-width: 0;
   padding: 0 4px 0 8px;
   border: 1px solid var(--line);
-  border-radius: 7px;
+  border-radius: var(--radius-s);
   background: var(--surface);
   color: var(--muted);
   font-weight: 400;
@@ -177,22 +177,22 @@
   box-shadow: inset 0 0 0 1px var(--accent);
 }
 
-/* Tree location bar (row 1 inside .file-tree-pane, aligned to 34px across columns) */
+/* Tree location bar (row 1 inside .file-tree-pane, aligned to 36px across columns) */
 .file-crumbs {
   display: flex;
   align-items: center;
   gap: 2px;
   flex: none;
   min-width: 0;
-  height: 34px;
+  height: 36px;
   padding: 0 8px 0 6px;
   box-shadow: inset 0 -1px 0 var(--line-soft);
   background: var(--side);
 }
 .file-crumbs .icon-button {
-  width: 24px;
-  height: 24px;
-  border-radius: 5px;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-s);
 }
 .file-crumb-folders {
   display: flex;
@@ -217,11 +217,11 @@
   display: flex;
   flex: none;
   align-items: center;
-  height: 24px;
+  height: 26px;
   max-width: 160px;
-  padding: 0 5px;
+  padding: 0 6px;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--radius-s);
   background: none;
   color: var(--muted);
   font-size: 12px;
@@ -305,7 +305,7 @@
   grid-template-columns: minmax(220px, 268px) minmax(240px, 0.85fr) minmax(0, 1.55fr);
 }
 
-/* Tree pane & filter (row 2 aligned to 34px) */
+/* Tree pane & filter (row 2 aligned to 36px) */
 .file-tree-pane {
   display: flex;
   flex-direction: column;
@@ -322,7 +322,7 @@
   display: flex;
   align-items: center;
   flex: none;
-  height: 34px;
+  height: 36px;
   padding: 0 8px;
   border-bottom: 1px solid var(--line-soft);
   background: var(--side);
@@ -339,7 +339,7 @@
 }
 .file-filter-icon {
   position: absolute;
-  left: 8px;
+  left: 9px;
   width: 13.5px !important;
   height: 13.5px !important;
   color: var(--faint);
@@ -347,10 +347,10 @@
 }
 .file-filter input {
   width: 100%;
-  height: 25px;
-  padding: 0 24px 0 26px;
+  height: 26px;
+  padding: 0 26px 0 28px;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-s);
   background: var(--surface);
   color: var(--text);
   font: inherit;
@@ -367,11 +367,11 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 19px;
-  height: 19px;
+  width: 20px;
+  height: 20px;
   padding: 0;
   border: 0;
-  border-radius: 4px;
+  border-radius: 50%;
   background: transparent;
   color: var(--muted);
 }
@@ -392,6 +392,7 @@
 }
 .file-changes summary {
   padding: 5px 6px 3px;
+  border-radius: var(--radius-s);
   color: var(--muted);
   font-size: 11.5px;
   font-weight: 600;
@@ -406,7 +407,7 @@
   height: 16px;
   margin-left: 4px;
   padding: 0 5px;
-  border-radius: 8px;
+  border-radius: 999px;
   background: var(--surface-2);
   color: var(--muted);
   font-size: 11px;
@@ -417,13 +418,13 @@
   overflow: auto;
 }
 
-/* Tree container and compact 24px rows */
+/* Tree container and inset rounded rows matching `.session-row` */
 .file-tree {
   display: flex;
   flex-direction: column;
   flex: 1;
   min-height: 0;
-  padding: 4px 5px 3px;
+  padding: 4px 6px;
 }
 .file-tree [role='tree']:focus-visible {
   outline: none;
@@ -437,7 +438,7 @@
   height: 24px;
   padding: 0 8px 0 6px;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--radius-s);
   background: none;
   color: var(--text-2);
   font: inherit;
@@ -450,8 +451,8 @@
 }
 .file-indent-guide {
   position: absolute;
-  top: 0;
-  bottom: 0;
+  top: -1px;
+  bottom: -1px;
   width: 1px;
   background: var(--line-soft);
   pointer-events: none;
@@ -460,7 +461,7 @@
 .file-tree:hover .file-indent-guide {
   background: var(--line);
 }
-.file-row:hover {
+.file-row:hover:not(.selected) {
   background: var(--hover);
   color: var(--text);
 }
@@ -476,28 +477,24 @@
   border-radius: 50%;
   background: color-mix(in srgb, var(--accent) 58%, transparent);
 }
-/* Heavy row fill belongs strictly to `.selected`; an open active tab on another row uses a quiet tint + left bar. */
+.file-open-dot.active {
+  width: 6px;
+  height: 6px;
+  background: var(--accent);
+}
+/* Heavy rounded pill fill belongs to `.selected`; an active tab on another row uses a soft rounded tint. */
 .file-row.active-tab:not(.selected) {
-  background: color-mix(in srgb, var(--accent-soft) 50%, transparent);
+  background: color-mix(in srgb, var(--accent-soft) 65%, transparent);
   color: var(--text);
+  font-weight: 500;
 }
 .file-row.selected {
   background: var(--selected);
   color: var(--text);
   font-weight: 500;
 }
-.file-row.active-tab::after {
-  content: '';
-  position: absolute;
-  left: 1px;
-  top: 4px;
-  bottom: 4px;
-  width: 2.5px;
-  border-radius: 2px;
-  background: var(--accent);
-}
 .file-row.focused {
-  box-shadow: inset 0 0 0 1px var(--accent);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
 }
 .file-row .file-chevron {
   width: 14px;
@@ -509,6 +506,7 @@
   color: var(--muted);
 }
 .file-row.change {
+  margin-bottom: 1px;
   padding-left: 8px;
 }
 
@@ -643,7 +641,7 @@
   height: 40px;
   margin-bottom: 2px;
   border: 1px solid var(--line-soft);
-  border-radius: 11px;
+  border-radius: var(--radius);
   background: var(--surface-2);
   color: var(--muted);
 }
@@ -688,7 +686,7 @@
 .file-panel .button.compact {
   min-height: 28px;
   padding: 4px 11px;
-  border-radius: 7px;
+  border-radius: var(--radius-s);
   font-size: 12px;
   gap: 5px;
 }
@@ -708,7 +706,7 @@
   animation: file-spin 0.9s linear infinite;
 }
 
-/* Middle folder table in full-page layout (rows 1 & 2 aligned to 34px) */
+/* Middle folder table in full-page layout (rows 1 & 2 aligned to 36px, inset rounded rows) */
 .file-list {
   display: flex;
   flex-direction: column;
@@ -725,7 +723,7 @@
   align-items: center;
   gap: 6px;
   flex: none;
-  height: 34px;
+  height: 36px;
   padding: 0 12px;
   background: var(--side);
   box-shadow: inset 0 -1px 0 var(--line-soft);
@@ -736,14 +734,17 @@
 }
 .file-list table {
   width: 100%;
-  border-collapse: collapse;
+  margin-top: -2px;
+  padding: 0 6px 6px;
+  border-collapse: separate;
+  border-spacing: 0 2px;
 }
 .file-list th {
   position: sticky;
-  top: 34px;
+  top: 36px;
   z-index: 1;
-  height: 34px;
-  padding: 0 12px;
+  height: 36px;
+  padding: 0 8px;
   box-shadow: inset 0 -1px 0 var(--line-soft);
   background: var(--surface);
   color: var(--muted);
@@ -752,17 +753,37 @@
   text-align: left;
   white-space: nowrap;
 }
+.file-list th:first-child::before,
+.file-list th:last-child::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  background: var(--surface);
+  box-shadow: inset 0 -1px 0 var(--line-soft);
+}
+.file-list th:first-child::before {
+  left: -6px;
+}
+.file-list th:last-child::after {
+  right: -6px;
+}
 .file-list td {
-  padding: 5px 12px;
+  padding: 5px 8px;
   color: var(--muted);
   font-size: 12.5px;
   white-space: nowrap;
 }
-.file-list td:first-child {
+.file-list tbody td:first-child {
   position: relative;
   width: 100%;
   max-width: 0;
+  border-radius: var(--radius-s) 0 0 var(--radius-s);
   color: var(--text-2);
+}
+.file-list tbody td:last-child {
+  border-radius: 0 var(--radius-s) var(--radius-s) 0;
 }
 .file-list td:first-child > div {
   display: flex;
@@ -774,24 +795,28 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.file-list tr:hover td {
+.file-list tbody tr:hover:not(.selected) td {
   background: var(--hover);
+}
+.file-list tbody tr:hover:not(.selected) td:first-child {
+  color: var(--text);
 }
 .file-list tr.open-tab td:first-child {
   color: var(--text);
 }
 .file-list tr.active-tab:not(.selected) td {
-  background: color-mix(in srgb, var(--accent-soft) 50%, transparent);
+  background: color-mix(in srgb, var(--accent-soft) 65%, transparent);
 }
-.file-list tr.active-tab td:first-child {
+.file-list tr.active-tab:not(.selected) td:first-child {
   color: var(--text);
-  box-shadow: inset 2.5px 0 0 var(--accent);
+  font-weight: 500;
 }
 .file-list tr.selected td {
   background: var(--selected);
   color: var(--text);
 }
 .file-list tr.selected td:first-child {
+  color: var(--text);
   font-weight: 500;
 }
 
@@ -820,13 +845,15 @@
   font-weight: 600;
 }
 
-/* Tab strip row (34px; persists above tree in narrow mode when tabs are open) */
+/* Capsule tab strip row (36px; persists above tree in narrow mode when tabs are open) */
 .file-tabs-row {
   display: flex;
-  align-items: stretch;
+  align-items: center;
+  gap: 4px;
   flex: none;
   min-width: 0;
-  height: 34px;
+  height: 36px;
+  padding: 4px 6px;
   background: var(--side);
   box-shadow: inset 0 -1px 0 var(--line-soft);
 }
@@ -835,11 +862,11 @@
   align-items: center;
   justify-content: center;
   flex: none;
-  width: 34px;
-  height: 34px;
+  width: 28px;
+  height: 28px;
   padding: 0;
   border: 0;
-  border-right: 1px solid var(--line-soft);
+  border-radius: var(--radius-s);
   background: transparent;
   color: var(--muted);
 }
@@ -853,10 +880,11 @@
 }
 .file-tabs {
   display: flex;
-  align-items: stretch;
+  align-items: center;
+  gap: 4px;
   flex: 1;
   min-width: 0;
-  height: 34px;
+  height: 28px;
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
@@ -870,29 +898,33 @@
   align-items: center;
   gap: 6px;
   flex: 0 0 auto;
-  min-width: 96px;
+  min-width: 88px;
   max-width: 210px;
-  height: 34px;
-  padding: 0 5px 0 10px;
-  border-right: 1px solid var(--line-soft);
+  height: 28px;
+  padding: 0 5px 0 9px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-s);
+  background: transparent;
   color: var(--muted);
   font-size: 12.5px;
   white-space: nowrap;
   cursor: pointer;
   user-select: none;
   transition:
-    background-color 0.1s,
-    color 0.1s;
+    background-color 0.12s,
+    border-color 0.12s,
+    color 0.12s;
 }
 .file-tab:hover:not(.active) {
-  background: color-mix(in srgb, var(--hover) 70%, transparent);
+  background: var(--hover);
   color: var(--text-2);
 }
 .file-tab.active {
-  background: var(--surface);
+  background: light-dark(var(--surface), var(--surface-2));
+  border-color: var(--line);
   color: var(--text);
   font-weight: 500;
-  box-shadow: inset 0 2px 0 var(--accent);
+  box-shadow: 0 1px 2px light-dark(#1b253312, #0000004d);
 }
 .file-tab:focus-visible {
   outline: none;
@@ -919,7 +951,7 @@
   align-items: center;
   justify-content: center;
   padding: 2px 4px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   background: var(--surface-2);
   color: var(--muted);
 }
@@ -935,11 +967,11 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
   padding: 0;
   border: 0;
-  border-radius: 5px;
+  border-radius: 50%;
   background: transparent;
   color: var(--muted);
   opacity: 0;
@@ -954,23 +986,23 @@
 }
 .file-tab-close:hover {
   opacity: 1 !important;
-  background: var(--hover);
+  background: light-dark(var(--hover), var(--selected));
   color: var(--text);
 }
 .file-tab-close svg {
-  width: 13px !important;
-  height: 13px !important;
+  width: 12.5px !important;
+  height: 12.5px !important;
 }
 
-/* File header below tabs (row 2 aligned to 34px): collapsible breadcrumbs on the left, icon actions on the right */
+/* File header below tabs (row 2 aligned to 36px): collapsible breadcrumbs on the left, icon actions on the right */
 .file-preview-head {
   display: flex;
   align-items: center;
   gap: 8px;
   flex: none;
   min-width: 0;
-  height: 34px;
-  padding: 0 8px 0 10px;
+  height: 36px;
+  padding: 0 8px;
   border-bottom: 1px solid var(--line-soft);
   background: var(--surface);
   white-space: nowrap;
@@ -989,10 +1021,10 @@
   gap: 5px;
   min-width: 0;
   max-width: 180px;
-  height: 24px;
-  padding: 0 5px;
+  height: 26px;
+  padding: 0 6px;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--radius-s);
   background: none;
   color: var(--muted);
   font-size: 12.5px;
@@ -1044,9 +1076,9 @@ button.file-viewer-crumb:hover {
   gap: 3px;
 }
 .file-viewer-actions > .icon-button {
-  width: 26px;
-  height: 26px;
-  border-radius: 6px;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-s);
 }
 .file-viewer-actions > .icon-button.active {
   background: var(--accent-soft);
@@ -1055,23 +1087,24 @@ button.file-viewer-crumb:hover {
 .file-open-split {
   display: inline-flex;
   align-items: center;
-  height: 26px;
+  height: 28px;
   margin-left: 2px;
   border: 1px solid var(--line);
-  border-radius: 7px;
+  border-radius: var(--radius-s);
   background: var(--surface-2);
   overflow: hidden;
 }
 .file-open-split .icon-button {
-  height: 24px;
-  border-radius: 0;
+  height: 26px;
 }
 .file-open-split .split-main {
-  width: 27px;
+  width: 28px;
+  border-radius: calc(var(--radius-s) - 1px) 0 0 calc(var(--radius-s) - 1px);
 }
 .file-open-split .split-arrow {
-  width: 19px;
+  width: 20px;
   border-left: 1px solid var(--line);
+  border-radius: 0 calc(var(--radius-s) - 1px) calc(var(--radius-s) - 1px) 0;
 }
 .file-open-split .split-arrow.active {
   background: var(--accent-soft);
@@ -1112,9 +1145,9 @@ button.file-viewer-crumb:hover {
 }
 .file-truncated .link-button {
   flex: none;
-  padding: 2px 8px;
+  padding: 2px 9px;
   border: 1px solid var(--line);
-  border-radius: 5px;
+  border-radius: var(--radius-s);
   background: var(--surface);
   color: var(--accent);
   font: inherit;
@@ -1189,8 +1222,8 @@ button.file-viewer-crumb:hover {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 4px;
-  padding: 5px 10px;
+  gap: 5px;
+  padding: 6px 10px;
   background: var(--side);
 }
 .cm-file-search-box {
@@ -1199,10 +1232,10 @@ button.file-viewer-crumb:hover {
   flex: 1;
   min-width: 130px;
   max-width: 340px;
-  height: 26px;
-  padding: 0 3px 0 8px;
+  height: 28px;
+  padding: 0 3px 0 9px;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-s);
   background: var(--surface);
 }
 .cm-file-search-box:focus-within {
@@ -1213,7 +1246,7 @@ button.file-viewer-crumb:hover {
 .cm-file-search-input {
   flex: 1;
   min-width: 60px;
-  height: 24px;
+  height: 26px;
   padding: 0 4px 0 0;
   border: 0 !important;
   border-radius: 0 !important;
@@ -1234,10 +1267,10 @@ button.file-viewer-crumb:hover {
   align-items: center;
   justify-content: center;
   min-width: 22px;
-  height: 20px;
-  padding: 0 4px;
+  height: 22px;
+  padding: 0 5px;
   border: 0;
-  border-radius: 4px;
+  border-radius: calc(var(--radius-s) - 2px);
   background: transparent;
   color: var(--muted);
   font-family: var(--font-mono);
@@ -1265,9 +1298,9 @@ button.file-viewer-crumb:hover {
   color: var(--danger-text);
 }
 .cm-search-nav {
-  width: 25px;
-  height: 25px;
-  border-radius: 5px;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-s);
 }
 .cm-search-nav svg {
   width: 14px;
@@ -1295,10 +1328,10 @@ button.file-viewer-crumb:hover {
 .cm-gotoLine input.cm-textfield,
 .cm-dialog.cm-goto-line input.cm-textfield {
   width: 112px;
-  height: 26px;
-  padding: 0 8px;
+  height: 28px;
+  padding: 0 9px;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-s);
   background: var(--surface);
   color: var(--text);
   font-family: var(--font-mono);
@@ -1312,10 +1345,10 @@ button.file-viewer-crumb:hover {
 }
 .cm-gotoLine button.cm-button,
 .cm-dialog.cm-goto-line button.cm-button {
-  height: 26px;
-  padding: 0 10px;
+  height: 28px;
+  padding: 0 11px;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-s);
   background: var(--surface);
   background-image: none;
   color: var(--text);
@@ -1336,11 +1369,11 @@ button.file-viewer-crumb:hover {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: 26px;
+  height: 26px;
   padding: 0;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--radius-s);
   background: transparent;
   color: var(--muted);
   font-size: 16px;
@@ -1438,7 +1471,7 @@ button.file-viewer-crumb:hover {
 }
 .file-markdown :not(pre) > code {
   padding: 2px 5px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   background: var(--hover);
   font-family: var(--font-mono);
   font-size: 12px;
@@ -1515,7 +1548,8 @@ button.file-viewer-crumb:hover {
   align-items: center;
   gap: 8px;
   min-height: 28px;
-  padding: 0 6px;
+  padding: 0 8px;
+  border-radius: var(--radius-s);
   color: var(--text-2);
   font-size: 12.5px;
 }
@@ -1537,7 +1571,7 @@ button.file-viewer-crumb:hover {
   width: 90px;
   height: 5px;
   overflow: hidden;
-  border-radius: 3px;
+  border-radius: 999px;
   background: var(--hover);
 }
 .transfer-bar i {

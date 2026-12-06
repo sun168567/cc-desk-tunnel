@@ -48,6 +48,7 @@
   --match-current: light-dark(#f5b95c, #a8691d);
   --match-text: light-dark(#22262e, #ffffff);
   --backdrop: light-dark(#232d3a52, #00000099);
+  --radius-xs: 4px;
   --radius-s: 8px;
   --radius: 12px;
   --radius-l: 20px;
