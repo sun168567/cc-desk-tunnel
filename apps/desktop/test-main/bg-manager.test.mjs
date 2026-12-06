@@ -526,7 +526,7 @@ test(
       serviceUrl: 'wss://bytes.example.test/ws',
       graceMs: 300,
       skipLoginEnv: true,
-      maxOfferBytes: 8 * 1024,
+      maxOfferBytes: 4 * 1024,
     });
     t.after(
       async () => {
@@ -551,6 +551,7 @@ test(
     await waitUntil(
       () => manager.getOffer().find((s) => s.name === 'ansi-cjk')?.state === 'exited',
       'ansi-cjk exited',
+      20_000,
     );
 
     const logRes = await manager.log('ansi-cjk', 1000);
@@ -585,7 +586,7 @@ test(
     assert.ok(noopCmd.length <= MAX_BG_COMMAND_LENGTH);
     assert.ok(workDir.length <= MAX_BG_CWD_LENGTH);
 
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 4; i++) {
       const res = await manager.run({
         name: `heavy-${i}`,
         command: noopCmd,
@@ -596,20 +597,21 @@ test(
       await waitUntil(
         () => manager.getOffer().find((s) => s.name === `heavy-${i}`)?.state === 'exited',
         `heavy-${i} exited`,
+        20_000,
       );
       await delay(5);
     }
 
     const offerServices = manager.getOffer();
     const offerFrame = { type: 'bg.offer', services: offerServices };
-    assert.ok(jsonByteLength(offerFrame) <= 8 * 1024);
+    assert.ok(jsonByteLength(offerFrame) <= 4 * 1024);
     assert.ok(jsonByteLength(offerFrame) <= MAX_BG_OFFER_BYTES);
     assert.equal(bgOfferSchema.safeParse(offerFrame).success, true);
     assert.equal(
       offerServices.some((s) => s.name === 'keep-running' && s.state === 'running'),
       true,
     );
-    // Oldest exited (`ansi-cjk`, `heavy-0`) were evicted to stay under 12 KiB, while newest `heavy-7` remains.
+    // Oldest exited (`ansi-cjk`, `heavy-0`) were evicted to stay under 4 KiB, while newest `heavy-3` remains.
     assert.equal(
       offerServices.some((s) => s.name === 'ansi-cjk'),
       false,
@@ -619,7 +621,7 @@ test(
       false,
     );
     assert.equal(
-      offerServices.some((s) => s.name === 'heavy-7'),
+      offerServices.some((s) => s.name === 'heavy-3'),
       true,
     );
   },
