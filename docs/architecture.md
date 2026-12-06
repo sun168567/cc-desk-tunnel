@@ -32,7 +32,7 @@ Windows：读写文件 / PowerShell 命令 → 结果回到 Claude → 事件回
 | 工程 | Node.js 24 + TypeScript，npm workspaces | 服务端由 Node 直接运行 TypeScript，无构建步骤；两端共享 Zod 契约 |
 | 客户端 | Electron + React + Vite | 渲染页无 Node 权限；主进程只管连接、本机组件和少量本机文件 |
 | 服务端 | Node.js + ws | 桌面控制与执行通道沿用同一地址；可选 Web 页面和浏览器连接共用现有端口，没有 REST 业务会话接口 |
-| 原生集成 | 官方 Agent SDK `query` + 指定的 CLI 可执行文件 | 输入、事件、审批、取消都走官方接口；不解析终端画面 |
+| 原生集成 | 官方 Agent SDK `query` + 指定的 CLI 可执行文件 | 输入、事件、审批、取消都走官方接口；不解析终端画面，只在往 ccdt 终端送入消息或补压缩前看它是否停在空的输入框 |
 | 执行通道 | WSS 上的 HTTP/2 CONNECT + OpenSSH | 每条 SSH 连接是一个标准的 CONNECT 流；认证与加密是 OpenSSH 的，单向结束、重置与流量控制是 HTTP/2 的 |
 | 部署 | Docker / Compose | CLI、PTY 与服务同容器；数据在宿主机目录 |
 
