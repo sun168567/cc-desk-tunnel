@@ -418,6 +418,7 @@
         ],
         "list1": [
           "The client on this computer sends it when it is due, so the client must be open and connected. Closing the window only sends it to the tray, which is fine.",
+          "A session open in a terminal (ccdt) gets the message typed in once the terminal is idle and its input empty, with the terminal’s current model.",
           "A run that still can’t be sent 10 minutes late is skipped, and you are told.",
           "Use Auto approval, or it stops at an approval and waits for someone; to have it go all the way, see [Letting tasks finish on their own](#unattended)."
         ]

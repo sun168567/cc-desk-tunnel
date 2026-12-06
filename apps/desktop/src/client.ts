@@ -564,11 +564,15 @@ export class ProxyClient {
         if (message.ok) request.resolve(message);
         else {
           this.results.delete(message.requestId);
+          // With the service's code, for a caller to tell one failure from another.
           request.reject(
-            new Error(
-              message.phrase
-                ? say(message.phrase, message.message)
-                : (message.message ?? t('connection:requestFailed')),
+            Object.assign(
+              new Error(
+                message.phrase
+                  ? say(message.phrase, message.message)
+                  : (message.message ?? t('connection:requestFailed')),
+              ),
+              { code: message.code },
             ),
           );
         }
