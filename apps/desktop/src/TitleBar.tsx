@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, PanelLeft, PanelRight } from 'lucide-react';
+import { ArrowLeft, ArrowRight, PanelLeft, PanelRight, SquareTerminal } from 'lucide-react';
 import { useT } from './i18n.ts';
 import { useConnectionName } from './shared.ts';
 import { IconButton } from './ui.tsx';
@@ -30,8 +30,14 @@ export default function TitleBar({
   openMenu: (menu: BarMenu, position: MenuPosition) => void;
   connected: boolean;
   adapterName: string;
-  // The file panel's switch, where the window has one.
-  files?: { open: boolean; toggle: () => void; hint?: string };
+  // The right side panel's switch (`bgOnly` in browser/mobile where only Background Tasks lives in the side panel).
+  files?: {
+    open: boolean;
+    toggle: () => void;
+    hint?: string;
+    bgOnly?: boolean;
+    runningCount?: number;
+  };
 }) {
   const t = useT();
   const connectionName = useConnectionName();
@@ -75,14 +81,23 @@ export default function TitleBar({
         <IconButton
           className={`files-toggle ${files.open ? 'active' : ''}`}
           title={
-            files.hint
-              ? t(files.open ? 'nav:files.closeWith' : 'nav:files.openWith', { hint: files.hint })
-              : t(files.open ? 'nav:files.close' : 'nav:files.open')
+            files.bgOnly
+              ? t(files.open ? 'nav:bg.close' : 'nav:bg.open')
+              : files.hint
+                ? t(files.open ? 'nav:files.closeWith' : 'nav:files.openWith', {
+                    hint: files.hint,
+                  })
+                : t(files.open ? 'nav:files.close' : 'nav:files.open')
           }
           aria-pressed={files.open}
           onClick={files.toggle}
         >
-          <PanelRight />
+          {files.bgOnly ? <SquareTerminal /> : <PanelRight />}
+          {!files.open && (files.runningCount ?? 0) > 0 && (
+            <span className="panel-count-badge" aria-hidden="true">
+              {files.runningCount! > 9 ? '9+' : files.runningCount}
+            </span>
+          )}
         </IconButton>
       )}
       <span

@@ -61,6 +61,10 @@
     "openWith": "打开文件面板（{{hint}}）",
     "closeWith": "关闭文件面板（{{hint}}）"
   },
+  "bg": {
+    "open": "后台任务",
+    "close": "关闭后台任务"
+  },
   "notice": {
     "kind": {
       "done": "完成",
@@ -80,6 +84,9 @@
     "terminalWaiting": "终端等你确认",
     "taskFailed": "任务失败",
     "mcpFailed": "MCP「{{name}}」连接失败",
+    "bgFailed": "后台服务「{{name}}」意外退出",
+    "bgFailedCode": "退出码 {{code}}",
+    "bgFailedSession": "{{title}} · 退出码 {{code}}",
     "failedBody": "{{title}}：{{error}}",
     "disconnected": "连接中断",
     "scheduleNotSent": "定时任务未发出",

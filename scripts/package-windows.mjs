@@ -20,7 +20,7 @@ for (const file of ['openssh/sshd.exe', 'openssh/ssh-keygen.exe', 'pwsh/pwsh.exe
 }
 await stageDesktop(root, app, {
   description: 'Windows client for a native remote Claude Code session',
-  files: ['prepare-ssh.ps1', 'component-host.ps1'],
+  files: ['prepare-ssh.ps1', 'component-host.ps1', 'job-object.ps1', 'bg-host.ps1'],
 });
 // ccdt comes with the client, as its own package has it: the same ccdt.mjs, Node and launchers, with the OpenSSH and
 // PowerShell of this package as the components of its SSH service (apps/cli/src/runtime.mjs). The installer puts its

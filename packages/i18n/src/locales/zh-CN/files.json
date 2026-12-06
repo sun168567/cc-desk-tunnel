@@ -116,5 +116,25 @@
   "ok": "确定",
   "items_other": "{{count}} 项",
   "changes": "已更改的文件",
-  "changed": "已更改"
+  "changed": "已更改",
+  "bg": {
+    "title": "后台任务",
+    "help": "后台服务怎么用",
+    "empty": "暂无后台任务",
+    "choose": "选择一项查看输出",
+    "noOutput": "暂无输出",
+    "newOutput": "新输出",
+    "backToList": "返回列表",
+    "stop": "停止",
+    "restart": "重启",
+    "remove": "移除",
+    "copyCommand": "复制命令",
+    "copied": "已复制",
+    "fromSession": "来自「{{title}}」",
+    "state": {
+      "running": "运行中",
+      "stopped": "已停止",
+      "exitCode": "退出码 {{code}}"
+    }
+  }
 }

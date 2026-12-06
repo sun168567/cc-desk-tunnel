@@ -26,7 +26,7 @@ macOS 与 Linux 上是同一个客户端，实验性支持：本机的 SSH 服�
 
 在桌面「设置 → 浏览器访问」中启用。Web 首次默认关闭，选择保存在服务端，重启后保持；不另开端口或容器。浏览器使用服务凭据和可选验证器动态码登录，与桌面复用同一套 React 页面和 `ProxyClient`，直接连接服务端，不经过桌面中继。
 
-浏览器可操作在线设备的已有会话，也可新建在服务端容器内执行的普通会话；没有本机项目管理、执行通道、附件上传、定时任务和客户端升级入口。证书导入、域名、可信代理和 Web 启停由桌面管理。登录有效期、子路径、证书与安全边界见[浏览器访问](../../docs/server-web.md)。
+浏览器可操作在线设备的已有会话，也可新建在服务端容器内执行的普通会话，并可在右侧面板查看在线电脑的后台服务输出与停止运行中的服务；没有本机项目管理、执行通道、后台服务启动 / 重启、附件上传、定时任务和客户端升级入口。证书导入、域名、可信代理和 Web 启停由桌面管理。登录有效期、子路径、证书与安全边界见[浏览器访问](../../docs/server-web.md)。
 
 ## 发行构建
 
@@ -85,6 +85,7 @@ Electron 选择“远程代理”，输入可信 WSS 地址、代理 token；自
 | `src/drafts.ts`、`prefs.ts`、`schedules.ts`、`SchedulePanel.tsx` | 只属于这台电脑的数据：未发送的草稿；置顶与折叠、通知开关与快捷键；定时任务的格式、到点判断与面板 |
 | `src/notifications.ts`、`NoticeBell.tsx`、`exportSession.ts` | 从会话运行状态的变化得出通知，及其列表；把会话导出为 Markdown |
 | `src/FilePanel.tsx`、`files.ts`、`file-panel.css` | 右侧文件面板：本机、服务端与在线设备的目录树（react-arborist）、预览、整页时的列表，菜单与拖放，传输列表；窄栏时预览代替目录树，宽时并排；服务端以编号命名的工作目录（`native/<编号>`、CLI 的 `…-native-<编号>`）旁标出它属于哪个项目或会话（`nativeLabels`） |
+| `src/BgTasksPane.tsx`、`bgTasks.ts` | 右侧面板的“后台任务”视图与辅助函数：按电脑分组显示后台服务状态、退出码与时长，复用 `CodeViewer` 查看并自动跟随尾部输出，停止、手动重启与移除已结束记录；浏览器与手机复用同一视图（仅查看与停止） |
 | `src/ui.tsx`、`paths.ts` | 图标按钮 / 对话框 / 菜单；Windows 路径比较 |
 | `electron/connections.cjs` | 程序目录的布局：各连接的目录、页面存储分区和登录记录、共用的值、旧版布局的迁移 |
 | `electron/main.cjs`、`preload.cjs` | 窗口、托盘、系统通知、IPC（选目录与文件、保存导出、普通会话目录、打开授权页、连接）和暴露给页面的 `window.desktop` |
@@ -99,7 +100,8 @@ Electron 选择“远程代理”，输入可信 WSS 地址、代理 token；自
 | `electron/proxy-bridge.mjs`、`windows-ssh.mjs`、`tunnel-carrier.mjs` | 主进程连接桥：校验服务证书后转发 WSS；启动本机 sshd；另开一条到同一地址的承载连接，其上每个 HTTP/2 CONNECT 流接到本机 sshd |
 | `electron/files.mjs` | 文件面板的主进程部分：本机文件与 SFTP 同一套操作（列目录、读、建、改名、删除），ssh2 客户端经 `files.attach` 连接取得服务端与其他设备的 SFTP；传输（并行分块、同名时替换 / 跳过 / 续传、取消保留已写部分、两台远端之间经临时文件）；项目的 git 改动 |
 | `electron/system-proxy.mjs` | 读出系统代理中的 HTTP 代理，并经它建立到服务端的 TCP 连接 |
-| `electron/prepare-ssh.ps1`、`component-host.ps1` | 生成临时 SSH 配置；用 Job Object 托管 sshd |
+| `electron/prepare-ssh.ps1`、`component-host.ps1`、`job-object.ps1` | 生成临时 SSH 配置；用共用的 Job Object 定义托管 sshd |
+| `electron/bg-manager.mjs`、`bg-host.ps1` | 电脑端持有的后台服务：日志与轮转、Windows 独立 Job 宿主、POSIX 进程组与崩溃孤儿身份校验 |
 
 `test/` 是 Playwright 界面测试，`test-main/` 是主进程模块与 `client.ts` 的 Node 测试。新增界面状态先看能否放进所属区域的组件，跨区域才上提到 `App.tsx`。
 

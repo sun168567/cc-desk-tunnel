@@ -36,6 +36,9 @@ export const browserCommands = new Set<Command['type']>([
   'plugin.configure',
   'plugin.try',
   'plugin.log',
+  // Browser and mobile windows may inspect background service logs and stop running services, never start them.
+  'bg.stop',
+  'bg.log',
   'web.settings.get',
   'web.settings.update',
   'web.sessions.revoke',
@@ -65,6 +68,7 @@ export const browserActivity = new Set<Command['type']>([
   'plugin.enable',
   'plugin.configure',
   'plugin.try',
+  'bg.stop',
   'web.settings.update',
   'web.sessions.revoke',
   'web.totp.setup',

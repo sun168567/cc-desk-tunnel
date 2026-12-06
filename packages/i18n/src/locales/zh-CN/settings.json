@@ -208,7 +208,7 @@
   "section": {
     "general": {
       "name": "常规",
-      "words": "窗口 托盘 后台 启动 普通会话 文件夹 对话记录 缓存 占用 清理 审批 绕过权限"
+      "words": "窗口 托盘 后台 后台服务 启动 普通会话 文件夹 对话记录 缓存 占用 清理 审批 绕过权限"
     },
     "appearance": {
       "name": "外观",
@@ -490,6 +490,10 @@
     "heading": "窗口",
     "background": "关闭窗口时留在后台",
     "backgroundDetail": "关窗口只是收到托盘，任务照常；托盘里选“退出”才结束"
+  },
+  "bg": {
+    "heading": "后台服务",
+    "allow": "允许 Claude 启动后台服务"
   },
   "sessions": {
     "heading": "会话",

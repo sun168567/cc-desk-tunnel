@@ -2,12 +2,28 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import {
+  MAX_BG_COMMAND_LENGTH,
+  MAX_BG_COMMAND_PREVIEW_LENGTH,
+  MAX_BG_CWD_LENGTH,
+  MAX_BG_LOG_BYTES,
+  MAX_BG_LOG_LINES,
+  MAX_BG_OFFER_BYTES,
+  MAX_BG_RUNNING,
+  MAX_BG_SERVICES,
+  MAX_FRAME_BYTES,
   MAX_MCP_ERROR_LENGTH,
   MAX_MCP_SERVERS,
   PROTOCOL_HISTORY,
   PROTOCOL_VERSION,
   TUNNEL_TARGETS,
   authSchema,
+  bgAnswerSchema,
+  bgOfferSchema,
+  bgRequestSchema,
+  bgServiceNameSchema,
+  jsonByteLength,
+  truncateBgCommandPreview,
+  truncateBgLogTail,
   runWorking,
   commandSchema,
   eventSchema,
@@ -423,6 +439,428 @@ test('mcp.offer and devices[].mcps enforce name, transport, state, count, and st
     }).success,
     false,
   );
+});
+
+test('background service frames and commands enforce name safety, bounds, and action shapes', () => {
+  for (const good of ['web', 'api-1', 'watch.ts_2', 'a', 'a'.repeat(40)]) {
+    assert.equal(bgServiceNameSchema.safeParse(good).success, true, good);
+  }
+  for (const bad of [
+    '',
+    '-web',
+    '.hidden',
+    'Web',
+    'a..b',
+    '..',
+    'a/b',
+    'a\\b',
+    'a b',
+    'a'.repeat(41),
+  ]) {
+    assert.equal(bgServiceNameSchema.safeParse(bad).success, false, bad);
+  }
+
+  const now = new Date().toISOString();
+  const summary = {
+    name: 'dev-web',
+    command: 'npm run dev',
+    shell: 'pwsh' as const,
+    cwd: 'D:\\work\\demo',
+    session: { id: randomUUID(), title: '调试前端' },
+    state: 'running' as const,
+    pid: 4242,
+    startedAt: now,
+    endedAt: null,
+    exitCode: null,
+  };
+  assert.equal(bgOfferSchema.safeParse({ type: 'bg.offer', services: [summary] }).success, true);
+  assert.equal(
+    bgOfferSchema.safeParse({ type: 'bg.offer', services: [summary, summary] }).success,
+    false,
+  );
+  assert.equal(
+    bgOfferSchema.safeParse({
+      type: 'bg.offer',
+      services: Array.from({ length: MAX_BG_SERVICES + 1 }, (_, i) => ({
+        ...summary,
+        name: `svc-${i}`,
+      })),
+    }).success,
+    false,
+  );
+  assert.equal(MAX_BG_COMMAND_LENGTH, 16_384);
+  assert.equal(MAX_BG_COMMAND_PREVIEW_LENGTH, 256);
+  assert.equal(MAX_BG_CWD_LENGTH, 1024);
+
+  // Preview truncation respects surrogate pairs and sets `truncated: true` past 256 code units.
+  assert.deepEqual(truncateBgCommandPreview('x'.repeat(256)), {
+    command: 'x'.repeat(256),
+    truncated: false,
+  });
+  const emojiBoundary = `${'a'.repeat(255)}🚀tail`;
+  const emojiPreview = truncateBgCommandPreview(emojiBoundary);
+  assert.equal(emojiPreview.truncated, true);
+  assert.equal(emojiPreview.command, 'a'.repeat(255));
+  assert.equal(
+    /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(
+      emojiPreview.command,
+    ),
+    false,
+  );
+
+  assert.equal(
+    bgOfferSchema.safeParse({
+      type: 'bg.offer',
+      services: [{ ...summary, command: 'a\0b' }],
+    }).success,
+    false,
+  );
+  assert.equal(
+    bgOfferSchema.safeParse({
+      type: 'bg.offer',
+      services: [{ ...summary, command: 'a'.repeat(MAX_BG_COMMAND_PREVIEW_LENGTH + 1) }],
+    }).success,
+    false,
+  );
+  assert.equal(
+    bgOfferSchema.safeParse({
+      type: 'bg.offer',
+      services: [
+        {
+          ...summary,
+          command: 'a'.repeat(MAX_BG_COMMAND_PREVIEW_LENGTH),
+          commandTruncated: true,
+        },
+      ],
+    }).success,
+    true,
+  );
+
+  const requestId = randomUUID();
+  const deviceId = randomUUID();
+  assert.equal(
+    serverMessageSchema.safeParse({
+      type: 'bg.request',
+      requestId,
+      action: 'run',
+      name: 'dev-web',
+      command: 'npm run dev',
+      shell: 'pwsh',
+      cwd: 'D:\\work\\demo',
+      session: { id: randomUUID(), title: '开发' },
+    }).success,
+    true,
+  );
+  assert.equal(
+    bgRequestSchema.safeParse({
+      type: 'bg.request',
+      requestId,
+      action: 'run',
+      name: 'dev-web',
+    }).success,
+    false,
+  );
+  assert.equal(
+    bgRequestSchema.safeParse({
+      type: 'bg.request',
+      requestId,
+      action: 'run',
+      name: 'dev-web',
+      command: 'x'.repeat(MAX_BG_COMMAND_LENGTH + 1),
+    }).success,
+    false,
+  );
+  assert.equal(
+    bgRequestSchema.safeParse({
+      type: 'bg.request',
+      requestId,
+      action: 'run',
+      name: 'dev-web',
+      command: 'npm test',
+      cwd: 'x'.repeat(MAX_BG_CWD_LENGTH + 1),
+    }).success,
+    false,
+  );
+  assert.equal(
+    bgRequestSchema.safeParse({
+      type: 'bg.request',
+      requestId,
+      action: 'run',
+      name: 'dev-web',
+      command: 'echo line1\n\techo line2\r\n',
+    }).success,
+    true,
+  );
+  for (const badCtrl of ['\x00', '\x07', '\x1b', '\x7f']) {
+    assert.equal(
+      bgRequestSchema.safeParse({
+        type: 'bg.request',
+        requestId,
+        action: 'run',
+        name: 'dev-web',
+        command: `echo ${badCtrl}bad`,
+      }).success,
+      false,
+    );
+  }
+  assert.equal(
+    bgRequestSchema.safeParse({
+      type: 'bg.request',
+      requestId,
+      action: 'log',
+      name: 'dev-web',
+      tail: 100,
+    }).success,
+    true,
+  );
+  assert.equal(
+    bgRequestSchema.safeParse({
+      type: 'bg.request',
+      requestId,
+      action: 'log',
+      name: 'dev-web',
+      tail: 100,
+      command: true,
+    }).success,
+    true,
+  );
+  assert.equal(
+    bgRequestSchema.safeParse({
+      type: 'bg.request',
+      requestId,
+      action: 'log',
+      name: 'dev-web',
+      tail: 100,
+      command: 'not-a-boolean',
+    }).success,
+    false,
+  );
+  assert.equal(
+    bgRequestSchema.safeParse({
+      type: 'bg.request',
+      requestId,
+      action: 'log',
+      name: 'dev-web',
+      tail: MAX_BG_LOG_LINES + 1,
+    }).success,
+    false,
+  );
+  assert.equal(
+    bgRequestSchema.safeParse({
+      type: 'bg.request',
+      requestId,
+      action: 'stop',
+      name: 'dev-web',
+      command: 'unexpected',
+    }).success,
+    false,
+  );
+  assert.equal(
+    bgRequestSchema.safeParse({
+      type: 'bg.request',
+      requestId,
+      action: 'restart',
+      name: 'dev-web',
+      byUser: true,
+    }).success,
+    true,
+  );
+  assert.equal(
+    bgRequestSchema.safeParse({
+      type: 'bg.request',
+      requestId,
+      action: 'run',
+      name: 'dev-web',
+      command: 'npm run dev',
+      byUser: true,
+    }).success,
+    false,
+  );
+  assert.equal(
+    bgRequestSchema.safeParse({
+      type: 'bg.request',
+      requestId,
+      action: 'stop',
+      name: 'dev-web',
+      byUser: true,
+    }).success,
+    false,
+  );
+
+  assert.equal(
+    bgAnswerSchema.safeParse({
+      type: 'bg.answer',
+      requestId,
+      ok: true,
+      service: summary,
+    }).success,
+    true,
+  );
+  assert.equal(
+    bgAnswerSchema.safeParse({
+      type: 'bg.answer',
+      requestId,
+      ok: true,
+      log: 'x'.repeat(MAX_BG_LOG_BYTES + 1),
+    }).success,
+    false,
+  );
+
+  assert.equal(
+    commandSchema.safeParse({ type: 'bg.stop', requestId, deviceId, name: 'dev-web' }).success,
+    true,
+  );
+  assert.equal(
+    commandSchema.safeParse({ type: 'bg.restart', requestId, deviceId, name: 'dev-web' }).success,
+    true,
+  );
+  const parsedLogCmd = commandSchema.parse({
+    type: 'bg.log',
+    requestId,
+    deviceId,
+    name: 'dev-web',
+    command: true,
+  });
+  assert.equal(parsedLogCmd.type === 'bg.log' && parsedLogCmd.tail, 200);
+  assert.equal(parsedLogCmd.type === 'bg.log' && parsedLogCmd.command, true);
+  assert.equal(
+    serverMessageSchema.safeParse({
+      type: 'bg.log',
+      requestId,
+      deviceId,
+      name: 'dev-web',
+      content: 'ready on :5173\n',
+      truncated: false,
+      command: 'npm run dev -- --port 5173',
+    }).success,
+    true,
+  );
+  // JSON byte budget on `bg.answer` and `bg.log`: 1000 long Chinese + ANSI lines (~375 KiB JSON) exceeds
+  // MAX_FRAME_BYTES (256 KiB), while `truncateBgLogTail` bounds Chinese + ANSI + emoji cleanly within 96 KiB.
+  const heavyLines = Array.from(
+    { length: 1000 },
+    (_, idx) => `\x1b[31m【错误 ${idx}】🚀 ${'中文构建与编译诊断日志输出内容'.repeat(8)}\x1b[0m`,
+  ).join('\n');
+  assert.ok(jsonByteLength(heavyLines) > MAX_FRAME_BYTES);
+  assert.equal(
+    bgAnswerSchema.safeParse({ type: 'bg.answer', requestId, ok: true, log: heavyLines }).success,
+    false,
+  );
+  assert.equal(
+    serverMessageSchema.safeParse({
+      type: 'bg.log',
+      requestId,
+      deviceId,
+      name: 'dev-web',
+      content: heavyLines,
+      truncated: false,
+    }).success,
+    false,
+  );
+  const clipped = truncateBgLogTail(heavyLines);
+  assert.equal(clipped.truncated, true);
+  assert.ok(jsonByteLength(clipped.text) <= MAX_BG_LOG_BYTES);
+  assert.equal(
+    /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(clipped.text),
+    false,
+  );
+  assert.ok(clipped.text.endsWith('日志输出内容\x1b[0m'));
+  const validAnswer = {
+    type: 'bg.answer' as const,
+    requestId,
+    ok: true,
+    log: clipped.text,
+    truncated: true,
+  };
+  assert.equal(bgAnswerSchema.safeParse(validAnswer).success, true);
+  assert.ok(Buffer.byteLength(JSON.stringify(validAnswer), 'utf8') < MAX_FRAME_BYTES);
+  const validLogMsg = {
+    type: 'bg.log' as const,
+    requestId,
+    deviceId,
+    name: 'dev-web',
+    content: clipped.text,
+    truncated: true,
+  };
+  assert.equal(serverMessageSchema.safeParse(validLogMsg).success, true);
+  assert.ok(Buffer.byteLength(JSON.stringify(validLogMsg), 'utf8') < MAX_FRAME_BYTES);
+
+  // Including a 16K CJK full `command` deducts its JSON bytes from the log budget so `bg.answer` and `bg.log`
+  // stay strictly within `MAX_BG_LOG_BYTES` and well below `MAX_FRAME_BYTES`.
+  const maxFullCommand = '令'.repeat(MAX_BG_COMMAND_LENGTH);
+  const logWithFullCommand = truncateBgLogTail(
+    heavyLines,
+    MAX_BG_LOG_BYTES - jsonByteLength(maxFullCommand),
+  );
+  const answerWithCmd = {
+    type: 'bg.answer' as const,
+    requestId,
+    ok: true,
+    log: logWithFullCommand.text,
+    truncated: true,
+    command: maxFullCommand,
+  };
+  assert.equal(bgAnswerSchema.safeParse(answerWithCmd).success, true);
+  assert.ok(Buffer.byteLength(JSON.stringify(answerWithCmd), 'utf8') < MAX_FRAME_BYTES);
+  assert.equal(
+    bgAnswerSchema.safeParse({
+      ...answerWithCmd,
+      log: clipped.text,
+    }).success,
+    false,
+  );
+  const logMsgWithCmd = {
+    type: 'bg.log' as const,
+    requestId,
+    deviceId,
+    name: 'dev-web',
+    content: logWithFullCommand.text,
+    truncated: true,
+    command: maxFullCommand,
+  };
+  assert.equal(serverMessageSchema.safeParse(logMsgWithCmd).success, true);
+  assert.ok(Buffer.byteLength(JSON.stringify(logMsgWithCmd), 'utf8') < MAX_FRAME_BYTES);
+
+  // Worst-case 16 running services with 256-char CJK command preview, 1024-char CJK cwd, and 120-char CJK title
+  // fit comfortably inside MAX_BG_OFFER_BYTES, while 50 maximal entries exceeding MAX_BG_OFFER_BYTES are rejected.
+  const maxSummary = (idx: number) => ({
+    name: `svc-${idx}`,
+    command: '中'.repeat(MAX_BG_COMMAND_PREVIEW_LENGTH),
+    commandTruncated: true as const,
+    shell: 'pwsh' as const,
+    cwd: `D:\\${'目'.repeat(MAX_BG_CWD_LENGTH - 3)}`,
+    session: { id: randomUUID(), title: '标'.repeat(120) },
+    state: 'running' as const,
+    pid: 1000 + idx,
+    startedAt: now,
+    endedAt: null,
+    exitCode: null,
+  });
+  const sixteenRunning = {
+    type: 'bg.offer' as const,
+    services: Array.from({ length: MAX_BG_RUNNING }, (_, i) => maxSummary(i)),
+  };
+  assert.ok(jsonByteLength(sixteenRunning) <= MAX_BG_OFFER_BYTES);
+  assert.equal(bgOfferSchema.safeParse(sixteenRunning).success, true);
+
+  const fiftyMax = {
+    type: 'bg.offer' as const,
+    services: Array.from({ length: MAX_BG_SERVICES }, (_, i) => ({
+      ...maxSummary(i),
+      state: 'exited' as const,
+      pid: null,
+      endedAt: now,
+      exitCode: 0,
+    })),
+  };
+  assert.ok(jsonByteLength(fiftyMax) > MAX_BG_OFFER_BYTES);
+  assert.equal(bgOfferSchema.safeParse(fiftyMax).success, false);
+
+  const devicesMsg = serverMessageSchema.parse({
+    type: 'devices',
+    devices: [{ id: deviceId, name: 'work-pc', ready: true, bg: [summary] }],
+  });
+  assert.equal(devicesMsg.type === 'devices' && devicesMsg.devices[0].bg?.[0]?.name, 'dev-web');
 });
 
 // A reply names a file on another computer as scp does, after its host; a shell's host is its computer's, and a

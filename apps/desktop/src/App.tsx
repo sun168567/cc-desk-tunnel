@@ -77,6 +77,9 @@ import SchedulePanel from './SchedulePanel.tsx';
 import { outcomeText, taskMessage, typeIntoTerminal, useSchedules } from './schedules.ts';
 import type { Scenario } from './Composer.tsx';
 import Conversation from './Conversation.tsx';
+import { BgTasksSidePanel } from './BgTasksPane.tsx';
+import { countRunningBgServices, sessionRunningBgServices, singleLineCommand } from './bgTasks.ts';
+import type { BgServiceTarget, SessionBgEntry } from './bgTasks.ts';
 import FilePanel from './FilePanel.tsx';
 import { filePlaces, nativeLabels, serverFolders, sessionFolder, sftpPath } from './files.ts';
 import type { FilePlace } from './files.ts';
@@ -137,6 +140,7 @@ type OpenMenu = MenuPosition &
     | { kind: 'project'; deviceId: string; path: string }
     | { kind: 'device'; deviceId: string; name: string }
     | { kind: 'move'; sessionId: string }
+    | { kind: 'bgSession'; entries: readonly SessionBgEntry[] }
     | { kind: 'settings' }
     | { kind: 'update' }
     | { kind: 'bar'; label: string }
@@ -363,9 +367,14 @@ export function App({
   const reachable = (session: Session) =>
     state.devices.some((device) => device.id === session.device?.id && device.ready);
   const remote = away && reachable(selected);
-  // The file panel, beside the conversation on the desktop, or as a page in its place.
-  const filesAvailable = !browser && !!window.desktop?.files && place.page === 'chat';
-  const filesOpen = filesAvailable && prefs.filePanel.open;
+  // The right side panel: files + background tasks on the desktop, or background tasks alone in browser/mobile.
+  const hasFiles = !browser && !!window.desktop?.files;
+  const filesAvailable = hasFiles && place.page === 'chat';
+  const sidePanelAvailable = place.page === 'chat';
+  const [webBgOpen, setWebBgOpen] = useState(false);
+  const [bgViewOpen, setBgViewOpen] = useState(false);
+  const [bgRequest, setBgRequest] = useState<(BgServiceTarget & { at: number }) | null>(null);
+  const sidePanelOpen = sidePanelAvailable && (hasFiles ? prefs.filePanel.open : webBgOpen);
   const [filesPage, setFilesPage] = useState(false);
   const [filesWidth, setFilesWidth] = useState<number | null>(null);
   const [windowWidth, setWindowWidth] = useState(() => innerWidth);
@@ -383,11 +392,42 @@ export function App({
   const filesShownWidth = Math.min(filesWidth ?? prefs.filePanel.width, filesMax);
   const toggleFiles = () => {
     setFilesPage(false);
-    setPrefs((current) => ({
-      ...current,
-      filePanel: { ...current.filePanel, open: !current.filePanel.open },
-    }));
+    if (hasFiles) {
+      setPrefs((current) => ({
+        ...current,
+        filePanel: { ...current.filePanel, open: !current.filePanel.open },
+      }));
+    } else {
+      setWebBgOpen((open) => !open);
+    }
   };
+  const openBgService = useCallback(
+    (target?: { deviceId?: string; name: string }) => {
+      setFilesPage(false);
+      if (hasFiles) {
+        setBgViewOpen(true);
+        setPrefs((current) => ({
+          ...current,
+          filePanel: { ...current.filePanel, open: true },
+        }));
+      } else {
+        setWebBgOpen(true);
+      }
+      if (target) {
+        setBgRequest({
+          deviceId: target.deviceId ?? client.state.device?.id ?? '',
+          name: target.name,
+          at: Date.now(),
+        });
+      }
+    },
+    [client, hasFiles],
+  );
+  const runningBgCount = useMemo(() => countRunningBgServices(state.devices), [state.devices]);
+  const selectedRunningBg = useMemo(
+    () => sessionRunningBgServices(state.devices, selected?.id),
+    [state.devices, selected?.id],
+  );
   const serverDevice = state.devices.find((device) => device.server)?.id;
   // Prefetches the Markdown/KaTeX renderer during browser idle time so opening a reply or README never flashes raw text.
   useEffect(() => {
@@ -445,6 +485,7 @@ export function App({
   const showInFiles = (placeId: string, path: string, line?: number, endLine?: number) => {
     setFoundOn(null);
     setFilesPage(false);
+    setBgViewOpen(false);
     setPrefs((current) => ({ ...current, filePanel: { ...current.filePanel, open: true } }));
     setFilesRequest({
       place: placeId,
@@ -1006,10 +1047,13 @@ export function App({
       void act(browser.logout);
       return;
     }
-    signedIn.current = false;
-    client.disconnect();
-    void window.desktop?.disconnectProxy();
-    signOut(null);
+    void (async () => {
+      if ((await window.desktop?.bg?.confirmLeave?.()) === false) return;
+      signedIn.current = false;
+      client.disconnect();
+      void window.desktop?.disconnectProxy();
+      signOut(null);
+    })();
   }
   // Moves the window to a place and remembers it; going back or forward revisits without adding to the trail.
   function visit(next: Place, record = true) {
@@ -1075,8 +1119,12 @@ export function App({
     open('chat');
     if (target.doing === 'addProject') void addProject();
     else if (target.doing === 'newSession') void newSession();
-    else if (target.doing === 'files' && !prefs.filePanel.open) toggleFiles();
-    else if (target.doing === 'syncInstructions' && selectedSync) setSyncing(selectedSync);
+    else if (target.doing === 'files') {
+      setBgViewOpen(false);
+      if (!prefs.filePanel.open) toggleFiles();
+    } else if (target.doing === 'bg') {
+      openBgService();
+    } else if (target.doing === 'syncInstructions' && selectedSync) setSyncing(selectedSync);
     else if (target.doing === 'exportSession' && selected) setExporting(selected);
   };
   // They act on the session selected, which must allow them.
@@ -1238,12 +1286,14 @@ export function App({
   const placeRef = useRef(place);
   placeRef.current = place;
   useEffect(() =>
-    window.desktop?.onNotifyClicked((sessionId, settingsSection) => {
+    window.desktop?.onNotifyClicked((sessionId, settingsSection, bgService) => {
       if (settingsSection === 'mcp') {
         open('settings', 'mcp');
         return;
       }
       if (sessionId) show(sessionId);
+      else if (bgService) open('chat');
+      if (bgService) openBgService(bgService);
     }),
   );
   useEffect(
@@ -1263,6 +1313,26 @@ export function App({
         });
       }),
     [notifications.push, t],
+  );
+  useEffect(
+    () =>
+      window.desktop?.bg?.onFailed?.(({ name, exitCode, sessionId }) => {
+        const session = sessionId
+          ? client.state.sessions.find((item) => item.id === sessionId)
+          : undefined;
+        const code = exitCode ?? 1;
+        notifications.push({
+          kind: 'failed',
+          title: t('nav:notice.bgFailed', { name }),
+          body: session
+            ? t('nav:notice.bgFailedSession', { title: session.title, code })
+            : t('nav:notice.bgFailedCode', { code }),
+          ...(sessionId ? { sessionId } : {}),
+          bgService: { deviceId: client.state.device?.id, name },
+          external: true,
+        });
+      }),
+    [client, notifications.push, t],
   );
   const schedules = useSchedules(
     async (task, due) => {
@@ -2078,14 +2148,28 @@ export function App({
                   heading: t('session:project.moveHint'),
                   items: moved ? moveMenu(moved) : [],
                 }
-              : menu.kind === 'settings'
-                ? { label: t('nav:page.settings'), items: settingsMenu }
-                : menu.kind === 'update'
-                  ? { label: t('nav:page.update'), items: updates }
-                  : {
-                      label: menu.label,
-                      items: barMenus.find((item) => item.label === menu.label)?.items ?? [],
-                    };
+              : menu.kind === 'bgSession'
+                ? {
+                    label: t('files:bg.title'),
+                    items: menu.entries.map((entry) => ({
+                      label: entry.service.name,
+                      detail: singleLineCommand(entry.service.command),
+                      icon: <SquareTerminal />,
+                      run: () =>
+                        openBgService({
+                          deviceId: entry.deviceId,
+                          name: entry.service.name,
+                        }),
+                    })),
+                  }
+                : menu.kind === 'settings'
+                  ? { label: t('nav:page.settings'), items: settingsMenu }
+                  : menu.kind === 'update'
+                    ? { label: t('nav:page.update'), items: updates }
+                    : {
+                        label: menu.label,
+                        items: barMenus.find((item) => item.label === menu.label)?.items ?? [],
+                      };
   const quotaFooter =
     inBrowser && nativeMode ? (
       <QuotaSummary
@@ -2097,8 +2181,10 @@ export function App({
     ) : undefined;
   return (
     <div
-      className={`shell page-${place.page} ${sideOpen ? '' : 'side-closed'} ${selfSigned ? 'web-self-signed' : ''} ${filesOpen ? (filesPage ? 'files-page' : filesOver ? 'files-over' : 'files-open') : ''}`}
-      style={filesOpen ? ({ '--file-width': `${filesShownWidth}px` } as CSSProperties) : undefined}
+      className={`shell page-${place.page} ${sideOpen ? '' : 'side-closed'} ${selfSigned ? 'web-self-signed' : ''} ${sidePanelOpen ? (filesPage ? 'files-page' : filesOver ? 'files-over' : 'files-open') : ''}`}
+      style={
+        sidePanelOpen ? ({ '--file-width': `${filesShownWidth}px` } as CSSProperties) : undefined
+      }
       data-settings-index={place.settingsIndex || undefined}
       {...drawerSwipe}
     >
@@ -2132,8 +2218,14 @@ export function App({
         connected={connected}
         adapterName={adapterName}
         files={
-          filesAvailable
-            ? { open: filesOpen, toggle: toggleFiles, hint: hint('toggleFiles') }
+          sidePanelAvailable
+            ? {
+                open: sidePanelOpen,
+                toggle: toggleFiles,
+                hint: filesAvailable ? hint('toggleFiles') : undefined,
+                bgOnly: !filesAvailable,
+                runningCount: runningBgCount,
+              }
             : undefined
         }
       />
@@ -2246,6 +2338,10 @@ export function App({
             notifications={notifications}
             select={show}
             openSettingsSection={(section) => open('settings', section)}
+            openBgService={(target) => {
+              if (place.page !== 'chat') open('chat');
+              openBgService(target);
+            }}
             newSession={() => {
               void newSession();
             }}
@@ -2567,6 +2663,17 @@ export function App({
                 }}
                 configure={configure}
                 stop={stopRun}
+                runningBg={selectedRunningBg}
+                onOpenBg={(entries, anchor) => {
+                  if (entries.length === 1) {
+                    openBgService({
+                      deviceId: entries[0]!.deviceId,
+                      name: entries[0]!.service.name,
+                    });
+                  } else {
+                    setMenu({ kind: 'bgSession', entries, ...anchor });
+                  }
+                }}
               />
             )}
             {selected && (!away || (browser && remote)) && (
@@ -2579,8 +2686,11 @@ export function App({
               />
             )}
           </main>
-          {filesOpen && (
-            <aside className="file-column" aria-label={t('session:files.title')}>
+          {sidePanelOpen && (
+            <aside
+              className="file-column"
+              aria-label={t(!hasFiles || bgViewOpen ? 'files:bg.title' : 'session:files.title')}
+            >
               {!filesPage && (
                 <div
                   className="file-resizer"
@@ -2590,20 +2700,46 @@ export function App({
                   onPointerDown={resizeFiles}
                 />
               )}
-              <FilePanel
-                places={filesPlaces}
-                start={filesStart}
-                sessionKey={selected?.id ?? ''}
-                info={state.files}
-                layout={filesPage ? 'page' : filesShownWidth < 620 ? 'narrow' : 'wide'}
-                setPage={setFilesPage}
-                close={toggleFiles}
-                noticeKey={window.desktop?.boot.connection ?? ''}
-                project={selected && onThis(selected) ? selected.projectPath : null}
-                request={filesRequest}
-                aliasOf={nativeLabels(state.projects, state.sessions)}
-                sessionFolders={serverFolders(selectedForFiles ?? undefined, state.files)}
-              />
+              {hasFiles ? (
+                <FilePanel
+                  places={filesPlaces}
+                  start={filesStart}
+                  sessionKey={selected?.id ?? ''}
+                  info={state.files}
+                  layout={filesPage ? 'page' : filesShownWidth < 620 ? 'narrow' : 'wide'}
+                  setPage={setFilesPage}
+                  close={toggleFiles}
+                  noticeKey={window.desktop?.boot.connection ?? ''}
+                  project={selected && onThis(selected) ? selected.projectPath : null}
+                  request={filesRequest}
+                  aliasOf={nativeLabels(state.projects, state.sessions)}
+                  sessionFolders={serverFolders(selectedForFiles ?? undefined, state.files)}
+                  bg={{
+                    client,
+                    devices: state.devices,
+                    sessions: state.sessions,
+                    hereId: state.device?.id,
+                    connected,
+                    open: bgViewOpen,
+                    setOpen: setBgViewOpen,
+                    runningCount: runningBgCount,
+                    request: bgRequest,
+                  }}
+                />
+              ) : (
+                <BgTasksSidePanel
+                  client={client}
+                  devices={state.devices}
+                  sessions={state.sessions}
+                  hereId={state.device?.id}
+                  connected={connected}
+                  canManage={!browser}
+                  layout={filesPage ? 'page' : filesShownWidth < 620 ? 'narrow' : 'wide'}
+                  setPage={setFilesPage}
+                  close={toggleFiles}
+                  request={bgRequest}
+                />
+              )}
             </aside>
           )}
         </>

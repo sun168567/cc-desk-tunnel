@@ -2,11 +2,18 @@ import { z } from 'zod';
 import { webCommandSchemas, webSettingsStateSchema, webTotpSetupSchema } from './web.ts';
 import { webCertificateStateSchema } from './web-certificate.ts';
 import { pluginCommandSchemas, pluginMessageSchemas } from './plugins.ts';
+import {
+  MAX_BG_SERVICES,
+  bgCommandSchemas,
+  bgMessageSchemas,
+  bgServiceSummarySchema,
+} from './bg.ts';
 import { phraseSchema, wordsSchema } from './phrase.ts';
 export * from './phrase.ts';
 export * from './web.ts';
 export * from './web-certificate.ts';
 export * from './plugins.ts';
+export * from './bg.ts';
 export * from './tasks.ts';
 export * from './pictures.ts';
 export * from './hosts.ts';
@@ -652,6 +659,7 @@ const request = { requestId: id };
 export const commandSchema = z.discriminatedUnion('type', [
   ...webCommandSchemas,
   ...pluginCommandSchemas,
+  ...bgCommandSchemas,
   z
     .object({
       type: z.literal('server.session.create'),
@@ -1135,6 +1143,7 @@ export type SessionNotice = z.infer<typeof sessionNoticeSchema>;
 
 export const serverMessageSchema = z.discriminatedUnion('type', [
   ...pluginMessageSchemas,
+  ...bgMessageSchemas,
   z.object({
     type: z.literal('session.history.part'),
     requestId: id,
@@ -1319,6 +1328,8 @@ export const serverMessageSchema = z.discriminatedUnion('type', [
         shell: deviceShellSchema.optional(),
         // Enabled local MCP servers reported by this computer, wire-safe summaries with server-assigned `ccName`.
         mcps: z.array(deviceMcpSummarySchema).max(MAX_MCP_SERVERS).optional(),
+        // Background services held by the client on this computer (running and retained exited/stopped records).
+        bg: z.array(bgServiceSummarySchema).max(MAX_BG_SERVICES).optional(),
       }),
     ),
   }),

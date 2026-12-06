@@ -225,6 +225,14 @@
       "max": "“{{title}}” can’t be more than {{max, number}}."
     }
   },
+  "bg": {
+    "notFound": "No background service named “{{name}}”.",
+    "stillRunning": "Background service “{{name}}” is still running; stop it first.",
+    "alreadyRunning": "Background service “{{name}}” is already running.",
+    "limitReached": "Too many background services running on that computer.",
+    "timeout": "That computer didn’t answer in time.",
+    "failed": "Operation failed."
+  },
   "certificate": {
     "noDomain": "Enter the access domain first.",
     "tooLong": "The certificate chain or private key is too long.",

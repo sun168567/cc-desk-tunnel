@@ -19,7 +19,8 @@
     "online": "已在线：Claude 可以在这台电脑（{{host}}）上执行命令。",
     "reconnecting": "连接断开，正在重连……",
     "byDesktop": "已在线（{{host}}）：命令经桌面客户端执行，它断开后由这里接管。",
-    "takingOver": "桌面客户端已断开，正在接管执行通道……"
+    "takingOver": "桌面客户端已断开，正在接管执行通道……",
+    "bgStopped_other": "已结束 {{count}} 个后台服务。"
   },
   "forward": {
     "on": "端口转发已打开。",

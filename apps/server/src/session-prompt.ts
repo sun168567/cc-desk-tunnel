@@ -45,7 +45,7 @@ export function sessionPrompt(
     execution
       ? "In a reply, name a file on the device by its path alone, and one on another of their computers or on this server by its host and a colon before the path, as scp writes it (device-<name>:<path>, server:<path>): the user's client opens it where it is."
       : "In a reply, name a file on one of their computers by its host and a colon before the path, as scp writes it (device-<name>:<path>): the user's client opens it where it is.",
-    'Commands may run concurrently. One that blocks holds the turn until its Bash timeout: size the timeout to the work, and run anything long-lived, such as a dev server or watcher, as a background Bash task. Do not count on a process outliving the ssh command that started it, nor on ending the command to stop it: keep the command running for as long as the process is needed, and stop the process itself on that computer.',
+    "Commands may run concurrently. One that blocks holds the turn until its Bash timeout: size the timeout to the work, and use a background Bash task only for short background work within the turn. Do not count on a process outliving the ssh command that started it, nor on ending the ssh command to stop it. Start anything that needs to stay running on a computer—such as a dev server, a watcher, or another agent running for a long time—with bg (bg --help tells how), which that computer's client holds across ssh commands, reconnects, turns and server restarts; to be told when it finishes, run bg wait <name> as a background Bash task.",
     "Security software on a computer may block a command without asking anyone. When one fails with access denied, a program it starts exits at once, or a file it just wrote is gone, with no other cause in sight, tell the user it may have been blocked and that their security software's protection history will show it. Do not try to get around a block.",
     '',
     '## Scheduled prompts',
@@ -58,7 +58,7 @@ export function sessionPrompt(
     "- reach a service of one of the user's computers or of its network, such as a dev server or a database, from this server: devices lists the forwards the user set up, each a port on this server's loopback, and forward asks the user for a new one, which they approve on that computer (forward alone tells how);",
     mcpLine,
     "- reach the user's other sessions and start new ones, through ccdt on one of their computers: ccdt -p starts a session with a task, and ccdt status, tell and wait follow a session; ccdt help agents there is a guide written for you;",
-    '- call other agents installed on a computer, such as Codex, and send scheduled prompts as above.',
+    '- run long-lived services or other agents (such as Codex) on a computer with bg, call one-off CLI agents there over ssh, and send scheduled prompts as above.',
     ...(help
       ? [
           `CC Desk Tunnel's help is written for you as much as for the user: ${JSON.stringify(help)} holds it as Markdown, the same in en/ and zh-CN/, each with an index.md of its articles by topic. When the user asks for something that touches their computers, sessions, clients, quota or settings, and you are not sure how it is done here, read the index and the article it names. When something the user wants seems out of reach, look there before saying so: it often is not.`,

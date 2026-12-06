@@ -182,6 +182,12 @@
       "auto": "Attaches this computer’s MCPs automatically",
       "channel": "Encrypted channel",
       "hosted": "Hosted by the client; no port forward needed"
+    },
+    "bg": {
+      "server": "Server",
+      "session": "Doesn’t hold the turn; survives reconnects and upgrades",
+      "channel": "Encrypted channel",
+      "held": "Held by the client; ends when leaving or quitting"
     }
   },
   "articles": {
@@ -488,8 +494,64 @@
           "It goes to another computer only when you mention one; otherwise every command runs on the session’s own computer.",
           "There it does only what you asked, and asks you before changing anything.",
           "That computer must be online: the desktop client open (in the tray counts), or `ccdt online` running.",
-          "Part of the name that tells it apart will do. When unsure, ask it “which computers are online now”."
+          "Part of the name that tells it apart will do. When unsure, ask it “which computers are online now”.",
+          "To leave a dev server, watcher or long task running on that computer, ask Claude to run it in the background: that computer’s [background services](#bg-services) hold it across reconnects and sessions."
         ]
+      }
+    },
+    "bg-services": {
+      "title": "Background services",
+      "lead": "Dev servers, watchers and other agents that run for hours are held directly by the client on that computer, unaffected by ssh commands ending, reconnects or server upgrades.",
+      "words": "background service bg dev server watch watcher long-lived process log exit notification ccdt online",
+      "blocks": {
+        "p1": "When a single `ssh` command ends or the network blips, the execution channel cleans up the child processes it started. For processes that need to stay running on a computer, Claude uses `bg` to hand them to that computer’s desktop client or [ccdt online](#always-online): they keep running past the turn, reconnects and server restarts.",
+        "prompts1": {
+          "title": "Try saying",
+          "items": [
+            {
+              "text": "Start the frontend dev server in the background and check the startup log for errors"
+            },
+            {
+              "text": "Run the full regression build in the background on {device} and tell me the result when it finishes"
+            }
+          ]
+        },
+        "panel": "Inspecting and controlling in the app",
+        "listPanel": [
+          "**Background tasks view in the side panel**: click the terminal icon in the right panel toolbar (badged with the running count) to see services grouped by computer, their exit codes, commands and live output; the desktop client can stop, restart and remove ended records, while browsers and phones can view output and stop.",
+          "**In-session running badge**: services started by the current session that are still running appear above the input box; click the badge to jump straight to that service’s output."
+        ],
+        "actionsPanel": ["Open Background tasks"],
+        "commands": "Commands Claude uses",
+        "table1": {
+          "head": ["Command", "What it does"],
+          "rows": [
+            [
+              "`bg run <name> -- <command>`",
+              "Starts a background service on the session’s computer (or `--on <computer>`), in the project folder by default"
+            ],
+            [
+              "`bg list` · `bg log <name>`",
+              "Shows services across online computers, exit codes and output logs (rotated automatically around 8 MB)"
+            ],
+            [
+              "`bg wait <name>`",
+              "Waits until the service finishes and exits with its exit code; run as a background task to wake the next turn on completion"
+            ],
+            [
+              "`bg stop` · `bg restart` · `bg rm`",
+              "Stops the whole process tree, restarts a service, or removes an exited record and its log"
+            ]
+          ]
+        },
+        "control": "Lifecycle and switch",
+        "list1": [
+          "**Ends with the connection, leaving no orphans**: transient network drops, automatic reconnects and server upgrades leave running services untouched; before you sign out or quit the desktop client (from the tray, closing the window, or installing an update), it asks for confirmation if any are running and stops them once confirmed; services also stop automatically when the server ends the connection or `ccdt online` exits.",
+          "**Who holds a service**: the program carrying this computer’s commands starts it, the desktop client before `ccdt online`. With both running, each service is listed and stops only with the program holding it. A session opened in ccdt in a terminal changes nothing: closing that terminal leaves its services running.",
+          "**Unexpected exit alerts**: if a service exits with a non-zero code without being stopped, the desktop client raises a failure notification that opens the session that started it and selects that service’s output.",
+          "**Turn starting off any time**: switch off “Allow Claude to start background services” in [General](settings:general) to refuse Claude’s `bg run` and `bg restart` requests on this computer while leaving running ones and manual restarts from the panel alone. Up to 16 services can run at once per computer."
+        ],
+        "actions1": ["Open General settings"]
       }
     },
     "forwards": {
@@ -1156,7 +1218,7 @@
     "execution": {
       "title": "Running on your computer",
       "lead": "Claude reads files, changes files and runs builds on your computer by running commands over the execution channel. The shell, the command output limit and the connection waits decide how smoothly that goes.",
-      "words": "shell powershell git bash command output truncated limit tool search mcp artifact connection wait timeout domain controller security software",
+      "words": "shell powershell git bash command output truncated limit background service bg watch dev server long-lived tool search mcp artifact connection wait timeout domain controller security software",
       "blocks": {
         "shell": "Shell: PowerShell or Git Bash",
         "list1": [
@@ -1171,6 +1233,11 @@
           "When a command’s output goes over the limit, the rest is saved to a file, and Claude sees only the start and where the file is, to read it next.",
           "Raise it when build logs and test results are often truncated and Claude keeps going back to the files. The higher the limit, the more context each output takes and the faster a session grows.",
           "4K to 128K characters; 30K by default."
+        ],
+        "long-lived": "Processes that stay running",
+        "list5": [
+          "When a single `ssh` command finishes or the network blips, the execution channel cleans up the child processes it started rather than leaving them behind.",
+          "For dev servers, watchers or other agents that run for a long time, have Claude start them as [background services](#bg-services): held by the client on this computer, they keep running across turns, reconnects and server upgrades, and end cleanly when you sign out or quit the client."
         ],
         "tools": "Tool search and Artifacts",
         "list3": [

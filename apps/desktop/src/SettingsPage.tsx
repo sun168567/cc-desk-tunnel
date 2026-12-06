@@ -559,9 +559,13 @@ function General({
 }) {
   const t = useT();
   const [closeToTray, setCloseToTray] = useState<boolean | null>(null);
+  const [allowBg, setAllowBg] = useState<boolean | null>(null);
   const { bypassPermissions } = usePrefs();
   useEffect(() => {
-    void window.desktop?.windowSettings().then((values) => setCloseToTray(values.closeToTray));
+    void window.desktop?.windowSettings().then((values) => {
+      setCloseToTray(values.closeToTray);
+      setAllowBg(values.allowBackgroundServices !== false);
+    });
   }, []);
   return (
     <Page title={sectionName(t, 'general')} intro={localScope(t, browser)}>
@@ -581,6 +585,20 @@ function General({
                 onChange={(value) => {
                   setCloseToTray(value);
                   void window.desktop!.setWindowSettings({ closeToTray: value });
+                }}
+              />
+            </Row>
+          </div>
+          <h2 className="page-heading">{t('settings:bg.heading')}</h2>
+          <div className="card">
+            <Row title={t('settings:bg.allow')} help="bg-services#control">
+              <Switch
+                label={t('settings:bg.allow')}
+                checked={allowBg ?? true}
+                disabled={allowBg === null}
+                onChange={(value) => {
+                  setAllowBg(value);
+                  void window.desktop!.setWindowSettings({ allowBackgroundServices: value });
                 }}
               />
             </Row>

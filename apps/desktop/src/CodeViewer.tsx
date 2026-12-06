@@ -433,6 +433,17 @@ const targetRangeField = StateField.define<{
   ],
 });
 
+// Scrolls to the last line, and once more after the editor has measured, for a view that has just been laid out.
+function toEnd(view: EditorView) {
+  view.dispatch({ effects: EditorView.scrollIntoView(view.state.doc.length, { y: 'end' }) });
+  view.requestMeasure({
+    read: () => null,
+    write: () => {
+      view.scrollDOM.scrollTop = view.scrollDOM.scrollHeight;
+    },
+  });
+}
+
 function foldMarker(open: boolean): HTMLElement {
   const span = document.createElement('span');
   span.className = `cm-fold-chevron ${open ? 'open' : 'closed'}`;
@@ -770,6 +781,7 @@ export default function CodeViewer({
   findOpen,
   findFocusAt,
   gotoSignal,
+  follow,
   onFindOpenChange,
   onClearTargetLine,
 }: {
@@ -783,6 +795,9 @@ export default function CodeViewer({
   findOpen: boolean;
   findFocusAt: number;
   gotoSignal: number;
+  // Output that grows at its end, such as a log: the view keeps to the bottom while the reader stays there
+  // without a selection, and says when that changes. Raising `signal` brings the reader back to the bottom.
+  follow?: { signal: number; onChange: (following: boolean) => void };
   onFindOpenChange?: (open: boolean) => void;
   onClearTargetLine?: () => void;
 }) {
@@ -793,6 +808,8 @@ export default function CodeViewer({
   const wordWrapRef = useRef(wordWrap);
   const findOpenRef = useRef(findOpen);
   const restoringScrollRef = useRef(false);
+  const followRef = useRef(follow);
+  const followingRef = useRef(true);
   const bridgeRef = useRef<ViewerBridge>({
     t,
     suppressSearchCallback: false,
@@ -805,6 +822,7 @@ export default function CodeViewer({
     tRef.current = t;
     wordWrapRef.current = wordWrap;
     findOpenRef.current = findOpen;
+    followRef.current = follow;
     bridgeRef.current.t = t;
     bridgeRef.current.onFindOpenChange = onFindOpenChange;
     bridgeRef.current.onClearTargetLine = onClearTargetLine;
@@ -836,6 +854,12 @@ export default function CodeViewer({
     });
   }, []);
 
+  const setFollowing = useCallback((following: boolean) => {
+    if (followingRef.current === following) return;
+    followingRef.current = following;
+    followRef.current?.onChange(following);
+  }, []);
+
   // Creates the single EditorView host and keeps scroll offsets synced into the module-level snapshot store.
   useEffect(() => {
     const host = hostRef.current;
@@ -847,20 +871,40 @@ export default function CodeViewer({
     });
     viewBridge.set(view, bridge);
     viewRef.current = view;
+    // Only the reader's own scrolling or selecting stops following: the editor also scrolls as it measures.
+    let touchedAt = 0;
+    const touched = () => {
+      touchedAt = performance.now();
+    };
+    const judge = () => {
+      if (!followRef.current) return;
+      const { scrollTop, scrollHeight, clientHeight } = view.scrollDOM;
+      setFollowing(
+        scrollHeight - scrollTop - clientHeight <= 32 && view.state.selection.main.empty,
+      );
+    };
     const onScroll = () => {
       if (restoringScrollRef.current) return;
+      if (performance.now() - touchedAt < 1000) judge();
       const currentKey = bridge.activeCacheKey;
       if (currentKey !== null) saveSnapshot(currentKey, view);
     };
+    const gestures = ['wheel', 'touchmove', 'pointerdown', 'keydown'] as const;
+    for (const name of gestures) view.dom.addEventListener(name, touched, { passive: true });
+    view.dom.addEventListener('pointerup', judge);
+    view.dom.addEventListener('keyup', judge);
     view.scrollDOM.addEventListener('scroll', onScroll, { passive: true });
     return () => {
+      for (const name of gestures) view.dom.removeEventListener(name, touched);
+      view.dom.removeEventListener('pointerup', judge);
+      view.dom.removeEventListener('keyup', judge);
       view.scrollDOM.removeEventListener('scroll', onScroll);
       viewBridge.delete(view);
       viewRef.current = null;
       bridge.activeCacheKey = null;
       view.destroy();
     };
-  }, [saveSnapshot]);
+  }, [saveSnapshot, setFollowing]);
 
   // Swaps per-tab EditorState + scroll positions via `view.setState`, and updates modified documents in place while
   // mapping the previous top line onto the new document.
@@ -919,6 +963,13 @@ export default function CodeViewer({
         bridge.suppressSearchCallback = false;
       }
 
+      if (followRef.current) {
+        restoringScrollRef.current = false;
+        setFollowing(true);
+        toEnd(view);
+        return;
+      }
+
       let targetScrollTop = 0;
       const targetScrollLeft = cached?.scrollLeft ?? 0;
       if (cached) {
@@ -955,6 +1006,16 @@ export default function CodeViewer({
     const current = view.state.doc.toString();
     if (current === text) return;
 
+    if (followRef.current && followingRef.current) {
+      view.dispatch({
+        changes: { from: 0, to: current.length, insert: text },
+        selection: { anchor: text.length },
+      });
+      toEnd(view);
+      saveSnapshot(cacheKey, view);
+      return;
+    }
+
     const prevLeft = view.scrollDOM.scrollLeft;
     const prevTop = view.scrollDOM.scrollTop;
     const prevBlock = view.lineBlockAtHeight(prevTop);
@@ -981,7 +1042,20 @@ export default function CodeViewer({
       restoringScrollRef.current = false;
     }
     saveSnapshot(cacheKey, view);
-  }, [cacheKey, saveSnapshot, text]);
+  }, [cacheKey, saveSnapshot, setFollowing, text]);
+
+  // Back to the bottom when asked: the selection goes, so following resumes.
+  const followSignal = follow?.signal ?? 0;
+  const prevFollowSignal = useRef(followSignal);
+  useEffect(() => {
+    if (followSignal === prevFollowSignal.current) return;
+    prevFollowSignal.current = followSignal;
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch({ selection: { anchor: view.state.doc.length } });
+    setFollowing(true);
+    toEnd(view);
+  }, [followSignal, setFollowing]);
 
   // Loads the language grammar chunk dynamically based on file path.
   useEffect(() => {

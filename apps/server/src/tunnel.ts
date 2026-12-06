@@ -16,6 +16,7 @@ import {
   forwardTarget,
 } from '@cc-desk-tunnel/protocol';
 import type {
+  BgServiceSummary,
   DevicePlatform,
   ForwardOffer,
   DeviceShell,
@@ -26,6 +27,7 @@ import type {
 import { phrase, type Words } from '@cc-desk-tunnel/i18n';
 import { systemShell } from './device-terms.ts';
 import { textOf } from './errors.ts';
+import { bgCommand, bgSocket } from './bg-command.ts';
 import { forwardCommand, forwardSocket } from './forward-command.ts';
 
 export type TunnelOptions = {
@@ -91,6 +93,7 @@ export function sessionSsh(
     0o700,
   );
   write(join(bin, 'forward'), forwardCommand(forwardSocket(dataDir), sessionId), 0o700);
+  write(join(bin, 'bg'), bgCommand(bgSocket(dataDir), sessionId), 0o700);
   const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
   for (const name of ['ssh', 'scp', 'sftp'])
     write(
@@ -372,6 +375,8 @@ export class Tunnel {
   shells: DeviceShell[] = ['pwsh'];
   // Enabled local MCP servers last reported by the device over `mcp.offer`.
   mcps: McpServerSummary[] = [];
+  // Client-held background services last reported by the device over `bg.offer`.
+  bg: BgServiceSummary[] = [];
   private secret = randomBytes(32).toString('base64url');
   private pairMs: number;
   private probe: NonNullable<TunnelOptions['probe']>;
@@ -589,6 +594,7 @@ export class Tunnel {
       for (const { listener } of this.forwards.values()) listener.close();
       this.forwards.clear();
       this.mcps = [];
+      this.bg = [];
       for (const socket of this.waiting.keys()) socket.destroy();
       for (const socket of this.streams) socket.destroy();
       for (const socket of this.mcpStreams) socket.destroy();

@@ -87,6 +87,12 @@
     "portUsed": "Server port {{port}} already has a forward.",
     "tooMany": "At most {{count}} forwards per service."
   },
+  "bg": {
+    "quitQuestion_one": "{{count}} background service is running. Leaving will stop it.",
+    "quitQuestion_other": "{{count}} background services are running. Leaving will stop them.",
+    "quitConfirm": "Quit and stop",
+    "leaveConfirm": "Stop and sign out"
+  },
   "mcp": {
     "invalidName": "Use letters, digits, _ or -, starting with a letter or digit, no __, max {{max}} chars.",
     "tooMany": "At most {{count}} MCP servers can be configured.",

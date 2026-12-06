@@ -213,6 +213,7 @@ export type Resources = {
       reconnecting: '连接断开，正在重连……';
       byDesktop: '已在线（{{host}}）：命令经桌面客户端执行，它断开后由这里接管。';
       takingOver: '桌面客户端已断开，正在接管执行通道……';
+      bgStopped_other: '已结束 {{count}} 个后台服务。';
     };
     forward: {
       on: '端口转发已打开。';
@@ -879,6 +880,11 @@ export type Resources = {
       portUsed: '服务器端口 {{port}} 已有转发。';
       tooMany: '每个服务端最多 {{count}} 条转发。';
     };
+    bg: {
+      quitQuestion_other: '有 {{count}} 个后台服务在运行，退出会结束它们。';
+      quitConfirm: '退出并结束';
+      leaveConfirm: '结束并退出登录';
+    };
     mcp: {
       invalidName: '名称仅限字母、数字、_ 或 -，以字母或数字开头，不含 __，最多 {{max}} 字符。';
       tooMany: '最多配置 {{count}} 个 MCP。';
@@ -1190,6 +1196,26 @@ export type Resources = {
     items_other: '{{count}} 项';
     changes: '已更改的文件';
     changed: '已更改';
+    bg: {
+      title: '后台任务';
+      help: '后台服务怎么用';
+      empty: '暂无后台任务';
+      choose: '选择一项查看输出';
+      noOutput: '暂无输出';
+      newOutput: '新输出';
+      backToList: '返回列表';
+      stop: '停止';
+      restart: '重启';
+      remove: '移除';
+      copyCommand: '复制命令';
+      copied: '已复制';
+      fromSession: '来自「{{title}}」';
+      state: {
+        running: '运行中';
+        stopped: '已停止';
+        exitCode: '退出码 {{code}}';
+      };
+    };
   };
   help: {
     groups: {
@@ -1371,6 +1397,12 @@ export type Resources = {
         auto: '自动接入所在电脑的 MCP';
         channel: '加密通道';
         hosted: '客户端直接托管，无需端口转发';
+      };
+      bg: {
+        server: '服务器';
+        session: '不占住这一轮；重连、升级都不影响';
+        channel: '加密通道';
+        held: '客户端直接持有，退出时一并结束';
       };
     };
     articles: {
@@ -1678,7 +1710,63 @@ export type Resources = {
             '在那边只做你要求的事，改动前先问你。',
             '那台电脑要在线：图形客户端开着（收在托盘也算），或运行着 `ccdt online`。',
             '名字写出能区分的一段就行。不确定时问它“现在哪些电脑在线”。',
+            '要在那台电脑上留着开发服务、`watch` 或长任务跑，让它在后台跑即可：Claude 会交给那台电脑的[后台服务](#bg-services)持有，网络闪断或换个会话都不影响。',
           ];
+        };
+      };
+      'bg-services': {
+        title: '后台服务';
+        lead: '开发服务器、watch、要跑几个小时的其他 agent，由电脑上的客户端直接持有，不随 ssh 命令、断线重连或服务端升级而中断。';
+        words: '后台服务 bg 开发服务器 dev server watch 长驻 进程 日志 退出 通知 ccdt online';
+        blocks: {
+          p1: '单条 `ssh` 命令结束或网络闪断时，它启动的子进程会被执行通道一并回收。需要一直跑在电脑上的进程，Claude 会改用 `bg` 交给那台电脑的图形客户端或 [ccdt online](#always-online) 持有：这一轮回答完它继续跑，断线重连和服务端重启都不影响。';
+          prompts1: {
+            title: '试试这样说';
+            items: readonly [
+              {
+                text: '帮我把前端开发服务器在后台跑起来，看看启动日志有没有报错';
+              },
+              {
+                text: '在 {device} 上后台跑一遍完整的回归构建，跑完通知我结果';
+              },
+            ];
+          };
+          panel: '在界面里查看与操作';
+          listPanel: readonly [
+            '**侧边面板“后台任务”页**：点右侧面板工具栏的终端图标（有服务运行时显示数量角标）打开，按电脑分组查看状态、退出码、命令与实时输出；桌面端可停止、重启和移除已结束的记录，浏览器与手机可查看输出和停止。',
+            '**会话里的运行标记**：当前会话启动、仍在运行的服务会显示在输入框上方，点一下直接打开它的输出。',
+          ];
+          actionsPanel: readonly ['打开后台任务'];
+          commands: 'Claude 用的命令';
+          table1: {
+            head: readonly ['命令', '作用'];
+            rows: readonly [
+              readonly [
+                '`bg run <名称> -- <命令>`',
+                '在会话所在电脑（或 `--on <电脑>`）启动后台服务，默认在项目目录执行',
+              ],
+              readonly [
+                '`bg list` · `bg log <名称>`',
+                '查看各台在线电脑上的服务状态、退出码和输出日志（单文件约 8 MB 自动轮转）',
+              ],
+              readonly [
+                '`bg wait <名称>`',
+                '等到服务结束并以它的退出码返回；作为后台任务运行即可在结束时自动叫醒下一轮',
+              ],
+              readonly [
+                '`bg stop` · `bg restart` · `bg rm`',
+                '停止整个进程树、重启服务，或清除已退出的记录和日志',
+              ],
+            ];
+          };
+          control: '生命周期与开关';
+          list1: readonly [
+            '**随连接结束，不留孤儿进程**：网络闪断、自动重连和服务端升级期间，服务留在电脑上继续跑；你在图形客户端里断开连接或退出程序（托盘退出、关窗退出、升级重启）前，若有服务在跑会先弹窗确认，确认后一并结束；被服务端断开或退出 `ccdt online` 时也会自动结束。',
+            '**服务归谁持有**：由正在执行这台电脑命令的程序启动，图形客户端优先于 `ccdt online`。两个都开着时，各自持有的服务都会列出，只随持有它的程序退出而结束。在终端 ccdt 里打开的会话不影响归属，关掉那个终端，服务照常运行。',
+            '**意外退出通知**：不是主动停止、且退出码不为 0 时，图形客户端会发出失败通知，点开回到启动它的会话并选中该服务的输出。',
+            '**随时可关掉启动权限**：在[常规](settings:general)里关掉“允许 Claude 启动后台服务”后，这台电脑拒绝 Claude 发起的 `bg run` / `bg restart`，已经在跑的和你在界面上手动点重启不受影响。每台电脑最多同时运行 16 个服务。',
+          ];
+          actions1: readonly ['打开常规设置'];
         };
       };
       forwards: {
@@ -2321,7 +2409,7 @@ export type Resources = {
       execution: {
         title: '在你电脑上执行';
         lead: 'Claude 在你电脑上读文件、改文件、跑构建，都是经执行通道运行命令完成的。Shell、命令输出上限和连接等待时间，决定这条路走得顺不顺。';
-        words: 'shell powershell git bash 命令输出 截断 上限 工具搜索 mcp artifact 连接等待 超时 域控制器 安全软件';
+        words: 'shell powershell git bash 命令输出 截断 上限 后台服务 bg watch 开发服务器 长驻 工具搜索 mcp artifact 连接等待 超时 域控制器 安全软件';
         blocks: {
           shell: 'Shell：PowerShell 还是 Git Bash';
           list1: readonly [
@@ -2336,6 +2424,11 @@ export type Resources = {
             '一条命令的输出超过上限，多出的部分存成文件，Claude 只看到开头和文件位置，要再去读。',
             '构建日志、测试结果常被截断、Claude 反复去翻文件时调大。上限越大，每次输出占的上下文越多，会话更快变长。',
             '范围 4K～128K 字符，默认 30K。',
+          ];
+          'long-lived': '需要一直跑着的进程';
+          list5: readonly [
+            '单条 `ssh` 命令结束或网络闪断时，它启动的子进程会被执行通道一并回收，不会留在后台。',
+            '开发服务器、`watch`、要跑很久的其他 agent，让 Claude 用[后台服务](#bg-services)启动：由这台电脑上的客户端持有，跨轮次、断线重连和服务端升级都继续跑，断开连接或退出客户端时一并结束。',
           ];
           tools: '工具搜索与 Artifact';
           list3: readonly [
@@ -2745,6 +2838,10 @@ export type Resources = {
       openWith: '打开文件面板（{{hint}}）';
       closeWith: '关闭文件面板（{{hint}}）';
     };
+    bg: {
+      open: '后台任务';
+      close: '关闭后台任务';
+    };
     notice: {
       kind: {
         done: '完成';
@@ -2764,6 +2861,9 @@ export type Resources = {
       terminalWaiting: '终端等你确认';
       taskFailed: '任务失败';
       mcpFailed: 'MCP「{{name}}」连接失败';
+      bgFailed: '后台服务「{{name}}」意外退出';
+      bgFailedCode: '退出码 {{code}}';
+      bgFailedSession: '{{title}} · 退出码 {{code}}';
       failedBody: '{{title}}：{{error}}';
       disconnected: '连接中断';
       scheduleNotSent: '定时任务未发出';
@@ -3155,6 +3255,14 @@ export type Resources = {
         max: '“{{title}}”不能大于 {{max, number}}。';
       };
     };
+    bg: {
+      notFound: '没有名为“{{name}}”的后台服务。';
+      stillRunning: '后台服务“{{name}}”仍在运行，请先停止。';
+      alreadyRunning: '后台服务“{{name}}”已在运行。';
+      limitReached: '那台电脑运行的后台服务已达上限。';
+      timeout: '那台电脑没有及时应答。';
+      failed: '操作失败。';
+    };
     certificate: {
       noDomain: '请先填写访问域名。';
       tooLong: '证书链或私钥过长。';
@@ -3465,6 +3573,7 @@ export type Resources = {
       tooLong: '消息超过 {{limit}} 字，删减后再发送';
       sync: '同步项目说明与技能';
       syncDetail: '让服务器上的 Claude Code 读到项目的 CLAUDE.md、skills';
+      bgRunning_other: '{{count}} 个后台任务运行中';
     };
     picture: {
       title: '图片';
@@ -3893,7 +4002,7 @@ export type Resources = {
     section: {
       general: {
         name: '常规';
-        words: '窗口 托盘 后台 启动 普通会话 文件夹 对话记录 缓存 占用 清理 审批 绕过权限';
+        words: '窗口 托盘 后台 后台服务 启动 普通会话 文件夹 对话记录 缓存 占用 清理 审批 绕过权限';
       };
       appearance: {
         name: '外观';
@@ -4175,6 +4284,10 @@ export type Resources = {
       heading: '窗口';
       background: '关闭窗口时留在后台';
       backgroundDetail: '关窗口只是收到托盘，任务照常；托盘里选“退出”才结束';
+    };
+    bg: {
+      heading: '后台服务';
+      allow: '允许 Claude 启动后台服务';
     };
     sessions: {
       heading: '会话';
@@ -4596,6 +4709,7 @@ export type Messages = {
   'cli:online.reconnecting': Record<string, never>;
   'cli:online.byDesktop': { host: Value };
   'cli:online.takingOver': Record<string, never>;
+  'cli:online.bgStopped': { count: number };
   'cli:forward.on': Record<string, never>;
   'cli:forward.off': Record<string, never>;
   'cli:forward.ssh': Record<string, never>;
@@ -5129,6 +5243,9 @@ export type Messages = {
   'desktop:forward.invalid': Record<string, never>;
   'desktop:forward.portUsed': { port: Value };
   'desktop:forward.tooMany': { count: Value };
+  'desktop:bg.quitQuestion': { count: number };
+  'desktop:bg.quitConfirm': Record<string, never>;
+  'desktop:bg.leaveConfirm': Record<string, never>;
   'desktop:mcp.invalidName': { max: Value };
   'desktop:mcp.tooMany': { count: Value };
   'desktop:mcp.unsupportedTransport': { transport: Value };
@@ -5362,6 +5479,22 @@ export type Messages = {
   'files:items': { count: number };
   'files:changes': Record<string, never>;
   'files:changed': Record<string, never>;
+  'files:bg.title': Record<string, never>;
+  'files:bg.help': Record<string, never>;
+  'files:bg.empty': Record<string, never>;
+  'files:bg.choose': Record<string, never>;
+  'files:bg.noOutput': Record<string, never>;
+  'files:bg.newOutput': Record<string, never>;
+  'files:bg.backToList': Record<string, never>;
+  'files:bg.stop': Record<string, never>;
+  'files:bg.restart': Record<string, never>;
+  'files:bg.remove': Record<string, never>;
+  'files:bg.copyCommand': Record<string, never>;
+  'files:bg.copied': Record<string, never>;
+  'files:bg.fromSession': { title: Value };
+  'files:bg.state.running': Record<string, never>;
+  'files:bg.state.stopped': Record<string, never>;
+  'files:bg.state.exitCode': { code: Value };
   'help:groups.start': Record<string, never>;
   'help:groups.daily': Record<string, never>;
   'help:groups.devices': Record<string, never>;
@@ -5495,6 +5628,10 @@ export type Messages = {
   'help:figures.mcp.auto': Record<string, never>;
   'help:figures.mcp.channel': Record<string, never>;
   'help:figures.mcp.hosted': Record<string, never>;
+  'help:figures.bg.server': Record<string, never>;
+  'help:figures.bg.session': Record<string, never>;
+  'help:figures.bg.channel': Record<string, never>;
+  'help:figures.bg.held': Record<string, never>;
   'help:articles.how-it-works.title': Record<string, never>;
   'help:articles.how-it-works.lead': Record<string, never>;
   'help:articles.how-it-works.words': Record<string, never>;
@@ -5640,6 +5777,35 @@ export type Messages = {
   'help:articles.remote-ops.blocks.list1.1': Record<string, never>;
   'help:articles.remote-ops.blocks.list1.2': Record<string, never>;
   'help:articles.remote-ops.blocks.list1.3': Record<string, never>;
+  'help:articles.remote-ops.blocks.list1.4': Record<string, never>;
+  'help:articles.bg-services.title': Record<string, never>;
+  'help:articles.bg-services.lead': Record<string, never>;
+  'help:articles.bg-services.words': Record<string, never>;
+  'help:articles.bg-services.blocks.p1': Record<string, never>;
+  'help:articles.bg-services.blocks.prompts1.title': Record<string, never>;
+  'help:articles.bg-services.blocks.prompts1.items.0.text': Record<string, never>;
+  'help:articles.bg-services.blocks.prompts1.items.1.text': Record<string, never>;
+  'help:articles.bg-services.blocks.panel': Record<string, never>;
+  'help:articles.bg-services.blocks.listPanel.0': Record<string, never>;
+  'help:articles.bg-services.blocks.listPanel.1': Record<string, never>;
+  'help:articles.bg-services.blocks.actionsPanel.0': Record<string, never>;
+  'help:articles.bg-services.blocks.commands': Record<string, never>;
+  'help:articles.bg-services.blocks.table1.head.0': Record<string, never>;
+  'help:articles.bg-services.blocks.table1.head.1': Record<string, never>;
+  'help:articles.bg-services.blocks.table1.rows.0.0': Record<string, never>;
+  'help:articles.bg-services.blocks.table1.rows.0.1': Record<string, never>;
+  'help:articles.bg-services.blocks.table1.rows.1.0': Record<string, never>;
+  'help:articles.bg-services.blocks.table1.rows.1.1': Record<string, never>;
+  'help:articles.bg-services.blocks.table1.rows.2.0': Record<string, never>;
+  'help:articles.bg-services.blocks.table1.rows.2.1': Record<string, never>;
+  'help:articles.bg-services.blocks.table1.rows.3.0': Record<string, never>;
+  'help:articles.bg-services.blocks.table1.rows.3.1': Record<string, never>;
+  'help:articles.bg-services.blocks.control': Record<string, never>;
+  'help:articles.bg-services.blocks.list1.0': Record<string, never>;
+  'help:articles.bg-services.blocks.list1.1': Record<string, never>;
+  'help:articles.bg-services.blocks.list1.2': Record<string, never>;
+  'help:articles.bg-services.blocks.list1.3': Record<string, never>;
+  'help:articles.bg-services.blocks.actions1.0': Record<string, never>;
   'help:articles.forwards.title': Record<string, never>;
   'help:articles.forwards.lead': Record<string, never>;
   'help:articles.forwards.words': Record<string, never>;
@@ -6027,6 +6193,9 @@ export type Messages = {
   'help:articles.execution.blocks.list2.0': Record<string, never>;
   'help:articles.execution.blocks.list2.1': Record<string, never>;
   'help:articles.execution.blocks.list2.2': Record<string, never>;
+  'help:articles.execution.blocks.long-lived': Record<string, never>;
+  'help:articles.execution.blocks.list5.0': Record<string, never>;
+  'help:articles.execution.blocks.list5.1': Record<string, never>;
   'help:articles.execution.blocks.tools': Record<string, never>;
   'help:articles.execution.blocks.list3.0': Record<string, never>;
   'help:articles.execution.blocks.list3.1': Record<string, never>;
@@ -6283,6 +6452,8 @@ export type Messages = {
   'nav:files.close': Record<string, never>;
   'nav:files.openWith': { hint: Value };
   'nav:files.closeWith': { hint: Value };
+  'nav:bg.open': Record<string, never>;
+  'nav:bg.close': Record<string, never>;
   'nav:notice.kind.done': Record<string, never>;
   'nav:notice.kind.failed': Record<string, never>;
   'nav:notice.kind.approval': Record<string, never>;
@@ -6299,6 +6470,9 @@ export type Messages = {
   'nav:notice.terminalWaiting': Record<string, never>;
   'nav:notice.taskFailed': Record<string, never>;
   'nav:notice.mcpFailed': { name: Value };
+  'nav:notice.bgFailed': { name: Value };
+  'nav:notice.bgFailedCode': { code: Value };
+  'nav:notice.bgFailedSession': { title: Value; code: Value };
   'nav:notice.failedBody': { title: Value; error: Value };
   'nav:notice.disconnected': Record<string, never>;
   'nav:notice.scheduleNotSent': Record<string, never>;
@@ -6607,6 +6781,12 @@ export type Messages = {
   'service:plugins.option.choiceOfString': { title: Value };
   'service:plugins.option.min': { title: Value; min: Value };
   'service:plugins.option.max': { title: Value; max: Value };
+  'service:bg.notFound': { name: Value };
+  'service:bg.stillRunning': { name: Value };
+  'service:bg.alreadyRunning': { name: Value };
+  'service:bg.limitReached': Record<string, never>;
+  'service:bg.timeout': Record<string, never>;
+  'service:bg.failed': Record<string, never>;
   'service:certificate.noDomain': Record<string, never>;
   'service:certificate.tooLong': Record<string, never>;
   'service:certificate.chainFormat': Record<string, never>;
@@ -6844,6 +7024,7 @@ export type Messages = {
   'session:composer.tooLong': { limit: Value };
   'session:composer.sync': Record<string, never>;
   'session:composer.syncDetail': Record<string, never>;
+  'session:composer.bgRunning': { count: number };
   'session:picture.title': Record<string, never>;
   'session:picture.enlarge': Record<string, never>;
   'session:picture.note': { type: Value; size: Value };
@@ -7328,6 +7509,8 @@ export type Messages = {
   'settings:window.heading': Record<string, never>;
   'settings:window.background': Record<string, never>;
   'settings:window.backgroundDetail': Record<string, never>;
+  'settings:bg.heading': Record<string, never>;
+  'settings:bg.allow': Record<string, never>;
   'settings:sessions.heading': Record<string, never>;
   'settings:sessions.folder': Record<string, never>;
   'settings:sessions.folderDetail': Record<string, never>;

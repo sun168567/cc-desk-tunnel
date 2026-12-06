@@ -68,6 +68,7 @@ export default function Sidebar({
   notifications,
   select,
   openSettingsSection,
+  openBgService,
   newSession,
   addProject,
   createInProject,
@@ -99,6 +100,7 @@ export default function Sidebar({
   notifications: Notifications;
   select: (sessionId: string) => void;
   openSettingsSection?: (section: 'mcp') => void;
+  openBgService?: (target: { deviceId?: string; name: string }) => void;
   newSession: () => void;
   addProject: () => void;
   createInProject: (path: string) => void;
@@ -344,6 +346,7 @@ export default function Sidebar({
           notifications={notifications}
           open={select}
           openSettings={openSettingsSection}
+          openBgService={openBgService}
         />
         <IconButton
           title={searching ? t('nav:closeSearch') : t('nav:search')}

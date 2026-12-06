@@ -174,7 +174,9 @@ export async function bundleCcdt(root, outDir, { version, desktop = false }) {
     },
   });
   const electron = join(root, 'apps/desktop/electron');
-  for (const file of windows ? ['prepare-ssh.ps1', 'component-host.ps1'] : posixService.files)
+  for (const file of windows
+    ? ['prepare-ssh.ps1', 'component-host.ps1', 'job-object.ps1', 'bg-host.ps1']
+    : posixService.files)
     cpSync(join(electron, file), join(outDir, file));
 }
 

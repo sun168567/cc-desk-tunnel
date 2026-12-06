@@ -31,10 +31,8 @@
   overflow: hidden;
 }
 .shell.files-over .file-column {
-  position: fixed;
-  top: var(--bar);
-  right: 0;
-  bottom: 0;
+  grid-column: 2 / 4;
+  justify-self: end;
   z-index: 11;
   width: min(var(--file-width), calc(100vw - 52px));
   box-shadow: var(--shadow);
@@ -60,12 +58,41 @@
   );
 }
 .titlebar .files-toggle {
+  position: relative;
   -webkit-app-region: no-drag;
   margin-right: 8px;
 }
 .titlebar .files-toggle.active {
   background: var(--selected);
   color: var(--text);
+}
+.panel-count-badge {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3.5px;
+  border-radius: 999px;
+  background: var(--ok);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 14px;
+  text-align: center;
+  pointer-events: none;
+  box-shadow: 0 0 0 1.5px var(--side);
+}
+.titlebar .files-toggle .panel-count-badge {
+  box-shadow: 0 0 0 1.5px var(--chrome);
+}
+.file-panel-head .bg-mode-toggle {
+  position: relative;
+}
+.file-panel-head .bg-mode-toggle.active {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
 }
 
 .file-panel {
@@ -1597,4 +1624,343 @@ button.file-viewer-crumb:hover {
 .file-transfers .icon-button {
   width: 22px;
   height: 22px;
+}
+
+/* Background tasks view inside the side panel (BgTasksPane.tsx) */
+.layout-wide .file-panel-body.bg-panel-body {
+  grid-template-columns: clamp(192px, 30%, 260px) minmax(0, 1fr);
+}
+.layout-page .file-panel-body.bg-panel-body {
+  grid-template-columns: minmax(220px, 276px) minmax(0, 1fr);
+}
+.file-panel-body.bg-panel-body.is-empty {
+  grid-template-columns: minmax(0, 1fr);
+}
+.bg-empty-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.bg-list-pane {
+  overflow-y: auto;
+}
+.bg-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 6px;
+}
+.bg-group {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.bg-group-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 6px;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.bg-group-head svg {
+  width: 13.5px !important;
+  height: 13.5px !important;
+  color: var(--faint);
+}
+.bg-group-head span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.file-row.bg-row {
+  height: 28px;
+  gap: 7px;
+  padding: 0 8px;
+  border-radius: var(--radius-s);
+  cursor: pointer;
+}
+.bg-status-dot.running,
+.bg-status-dot.stopped {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--ok);
+  box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--ok) 22%, transparent);
+}
+.bg-status-dot.stopped {
+  margin: 0 3px;
+  background: var(--faint);
+  box-shadow: none;
+}
+.bg-status-icon {
+  width: 14px !important;
+  height: 14px !important;
+  flex: none;
+}
+.bg-status-icon.ok {
+  color: var(--ok);
+}
+.bg-status-icon.failed {
+  color: var(--danger);
+}
+.bg-row-name {
+  flex: 1;
+  min-width: 0;
+}
+.bg-row-time {
+  flex: none;
+  color: var(--faint);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.file-row.bg-row.selected .bg-row-time {
+  color: var(--muted);
+}
+
+.bg-preview-head {
+  justify-content: space-between;
+}
+.bg-preview-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+.bg-back-btn {
+  width: 26px !important;
+  height: 26px !important;
+  margin-right: -2px;
+  border-radius: var(--radius-s);
+}
+.bg-detail-name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+.bg-detail-duration {
+  flex: none;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.bg-exit-pill {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 18px;
+}
+.bg-exit-pill.ok {
+  background: var(--ok-soft);
+  color: var(--ok-text);
+}
+.bg-exit-pill.failed {
+  background: var(--danger-soft);
+  color: var(--danger-text);
+}
+.bg-exit-pill.stopped {
+  background: var(--surface-2);
+  color: var(--muted);
+}
+
+.bg-command-bar {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: none;
+  min-width: 0;
+  margin: 6px 8px;
+  padding: 3px 4px 3px 8px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-s);
+  background: var(--surface-2);
+}
+.bg-shell-tag {
+  flex: none;
+  padding: 1px 5px;
+  border-radius: var(--radius-xs);
+  background: var(--hover);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 16px;
+}
+.bg-command-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bg-copy-btn {
+  flex: none;
+  width: 24px !important;
+  height: 24px !important;
+  border-radius: calc(var(--radius-s) - 2px);
+}
+.bg-output-body {
+  position: relative;
+  border-top: 1px solid var(--line-soft);
+}
+.bg-new-output {
+  position: absolute;
+  right: 14px;
+  bottom: 12px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 10px 0 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.bg-new-output:hover {
+  color: var(--text);
+  background: var(--surface-2);
+}
+.bg-new-output svg {
+  width: 13px;
+  height: 13px;
+}
+.bg-output-empty {
+  position: absolute;
+  top: 10px;
+  left: 44px;
+  color: var(--faint);
+  font-size: 12px;
+  pointer-events: none;
+}
+
+/* Help schematic for the side panel's Background Tasks view */
+.fig-bg-panel {
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-size: 12.5px;
+}
+.fig-bg-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line-soft);
+  background: var(--side);
+}
+.fig-bg-head svg {
+  width: 15px;
+  height: 15px;
+}
+.fig-bg-entry {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-s);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+.fig-bg-entry .panel-count-badge {
+  font-style: normal;
+}
+.fig-bg-cols {
+  display: grid;
+  grid-template-columns: minmax(150px, 200px) minmax(0, 1fr);
+}
+.fig-bg-list {
+  padding: 6px;
+  border-right: 1px solid var(--line-soft);
+  background: var(--side);
+}
+.fig-bg-detail {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.fig-bg-detail-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--line-soft);
+  color: var(--muted);
+}
+.fig-bg-detail-head strong {
+  color: var(--text);
+  font-size: 12.5px;
+}
+.fig-bg-detail-head .grow {
+  flex: 1;
+}
+.fig-bg-detail-head svg,
+.fig-bg-copy {
+  width: 13.5px;
+  height: 13.5px;
+  color: var(--muted);
+}
+.fig-bg-log {
+  margin: 0;
+  padding: 8px 12px 10px;
+  border-top: 1px solid var(--line-soft);
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.55;
+  overflow-x: auto;
+}
+@media (max-width: 560px) {
+  .fig-bg-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fig-bg-list {
+    border-right: 0;
+    border-bottom: 1px solid var(--line-soft);
+  }
+}
+
+@media (max-width: 700px) {
+  .shell.files-page,
+  .shell.files-page.side-closed {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .shell.files-over .file-column,
+  .shell.files-page .file-column {
+    grid-column: 1;
+    justify-self: stretch;
+    width: 100%;
+    border-left: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .shell.files-over .workspace {
+    display: none;
+  }
+  .file-resizer {
+    display: none;
+  }
 }

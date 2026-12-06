@@ -121,12 +121,20 @@ contextBridge.exposeInMainWorld('desktop', {
       return () => ipcRenderer.removeListener('mcp:failed', listener);
     },
   },
+  bg: {
+    confirmLeave: () => invoke('bg:confirmLeave'),
+    onFailed: (callback) => {
+      const listener = (_event, failureInfo) => callback(failureInfo);
+      ipcRenderer.on('bg:failed', listener);
+      return () => ipcRenderer.removeListener('bg:failed', listener);
+    },
+  },
   windowSettings: () => invoke('window:settings'),
   setWindowSettings: (values) => invoke('window:settings:set', values),
   notify: (notice) => invoke('notify:show', notice),
   onNotifyClicked: (callback) => {
-    const listener = (_event, sessionId, settingsSection) =>
-      callback(sessionId, settingsSection ?? null);
+    const listener = (_event, sessionId, settingsSection, bgService) =>
+      callback(sessionId, settingsSection ?? null, bgService ?? null);
     ipcRenderer.on('notify:clicked', listener);
     return () => ipcRenderer.removeListener('notify:clicked', listener);
   },
