@@ -127,6 +127,11 @@ test('context names the hosts of the device as plain SSH aliases without inventi
     /the project directory is "device:\/\/nas\/share\/x"/,
   );
   assert.match(prompt, /CC_DESK_TUNNEL_SCHEDULES/);
+  // A file elsewhere is named after its host, as scp writes it, for the user's client to open it there.
+  assert.match(
+    prompt,
+    /by its host and a colon before the path, as scp writes it \(device-<name>:<path>, server:<path>\)/,
+  );
   // ccdt's device has no file of scheduled prompts, and the same words hold for it.
   assert.match(
     prompt,

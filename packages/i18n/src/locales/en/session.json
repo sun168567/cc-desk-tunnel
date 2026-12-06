@@ -177,7 +177,9 @@
       "server": "On the server",
       "windows": "Not on the session’s computer",
       "browser": "Can’t open in a browser",
-      "away": "On the session’s computer"
+      "away": "On the session’s computer",
+      "other": "On “{{name}}”",
+      "offline": "{{name}} isn’t online"
     },
     "openFailed": "Couldn’t open this link.",
     "openLink": "Open link",
@@ -465,6 +467,7 @@
   },
   "files": {
     "offline": "The computer this path is on is offline, so the file panel can’t open it.",
+    "foundOn": "This path is on more than one computer",
     "title": "Files",
     "resize": "Resize the file panel"
   },

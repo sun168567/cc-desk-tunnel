@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { filesWhere, linkTarget, localPicture } from '../src/links.ts';
+import { filesWhere, hostTargets, linkTarget, localPicture } from '../src/links.ts';
 import { pictureNote, toolPictures } from '../src/pictures.ts';
 import { t } from '../src/i18n.ts';
 
@@ -131,4 +131,47 @@ test('a path is looked at in the file panel of the computer it is on, its line k
     undefined,
   );
   assert.equal(filesWhere(linkTarget('https://example.com', windows)), undefined);
+});
+
+// A reply writes a path on another computer, or on the service, after its host as scp does; the host names are
+// those the service gives the computers online, and the session's own computer is as if no host were written.
+test('a path after its host is on that computer, the service, or none online', () => {
+  const devices = [
+    { id: 'a1000000-0000-4000-8000-000000000000', name: 'Laptop', platform: 'win32' },
+    { id: 'b2000000-0000-4000-8000-000000000000', name: 'Studio', platform: 'darwin' },
+    { id: 'c3000000-0000-4000-8000-000000000000', name: 'Desk', platform: 'win32' },
+    { id: 'f0000000-0000-4000-8000-000000000000', name: 'Server', platform: 'linux', server: true },
+  ];
+  const [laptop, studio, desk] = devices.map((device) => device.id);
+  // This window is on Desk; the session is on Laptop.
+  const place = {
+    projectPath: 'C:\\Work\\App',
+    here: false,
+    browser: false,
+    host: hostTargets(devices, desk, laptop),
+  };
+  const studioLink = linkTarget('device-studio:/Users/me/notes.md:3', place);
+  assert.deepEqual(studioLink, {
+    kind: 'elsewhere',
+    path: '/Users/me/notes.md',
+    reason: 'other',
+    line: 3,
+    device: { id: studio, name: 'Studio' },
+  });
+  assert.deepEqual(filesWhere(studioLink), { device: studio });
+  // This window's own computer opens it; scp's /D:/ is the drive's, a shell's host name the computer's.
+  assert.deepEqual(linkTarget('device-desk-pwsh:/D:/notes/a.md', place), {
+    kind: 'path',
+    path: 'D:\\notes\\a.md',
+    line: undefined,
+    column: undefined,
+  });
+  // The session's computer, by its name or as `device`, is where a path without a host is.
+  for (const written of ['device-laptop:src/a.ts', 'device:src/a.ts', 'src/a.ts'])
+    assert.equal(linkTarget(written, place).reason, 'away', written);
+  assert.equal(filesWhere(linkTarget('server:/srv/app/log.txt', place)), 'server');
+  const gone = linkTarget('device-nas:/volume1/a.txt', place);
+  assert.equal(gone.reason, 'offline');
+  assert.equal(filesWhere(gone), undefined);
+  assert.equal(linkTarget('device-studio:notes.md', place).reason, 'partial');
 });

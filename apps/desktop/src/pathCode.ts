@@ -1,3 +1,5 @@
+import { hostPath } from '@cc-desk-tunnel/protocol';
+
 // Claude Code refers to a file as its path in inline code, `src/app.ts:42`, as it is told to ("Reference code as
 // `file_path:line_number`"), and Codex is told the same. Such code reads as a link to the file, as a Markdown link
 // to it does (see links.ts, which says where it leads). What only looks like a path is left alone: a web address or
@@ -20,8 +22,10 @@ const EXTENSIONS = new Set(
 const MIME = /^(?:application|audio|font|image|model|multipart|text|video)\/[\w.+-]+$/i;
 
 export function pathLike(code: string) {
-  const text = code.trim();
-  if (text.length < 2 || text.length > 400 || /\s|[`<>|*?"{}$;,]/.test(text)) return false;
+  const written = code.trim();
+  if (written.length < 2 || written.length > 400 || /\s|[`<>|*?"{}$;,]/.test(written)) return false;
+  // A path on another computer, or on the service, comes after its host as scp writes it (device-laptop:/D:/x).
+  const text = hostPath(written)?.path ?? written;
   // A drive letter is one letter; any longer scheme is another kind of address.
   if (/^[a-z][a-z\d+.-]+:/i.test(text)) return false;
   if (/^[@-]/.test(text) || MIME.test(text)) return false;

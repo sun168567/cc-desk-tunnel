@@ -24,11 +24,16 @@ test('inline code that is a path reads as one; what only looks like a path does 
     '.env',
     '.gitignore',
     'src/__tests__/file.ts',
+    'device-laptop:/D:/notes/a.md:12',
+    'device-hfdn-11914:D:\\work\\x.ts',
+    'server:/srv/app/log.txt',
   ])
     assert.equal(pathLike(path), true, path);
   for (const words of [
     'npm run build',
     'https://example.com/a.ts',
+    'device-laptop://x',
+    'devices:/a.ts',
     'file:///C:/a.ts',
     'vscode://file/a.ts',
     '@scope/pkg',
