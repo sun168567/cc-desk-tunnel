@@ -1841,6 +1841,97 @@ button.file-viewer-crumb:hover {
   pointer-events: none;
 }
 
+/* Help schematic for the side panel's Background Tasks view */
+.fig-bg-panel {
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-size: 12.5px;
+}
+.fig-bg-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line-soft);
+  background: var(--side);
+}
+.fig-bg-head svg {
+  width: 15px;
+  height: 15px;
+}
+.fig-bg-entry {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-s);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+.fig-bg-entry .panel-count-badge {
+  font-style: normal;
+}
+.fig-bg-cols {
+  display: grid;
+  grid-template-columns: minmax(150px, 200px) minmax(0, 1fr);
+}
+.fig-bg-list {
+  padding: 6px;
+  border-right: 1px solid var(--line-soft);
+  background: var(--side);
+}
+.fig-bg-detail {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.fig-bg-detail-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--line-soft);
+  color: var(--muted);
+}
+.fig-bg-detail-head strong {
+  color: var(--text);
+  font-size: 12.5px;
+}
+.fig-bg-detail-head .grow {
+  flex: 1;
+}
+.fig-bg-detail-head svg,
+.fig-bg-copy {
+  width: 13.5px;
+  height: 13.5px;
+  color: var(--muted);
+}
+.fig-bg-log {
+  margin: 0;
+  padding: 8px 12px 10px;
+  border-top: 1px solid var(--line-soft);
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.55;
+  overflow-x: auto;
+}
+@media (max-width: 560px) {
+  .fig-bg-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fig-bg-list {
+    border-right: 0;
+    border-bottom: 1px solid var(--line-soft);
+  }
+}
+
 @media (max-width: 700px) {
   .shell.files-page,
   .shell.files-page.side-closed {

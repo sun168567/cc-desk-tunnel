@@ -1730,6 +1730,12 @@ export type Resources = {
               },
             ];
           };
+          panel: '在界面里查看与操作';
+          listPanel: readonly [
+            '**侧边面板“后台任务”页**：点右侧面板工具栏的终端图标（有服务运行时显示数量角标）打开，按电脑分组查看状态、退出码、命令与实时输出；桌面端可停止、重启和移除已结束的记录，浏览器与手机可查看输出和停止。',
+            '**会话里的运行标记**：当前会话启动、仍在运行的服务会显示在输入框上方，点一下直接打开它的输出。',
+          ];
+          actionsPanel: readonly ['打开后台任务'];
           commands: 'Claude 用的命令';
           table1: {
             head: readonly ['命令', '作用'];
@@ -1755,8 +1761,8 @@ export type Resources = {
           control: '生命周期与开关';
           list1: readonly [
             '**随连接结束，不留孤儿进程**：网络闪断、自动重连和服务端升级期间，服务留在电脑上继续跑；你在图形客户端里断开连接或退出程序（托盘退出、关窗退出、升级重启）前，若有服务在跑会先弹窗确认，确认后一并结束；被服务端断开或退出 `ccdt online` 时也会自动结束。',
-            '**意外退出通知**：不是主动停止、且退出码不为 0 时，图形客户端会发出失败通知，点开回到启动它的会话。',
-            '**随时可关掉启动权限**：在[常规](settings:general)里关掉“允许 Claude 启动后台服务”后，这台电脑拒绝新的 `bg run`，已经在跑的不受影响。每台电脑最多同时运行 16 个服务。',
+            '**意外退出通知**：不是主动停止、且退出码不为 0 时，图形客户端会发出失败通知，点开回到启动它的会话并选中该服务的输出。',
+            '**随时可关掉启动权限**：在[常规](settings:general)里关掉“允许 Claude 启动后台服务”后，这台电脑拒绝 Claude 发起的 `bg run` / `bg restart`，已经在跑的和你在界面上手动点重启不受影响。每台电脑最多同时运行 16 个服务。',
           ];
           actions1: readonly ['打开常规设置'];
         };
@@ -5776,6 +5782,10 @@ export type Messages = {
   'help:articles.bg-services.blocks.prompts1.title': Record<string, never>;
   'help:articles.bg-services.blocks.prompts1.items.0.text': Record<string, never>;
   'help:articles.bg-services.blocks.prompts1.items.1.text': Record<string, never>;
+  'help:articles.bg-services.blocks.panel': Record<string, never>;
+  'help:articles.bg-services.blocks.listPanel.0': Record<string, never>;
+  'help:articles.bg-services.blocks.listPanel.1': Record<string, never>;
+  'help:articles.bg-services.blocks.actionsPanel.0': Record<string, never>;
   'help:articles.bg-services.blocks.commands': Record<string, never>;
   'help:articles.bg-services.blocks.table1.head.0': Record<string, never>;
   'help:articles.bg-services.blocks.table1.head.1': Record<string, never>;

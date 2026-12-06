@@ -102,7 +102,8 @@ export type Figure =
   | 'forward'
   | 'forward-request'
   | 'mcp'
-  | 'bg-services';
+  | 'bg-services'
+  | 'bg-panel';
 export type Article = {
   id: string;
   group: GroupId;
@@ -502,6 +503,10 @@ const shapes: ArticleShape[] = [
       { kind: 'p', key: 'p1' },
       { kind: 'figure', name: 'bg-services' },
       { kind: 'prompts', key: 'prompts1' },
+      { kind: 'heading', id: 'panel' },
+      { kind: 'figure', name: 'bg-panel' },
+      { kind: 'list', key: 'listPanel' },
+      { kind: 'actions', key: 'actionsPanel', targets: [{ doing: 'bg' }] },
       { kind: 'heading', id: 'commands' },
       { kind: 'table', key: 'table1' },
       { kind: 'heading', id: 'control' },
