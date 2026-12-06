@@ -1128,6 +1128,9 @@ export const terminalActorSchema = z.object({
 });
 export type TerminalActor = z.infer<typeof terminalActorSchema>;
 
+export const sessionNoticeSchema = z.enum(['done', 'waiting']);
+export type SessionNotice = z.infer<typeof sessionNoticeSchema>;
+
 export const serverMessageSchema = z.discriminatedUnion('type', [
   ...pluginMessageSchemas,
   z.object({
@@ -1199,6 +1202,10 @@ export const serverMessageSchema = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('session.snapshot'), ...historyPageSchema.shape }),
   z.object({ type: z.literal('session.updated'), session: sessionSchema }),
+  // What the service alone sees of a session that the user is to be told of: the Claude of a `ccdt` terminal has said
+  // what it had to (`done`), or the terminal waits for a choice (`waiting`). It is not sent while that terminal is in
+  // front of the user or a window shows the session (`presence`), nor for a muted session.
+  z.object({ type: z.literal('session.notice'), sessionId: id, kind: sessionNoticeSchema }),
   z.object({ type: z.literal('session.deleted'), sessionId: id }),
   // The plan quota as the service now holds it, sent to every connection whenever it changes.
   z.object({ type: z.literal('quota'), ...accountQuotaSchema.shape }),

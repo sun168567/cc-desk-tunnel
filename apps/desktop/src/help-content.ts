@@ -1285,6 +1285,8 @@ const shapes: ArticleShape[] = [
       { kind: 'list', key: 'list2', since: '0.3.23' },
       { kind: 'heading', id: 'quiet-devices', since: '0.3.25', news: true },
       { kind: 'list', key: 'list3', since: '0.3.25' },
+      { kind: 'heading', id: 'terminal', since: '0.3.26', news: true },
+      { kind: 'p', key: 'p2', since: '0.3.26' },
       {
         kind: 'actions',
         key: 'actions1',

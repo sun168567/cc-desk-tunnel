@@ -75,7 +75,7 @@
     "moveRunActive": "End the current run before moving the session to another computer.",
     "compactNoContext": "Start a native session before compacting its context.",
     "updating": "The session is being updated. Try again shortly.",
-    "inCcdt": "This session is open in ccdt. Exit that terminal before working on it here.",
+    "inCcdt": "This session is open in a ccdt terminal: take it over or close that terminal first.",
     "notFound": "The session does not exist.",
     "deleteRunActive": "Stop the run before deleting the session.",
     "modeRunActive": "End the current run before changing the approval mode.",

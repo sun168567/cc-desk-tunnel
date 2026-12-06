@@ -127,6 +127,7 @@
 | `ApprovalRequested` | 等待审批，包括批准计划（`ExitPlanMode`） | `wait_id`、`tool_name` | `tool_name` |
 | `QuestionAsked` | Claude 提问，等待回答 | `wait_id`、`tool_name` | |
 | `TerminalWaiting` | `ccdt` 终端里等待确认 | `wait_id` | |
+| `TerminalTurnEnded` | `ccdt` 终端里 Claude 这一轮说完了；留在后台的命令不算，命令结束后 Claude 接着说完时再发一次 | | |
 | `WaitResolved` | 上面三种等待已解除，`wait_id` 与之相同 | `wait_id`、`waiting`（`approval`、`question`、`terminal`）、`tool_name`、`allowed` | `waiting` |
 | `BackgroundOnly` | 这一轮已回答完，只剩后台任务；任务结束后 Claude 可能自己接着做 | | |
 | `RunError` | 运行出错 | `code`、`message` | `code` |
@@ -136,8 +137,8 @@
 
 - `allowed` 是批准还是拒绝，提问则是回答了还是没有回答；没有人决定时不出现：运行结束了，或等待发生在终端里。
 - 事件不含对话、工具的输入和输出。
-- 用户设了免打扰的会话，以及有窗口在前台正显示着的会话，不发会话的事件：用户在那里看得到，或者不想被打扰。电脑上下线照发。已经发出的等待，解除时照样发 `WaitResolved`。
-- 服务端自己发起的空闲压缩不发事件。`ccdt` 终端只报告等待与解除，不报告一轮结束。服务停止或重启时打断的运行也不发事件。
+- 用户设了免打扰的会话，以及有窗口在前台正显示着的会话（包括显示它的 `ccdt` 终端窗口在前台），不发会话的事件：用户在那里看得到，或者不想被打扰。电脑上下线照发。已经发出的等待，解除时照样发 `WaitResolved`。
+- 服务端自己发起的空闲压缩不发事件。`ccdt` 终端报告等待、解除和 Claude 说完，不报告 `RunEnded`。服务停止或重启时打断的运行也不发事件。
 - 只剩后台任务和一轮结束分成两个事件：只剩后台任务时多半在等构建或测试，等完会接着干，要不要在这时通知由插件决定。
 
 一条事件的例子：
