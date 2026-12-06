@@ -392,6 +392,7 @@
         }
       },
       "news": {
+        "list1": "Click a file path in a reply to open it in the file panel’s tabbed viewer",
         "list2": "Open a server session’s working folder and records in one click"
       }
     },
@@ -547,7 +548,7 @@
         "control": "Lifecycle and switch",
         "list1": [
           "**Ends with the connection, leaving no orphans**: transient network drops, automatic reconnects and server upgrades leave running services untouched; before you sign out or quit the desktop client (from the tray, closing the window, or installing an update), it asks for confirmation if any are running and stops them once confirmed; services also stop automatically when the server ends the connection or `ccdt online` exits.",
-          "**Who holds a service**: the program carrying this computer’s commands starts it, the desktop client before `ccdt online`. With both running, each service is listed and stops only with the program holding it. A session opened in ccdt in a terminal changes nothing: closing that terminal leaves its services running.",
+          "**Who holds a service**: the program carrying this computer’s commands starts it, the desktop client before `ccdt online`. With both running, each service is listed and stops only with the program holding it. A session opened in ccdt in a terminal changes nothing: closing that terminal leaves its services running. With only a ccdt terminal open, no service can be started.",
           "**Unexpected exit alerts**: if a service exits with a non-zero code without being stopped, the desktop client raises a failure notification that opens the session that started it and selects that service’s output.",
           "**Turn starting off any time**: switch off “Allow Claude to start background services” in [General](settings:general) to refuse Claude’s `services run` and `services restart` requests on this computer while leaving running ones and manual restarts from the panel alone. Up to 16 services can run at once per computer."
         ],
