@@ -91,8 +91,11 @@ export default function Composer({
   configure,
   stop,
   syncInstructions,
+  here,
 }: {
   session: Session;
+  // This computer, as the service knows it.
+  here?: { id: string; name: string };
   // Absent for a session that belongs to no project.
   projectName: string | null;
   // Opens the list of projects the session can be moved to; absent while it cannot be moved.
@@ -252,9 +255,13 @@ export default function Composer({
     input.current?.focus();
   }
   // A file reaches Claude as its Windows path in the message, where it was put: Claude reads it through the
-  // execution channel, the same way it reads the project. The box shows it as the file (see MessageInput).
+  // execution channel, the same way it reads the project. The box shows it as the file (see MessageInput). For a
+  // session on another computer, or on the service, the path says which computer it is on: Claude reaches it there
+  // by its name, as it reaches any of the user's computers that is online.
   function attach(paths: string[]) {
-    if (paths.length) input.current?.insert(paths);
+    if (!paths.length) return;
+    const away = here && session.device && session.device.id !== here.id;
+    input.current?.insert(paths, away ? t('session:composer.fileOn', { name: here.name }) : '');
   }
   const shown = useRef(session.id);
   shown.current = session.id;

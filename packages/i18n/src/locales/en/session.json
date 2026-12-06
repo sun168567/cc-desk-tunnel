@@ -273,6 +273,7 @@
     "progress": "Tasks {{done}}/{{count}}"
   },
   "composer": {
+    "fileOn": " (on the computer “{{name}}”)",
     "message": "Message",
     "remove": "Remove",
     "compact": "Compact context",

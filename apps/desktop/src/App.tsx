@@ -2403,6 +2403,11 @@ export function App({
             )}
             {selected && (!away || remote) && (
               <Composer
+                here={
+                  state.devices.find((device) => device.id === state.device?.id) ??
+                  state.device ??
+                  undefined
+                }
                 openAccount={() => open('settings', 'account')}
                 syncInstructions={selectedSync ? () => setSyncing(selectedSync) : undefined}
                 session={selected}

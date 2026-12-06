@@ -262,6 +262,7 @@
     "progress": "任务 {{done}}/{{count}}"
   },
   "composer": {
+    "fileOn": "（在电脑“{{name}}”上）",
     "message": "消息",
     "remove": "移除",
     "compact": "压缩上下文",

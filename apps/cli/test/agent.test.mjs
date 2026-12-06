@@ -82,6 +82,7 @@ async function fixture(t, stepMs = 2) {
       carried: () => true,
       connect,
       keep: async (service) => service,
+      reach: async (service) => service,
       release: (service) => service.close().catch(() => {}),
     };
     return { context, out, err, json: () => JSON.parse(out.at(-1)) };
@@ -402,7 +403,7 @@ test('events that come while the page of history is read are applied after it, i
 });
 
 // An ACP client of ccdt acp over a pair of pipes: what it is sent, and its answers to requests for permission.
-function acpClient(f, choose) {
+function acpClient(f, choose, extra = {}) {
   const input = new PassThrough();
   const output = new PassThrough();
   const { context } = f.run();
@@ -430,7 +431,7 @@ function acpClient(f, choose) {
       waiting.delete(message.id);
     }
   });
-  const served = serveAcp({ ...context, version: '0.0.0-test' }, { input, output });
+  const served = serveAcp({ ...context, ...extra, version: '0.0.0-test' }, { input, output });
   return {
     messages,
     made,
@@ -891,6 +892,55 @@ test('ccdt acp: image prompts are saved locally as quoted paths, expired files a
   client.end();
   loader.end();
   await Promise.all([client.served, loader.served]);
+});
+
+// A picture is a file on the computer ccdt acp runs on. For a session on another computer the message says which
+// computer it is on, and this one is brought online for Claude to reach it there; for one on this computer, nothing.
+test('ccdt acp: for a session on another computer, a picture says which computer it is on, and this one is reached', async (t) => {
+  const f = await fixture(t);
+  const reached = [];
+  const client = acpClient(f, () => ({ outcome: 'cancelled' }), {
+    reach: async (service) => {
+      reached.push(service);
+      return service;
+    },
+  });
+  await client.request('initialize', { protocolVersion: 1, clientCapabilities: {} });
+  const sessionId = (await client.request('session/new', { cwd: here, mcpServers: [] })).result
+    .sessionId;
+  const png =
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  const sent = () =>
+    f.server.store
+      .get(sessionId)
+      .events.filter((event) => event.payload.type === 'message.user')
+      .at(-1).payload.text;
+  // On this computer: the path alone.
+  await client.request('session/prompt', {
+    sessionId,
+    prompt: [{ type: 'image', data: png, mimeType: 'image/png' }],
+  });
+  assert.match(sent(), /^"[^"]+\.png"$/);
+  assert.equal(reached.length, 0);
+  // As the session is on another computer: which computer the file is on, by this one's name.
+  const service = client.made.at(-1);
+  service.sessions.get(sessionId).device = { id: randomUUID(), name: '笔记本' };
+  service.devices = [{ id: service.deviceId, name: '台式机', ready: true }];
+  await client.request('session/prompt', {
+    sessionId,
+    prompt: [
+      { type: 'text', text: '看图' },
+      { type: 'image', data: png, mimeType: 'image/png' },
+    ],
+  });
+  assert.match(sent(), /^看图\n"[^"]+\.png"（在电脑“台式机”上）$/);
+  assert.equal(reached.length, 1);
+  // Words alone need nothing of this computer.
+  await client.request('session/prompt', { sessionId, prompt: [{ type: 'text', text: '好' }] });
+  assert.equal(sent(), '好');
+  assert.equal(reached.length, 1);
+  client.end();
+  await client.served;
 });
 
 test('with -p, -r takes the session it continues, as claude -p’s does; alone it still opens the list', () => {

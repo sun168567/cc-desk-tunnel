@@ -562,6 +562,7 @@ export type Resources = {
       noOption: '没有这个选项：{{id}}';
       noValue: '{{option}}没有这个值：{{value}}';
       noText: '提示里没有内容。';
+      fileOn: '（在电脑“{{name}}”上）';
       badImageType: '不支持的图片格式：{{type}}，只支持 PNG、JPEG、GIF 和 WebP。';
       emptyImage: '图片内容为空。';
       badImage: '图片数据无效。';
@@ -1442,7 +1443,7 @@ export type Resources = {
             '**运行中也能说**：Claude 在做时直接发消息，会加进正在进行的这一轮，用来纠偏或补充。',
             '**停止与继续**：输入框右下角停止这一轮。停止或断线后点“继续”接着做，不用再写一句话。',
             '**命令菜单**：输入 `/` 或 `\\`：压缩上下文，以及 Claude Code 的命令和 skills。',
-            '**给它文件和截图**：点 +，或拖入、粘贴。消息里放的是文件在你电脑上的路径，Claude 去那里读，不上传。',
+            '**给它文件和截图**：点 +，或拖入、粘贴。消息里放的是文件在你电脑上的路径，Claude 去那里读，不上传。会话在另一台电脑上时，路径后面会注明在哪台电脑上，这台在线 Claude 就能读到。',
             '**大改动先出计划**：切到[计划模式](#approval)，它写出计划，你改好、批准后再动手。',
             '**模型与推理强度**：在输入框下方切换，只影响这个会话。',
           ];
@@ -1929,7 +1930,7 @@ export type Resources = {
             '会话建在编辑器打开的文件夹对应的项目里，这里同样看得到。',
             '审批变成编辑器里的权限请求；模型、推理强度和审批模式在编辑器里直接选。',
             'Claude 的任务清单作为 ACP 的计划（plan）交给编辑器，编辑器支持就会显示。',
-            '编辑器里发的图片保存在这台电脑上，由 Claude 经执行通道读取，与图形客户端粘贴截图相同；工具返回的图片也会交给编辑器。',
+            '编辑器里发的图片保存在这台电脑上，由 Claude 经执行通道读取，与图形客户端粘贴截图相同，载入的会话在别的电脑上也能读到；工具返回的图片也会交给编辑器。',
             'ACP 没有“提问”：Claude 的问题作为回复显示，下一条消息就是回答。',
             '不能往进行中的一轮追加内容，要纠偏就取消后重发。',
           ];
@@ -3359,6 +3360,7 @@ export type Resources = {
       progress: '任务 {{done}}/{{count}}';
     };
     composer: {
+      fileOn: '（在电脑“{{name}}”上）';
       message: '消息';
       remove: '移除';
       compact: '压缩上下文';
@@ -4791,6 +4793,7 @@ export type Messages = {
   'cli:acp.noOption': { id: Value };
   'cli:acp.noValue': { option: Value; value: Value };
   'cli:acp.noText': Record<string, never>;
+  'cli:acp.fileOn': { name: Value };
   'cli:acp.badImageType': { type: Value };
   'cli:acp.emptyImage': Record<string, never>;
   'cli:acp.badImage': Record<string, never>;
@@ -6676,6 +6679,7 @@ export type Messages = {
   'session:textMenu': Record<string, never>;
   'session:tasks.label': Record<string, never>;
   'session:tasks.progress': { done: Value; count: Value };
+  'session:composer.fileOn': { name: Value };
   'session:composer.message': Record<string, never>;
   'session:composer.remove': Record<string, never>;
   'session:composer.compact': Record<string, never>;

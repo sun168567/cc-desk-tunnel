@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { hostname } from 'node:os';
 import { lstatSync, mkdirSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -231,10 +232,22 @@ function toolResultContent(output) {
   ];
 }
 
+// Whether a prompt holds a picture, which becomes a file on this computer.
+const pictured = (blocks) =>
+  Array.isArray(blocks) &&
+  blocks.some(
+    (block) =>
+      block?.type === 'image' ||
+      (block?.type === 'resource' &&
+        typeof block.resource?.blob === 'string' &&
+        mimeOf(block.resource.mimeType).startsWith('image/')),
+  );
+
 // What a prompt's content blocks say, as one message: text as it is, a file referred to by its address, an embedded
-// one with its text, and a picture as its quoted path on this computer (written when given as base64 data). Every
-// image block is validated before any file is written so a rejected prompt leaves nothing on disk.
-export function promptText(blocks = [], { saveImage } = {}) {
+// one with its text, and a picture as its quoted path on this computer (written when given as base64 data), with
+// `where` after it: on which computer, for a session on another. Every image block is validated before any file is
+// written so a rejected prompt leaves nothing on disk.
+export function promptText(blocks = [], { saveImage, where = '' } = {}) {
   const list = Array.isArray(blocks) ? blocks : [];
   const parts = [];
   for (const block of list) {
@@ -255,7 +268,7 @@ export function promptText(blocks = [], { saveImage } = {}) {
         parts.push({ kind: 'image', ...decodeImage(block.data, block.mimeType) });
       else {
         const local = localImageUri(block.uri);
-        if (local) parts.push({ kind: 'text', value: `"${local}"` });
+        if (local) parts.push({ kind: 'text', value: `"${local}"${where}` });
         else decodeImage(block.data, block.mimeType);
       }
     } else if (
@@ -267,7 +280,7 @@ export function promptText(blocks = [], { saveImage } = {}) {
         parts.push({ kind: 'image', ...decodeImage(block.resource.blob, block.resource.mimeType) });
       else {
         const local = localImageUri(block.resource.uri);
-        if (local) parts.push({ kind: 'text', value: `"${local}"` });
+        if (local) parts.push({ kind: 'text', value: `"${local}"${where}` });
         else decodeImage(block.resource.blob, block.resource.mimeType);
       }
     }
@@ -277,7 +290,7 @@ export function promptText(blocks = [], { saveImage } = {}) {
       if (part.kind === 'text') return part.value;
       if (typeof saveImage !== 'function')
         throw Object.assign(new Error(t('cli:acp.badImage')), { code: -32603 });
-      return `"${saveImage(part.bytes, part.extension)}"`;
+      return `"${saveImage(part.bytes, part.extension)}"${where}`;
     })
     .filter(Boolean)
     .join('\n')
@@ -323,7 +336,13 @@ export async function serveAcp(context, { input = process.stdin, output = proces
     return session ? await kept(made, session) : made;
   }
   async function kept(made, session) {
-    const after = await context.keep(made, session);
+    return adopted(made, await context.keep(made, session));
+  }
+  // This computer's execution channel open, for Claude to reach it from a session on another computer.
+  async function reached(made) {
+    return adopted(made, await context.reach(made));
+  }
+  function adopted(made, after) {
     if (after !== made) {
       after.on('message', route);
       service = after;
@@ -664,10 +683,22 @@ export async function serveAcp(context, { input = process.stdin, output = proces
     },
     async 'session/prompt'({ sessionId, prompt }) {
       const entry = served(sessionId);
+      let made = await connected();
+      made = await kept(made, made.sessions.get(sessionId) ?? { id: sessionId });
+      // Its pictures are files on this computer. A session on another one says which computer they are on, and
+      // Claude reaches this one by its name, as any of the user's computers that is online.
+      const device = made.sessions.get(sessionId)?.device;
+      let where = '';
+      if (device && device.id !== made.deviceId && pictured(prompt)) {
+        made = await reached(made);
+        const name = made.devices.find((item) => item.id === made.deviceId)?.name ?? hostname();
+        where = t('cli:acp.fileOn', { name });
+      }
       const written = [];
       let words;
       try {
         words = promptText(prompt, {
+          where,
           saveImage: (bytes, extension) => {
             if (!cleanedPasted) {
               cleanedPasted = true;
@@ -686,8 +717,6 @@ export async function serveAcp(context, { input = process.stdin, output = proces
         throw error;
       }
       if (!words) throw Object.assign(new Error(t('cli:acp.noText')), { code: -32602 });
-      let made = await connected();
-      made = await kept(made, made.sessions.get(sessionId) ?? { id: sessionId });
       entry.question = false;
       // The message's events may come before the answer to it: what is followed begins at it from the start. What was
       // learnt of the session's tools and approvals stays.
