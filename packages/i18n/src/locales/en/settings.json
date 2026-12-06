@@ -497,8 +497,7 @@
   },
   "bg": {
     "heading": "Background services",
-    "allow": "Allow Claude to start background services",
-    "allowDetail": "When off, new background services are refused; running ones keep going"
+    "allow": "Allow Claude to start background services"
   },
   "sessions": {
     "heading": "Sessions",

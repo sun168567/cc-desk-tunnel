@@ -493,8 +493,7 @@
   },
   "bg": {
     "heading": "后台服务",
-    "allow": "允许 Claude 启动后台服务",
-    "allowDetail": "关闭后拒绝新的后台服务；已在运行的不受影响"
+    "allow": "允许 Claude 启动后台服务"
   },
   "sessions": {
     "heading": "会话",

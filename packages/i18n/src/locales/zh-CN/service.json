@@ -219,8 +219,8 @@
   "bg": {
     "notFound": "没有名为“{{name}}”的后台服务。",
     "stillRunning": "后台服务“{{name}}”仍在运行，请先停止。",
-    "timeout": "等待那台电脑应答超时。",
-    "failed": "后台服务操作失败。"
+    "timeout": "那台电脑没有及时应答。",
+    "failed": "操作失败。"
   },
   "certificate": {
     "noDomain": "请先填写访问域名。",

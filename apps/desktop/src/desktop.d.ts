@@ -183,6 +183,7 @@ declare global {
         onFailed?: (callback: (failure: { name: string; error?: string }) => void) => () => void;
       };
       bg?: {
+        confirmLeave?: () => Promise<boolean>;
         onFailed?: (
           callback: (failure: {
             name: string;

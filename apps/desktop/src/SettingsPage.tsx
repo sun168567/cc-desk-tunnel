@@ -591,11 +591,7 @@ function General({
           </div>
           <h2 className="page-heading">{t('settings:bg.heading')}</h2>
           <div className="card">
-            <Row
-              title={t('settings:bg.allow')}
-              detail={t('settings:bg.allowDetail')}
-              help="bg-services#control"
-            >
+            <Row title={t('settings:bg.allow')} help="bg-services#control">
               <Switch
                 label={t('settings:bg.allow')}
                 checked={allowBg ?? true}

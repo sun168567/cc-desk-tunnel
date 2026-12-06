@@ -86,7 +86,7 @@ if (!helper)
 // What the process was started for (see `startProcess`): a sign-in to make at once, or the one to come back to with
 // what ended it; and where the sign-in window was. The token typed there comes this way, and no process started
 // from here inherits it.
-let asked = (() => {
+const asked = (() => {
   try {
     const value = JSON.parse(process.env.CC_DESK_TUNNEL_START ?? 'null');
     return value && typeof value === 'object' ? value : null;
@@ -735,7 +735,7 @@ handle('proxy:connect', async (event, config) => {
           return mcpLease.hub;
         },
       },
-      // Background services owned by this desktop process across network drops, disconnects, and server restarts.
+      // Background services owned by this desktop process across transient network drops and server restarts.
       bg: { getManager: ensureBgManager },
       // This window asks the user about the forwards Claude requests.
       forwardConsent: true,
@@ -946,8 +946,7 @@ handle('launcher:start', async (event, form) => {
       signIn: true,
       bounds: launcherWindow.getBounds(),
     });
-    // Switching to another server must not terminate background services still running here for `tried`.
-    if ((bgManager?.runningCount() ?? 0) === 0) app.quit();
+    app.quit();
     return {};
   }
   const token = String(form?.token ?? '').trim() || (found ? await savedToken(found.id) : '');
@@ -1030,21 +1029,23 @@ handle('signin:report', (event, report) => {
   else launcherWindow?.webContents.send('signin:report', clean);
 });
 // The connection ended for good, by the user or the service: a new process comes back to its sign-in, with why.
-// While background services are running, stay in this process and reopen the sign-in window so those processes
-// remain alive and re-announce on reconnect.
+// User-initiated leave already confirmed via `bg:confirmLeave`; service-ended connections leave without prompting
+// and stop any running background services with this process.
 handle('login:leave', (event, error) => {
   if (event.sender !== mainWindow?.webContents || quitting || closing) return;
-  const startInfo = {
+  quitConfirmed = true;
+  startProcess([], {
     id: connectionId,
     ...(typeof error === 'string' && error ? { error: error.slice(0, 4000) } : {}),
-  };
-  if ((bgManager?.runningCount() ?? 0) > 0) {
-    returnToLauncher(startInfo);
-    return;
-  }
-  startProcess([], startInfo);
+  });
   app.quit();
 });
+handle('bg:confirmLeave', (event) =>
+  allowQuitWithBackgroundServices(
+    BrowserWindow.fromWebContents(event.sender),
+    t('desktop:bg.leaveConfirm'),
+  ),
+);
 // Replaces a file whole through a flushed temporary file, so a crash or power loss in the middle of a write
 // leaves the previous content in place.
 function replaceFile(target, text) {
@@ -1535,24 +1536,6 @@ function enter() {
   launcherWindow?.close();
   attend(window);
 }
-function returnToLauncher(startInfo) {
-  const prevWindow = mainWindow;
-  mainWindow = null;
-  handed = null;
-  entered = false;
-  asked = startInfo;
-  controlServer?.close();
-  controlServer = null;
-  activeTray?.destroy();
-  activeTray = null;
-  refreshTray = () => {};
-  renamed = () => {};
-  if (connectionId) connections.mark(base, connectionId, false);
-  connectionId = null;
-  void closeBridge();
-  openLauncherWindow();
-  if (prevWindow && !prevWindow.isDestroyed()) prevWindow.destroy();
-}
 function attend(window) {
   // Long tasks keep running with the window closed: closing hides it, and the tray icon brings it back or quits.
   const closeToTray = () => readComputer().closeToTray !== false;
@@ -1621,12 +1604,6 @@ function openLauncherWindow(bounds = undefined) {
   launcherWindow = window;
   if (bounds && ['x', 'y', 'width', 'height'].every((key) => Number.isInteger(bounds[key])))
     window.setBounds(bounds);
-  window.on('close', (event) => {
-    if (!entered && !quitConfirmed && (bgManager?.runningCount() ?? 0) > 0) {
-      event.preventDefault();
-      void confirmAndQuit(window);
-    }
-  });
   // Closed before its connection's window was shown, the sign-in window takes the process with it.
   window.on('closed', () => {
     if (launcherWindow === window) launcherWindow = null;
@@ -1682,25 +1659,22 @@ let quitConfirmed = false;
 let confirmingQuit = null;
 // The connection's window is closing: its page, which goes with it, has not signed out.
 let closing = false;
-async function allowQuitWithBackgroundServices(parentWindow = shownWindow()) {
-  if (quitConfirmed || (bgManager?.runningCount() ?? 0) === 0) {
-    quitConfirmed = true;
-    return true;
-  }
+async function allowQuitWithBackgroundServices(
+  parentWindow = shownWindow(),
+  confirmLabel = t('desktop:bg.quitConfirm'),
+) {
+  if (quitConfirmed || (bgManager?.runningCount() ?? 0) === 0) return true;
   if (confirmingQuit) return confirmingQuit;
   confirmingQuit = (async () => {
     const count = bgManager?.runningCount() ?? 0;
-    if (count === 0) {
-      quitConfirmed = true;
-      return true;
-    }
+    if (count === 0) return true;
     const targetWindow =
       parentWindow && !parentWindow.isDestroyed() && parentWindow.isVisible()
         ? parentWindow
         : undefined;
     const options = {
       type: 'warning',
-      buttons: [t('desktop:bg.quitConfirm'), t('common:cancel')],
+      buttons: [confirmLabel, t('common:cancel')],
       defaultId: 0,
       cancelId: 1,
       noLink: true,
@@ -1733,6 +1707,9 @@ app.on('before-quit', (event) => {
     return;
   }
   quitting = true;
+  controlServer?.close();
+  controlServer = null;
+  if (connectionId) connections.mark(base, connectionId, false);
   mcpIpcController?.dispose();
   if (exiting || (!bridge && !mcpLease && !bgManager)) return;
   event.preventDefault();

@@ -185,9 +185,9 @@
     },
     "bg": {
       "server": "Server",
-      "session": "Doesn’t hold the turn; survives disconnects and upgrades",
+      "session": "Doesn’t hold the turn; survives reconnects and upgrades",
       "channel": "Encrypted channel",
-      "held": "Held by the client; ends cleanly when the client quits"
+      "held": "Held by the client; ends when leaving or quitting"
     }
   },
   "articles": {
@@ -495,13 +495,13 @@
           "There it does only what you asked, and asks you before changing anything.",
           "That computer must be online: the desktop client open (in the tray counts), or `ccdt online` running.",
           "Part of the name that tells it apart will do. When unsure, ask it “which computers are online now”.",
-          "To leave a dev server, watcher or long task running on that computer, ask Claude to run it in the background: that computer’s [background services](#bg-services) hold it across disconnects and sessions."
+          "To leave a dev server, watcher or long task running on that computer, ask Claude to run it in the background: that computer’s [background services](#bg-services) hold it across reconnects and sessions."
         ]
       }
     },
     "bg-services": {
       "title": "Background services",
-      "lead": "Dev servers, watchers and other agents that run for hours are held directly by the client on that computer, unaffected by ssh commands ending, dropped connections or server upgrades.",
+      "lead": "Dev servers, watchers and other agents that run for hours are held directly by the client on that computer, unaffected by ssh commands ending, reconnects or server upgrades.",
       "words": "background service bg dev server watch watcher long-lived process log exit notification ccdt online",
       "blocks": {
         "p1": "When a single `ssh` command ends or the network blips, the execution channel cleans up the child processes it started. For processes that need to stay running on a computer, Claude uses `bg` to hand them to that computer’s desktop client or [ccdt online](#always-online): they keep running past the turn, reconnects and server restarts.",
@@ -530,7 +530,7 @@
             ],
             [
               "`bg wait <name>`",
-              "Waits until the service finishes and prints its exit code; run as a background task to wake the next turn on completion"
+              "Waits until the service finishes and exits with its exit code; run as a background task to wake the next turn on completion"
             ],
             [
               "`bg stop` · `bg restart` · `bg rm`",
@@ -540,7 +540,7 @@
         },
         "control": "Lifecycle and switch",
         "list1": [
-          "**No orphan processes when quitting**: disconnecting or switching servers leaves running services untouched on the computer; before quitting the desktop client for good (from the tray, closing the window, or installing an update), it asks for confirmation if any are still running, and `ccdt online` stops its services with a notice on exit.",
+          "**Ends with the connection, leaving no orphans**: transient network drops, automatic reconnects and server upgrades leave running services untouched; before you sign out or quit the desktop client (from the tray, closing the window, or installing an update), it asks for confirmation if any are running and stops them once confirmed; services also stop automatically when the server ends the connection or `ccdt online` exits.",
           "**Unexpected exit alerts**: if a service exits with a non-zero code without being stopped, the desktop client raises a failure notification that opens the session that started it.",
           "**Turn starting off any time**: switch off “Allow Claude to start background services” in [General](settings:general) to refuse new `bg run` requests on this computer while leaving running ones alone. Up to 16 services can run at once per computer."
         ],
@@ -1230,7 +1230,7 @@
         "long-lived": "Processes that stay running",
         "list5": [
           "When a single `ssh` command finishes or the network blips, the execution channel cleans up the child processes it started rather than leaving them behind.",
-          "For dev servers, watchers or other agents that run for a long time, have Claude start them as [background services](#bg-services): held by the client on this computer, they keep running across turns, reconnects and server upgrades, and end cleanly when the client quits."
+          "For dev servers, watchers or other agents that run for a long time, have Claude start them as [background services](#bg-services): held by the client on this computer, they keep running across turns, reconnects and server upgrades, and end cleanly when you sign out or quit the client."
         ],
         "tools": "Tool search and Artifacts",
         "list3": [

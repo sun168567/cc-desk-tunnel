@@ -132,8 +132,15 @@ test('background services UI: settings toggle, help article, client list/log/sto
         }) => void
       >();
       const savedSettings: Record<string, unknown>[] = [];
+      let allowLeave = false;
+      let confirmLeaveCalls = 0;
+      let signOutCalls = 0;
       Object.assign(window, {
         __bgSavedSettings: savedSettings,
+        __setAllowLeave: (value: boolean) => {
+          allowLeave = value;
+        },
+        __bgLeaveStats: () => ({ confirmLeaveCalls, signOutCalls }),
         __emitBgFailed: (info: {
           name: string;
           exitCode: number | null;
@@ -158,7 +165,9 @@ test('background services UI: settings toggle, help article, client list/log/sto
           }),
           saveLogin: async () => {},
           reportSignIn: () => {},
-          signOut: () => {},
+          signOut: () => {
+            signOutCalls++;
+          },
           disconnectProxy: async () => {},
           legacyProjects: async () => null,
           legacyProjectsMoved: async () => {},
@@ -194,6 +203,10 @@ test('background services UI: settings toggle, help article, client list/log/sto
           notify: async () => {},
           onNotifyClicked: () => () => {},
           bg: {
+            confirmLeave: async () => {
+              confirmLeaveCalls++;
+              return allowLeave;
+            },
             onFailed: (
               callback: (info: {
                 name: string;
@@ -229,6 +242,7 @@ test('background services UI: settings toggle, help article, client list/log/sto
 
   const toggle = page.getByRole('switch', { name: '允许 Claude 启动后台服务', exact: true });
   await expect(toggle).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByText('关闭后拒绝新的后台服务')).toHaveCount(0);
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-checked', 'false');
   await toggle.click();
@@ -281,6 +295,39 @@ test('background services UI: settings toggle, help article, client list/log/sto
   await expect(item).toContainText('前端开发会话 · 退出码 1');
   await item.click();
   await expect(page.locator('.titlebar h1')).toHaveText('前端开发会话');
+
+  // User-initiated disconnect checks `bg.confirmLeave()` BEFORE disconnecting: Cancel does nothing, Confirm leaves.
+  await page.getByRole('button', { name: '设置与账号', exact: true }).click();
+  await page.getByRole('menuitem', { name: '断开连接', exact: true }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        (
+          window as unknown as {
+            __bgLeaveStats: () => { confirmLeaveCalls: number; signOutCalls: number };
+          }
+        ).__bgLeaveStats(),
+      ),
+    )
+    .toEqual({ confirmLeaveCalls: 1, signOutCalls: 0 });
+  await expect(page.locator('.connection-status')).toContainText('已连接');
+
+  await page.evaluate(() => {
+    (window as unknown as { __setAllowLeave: (value: boolean) => void }).__setAllowLeave(true);
+  });
+  await page.getByRole('button', { name: '设置与账号', exact: true }).click();
+  await page.getByRole('menuitem', { name: '断开连接', exact: true }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        (
+          window as unknown as {
+            __bgLeaveStats: () => { confirmLeaveCalls: number; signOutCalls: number };
+          }
+        ).__bgLeaveStats(),
+      ),
+    )
+    .toEqual({ confirmLeaveCalls: 2, signOutCalls: 1 });
 });
 
 test('Electron: real background service toggle, unexpected exit IPC, and quit confirmation stopping the service', async () => {
@@ -537,7 +584,29 @@ test('Electron: real background service toggle, unexpected exit IPC, and quit co
       }) as typeof dialog.showMessageBox;
     });
 
-    // 1. User chooses "取消" (response = 1): app stays open and service keeps running.
+    // 1. User clicks "断开连接" and chooses "取消" (response = 1): `bg:confirmLeave` runs BEFORE `client.disconnect()`,
+    // keeping the WebSocket connection, the window, and the background service untouched.
+    await page.getByRole('button', { name: '设置与账号', exact: true }).click();
+    await page.getByRole('menuitem', { name: '断开连接', exact: true }).click();
+    await expect
+      .poll(() =>
+        application.evaluate(
+          () =>
+            (globalThis as unknown as { __bgQuitCalls: { message?: string; buttons?: string[] }[] })
+              .__bgQuitCalls,
+        ),
+      )
+      .toEqual([
+        {
+          message: '有 1 个后台服务在运行，退出会结束它们。',
+          buttons: ['结束并退出登录', '取消'],
+        },
+      ]);
+    await expect(page.locator('.connection-status')).toContainText('已连接');
+    expect(application.process().exitCode).toBeNull();
+    expect(isPidAlive(runningPid)).toBe(true);
+
+    // 2. User chooses "取消" on app quit (response = 1): app stays open and service keeps running.
     await page.evaluate(() => window.desktop!.quit());
     await expect
       .poll(() =>
@@ -550,24 +619,30 @@ test('Electron: real background service toggle, unexpected exit IPC, and quit co
       .toEqual([
         {
           message: '有 1 个后台服务在运行，退出会结束它们。',
+          buttons: ['结束并退出登录', '取消'],
+        },
+        {
+          message: '有 1 个后台服务在运行，退出会结束它们。',
           buttons: ['退出并结束', '取消'],
         },
       ]);
     expect(application.process().exitCode).toBeNull();
     expect(isPidAlive(runningPid)).toBe(true);
 
-    // 2. User chooses "退出并结束" (response = 0): app stops the running service and exits.
-    await application.evaluate(() => {
-      (
-        globalThis as unknown as { __setBgQuitResponse: (value: number) => void }
-      ).__setBgQuitResponse(0);
-    });
+    // 3. Server-ended connection (`connection.error` + close): leaves WITHOUT prompting and stops the running service with the old process.
     const exited = new Promise<void>((done) => {
       const child = application.process();
       if (child.exitCode !== null) done();
       else child.once('exit', () => done());
     });
-    await page.evaluate(() => window.desktop!.quit());
+    clientSocket!.send(
+      JSON.stringify({
+        type: 'connection.error',
+        code: 'unauthorized',
+        message: 'Token revoked',
+      }),
+    );
+    clientSocket!.close();
     await exited;
     await expect.poll(() => isPidAlive(runningPid), { timeout: 10_000 }).toBe(false);
   } finally {

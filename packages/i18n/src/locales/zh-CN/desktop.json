@@ -89,7 +89,8 @@
   },
   "bg": {
     "quitQuestion_other": "有 {{count}} 个后台服务在运行，退出会结束它们。",
-    "quitConfirm": "退出并结束"
+    "quitConfirm": "退出并结束",
+    "leaveConfirm": "结束并退出登录"
   },
   "mcp": {
     "invalidName": "名称仅限字母、数字、_ 或 -，以字母或数字开头，不含 __，最多 {{max}} 字符。",

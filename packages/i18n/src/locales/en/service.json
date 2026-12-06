@@ -228,8 +228,8 @@
   "bg": {
     "notFound": "No background service named “{{name}}”.",
     "stillRunning": "Background service “{{name}}” is still running; stop it first.",
-    "timeout": "Timed out waiting for that computer to answer.",
-    "failed": "Background service operation failed."
+    "timeout": "That computer didn’t answer in time.",
+    "failed": "Operation failed."
   },
   "certificate": {
     "noDomain": "Enter the access domain first.",

@@ -122,6 +122,7 @@ contextBridge.exposeInMainWorld('desktop', {
     },
   },
   bg: {
+    confirmLeave: () => invoke('bg:confirmLeave'),
     onFailed: (callback) => {
       const listener = (_event, failureInfo) => callback(failureInfo);
       ipcRenderer.on('bg:failed', listener);

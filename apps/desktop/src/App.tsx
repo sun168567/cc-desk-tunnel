@@ -1006,10 +1006,13 @@ export function App({
       void act(browser.logout);
       return;
     }
-    signedIn.current = false;
-    client.disconnect();
-    void window.desktop?.disconnectProxy();
-    signOut(null);
+    void (async () => {
+      if ((await window.desktop?.bg?.confirmLeave?.()) === false) return;
+      signedIn.current = false;
+      client.disconnect();
+      void window.desktop?.disconnectProxy();
+      signOut(null);
+    })();
   }
   // Moves the window to a place and remembers it; going back or forward revisits without adding to the trail.
   function visit(next: Place, record = true) {

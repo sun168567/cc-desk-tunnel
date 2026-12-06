@@ -883,6 +883,7 @@ export type Resources = {
     bg: {
       quitQuestion_other: '有 {{count}} 个后台服务在运行，退出会结束它们。';
       quitConfirm: '退出并结束';
+      leaveConfirm: '结束并退出登录';
     };
     mcp: {
       invalidName: '名称仅限字母、数字、_ 或 -，以字母或数字开头，不含 __，最多 {{max}} 字符。';
@@ -1379,9 +1380,9 @@ export type Resources = {
       };
       bg: {
         server: '服务器';
-        session: '不占住这一轮；断线、升级都不影响';
+        session: '不占住这一轮；重连、升级都不影响';
         channel: '加密通道';
-        held: '客户端直接持有，退出客户端时一并结束';
+        held: '客户端直接持有，退出时一并结束';
       };
     };
     articles: {
@@ -1689,16 +1690,16 @@ export type Resources = {
             '在那边只做你要求的事，改动前先问你。',
             '那台电脑要在线：图形客户端开着（收在托盘也算），或运行着 `ccdt online`。',
             '名字写出能区分的一段就行。不确定时问它“现在哪些电脑在线”。',
-            '要在那台电脑上留着开发服务、`watch` 或长任务跑，让它在后台跑即可：Claude 会交给那台电脑的[后台服务](#bg-services)持有，断线或换个会话都不影响。',
+            '要在那台电脑上留着开发服务、`watch` 或长任务跑，让它在后台跑即可：Claude 会交给那台电脑的[后台服务](#bg-services)持有，网络闪断或换个会话都不影响。',
           ];
         };
       };
       'bg-services': {
         title: '后台服务';
-        lead: '开发服务器、watch、要跑几个小时的其他 agent，由电脑上的客户端直接持有，不随 ssh 命令、断线或服务端升级而中断。';
+        lead: '开发服务器、watch、要跑几个小时的其他 agent，由电脑上的客户端直接持有，不随 ssh 命令、断线重连或服务端升级而中断。';
         words: '后台服务 bg 开发服务器 dev server watch 长驻 进程 日志 退出 通知 ccdt online';
         blocks: {
-          p1: '单条 `ssh` 命令结束或网络闪断时，它启动的子进程会被执行通道一并回收。需要一直跑在电脑上的进程，Claude 会改用 `bg` 交给那台电脑的桌面客户端或 [ccdt online](#always-online) 持有：这一轮回答完它继续跑，断线重连和服务端重启都不影响。';
+          p1: '单条 `ssh` 命令结束或网络闪断时，它启动的子进程会被执行通道一并回收。需要一直跑在电脑上的进程，Claude 会改用 `bg` 交给那台电脑的图形客户端或 [ccdt online](#always-online) 持有：这一轮回答完它继续跑，断线重连和服务端重启都不影响。';
           prompts1: {
             title: '试试这样说';
             items: readonly [
@@ -1724,7 +1725,7 @@ export type Resources = {
               ],
               readonly [
                 '`bg wait <名称>`',
-                '等到服务结束并打印退出码；作为后台任务运行即可在结束时自动叫醒下一轮',
+                '等到服务结束并以它的退出码返回；作为后台任务运行即可在结束时自动叫醒下一轮',
               ],
               readonly [
                 '`bg stop` · `bg restart` · `bg rm`',
@@ -1734,8 +1735,8 @@ export type Resources = {
           };
           control: '生命周期与开关';
           list1: readonly [
-            '**退出客户端不留孤儿进程**：只是断开连接或切换服务端时，服务留在电脑上继续跑；真正退出图形客户端（托盘退出、关窗退出、升级重启）前，还有服务在跑会先弹窗确认，`ccdt online` 退出时也会一并结束并提示。',
-            '**意外退出通知**：不是主动停止、且退出码不为 0 时，桌面客户端会发出失败通知，点开回到启动它的会话。',
+            '**随连接结束，不留孤儿进程**：网络闪断、自动重连和服务端升级期间，服务留在电脑上继续跑；你在图形客户端里断开连接或退出程序（托盘退出、关窗退出、升级重启）前，若有服务在跑会先弹窗确认，确认后一并结束；被服务端断开或退出 `ccdt online` 时也会自动结束。',
+            '**意外退出通知**：不是主动停止、且退出码不为 0 时，图形客户端会发出失败通知，点开回到启动它的会话。',
             '**随时可关掉启动权限**：在[常规](settings:general)里关掉“允许 Claude 启动后台服务”后，这台电脑拒绝新的 `bg run`，已经在跑的不受影响。每台电脑最多同时运行 16 个服务。',
           ];
           actions1: readonly ['打开常规设置'];
@@ -2400,7 +2401,7 @@ export type Resources = {
           'long-lived': '需要一直跑着的进程';
           list5: readonly [
             '单条 `ssh` 命令结束或网络闪断时，它启动的子进程会被执行通道一并回收，不会留在后台。',
-            '开发服务器、`watch`、要跑很久的其他 agent，让 Claude 用[后台服务](#bg-services)启动：由这台电脑上的客户端持有，跨轮次、断线重连和服务端升级都继续跑，退出客户端时才一并结束。',
+            '开发服务器、`watch`、要跑很久的其他 agent，让 Claude 用[后台服务](#bg-services)启动：由这台电脑上的客户端持有，跨轮次、断线重连和服务端升级都继续跑，断开连接或退出客户端时一并结束。',
           ];
           tools: '工具搜索与 Artifact';
           list3: readonly [
@@ -3226,8 +3227,8 @@ export type Resources = {
     bg: {
       notFound: '没有名为“{{name}}”的后台服务。';
       stillRunning: '后台服务“{{name}}”仍在运行，请先停止。';
-      timeout: '等待那台电脑应答超时。';
-      failed: '后台服务操作失败。';
+      timeout: '那台电脑没有及时应答。';
+      failed: '操作失败。';
     };
     certificate: {
       noDomain: '请先填写访问域名。';
@@ -4253,7 +4254,6 @@ export type Resources = {
     bg: {
       heading: '后台服务';
       allow: '允许 Claude 启动后台服务';
-      allowDetail: '关闭后拒绝新的后台服务；已在运行的不受影响';
     };
     sessions: {
       heading: '会话';
@@ -5211,6 +5211,7 @@ export type Messages = {
   'desktop:forward.tooMany': { count: Value };
   'desktop:bg.quitQuestion': { count: number };
   'desktop:bg.quitConfirm': Record<string, never>;
+  'desktop:bg.leaveConfirm': Record<string, never>;
   'desktop:mcp.invalidName': { max: Value };
   'desktop:mcp.tooMany': { count: Value };
   'desktop:mcp.unsupportedTransport': { transport: Value };
@@ -7450,7 +7451,6 @@ export type Messages = {
   'settings:window.backgroundDetail': Record<string, never>;
   'settings:bg.heading': Record<string, never>;
   'settings:bg.allow': Record<string, never>;
-  'settings:bg.allowDetail': Record<string, never>;
   'settings:sessions.heading': Record<string, never>;
   'settings:sessions.folder': Record<string, never>;
   'settings:sessions.folderDetail': Record<string, never>;
