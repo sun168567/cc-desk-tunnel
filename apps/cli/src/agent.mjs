@@ -125,6 +125,25 @@ function described(approval, tools) {
   };
 }
 
+// Until the terminal of ccdt a session is open in took up what was typed into it at rest, so that a wait begun then
+// follows that turn and not the one before; or a while has passed. Its CLI records the turn only as it ends.
+export function takenUp(service, sessionId, ms = 10000) {
+  return new Promise((resolve) => {
+    const busy = () => service.sessions.get(sessionId)?.activeRun?.activity !== 'idle';
+    const done = () => {
+      clearTimeout(timer);
+      service.off('message', check);
+      service.off('end', done);
+      resolve();
+    };
+    const check = () => busy() && done();
+    const timer = setTimeout(done, ms);
+    service.on('message', check);
+    service.once('end', done);
+    check();
+  });
+}
+
 // The state of one session's run as its events tell it, from the user message `since` on (or the latest one).
 export class Follow {
   constructor(sessionId, since) {
@@ -218,6 +237,13 @@ export class Follow {
       return { state: 'completed' };
     if (!status) return undefined;
     if (terminalStatuses.has(status.status)) return { state: status.status };
+    // A terminal of ccdt: Claude has said what it had to, or the terminal waits for a choice made there.
+    if (status.surface === 'terminal')
+      return status.activity === 'idle'
+        ? { state: 'completed' }
+        : status.activity === 'waiting'
+          ? { state: 'awaiting_terminal' }
+          : undefined;
     if (status.status === 'awaiting_approval') {
       const approval = this.pending();
       if (approval)
@@ -237,7 +263,8 @@ export class Follow {
     return {
       session_id: this.sessionId,
       state: stop.state,
-      result: this.reply(),
+      // A terminal waiting for a choice has not recorded its turn yet: what was said is of the turn before.
+      result: stop.state === 'awaiting_terminal' ? '' : this.reply(),
       is_error: stop.state === 'failed',
       ...(approval ? { approval } : {}),
       ...(this.errors.length ? { errors: this.errors } : {}),
@@ -251,6 +278,7 @@ export const exitOf = (state) =>
     background: EXIT.done,
     awaiting_approval: EXIT.needsYou,
     awaiting_answer: EXIT.needsYou,
+    awaiting_terminal: EXIT.needsYou,
     failed: EXIT.failed,
     cancelled: EXIT.cancelled,
     running: EXIT.running,

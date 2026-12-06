@@ -88,7 +88,8 @@ async function fixture(t, options = {}) {
               : done({ stdout, stderr }),
         );
         child.stdin.on('error', () => {});
-        child.stdin.end(input);
+        // ssh may be gone before it reads its input (`-O exit`, a refused connection): writing then fails with EPIPE.
+        child.stdin.on('error', () => {}).end(input);
       });
     },
   };
@@ -699,7 +700,8 @@ test(
           { timeout: 15000 },
           (error, stdout, stderr) => done({ code: error?.code ?? 0, stdout, stderr }),
         );
-        child.stdin.end(script);
+        // ssh may be gone before it reads its input (`-O exit`, a refused connection): writing then fails with EPIPE.
+        child.stdin.on('error', () => {}).end(script);
       });
     const result = await run(
       `cd -- ${quotePosix(f.directory)}\nfor name in 一 "two words"; do\n  printf '%s|' "$name"\ndone\nprintf '%s' "$CC_DESK_TUNNEL_SCHEDULES"\nexit 3\n`,
@@ -745,7 +747,8 @@ test(
           { timeout: 20000 },
           (error, stdout) => done({ code: error?.code ?? 0, stdout }),
         );
-        child.stdin.end(input);
+        // ssh may be gone before it reads its input (`-O exit`, a refused connection): writing then fails with EPIPE.
+        child.stdin.on('error', () => {}).end(input);
       });
     t.after(() => ssh('device', '', '-O', 'exit'));
     // The first opens the connection; the rest, scripts and command lines together, run over it.

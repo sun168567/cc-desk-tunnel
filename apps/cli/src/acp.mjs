@@ -684,7 +684,11 @@ export async function serveAcp(context, { input = process.stdin, output = proces
     async 'session/prompt'({ sessionId, prompt }) {
       const entry = served(sessionId);
       let made = await connected();
-      made = await kept(made, made.sessions.get(sessionId) ?? { id: sessionId });
+      // A terminal of ccdt the session is open in gets the prompt as if typed there; its turn is followed from what the
+      // terminal does next, as its CLI records the turn only as it ends.
+      const run = made.sessions.get(sessionId)?.activeRun;
+      const terminal = run?.surface === 'terminal' ? run : undefined;
+      if (!terminal) made = await kept(made, made.sessions.get(sessionId) ?? { id: sessionId });
       // Its pictures are files on this computer. A session on another one says which computer they are on, and
       // Claude reaches this one by its name, as any of the user's computers that is online.
       const device = made.sessions.get(sessionId)?.device;
@@ -721,12 +725,22 @@ export async function serveAcp(context, { input = process.stdin, output = proces
       // The message's events may come before the answer to it: what is followed begins at it from the start. What was
       // learnt of the session's tools and approvals stays.
       const messageId = randomUUID();
-      entry.follow = Object.assign(new Follow(sessionId, messageId), {
+      entry.follow = Object.assign(new Follow(sessionId, terminal ? undefined : messageId), {
         tools: entry.follow.tools,
         approvals: entry.follow.approvals,
         seen: entry.follow.seen,
       });
-      await made.request({ type: 'message.send', sessionId, text: words, requestId: messageId });
+      await made.request(
+        terminal
+          ? {
+              type: 'terminal.send',
+              sessionId,
+              terminalId: terminal.id,
+              text: words,
+              requestId: messageId,
+            }
+          : { type: 'message.send', sessionId, text: words, requestId: messageId },
+      );
       return { stopReason: await turn(entry) };
     },
   };
@@ -750,6 +764,8 @@ export async function serveAcp(context, { input = process.stdin, output = proces
           );
         if (terminalStatuses.has(status.status) || status.waiting === 'background')
           return 'end_turn';
+        // A terminal's turn is over, or it waits for a choice made in that terminal.
+        if (status.surface === 'terminal' && status.activity !== 'working') return 'end_turn';
       }
       await new Promise((resolve) => {
         const done = () => {

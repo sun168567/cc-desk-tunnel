@@ -8,6 +8,7 @@ import type { SessionMcpPrompt } from './session-prompt.ts';
 import type { Execution } from './device-terms.ts';
 import type { SshConnection } from './tunnel.ts';
 import { readFileSync } from 'node:fs';
+import { expendable } from './memory.ts';
 import headless from '@xterm/headless';
 import serialize from '@xterm/addon-serialize';
 
@@ -161,6 +162,8 @@ export class NativeTerminal {
   private detached?: () => void;
   private screen?: InstanceType<typeof headless.Terminal>;
   private serializer?: InstanceType<typeof serialize.SerializeAddon>;
+  // The window title the CLI last set, which the screen's content does not hold.
+  private title?: string;
   // Output that arrived while the screen was being captured for an attach; it follows the capture.
   private pending?: string[];
   private kitty = 0;
@@ -203,8 +206,10 @@ export class NativeTerminal {
       });
       this.serializer = new serialize.SerializeAddon();
       this.screen.loadAddon(this.serializer);
+      this.screen.onTitleChange((title) => (this.title = title));
     }
     this.process = spawn(file, args, { ...spawnOptions, name: 'xterm-256color' });
+    expendable(this.process.pid);
     this.process.onData((data) => {
       if (this.exited || this.closing) return;
       const text = this.status ? this.programStatus(data) : data;
@@ -326,7 +331,9 @@ export class NativeTerminal {
       (core?.coreMouseService?.activeEncoding === 'SGR' ? '\x1b[?1006h' : '') +
       (this.kitty ? `\x1b[>${this.kitty}u` : '') +
       (this.otherKeys ? `\x1b[>4;${this.otherKeys}m` : '') +
-      (core?.coreService?.isCursorHidden ? '\x1b[?25l' : '');
+      (core?.coreService?.isCursorHidden ? '\x1b[?25l' : '') +
+      // A window that showed something else meanwhile, such as that it was reconnecting, is named again.
+      (this.title === undefined ? '' : `\x1b]0;${this.title}\x07`);
     const later = this.pending;
     this.pending = undefined;
     if (this.exited || this.closing) return;
@@ -335,6 +342,43 @@ export class NativeTerminal {
   }
   write(text: string) {
     if (!this.exited && !this.closing) this.process.write(text);
+  }
+  // Text entered as a person at the terminal would, then Enter: a line as typed, several lines, tabs or a long text as a
+  // terminal pastes them, which is how the CLI takes in pasted text. Control characters are left out, lest one end the
+  // pasting or act as a key. Enter follows a moment later, once the CLI took the text in.
+  async submit(text: string) {
+    const clean = text.replace(/\r\n?/g, '\n').replace(/[\x00-\x08\x0b-\x1f\x7f]/g, '');
+    this.write(/[\n\t]/.test(clean) || clean.length > 200 ? `\x1b[200~${clean}\x1b[201~` : clean);
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    this.write('\r');
+  }
+  // Whether the CLI shows its prompt, empty, so that what is entered goes to it, as CLI 2.1.321 draws it: the input
+  // between two rules across the screen, its first line begun with ❯ and nothing typed, a dimmed hint aside. A menu,
+  // a picker, a search, the transcript or the shell's ! take the prompt's place, and what is entered goes to them:
+  // the model picker sets the model on Enter. The CLI does not report these. Without a screen model it is not known.
+  async atPrompt(): Promise<boolean | undefined> {
+    const screen = this.screen;
+    if (!screen || this.exited || this.closing) return undefined;
+    await new Promise<void>((resolve) => screen.write('', resolve));
+    const buffer = screen.buffer.active;
+    const cell = buffer.getNullCell();
+    const lines: string[] = [];
+    for (let y = buffer.viewportY; y < buffer.viewportY + screen.rows; y++) {
+      const line = buffer.getLine(y);
+      let text = '';
+      for (let x = 0; line && x < screen.cols; x++) {
+        const at = line.getCell(x, cell);
+        if (at && !at.isDim()) text += at.getChars() || ' ';
+      }
+      lines.push(text.trimEnd());
+    }
+    const rules = lines.flatMap((line, at) =>
+      line.length >= screen.cols / 2 && /^─+$/.test(line) ? [at] : [],
+    );
+    const [top, bottom] = rules.slice(-2);
+    if (top === undefined || bottom === undefined || bottom - top < 2) return false;
+    const [first = '', ...more] = lines.slice(top + 1, bottom);
+    return /^❯(\s|$)/.test(first) && !first.slice(1).trim() && more.every((line) => !line.trim());
   }
   resize(cols: number, rows: number) {
     if (!this.exited && !this.closing && (this.cols !== cols || this.rows !== rows)) {

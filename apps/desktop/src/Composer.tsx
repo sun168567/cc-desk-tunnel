@@ -362,9 +362,11 @@ export default function Composer({
           ref={input}
           windows={isWindowsPath(session.projectPath)}
           placeholder={
-            session.activeRun?.surface === 'terminal'
-              ? t('session:composer.inTerminal')
-              : t('session:composer.placeholder')
+            session.activeRun?.surface !== 'terminal'
+              ? t('session:composer.placeholder')
+              : session.activeRun.activity === 'waiting'
+                ? t('session:composer.terminalWaiting')
+                : t('session:composer.toTerminal')
           }
           value={draft}
           disabled={inputDisabled}

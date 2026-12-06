@@ -248,6 +248,26 @@ export function useNotifications(client: ProxyClient, viewing: () => string | nu
     inspect();
     return client.subscribe(inspect);
   }, [client, push]);
+  // What a `ccdt` terminal's Claude does is seen by the service alone, which tells when it has said what it had to or
+  // waits for a choice there, unless that terminal is in front of the user.
+  useEffect(
+    () =>
+      client.onNotice(({ sessionId, kind }) => {
+        const session = client.state.sessions.find((item) => item.id === sessionId);
+        if (!session) return;
+        push(
+          kind === 'waiting'
+            ? {
+                kind: 'approval',
+                title: t('nav:notice.terminalWaiting'),
+                body: session.title,
+                sessionId,
+              }
+            : { kind: 'done', title: t('nav:notice.taskDone'), body: session.title, sessionId },
+        );
+      }),
+    [client, push],
+  );
 
   return {
     notices,

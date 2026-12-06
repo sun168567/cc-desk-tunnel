@@ -84,7 +84,7 @@ test('a session is compacted once when due, not after a message, and not once it
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 0 });
   const path = directory(t);
   const fired: string[] = [];
-  const compactions = new IdleCompactions(path, (sessionId) => fired.push(sessionId));
+  const compactions = new IdleCompactions(path, (sessionId) => void fired.push(sessionId));
   compactions.update({ enabled: true });
   compactions.arm('a', 0, metrics(150_000, '1h'), 0);
   compactions.arm('b', 0, metrics(150_000, '1h'), 0);
@@ -151,4 +151,66 @@ test("a result that does not break its cache writes down is read by the session'
   assert.equal(written(usage(1000, 300)), '5m');
   assert.equal(written(usage(4000, 600)), '1h');
   assert.equal(written(undefined), undefined, 'a CLI that does not count them');
+});
+
+// A terminal's CLI compacts by itself at nine tenths of the hour; what it left is compacted at 56 minutes, as the
+// setting's own time would come before the CLI's. Until the terminal's prompt is free, every half minute, up to the
+// minute before the cache lapses; a session cancelled while it was being tried is not tried again.
+test('a session a terminal holds is compacted after its CLI would have, and tried again until its prompt is free', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 0 });
+  const settle = async () => {
+    for (let i = 0; i < 3; i++) await Promise.resolve();
+  };
+  const path = directory(t);
+  const tried: string[] = [];
+  let ready = false;
+  const compactions = new IdleCompactions(path, async (sessionId) => {
+    tried.push(sessionId);
+    return sessionId === 'free' ? undefined : ready;
+  });
+  compactions.update({ enabled: true });
+  compactions.arm('held', 0, metrics(150_000, '1h'), 0, true);
+  compactions.arm('free', 0, metrics(150_000, '1h'), 0);
+  t.mock.timers.tick(50 * MINUTE);
+  await settle();
+  assert.deepEqual(tried, ['free']);
+  t.mock.timers.tick(6 * MINUTE - 1);
+  await settle();
+  assert.deepEqual(tried, ['free']);
+  t.mock.timers.tick(1);
+  await settle();
+  assert.deepEqual(tried, ['free', 'held']);
+  t.mock.timers.tick(30_000);
+  await settle();
+  assert.deepEqual(tried, ['free', 'held', 'held']);
+  ready = true;
+  t.mock.timers.tick(30_000);
+  await settle();
+  assert.deepEqual(tried, ['free', 'held', 'held', 'held']);
+  assert.equal(compactions.armed('held'), false);
+  // Never free: at 57 minutes, then every half minute while another try still comes before 59.
+  ready = false;
+  const start = Date.now();
+  compactions.arm('busy', start - 57 * MINUTE, metrics(150_000, '1h'), start, true);
+  for (let i = 0; i < 8; i++) {
+    t.mock.timers.tick(i ? 30_000 : 0);
+    await settle();
+  }
+  assert.equal(tried.filter((id) => id === 'busy').length, 4);
+  assert.equal(compactions.armed('busy'), false);
+  // Cancelled, as by a message, while it was being tried.
+  let release!: (done: boolean) => void;
+  const slow = new IdleCompactions(
+    path,
+    () => new Promise<boolean>((resolve) => (release = resolve)),
+  );
+  slow.arm('held', Date.now(), metrics(150_000, '1h'), Date.now(), true);
+  t.mock.timers.tick(56 * MINUTE);
+  assert.equal(slow.armed('held'), true);
+  slow.cancel('held');
+  release(false);
+  await settle();
+  t.mock.timers.tick(MINUTE);
+  await settle();
+  assert.equal(slow.armed('held'), false);
 });

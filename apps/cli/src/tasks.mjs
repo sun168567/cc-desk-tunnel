@@ -1,6 +1,6 @@
 import { basename } from 'node:path';
 import { tasksOf } from '@cc-desk-tunnel/protocol';
-import { EXIT, Follow, exitOf, findSession, follow, said, subscribe } from './agent.mjs';
+import { EXIT, Follow, exitOf, findSession, follow, said, subscribe, takenUp } from './agent.mjs';
 import { t } from './i18n.mjs';
 
 // The commands of ccdt for programs and other agents: `ccdt -p` as `claude -p` is written, and the commands that
@@ -71,6 +71,8 @@ export function next(result) {
         : t('cli:next.failed');
     case 'cancelled':
       return t('cli:next.cancelled');
+    case 'awaiting_terminal':
+      return t('cli:next.terminalWaiting', { id });
     default:
       return undefined;
   }
@@ -207,9 +209,10 @@ export async function printTask(context, values, prompt) {
     };
   }
   await configure(service, session, values);
-  service = await context.keep(service, session);
-  const sent = await service.request({ type: 'message.send', sessionId: session.id, text });
-  const since = sent.requestId;
+  const terminal = held(service, session);
+  if (!terminal) service = await context.keep(service, session);
+  const since = await sendTo(service, session, text, terminal);
+  if (terminal?.activity === 'idle') await takenUp(service, session.id);
   if (values.bg) {
     // A run on this computer needs its execution channel: another connection of it keeps it from here on.
     await context.release(service);
@@ -217,7 +220,7 @@ export async function printTask(context, values, prompt) {
     if (format === 'text') context.out(session.id);
     else context.out(JSON.stringify(result));
     context.err(
-      `${t('cli:task.sent', { id: short(session.id) })}${context.carried(session) ? '' : `\n${uncarried()}`}`,
+      `${t('cli:task.sent', { id: short(session.id) })}${terminal || context.carried(session) ? '' : `\n${uncarried()}`}`,
     );
     return EXIT.done;
   }
@@ -225,6 +228,26 @@ export async function printTask(context, values, prompt) {
     format,
     timeoutMs: timeoutOf(values),
   });
+}
+
+// The terminal of ccdt the session is open in, if it is.
+function held(service, session) {
+  const run = (service.sessions.get(session.id) ?? session).activeRun;
+  return run?.surface === 'terminal' ? run : undefined;
+}
+
+// A message to the session: into the terminal of ccdt it is open in, as if typed there, or to Claude through the
+// service, with the ID its run's events follow from.
+async function sendTo(service, session, text, terminal) {
+  if (!terminal)
+    return (await service.request({ type: 'message.send', sessionId: session.id, text })).requestId;
+  await service.request({
+    type: 'terminal.send',
+    sessionId: session.id,
+    terminalId: terminal.id,
+    text,
+  });
+  return undefined;
 }
 
 // The session a command names. `channel`: the command may start or keep a run on this computer, which needs its
@@ -325,14 +348,27 @@ function taskLine(tasks) {
 }
 
 // `ccdt tell <ID> "…"`: a message to the session. While Claude works it joins the turn under way, which is how
-// a run is steered; otherwise it starts the next turn.
+// a run is steered; otherwise it starts the next turn. A terminal of ccdt the session is open in gets it as if typed
+// there, and its CLI does the same.
 export async function tell(context, values, ref, text) {
   if (!text.trim()) throw said(t('cli:task.noTell'));
   let { service, session } = await opened(context, ref, true);
+  const terminal = held(service, session);
+  if (terminal) {
+    // While Claude works, its CLI takes the message up in the turn under way, as it does what is typed then.
+    const joined = terminal.activity !== 'idle';
+    await sendTo(service, session, text.trim(), terminal);
+    if (!joined) await takenUp(service, session.id);
+    await context.release(service);
+    if (values.json)
+      context.out(JSON.stringify({ session_id: session.id, sent: true, joined, terminal: true }));
+    context.err(t(joined ? 'cli:task.added' : 'cli:task.toTerminal', { id: short(session.id) }));
+    return EXIT.done;
+  }
   // Whether it joins a turn under way, as the session was before it was sent.
   const running = !!session.activeRun;
   service = await context.keep(service, session);
-  await service.request({ type: 'message.send', sessionId: session.id, text: text.trim() });
+  await sendTo(service, session, text.trim());
   await context.release(service);
   if (values.json)
     context.out(JSON.stringify({ session_id: session.id, sent: true, joined: running }));
@@ -342,13 +378,13 @@ export async function tell(context, values, ref, text) {
   return EXIT.done;
 }
 
-// `ccdt wait <ID>`: until Claude's turn ends, it waits on someone, or the run ends. Waiting begun while only
+// `ccdt wait <ID>`: until Claude's turn ends, it waits on someone, or the run ends; in a terminal of ccdt, until Claude
+// has said what it had to or the terminal waits for a choice made there. Waiting begun while only
 // background tasks run waits for what comes after them.
 export async function wait(context, values, ref) {
   let { service, session } = await opened(context, ref, true);
   const run = session.activeRun;
-  if (run?.surface === 'terminal') throw said(t('cli:task.inTerminal'));
-  service = await context.keep(service, session);
+  if (run?.surface !== 'terminal') service = await context.keep(service, session);
   return await await_(context, service, session, undefined, {
     format: formatOf(values),
     timeoutMs: timeoutOf(values),
@@ -356,7 +392,7 @@ export async function wait(context, values, ref) {
   });
 }
 
-// `ccdt stop <ID>`: ends the turn under way, as the stop button does.
+// `ccdt stop <ID>`: ends the turn under way, as the stop button does, or the terminal of ccdt the session is open in.
 export async function stop(context, values, ref) {
   const { service, session } = await opened(context, ref);
   const run = session.activeRun;
@@ -365,7 +401,10 @@ export async function stop(context, values, ref) {
     context.err(t('cli:task.notRunning'));
     return EXIT.done;
   }
-  await service.request({ type: 'run.cancel', sessionId: session.id, runId: run.id });
+  // A terminal of ccdt is closed, wherever it is open, as its window closing would.
+  if (run.surface === 'terminal')
+    await service.request({ type: 'terminal.close', sessionId: session.id, terminalId: run.id });
+  else await service.request({ type: 'run.cancel', sessionId: session.id, runId: run.id });
   await context.release(service);
   if (values.json) context.out(JSON.stringify({ session_id: session.id, stopped: true }));
   else context.err(t('cli:task.stopped'));

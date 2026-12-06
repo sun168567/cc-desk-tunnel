@@ -2588,6 +2588,18 @@ details[open] > summary > .fold-chevron {
 .run-indicator .running-dot {
   margin-top: 0;
 }
+.terminal-held {
+  flex-wrap: wrap;
+}
+.terminal-held-state {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.terminal-held .button {
+  min-height: 28px;
+  padding: 3px 12px;
+  font-size: 12px;
+}
 .background-tasks {
   display: grid;
   justify-items: start;
@@ -5118,16 +5130,45 @@ dialog:has(.ccdt-dialog) {
   color: inherit;
   line-height: 1.5;
 }
-.mcp-field-group {
+.mcp-form input[aria-invalid='true'] {
+  border-color: var(--danger-text);
+}
+.mcp-field {
   display: grid;
   gap: 6px;
+}
+.mcp-more {
+  border-top: 1px solid var(--line-soft);
+  padding-top: 12px;
+}
+.mcp-more > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  list-style: none;
   font-size: 13px;
+  color: var(--muted);
+  user-select: none;
 }
-.mcp-field-group > span {
-  font-weight: 500;
+.mcp-more > summary:hover {
+  color: var(--text);
 }
-.mcp-inline-chips {
-  margin-top: 0;
+.mcp-more > summary::-webkit-details-marker {
+  display: none;
+}
+.mcp-more > summary svg {
+  width: 14px;
+  height: 14px;
+  transition: transform 0.15s;
+}
+.mcp-more[open] > summary svg {
+  transform: rotate(90deg);
+}
+.mcp-more-body {
+  display: grid;
+  gap: 14px;
+  padding-top: 12px;
 }
 .mcp-preview {
   display: grid;

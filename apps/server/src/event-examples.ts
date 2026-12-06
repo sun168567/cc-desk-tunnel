@@ -17,6 +17,7 @@ const examples: Record<ServiceEventName, Record<string, unknown>> = {
   ApprovalRequested: { ...session, wait_id, tool_name: 'Bash' },
   QuestionAsked: { ...session, wait_id, tool_name: 'AskUserQuestion' },
   TerminalWaiting: { ...session, wait_id },
+  TerminalTurnEnded: session,
   WaitResolved: { ...session, wait_id, waiting: 'approval', tool_name: 'Bash', allowed: true },
   BackgroundOnly: session,
   RunError: { ...session, code: 'cli_process_failed', message: 'Claude Code exited.' },

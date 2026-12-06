@@ -4,7 +4,7 @@ import {
   PROTOCOL_VERSION,
   serverMessageSchema,
 } from '@cc-desk-tunnel/protocol';
-import type { EventPayload, HistoryPage } from '@cc-desk-tunnel/protocol';
+import type { EventPayload, HistoryPage, SessionNotice } from '@cc-desk-tunnel/protocol';
 import { HistoryCache } from './historyCache.ts';
 import { say, t } from './i18n.ts';
 import type { Range } from './historyCache.ts';
@@ -279,6 +279,14 @@ export class ProxyClient {
     this.listeners.add(listener);
     return () => {
       this.listeners.delete(listener);
+    };
+  };
+  // What the service tells of a session that it alone sees (see `session.notice`), told to those listening.
+  private notices = new Set<(notice: { sessionId: string; kind: SessionNotice }) => void>();
+  onNotice = (listener: (notice: { sessionId: string; kind: SessionNotice }) => void) => {
+    this.notices.add(listener);
+    return () => {
+      this.notices.delete(listener);
     };
   };
   update(values: Partial<ClientState>) {
@@ -556,11 +564,15 @@ export class ProxyClient {
         if (message.ok) request.resolve(message);
         else {
           this.results.delete(message.requestId);
+          // With the service's code, for a caller to tell one failure from another.
           request.reject(
-            new Error(
-              message.phrase
-                ? say(message.phrase, message.message)
-                : (message.message ?? t('connection:requestFailed')),
+            Object.assign(
+              new Error(
+                message.phrase
+                  ? say(message.phrase, message.message)
+                  : (message.message ?? t('connection:requestFailed')),
+              ),
+              { code: message.code },
             ),
           );
         }
@@ -646,6 +658,8 @@ export class ProxyClient {
         this.update({ projects: message.projects });
       } else if (message.type === 'session.updated') {
         this.upsert(message.session);
+      } else if (message.type === 'session.notice') {
+        for (const listener of this.notices) listener(message);
       } else if (message.type === 'session.deleted') {
         this.disk.drop(message.sessionId);
         const events = { ...this.state.events };

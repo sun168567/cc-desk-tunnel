@@ -80,7 +80,7 @@ ccdt login
 
 ### 多个服务端
 
-可以登录几个服务端，凭据各自保存；登录新的不会替换已有的。不指定时，`ccdt` 连接**上一次连接的**服务端，连接时会显示它的名字（图形客户端里的连接名，没有时是主机名）。
+可以登录几个服务端，凭据各自保存；登录新的不会替换已有的。不指定时，`ccdt` 连接**上一次连接的**服务端，连接时会显示它的名字（图形客户端里的连接名，没有时是主机名）。从服务端经执行通道在这台电脑上运行的命令带有环境变量 `CC_DESK_TUNNEL_SERVICE`：`ccdt` 默认跟随它，且不改写用户的“当前服务端”（`--server`、`-s` 仍然优先）；没有登录那个服务端时会直接报错，需要用 `--server` 指定。
 
 | 命令 | 作用 |
 | --- | --- |
@@ -120,7 +120,9 @@ ccdt login
 
 `ccdt` 同时是 Claude 回到这台电脑执行命令的通道，所以关掉窗口后不能让它在后台继续；要让这台电脑一直在线，用 [`ccdt online`](#保持在线)。断网不会结束它：`ccdt` 自动重连，服务端在宽限期内（与图形客户端的运行相同，默认 5 分钟）保留终端，连回来后画出原来的屏幕接着用。`ccdt` 不占任何快捷键，所有按键都交给 Claude Code。
 
-同一个会话在第二个窗口里打开时，新窗口接过显示，原来的窗口提示后退出。同一个会话不能同时在图形客户端和终端里使用。终端开着时，图形客户端的会话列表和对话底部显示“终端运行中”“终端等你确认”或“终端打开中”，输入框变灰，关掉终端后可以在图形客户端里接着聊；`ccdt sessions` 和 `ccdt -r` 也标出正在别处使用的会话。会话正在图形客户端里运行时，`ccdt` 提示等这一轮结束后再打开。
+终端开着时，图形客户端和浏览器的会话列表与对话底部显示它开在哪台电脑、在做什么（“终端运行中”“终端等你确认”或“终端打开中”）。在那里的输入框写的消息发到这个终端里，和在终端里输入一样：一行按输入送入，多行或很长的按粘贴送入，Claude 正在做时由 Claude Code 自己排队；终端在等你确认时不能从那里发，要在终端里处理。点“接着聊”并确认，就关闭那边的终端，在那里继续。`ccdt sessions` 和 `ccdt -r` 也标出正在别处使用的会话和所在的电脑。会话正在图形客户端里运行时，`ccdt` 提示等这一轮结束后再打开。
+
+会话被别处接过去时（在另一个窗口里用 `ccdt` 打开，或在客户端里点了“接着聊”），原来的 `ccdt` 不退出，停在待命：显示会话转到了哪里，保持登录；这台电脑没开图形客户端或 `ccdt online` 时，执行通道仍由它提供，Claude 在别处接着做时，命令照样能回到这台电脑。待命时按回车重新打开这个会话，把它接回来；按 `s` 选别的会话，按 `q` 退出。由图形客户端拉起的窗口也是这样。断网期间终端在别处被关掉的，`ccdt` 连回来后同样进入待命，不会再开一个终端把会话占回去。
 
 ## 保持在线
 
@@ -174,16 +176,18 @@ ccdt forward remove web                       # 按名称或端口删除
 
 管理这台电脑上的本机 MCP 服务，配置文件与图形客户端共用同一份（`mcp.json`，一台电脑一份，每项记着给哪些服务端用）。修改后，运行中的图形客户端或 `ccdt online` 会通过文件监视即时重载并上报给服务端，无需重启。
 
-新加的只给当前服务端用：经服务端在这台电脑上运行时是那个服务端（环境变量 `CC_DESK_TUNNEL_SERVICE`），否则是 `ccdt` 当前的服务端。`enable` / `disable` 同样只作用于当前服务端；加 `--all-services` 则作用于所有服务端。没有 `services` 的旧条目对所有服务端开放。命令写法照 `claude mcp`，不要求交互式终端，Claude 可经 SSH 直接在设备上代用户配置。
+新加的只给当前服务端用：经服务端在这台电脑上运行时是那个服务端（环境变量 `CC_DESK_TUNNEL_SERVICE`），否则是 `ccdt` 当前的服务端。`enable` / `disable` 同样只作用于当前服务端。加 `--server <名称>` 可指定服务端（与顶层 `--server` 同一套匹配，`list`、`get` 也按该服务端显示开关状态，`ccdt --server x mcp …` 与 `ccdt mcp … --server x` 效果相同）；加 `--all-services` 则作用于所有服务端（不能与 `--server` 同时使用）。没有 `services` 的旧条目对所有服务端开放。命令写法照 `claude mcp`，不要求交互式终端，Claude 可经 SSH 直接在设备上代用户配置。
 
 ```bash
 ccdt mcp                                                           # 列出已配置的本机 MCP（运行中一并显示状态，密钥已打码）
 ccdt mcp list --json                                               # 以 JSON 列出（环境变量、请求头与 URL 密钥均打码）
+ccdt mcp list --server tokyo                                       # 按指定服务端查看开关状态
 ccdt mcp get playwright [--json]                                   # 查看一项配置与实时状态
 ccdt mcp add playwright -- npx -y @playwright/mcp@latest           # 添加 stdio MCP（-- 后为命令与参数）
 ccdt mcp add -e DISPLAY=:0 --cwd /work demo -- node server.js      # 带环境变量与工作目录
 ccdt mcp add -t http -H "Authorization: Bearer ${TOKEN}" figma http://127.0.0.1:3845/mcp
 ccdt mcp add-json demo '{"type":"http","url":"http://127.0.0.1:3845/mcp"}'
+ccdt mcp add --server tokyo figma http://127.0.0.1:3845/mcp        # 指定给某个服务端用
 ccdt mcp add --all-services figma http://127.0.0.1:3845/mcp        # 给所有服务端用
 ccdt mcp disable playwright                                        # 在当前服务端停用；enable 重新启用
 ccdt mcp disable --all-services playwright                         # 在所有服务端停用
@@ -211,18 +215,20 @@ ccdt -p "…" --permission-mode acceptEdits --model sonnet --effort high
 | 命令 | 作用 |
 | --- | --- |
 | `ccdt status <会话>` | 在做什么、在等什么、任务清单做到哪 |
-| `ccdt wait <会话> [--timeout 秒]` | 等到这一轮结束，或 Claude 等人批准、回答 |
-| `ccdt tell <会话> "补充"` | 追加指示：Claude 正在做时加进这一轮，用来中途纠偏 |
+| `ccdt wait <会话> [--timeout 秒]` | 等到这一轮结束，或 Claude 等人批准、回答，或 ccdt 终端在等确认 |
+| `ccdt tell <会话> "补充"` | 追加指示：Claude 正在做时加进这一轮，用来中途纠偏；会话开在 ccdt 终端里时发进那个终端 |
 | `ccdt approve <会话>` · `ccdt deny <会话> ["意见"]` | 批准或拒绝 Claude 等待的请求，再等到它下次停下；计划被拒时，意见是让它怎么改 |
 | `ccdt answer <会话> "答案1" ["答案2" …]` | 按顺序回答 Claude 的提问，多选用逗号隔开，再等到它下次停下 |
 | `ccdt logs <会话> [--last N]` | 最近的对话和工具调用 |
-| `ccdt stop <会话>` | 停止这一轮 |
+| `ccdt stop <会话>` | 停止这一轮；会话开在 ccdt 终端里时关闭终端 |
 
 这些命令都可以加 `--json`（`-p` 和 `wait` 用 `--output-format`，还有逐行输出事件的 `stream-json`：回复文字、工具调用与结果、状态和最后的结果；CLI 设置开了“显示思考过程”时也有思考）。结果写在标准输出，说明和下一步该怎么做写在标准错误。退出码：0 完成，2 在等批准或回答，3 失败，4 已停止，5 连不上或未登录，6 到 `--timeout` 时仍在运行。`ccdt help agents` 给出写给 agent 看的完整说明。
 
 - **审批交给调用方**：Claude 请求批准或提问时，`ccdt -p` 和 `ccdt wait` 停下来（退出码 2），把要批准什么、为什么一并输出，由调用方用 `approve`、`deny`、`answer` 处理。这三个命令回复后像 `ccdt -p` 一样接着等到 Claude 再停下，输出和退出码相同，等待期间提供这台电脑的执行通道；加 `--bg` 只回复不等。图形客户端里同时也能处理，谁先回答算谁的。不想被问，派发时带 `--permission-mode`。
+- **会话开在 ccdt 终端里**：`tell`、`-p -r` 和 `ccdt acp` 像在终端里输入一样把话发进去（经服务端的“发到终端”，和图形客户端一样）；Claude 正在做时，Claude Code 把它加进这一轮，和在终端里输入的一样，`tell` 的 JSON 里 `joined` 为 `true`。`wait` 和 `-p` 等到 Claude 说完这一轮，输出它最后的话；终端在等确认时状态是 `awaiting_terminal`（退出码 2），要在终端里处理。发给空闲的终端时，`tell` 和 `-p` 等 Claude Code 开始处理才往下走，紧接着的 `wait` 等的就是这一轮。
 - **长任务**：调用方把 `ccdt -p` 放进自己的后台任务里运行，结束时它的工具就会通知它；或者用 `--bg` 发出，之后 `ccdt wait`。Claude 这一轮结束、只剩它启动的后台任务时，状态是 `background`：后台任务结束后 Claude 会自动接着做，`ccdt wait` 可以等到那时。
 - **执行通道**：任务在会话所在的电脑上执行，新建的会话就是运行 `ccdt` 的这台。`ccdt -p`、`wait`、`tell` 等待期间自己提供这台电脑的执行通道；用 `--bg` 发出后就退出的，要有图形客户端或 `ccdt online` 开着，否则服务端只等 5 分钟。
+- **多个服务端**：从服务端发到这台电脑的命令里，`ccdt` 默认连接那个服务端，且不改写用户的当前服务端；`--server` 仍可指定其他服务端。没有登录来源服务端时会直接报错，不做回退连接，须用 `--server` 指定。
 
 ### ACP
 
@@ -280,6 +286,7 @@ Windows 上 acpx 只接受可执行文件，写 `ccdt` 自带的 node 和脚本�
 | `CCDT_TOKEN` | 服务凭据，代替保存的凭据 |
 | `CCDT_LOG` | 一个文件路径：把连接过程写进去，用于排查连不上或断线 |
 | `CCDT_CONFIG_DIR` | 设置目录，代替默认位置 |
+| `CC_DESK_TUNNEL_SERVICE` | 执行通道为服务端发来的命令自动设置的服务端地址：`ccdt` 默认跟随它且不改写当前服务端（未登录时报错），`ccdt mcp` 用它作为默认服务端 |
 | `https_proxy` / `all_proxy`、`no_proxy` | 经 HTTP 代理连接服务端；回环地址和 `no_proxy` 里的地址直连 |
 
 ## 常见情况
