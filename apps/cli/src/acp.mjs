@@ -5,7 +5,6 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { TaskList, terminalStatuses, toolPictures } from '@cc-desk-tunnel/protocol';
 import { Follow, catchUp, findSession } from './agent.mjs';
-import { directories } from './config.mjs';
 import { t } from './i18n.mjs';
 
 // `ccdt acp`: Claude Code on the service as an agent of the Agent Client Protocol (agentclientprotocol.com), over
@@ -140,13 +139,14 @@ const text = (words) => ({ type: 'text', text: words });
 
 // Pictures sent in an ACP prompt have no file on this computer yet: like the desktop client's clipboard paste, they
 // are written into ccdt's own `pasted` folder and quoted in the message so Claude reads them through the execution
-// channel (and the desktop client shows them as pictures too); a week later they are removed on the next save.
+// channel (and the desktop client shows them as pictures too); a week later they are removed on the next save. The
+// types are those Claude Code's Read takes as pictures; the desktop client saves its pastes the same way (image:save in
+// apps/desktop/electron/main.cjs).
 const IMAGE_TYPES = {
   'image/png': 'png',
   'image/jpeg': 'jpg',
   'image/gif': 'gif',
   'image/webp': 'webp',
-  'image/bmp': 'bmp',
 };
 export const IMAGE_LIMIT = 20 << 20;
 const IMAGE_MAX_BASE64 = Math.ceil(IMAGE_LIMIT / 3) * 4;
@@ -169,17 +169,10 @@ function decodeImage(data, mimeType) {
   if (!encoded) throw Object.assign(new Error(t('cli:acp.emptyImage')), { code: -32602 });
   if (encoded.length > IMAGE_MAX_BASE64)
     throw Object.assign(new Error(t('cli:acp.imageTooLarge')), { code: -32602 });
-  const pad = encoded.indexOf('=');
-  const valid =
-    encoded.length % 4 !== 1 &&
-    !/[^A-Za-z0-9+/=]/.test(encoded) &&
-    (pad === -1 ||
-      (encoded.length % 4 === 0 &&
-        pad >= encoded.length - 2 &&
-        (pad === encoded.length - 1 || encoded[pad + 1] === '=')));
-  if (!valid) throw Object.assign(new Error(t('cli:acp.badImage')), { code: -32602 });
+  // Node decodes whatever it can of any text; what decodes and encodes back the same is base64.
   const bytes = Buffer.from(encoded, 'base64');
-  if (!bytes.length) throw Object.assign(new Error(t('cli:acp.emptyImage')), { code: -32602 });
+  if (bytes.toString('base64').replace(/=+$/, '') !== encoded.replace(/=+$/, ''))
+    throw Object.assign(new Error(t('cli:acp.badImage')), { code: -32602 });
   if (bytes.length > IMAGE_LIMIT)
     throw Object.assign(new Error(t('cli:acp.imageTooLarge')), { code: -32602 });
   return { bytes, extension };
@@ -300,7 +293,7 @@ export async function serveAcp(context, { input = process.stdin, output = proces
   // The account's models as Claude Code last gave them in any session served, for the sessions made after.
   let models = [];
   let nextId = 1;
-  const pastedDir = context.pastedDir ?? join(directories().cli, 'pasted');
+  const { pastedDir } = context;
   let cleanedPasted = false;
   const write = (message) => output.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
   const notify = (sessionId, update) =>

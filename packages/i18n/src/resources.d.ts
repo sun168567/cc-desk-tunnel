@@ -562,7 +562,7 @@ export type Resources = {
       noOption: '没有这个选项：{{id}}';
       noValue: '{{option}}没有这个值：{{value}}';
       noText: '提示里没有内容。';
-      badImageType: '不支持的图片格式：{{type}}，只支持 PNG、JPEG、GIF、WebP 和 BMP。';
+      badImageType: '不支持的图片格式：{{type}}，只支持 PNG、JPEG、GIF 和 WebP。';
       emptyImage: '图片内容为空。';
       badImage: '图片数据无效。';
       imageTooLarge: '图片不能超过 20 MB。';

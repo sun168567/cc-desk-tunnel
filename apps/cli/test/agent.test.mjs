@@ -749,6 +749,14 @@ test('a prompt is the text of its blocks: files referred to by address, embedded
     (error) => error.code === -32602 && /不支持的图片格式/.test(error.message),
   );
   assert.equal(writes, 0);
+  // Claude Code's Read does not take a BMP for a picture.
+  assert.throws(
+    () =>
+      promptText([{ type: 'image', data: sample.toString('base64'), mimeType: 'image/bmp' }], {
+        saveImage,
+      }),
+    (error) => error.code === -32602 && /不支持的图片格式/.test(error.message),
+  );
   assert.throws(
     () => promptText([{ type: 'image', data: '', mimeType: 'image/png' }], { saveImage }),
     (error) => error.code === -32602 && /图片内容为空/.test(error.message),
