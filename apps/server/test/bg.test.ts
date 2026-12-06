@@ -389,7 +389,7 @@ test('bg CLI parses subcommands, options, quoting, tables, and actionable error 
   if (process.platform !== 'win32')
     for (const name of readdirSync(bin))
       assert.equal(
-        execFileSync('bash', ['-c', `type -t ${name}`], {
+        execFileSync('bash', ['-c', 'type -t "$1"', 'bash', name], {
           env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
           encoding: 'utf8',
         }).trim(),
