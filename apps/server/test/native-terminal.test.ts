@@ -493,3 +493,54 @@ test("a window's message is entered in the CLI as typed or pasted, then sent", a
   ]);
   await f.terminal.close();
 });
+
+// As CLI 2.1.321 draws them: its prompt between two rules, empty, with a dimmed hint, or with something typed; the
+// model picker, the history search and the shell's ! in its place; the transcript under a dimmed rule.
+test('a window sends to the CLI only while its prompt is there and empty', async () => {
+  const f = fixture({ detached() {} });
+  const rule = '─'.repeat(80);
+  const draw = async (...lines: string[]) => {
+    f.data(`\x1b[2J\x1b[H${lines.join('\r\n')}`);
+    return f.terminal.atPrompt();
+  };
+  const below = '  ⏵⏵ auto mode on (shift+tab to cycle)';
+  assert.equal(await draw('● 收到', '', rule, '❯ ', rule, '', below), true);
+  assert.equal(
+    await draw('● 收到', rule, '❯ \x1b[2mTry "fix lint errors"\x1b[22m', rule, below),
+    true,
+  );
+  assert.equal(await draw('● 收到', rule, '❯ 写了一半', rule, below), false);
+  assert.equal(await draw(rule, '❯ ', '  第二行', rule, below), false);
+  assert.equal(await draw(rule, '! ', rule, '  ! for shell mode'), false);
+  assert.equal(
+    await draw(
+      '   Select model',
+      '   ❯ 1. Default (recommended) ✔',
+      '   Enter to set as default · Esc to cancel',
+    ),
+    false,
+  );
+  assert.equal(
+    await draw(
+      rule,
+      '  Search prompts · everywhere',
+      '  ❯ 1m ago   /memory',
+      '  │ ⌕ Filter history… │',
+    ),
+    false,
+  );
+  assert.equal(
+    await draw(
+      '❯ 收到',
+      '',
+      `\x1b[2m${rule}\x1b[22m`,
+      '  Showing detailed transcript · ctrl+o to toggle',
+    ),
+    false,
+  );
+  await f.terminal.close();
+  // Without a screen model it is not known.
+  const plain = fixture();
+  assert.equal(await plain.terminal.atPrompt(), undefined);
+  await plain.terminal.close();
+});

@@ -719,7 +719,13 @@ export function createProxyServer(options: ServerOptions) {
     if (!quiet) broadcast({ type: 'session.event', event }, sessionId);
     if (!untold) events.observe(event);
     if (payload.type === 'native.metrics' && payload.cacheTtl)
-      compactions.arm(sessionId, Date.parse(event.createdAt), payload);
+      compactions.arm(
+        sessionId,
+        Date.parse(event.createdAt),
+        payload,
+        Date.now(),
+        terminals.has(sessionId),
+      );
     else if (payload.type === 'message.user' || payload.type === 'native.compact')
       compactions.cancel(sessionId);
     return event;
@@ -734,15 +740,17 @@ export function createProxyServer(options: ServerOptions) {
     if (turn) compactions.arm(sessionId, turn.endedAt, turn.metrics);
   }
   // Compacts an idle session before its prompt cache lapses, as the compact button does; see idle-compaction.ts. It
-  // runs here whether or not a window or the session's computer is there. A session that runs is left alone, and so
-  // is one a terminal holds: the terminal's CLI compacts it by the same setting (see `terminalSettings`), and when the
-  // terminal ends first, its last turn is looked at again. An account known to be out of quota would only refuse it,
-  // leaving the session a /compact and an error: it is not sent, and the cache lapses as it would have.
+  // runs here whether or not a window or the session's computer is there. A session that runs is left alone; one a
+  // terminal holds is compacted there (`compactTerminal`), and when the terminal ends first, its last turn is looked
+  // at again. An account known to be out of quota would only refuse it, leaving the session a /compact and an error:
+  // it is not sent, and the cache lapses as it would have.
   function compactIdle(sessionId: string) {
     if (closing || !options.claude || quotas.exhausted()) return;
+    const terminal = terminals.get(sessionId);
+    if (terminal) return compactTerminal(terminal);
     try {
       const { session } = store.get(sessionId);
-      if (session.activeRun || terminals.has(sessionId) || !session.device) return;
+      if (session.activeRun || !session.device) return;
       submit(undefined, { type: 'session.compact', requestId: randomUUID(), sessionId }, session);
       const run = runs.get(sessionId);
       if (run)
@@ -755,6 +763,31 @@ export function createProxyServer(options: ServerOptions) {
     } catch {
       // As many runs as the service holds are going, or the session's native record is gone: left as it is.
     }
+  }
+  // What a terminal's CLI left uncompacted, later than it compacts by itself (see idle-compaction.ts), is entered there
+  // as /compact, as the user would. Not yet (false) while the CLI works, waits, or its prompt is not free (see
+  // `atPrompt`). A session compacted since its last turn, smaller than the setting by what the CLI shows now, or one
+  // the CLI left for another native session, is not.
+  async function compactTerminal(terminal: Terminal) {
+    const { continued } = terminal;
+    const turn = store.lastCachedTurn(terminal.sessionId);
+    if (!terminal.process || continued.elsewhere || !turn) return;
+    const tokens = terminalContext(terminal)?.usedTokens;
+    if (tokens !== undefined && tokens < compactions.settings.minTokens) return;
+    if (continued.activity !== 'idle' || !(await terminal.process.atPrompt())) return false;
+    if (closing || terminals.get(terminal.sessionId) !== terminal) return;
+    record(
+      terminal.sessionId,
+      terminal.id,
+      {
+        type: 'native.notice',
+        text: phrase('service:notice.cacheExpiring', {
+          count: Math.floor((Date.now() - turn.endedAt) / 60_000),
+        }),
+      },
+      { untold: true },
+    );
+    await terminal.process.submit('/compact');
   }
   // Records what has arrived of the output the run is in the middle of.
   function settle(run: Run) {
@@ -1172,6 +1205,8 @@ export function createProxyServer(options: ServerOptions) {
       throw new DomainError('terminal_inactive', phrase('service:terminal.ended'));
     if (terminal.continued.activity === 'waiting')
       throw new DomainError('terminal_waiting', phrase('service:terminal.waiting'));
+    if ((await terminal.process.atPrompt()) === false)
+      throw new DomainError('terminal_unready', phrase('service:terminal.unready'));
     await terminal.process.submit(command.text);
   }
   // The terminal occupies its session like a run does, so other connections see it as busy.

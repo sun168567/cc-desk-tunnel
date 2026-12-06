@@ -1888,7 +1888,7 @@ export type Resources = {
           ];
           note1: {
             title: '会话开在终端里时';
-            text: '客户端里显示终端开在哪台电脑、在做什么。在这里写的消息发到那边的终端里，和在终端里输入一样；终端在等确认时，要在那边处理。点“接着聊”可以关掉那边的终端，在这里继续；那边的 ccdt 留着待命，电脑仍然在线，按回车就能接回去。';
+            text: '客户端里显示终端开在哪台电脑、在做什么。在这里写的消息发到那边的终端里，和在终端里输入一样；终端在等确认、开着菜单，或输入框里已有内容时不发，要在那边处理。点“接着聊”可以关掉那边的终端，在这里继续；那边的 ccdt 留着待命，电脑仍然在线，按回车就能接回去。';
           };
           commands: '常用命令';
           table1: {
@@ -2102,7 +2102,7 @@ export type Resources = {
             '**上下文至少**：小会话就算全价重读也不贵，不值得压缩。',
             '**压缩是一次真实请求**，计入额度，摘要也会丢掉细节。离开一会儿就回来的，用不着它。',
             '**关掉时**，快过期时在会话里提醒你，压不压你来定。已经过期的长会话，先切到便宜些的模型再压缩，或者干脆新开一个。',
-            '`ccdt` 里的会话由 Claude Code 自己压缩：开关和上下文大小用这里的，时间固定在约 54 分钟。',
+            '`ccdt` 里的会话先由 Claude Code 自己压缩：开关和上下文大小用这里的，时间固定在约 54 分钟；它没压缩的，服务端约 56 分钟时在终端里输入 /compact 补上，终端在回答、开着菜单或输入框里有内容时不输入。',
           ];
           window: '上下文快满时的压缩';
           p5: '这是另一回事：会话长到接近模型的上下文上限时，Claude Code 自动压缩后接着做。由 [CLI 设置](settings:claude)里的“自动压缩上下文”控制，默认开。';
@@ -2959,6 +2959,7 @@ export type Resources = {
     terminal: {
       ended: '终端已结束。';
       waiting: '终端在等确认，先在终端里处理。';
+      unready: '终端没停在空的输入框（开着菜单，或已有输入），没有发出。';
       endedOrNotOwner: '终端已结束或属于另一连接。';
       busy: '请先结束这个会话的运行或会话管理，再打开终端。';
       startFailed: '终端启动失败，请检查 Linux PTY 组件与 CLI。';
@@ -6413,6 +6414,7 @@ export type Messages = {
   'service:account.savedTokenMalformed': Record<string, never>;
   'service:terminal.ended': Record<string, never>;
   'service:terminal.waiting': Record<string, never>;
+  'service:terminal.unready': Record<string, never>;
   'service:terminal.endedOrNotOwner': Record<string, never>;
   'service:terminal.busy': Record<string, never>;
   'service:terminal.startFailed': Record<string, never>;

@@ -734,7 +734,7 @@
         ],
         "note1": {
           "title": "While a session is open in a terminal",
-          "text": "The client shows which computer the terminal is open on and what it’s doing. A message written here goes to that terminal, as if typed there; while the terminal waits for a choice, make it there. Choose “Continue here” to close that terminal and carry on here; the ccdt there stands by, keeping its computer online, and Enter takes the session back."
+          "text": "The client shows which computer the terminal is open on and what it’s doing. A message written here goes to that terminal, as if typed there; while the terminal waits for a choice, has a menu open, or has something typed, it isn’t sent: see to it there. Choose “Continue here” to close that terminal and carry on here; the ccdt there stands by, keeping its computer online, and Enter takes the session back."
         },
         "commands": "Common commands",
         "table1": {
@@ -969,7 +969,7 @@
           "**Context at least**: a small session isn’t dear even read at full price, and isn’t worth compacting.",
           "**Compaction is a real request**: it counts against the quota, and the summary loses detail. If you’re only away a short while, you don’t need it.",
           "**When it is off**, the session reminds you as the cache is about to expire, and you decide whether to compact. For a long session whose cache has already expired, switch to a cheaper model before compacting, or just start a new one.",
-          "Sessions in `ccdt` are compacted by Claude Code itself: with the switch and context size set here, at a fixed time of about 54 minutes."
+          "Sessions in `ccdt` are first compacted by Claude Code itself: with the switch and context size set here, at a fixed time of about 54 minutes; what it leaves the service compacts at about 56 minutes by entering /compact in the terminal, not while it is answering, has a menu open, or has something typed."
         ],
         "window": "Compaction when the context is nearly full",
         "p5": "This is something else: when a session grows close to the model’s context limit, Claude Code compacts it on its own and carries on. “Auto-compact context” in [CLI settings](settings:claude) controls it; it is on by default.",

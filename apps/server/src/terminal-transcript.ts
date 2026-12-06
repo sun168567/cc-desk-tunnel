@@ -352,8 +352,8 @@ const HOOKED = [
 // settings these take the place of, is still run on the same input and shows as before.
 // The CLI compacts a conversation left idle by itself while its terminal is open (CLI 2.1.299 and later): at nine
 // tenths of the hour its prompt cache lasts, when the context holds CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS or more, never
-// under 100,000. `idle`, the service's own setting, decides whether it does and from what size; the service compacts a
-// session only when no terminal holds it (see `compactIdle`), so the two never compact the same idle time.
+// under 100,000. `idle`, the service's own setting, decides whether it does and from what size; what it leaves, the
+// service compacts in the terminal later in the hour (see `compactTerminal`), once a compaction would not repeat it.
 export function terminalSettings(
   path: string,
   hooksPath: string,

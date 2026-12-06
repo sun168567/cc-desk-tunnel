@@ -14,6 +14,13 @@ export const IDLE_COMPACTION: IdleCompaction = {
 // service restarted late in the hour; past that it would read the whole context anew, and is left out.
 const LASTS_MS = 3_600_000;
 const SPARE_MS = 60_000;
+// A terminal's CLI compacts its session by itself at nine tenths of the hour (see `terminalSettings`), but not every
+// time: under 100,000 tokens, whatever the setting, and not when its own checks fail. What it left is compacted at
+// this point, past the CLI's time and its compaction's, with three minutes to go; once compacted the session has no
+// turn left to compact (see `lastCachedTurn`), so it is not compacted twice. Until the CLI's prompt is free it is
+// tried again every half minute.
+const TERMINAL_MS = 56 * 60_000;
+const AGAIN_MS = 30_000;
 
 const file = (directory: string) => join(directory, 'idle-compaction.json');
 
@@ -97,13 +104,18 @@ export function compactionDue(settings: IdleCompaction, endedAt: number, metrics
 }
 
 // One timer per session, set when a turn ends and cleared by whatever comes first: another message, a terminal, the
-// setting changed. `fire` compacts the session as the compact button does.
+// setting changed. `fire` compacts the session as the compact button does, or says it cannot yet (false); `held`
+// is a session a terminal holds.
 export class IdleCompactions {
   settings: IdleCompaction;
-  private timers = new Map<string, ReturnType<typeof setTimeout>>();
+  // A session's timer, kept while it fires too, so that one cancelled meanwhile is not tried again.
+  private timers = new Map<string, { timer?: ReturnType<typeof setTimeout> }>();
   private directory: string;
-  private fire: (sessionId: string) => void;
-  constructor(directory: string, fire: (sessionId: string) => void) {
+  private fire: (sessionId: string) => boolean | void | Promise<boolean | void>;
+  constructor(
+    directory: string,
+    fire: (sessionId: string) => boolean | void | Promise<boolean | void>,
+  ) {
     this.directory = directory;
     this.fire = fire;
     this.settings = readIdleCompaction(directory);
@@ -113,30 +125,47 @@ export class IdleCompactions {
     this.clear();
     return this.settings;
   }
-  arm(sessionId: string, endedAt: number, metrics: Metrics, now = Date.now()) {
+  arm(sessionId: string, endedAt: number, metrics: Metrics, now = Date.now(), held = false) {
     this.cancel(sessionId);
     const due = compactionDue(this.settings, endedAt, metrics);
     const lapses = endedAt + LASTS_MS - SPARE_MS;
     if (due === null || now >= lapses) return;
-    const timer = setTimeout(
+    const armed = {};
+    this.timers.set(sessionId, armed);
+    this.wait(sessionId, armed, (held ? Math.max(due, endedAt + TERMINAL_MS) : due) - now, lapses);
+  }
+  private wait(
+    sessionId: string,
+    armed: { timer?: ReturnType<typeof setTimeout> },
+    ms: number,
+    lapses: number,
+  ) {
+    const then = (done: boolean | void) => {
+      if (this.timers.get(sessionId) !== armed) return;
+      if (done === false && Date.now() + AGAIN_MS < lapses)
+        this.wait(sessionId, armed, AGAIN_MS, lapses);
+      else this.timers.delete(sessionId);
+    };
+    armed.timer = setTimeout(
       () => {
-        this.timers.delete(sessionId);
-        if (Date.now() < lapses) this.fire(sessionId);
+        armed.timer = undefined;
+        const done = Date.now() < lapses ? this.fire(sessionId) : true;
+        if (done instanceof Promise) void done.then(then, () => then(true));
+        else then(done);
       },
-      Math.max(0, due - now),
+      Math.max(0, ms),
     );
-    timer.unref?.();
-    this.timers.set(sessionId, timer);
+    armed.timer.unref?.();
   }
   armed(sessionId: string) {
     return this.timers.has(sessionId);
   }
   cancel(sessionId: string) {
-    clearTimeout(this.timers.get(sessionId));
+    clearTimeout(this.timers.get(sessionId)?.timer);
     this.timers.delete(sessionId);
   }
   clear() {
-    for (const timer of this.timers.values()) clearTimeout(timer);
+    for (const { timer } of this.timers.values()) clearTimeout(timer);
     this.timers.clear();
   }
 }
