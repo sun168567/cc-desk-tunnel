@@ -1762,6 +1762,7 @@ export type Resources = {
           control: '生命周期与开关';
           list1: readonly [
             '**随连接结束，不留孤儿进程**：网络闪断、自动重连和服务端升级期间，服务留在电脑上继续跑；你在图形客户端里断开连接或退出程序（托盘退出、关窗退出、升级重启）前，若有服务在跑会先弹窗确认，确认后一并结束；被服务端断开或退出 `ccdt online` 时也会自动结束。',
+            '**服务归谁持有**：由正在执行这台电脑命令的程序启动，图形客户端优先于 `ccdt online`。两个都开着时，各自持有的服务都会列出，只随持有它的程序退出而结束。在终端 ccdt 里打开的会话不影响归属，关掉那个终端，服务照常运行。',
             '**意外退出通知**：不是主动停止、且退出码不为 0 时，图形客户端会发出失败通知，点开回到启动它的会话并选中该服务的输出。',
             '**随时可关掉启动权限**：在[常规](settings:general)里关掉“允许 Claude 启动后台服务”后，这台电脑拒绝 Claude 发起的 `bg run` / `bg restart`，已经在跑的和你在界面上手动点重启不受影响。每台电脑最多同时运行 16 个服务。',
           ];
@@ -5803,6 +5804,7 @@ export type Messages = {
   'help:articles.bg-services.blocks.list1.0': Record<string, never>;
   'help:articles.bg-services.blocks.list1.1': Record<string, never>;
   'help:articles.bg-services.blocks.list1.2': Record<string, never>;
+  'help:articles.bg-services.blocks.list1.3': Record<string, never>;
   'help:articles.bg-services.blocks.actions1.0': Record<string, never>;
   'help:articles.forwards.title': Record<string, never>;
   'help:articles.forwards.lead': Record<string, never>;
