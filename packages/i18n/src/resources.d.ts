@@ -1521,7 +1521,10 @@ export type Resources = {
               text: '在不同位置之间复制粘贴，就是在电脑之间传文件。';
             },
           ];
-          list1: readonly ['给 Claude 文件不用经过面板：拖进输入框即可。'];
+          list1: readonly [
+            '给 Claude 文件不用经过面板：拖进输入框即可。',
+            '回复里的文件和文件夹点一下就在面板里打开，带行号的定位到那一行；会话在别的电脑上也一样。Ctrl（Mac 上 ⌘）+ 点击用默认程序打开。',
+          ];
           list2: readonly [
             '服务端上以编号命名的文件夹是会话的工作目录，旁边标出它属于哪个项目或会话。',
             '在服务端时，路径栏右端的两个按钮分别打开会话的工作目录，和 Claude 为它记下的记忆、对话记录。',
@@ -3298,6 +3301,8 @@ export type Resources = {
       webHint: '单击确认后打开 · {{key}} + 单击直接打开 · 右键可复制地址';
       elsewhereHint: '{{reason}}右键可复制路径。';
       pathHint: '点击打开 · 右键查看更多操作';
+      pathFilesHint: '单击在文件面板查看 · {{key}} + 单击直接打开 · 右键更多操作';
+      elsewhereFilesHint: '{{reason}}单击在文件面板查看，右键可复制路径。';
       leaveTitle: '打开外部链接';
       leaveMail: '将用邮件程序打开：';
       leaveWeb: '将在浏览器中打开：';
@@ -5519,6 +5524,7 @@ export type Messages = {
   'help:articles.files.blocks.steps1.2.title': Record<string, never>;
   'help:articles.files.blocks.steps1.2.text': Record<string, never>;
   'help:articles.files.blocks.list1.0': Record<string, never>;
+  'help:articles.files.blocks.list1.1': Record<string, never>;
   'help:articles.files.blocks.list2.0': Record<string, never>;
   'help:articles.files.blocks.list2.1': Record<string, never>;
   'help:articles.files.blocks.prompts1.title': Record<string, never>;
@@ -6669,6 +6675,8 @@ export type Messages = {
   'session:link.webHint': { key: Value };
   'session:link.elsewhereHint': { reason: Value };
   'session:link.pathHint': Record<string, never>;
+  'session:link.pathFilesHint': { key: Value };
+  'session:link.elsewhereFilesHint': { reason: Value };
   'session:link.leaveTitle': Record<string, never>;
   'session:link.leaveMail': Record<string, never>;
   'session:link.leaveWeb': Record<string, never>;

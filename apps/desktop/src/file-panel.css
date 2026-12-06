@@ -571,6 +571,13 @@
   text-align: right;
   user-select: none;
 }
+/* The line a link in the conversation led to. */
+.file-code .file-line-target {
+  background: var(--accent-soft);
+}
+.file-code .file-line-target .line-number {
+  color: var(--accent);
+}
 .file-more {
   padding: 8px 56px;
   color: var(--muted);

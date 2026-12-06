@@ -161,6 +161,8 @@
     "webHint": "单击确认后打开 · {{key}} + 单击直接打开 · 右键可复制地址",
     "elsewhereHint": "{{reason}}右键可复制路径。",
     "pathHint": "点击打开 · 右键查看更多操作",
+    "pathFilesHint": "单击在文件面板查看 · {{key}} + 单击直接打开 · 右键更多操作",
+    "elsewhereFilesHint": "{{reason}}单击在文件面板查看，右键可复制路径。",
     "leaveTitle": "打开外部链接",
     "leaveMail": "将用邮件程序打开：",
     "leaveWeb": "将在浏览器中打开：",

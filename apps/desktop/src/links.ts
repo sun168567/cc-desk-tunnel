@@ -11,7 +11,7 @@ export type Link =
   | { kind: 'web'; url: string }
   | { kind: 'path'; path: string; line?: number; column?: number }
   // A path this window cannot open; it can still be copied.
-  | { kind: 'elsewhere'; path: string; reason: Elsewhere };
+  | { kind: 'elsewhere'; path: string; reason: Elsewhere; line?: number; column?: number };
 // Why a path cannot be opened here: on a network share, not whole, on the server, on Windows, in a browser, or on
 // another computer.
 export type Elsewhere = 'share' | 'partial' | 'server' | 'windows' | 'browser' | 'away';
@@ -69,7 +69,17 @@ export function linkTarget(href: string, place: Place | null): Link | null {
   let path = /^file:/i.test(bare) ? fromFileUrl(bare) : decoded(bare);
   // Another kind of address; a drive letter is one letter.
   if (!path || /^[a-z][a-z\d+.-]+:/i.test(path)) return null;
-  const elsewhere = (reason: Elsewhere): Link => ({ kind: 'elsewhere', path: path!, reason });
+  const [line, column] = [found?.[1] ?? found?.[3], found?.[2] ?? found?.[4]].map(
+    (value) => Number(value) || undefined,
+  );
+  // A path elsewhere keeps its line, for the file panel to show it at.
+  const elsewhere = (reason: Elsewhere): Link => ({
+    kind: 'elsewhere',
+    path: path!,
+    reason,
+    ...(line ? { line } : {}),
+    ...(column ? { column } : {}),
+  });
   if (/^[\\/]{2}/.test(path)) return elsewhere('share');
   if (/^[~\\]/.test(path)) return elsewhere('partial');
   const windows = isWindowsPath(place.projectPath);
@@ -77,10 +87,17 @@ export function linkTarget(href: string, place: Place | null): Link | null {
   if (!isWindowsPath(path) && !path.startsWith('/')) path = joined(place.projectPath, path);
   if (isWindowsPath(path) !== windows) return elsewhere(windows ? 'server' : 'windows');
   if (!place.here) return elsewhere(place.browser ? 'browser' : 'away');
-  const [line, column] = [found?.[1] ?? found?.[3], found?.[2] ?? found?.[4]].map(
-    (value) => Number(value) || undefined,
-  );
   return { kind: 'path', path, line, column };
+}
+
+export type FilesWhere = 'here' | 'session' | 'server';
+// Which computer's files the file panel shows a link's path among: this one's, the session's, or the service's (a
+// path of the service's own beside a project on Windows). Others it cannot find: a share, a partial path, a path of
+// Windows beside a project elsewhere, or one in a browser.
+export function filesWhere(link: Link): FilesWhere | undefined {
+  if (link.kind === 'path') return 'here';
+  if (link.kind !== 'elsewhere') return undefined;
+  return link.reason === 'away' ? 'session' : link.reason === 'server' ? 'server' : undefined;
 }
 
 // A picture on this computer reaches the page by an address the desktop serves (see file-links.cjs).

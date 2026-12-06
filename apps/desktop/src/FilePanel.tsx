@@ -139,7 +139,8 @@ export default function FilePanel({
   // The selected session's project on this computer, whose changes git tells.
   project: string | null;
   // A path to show, from a link in the conversation; a new `at` asks again.
-  request?: { place: string; path: string; at: number } | null;
+  // A path to show, from a link in the conversation; a file's `line` is scrolled to and marked.
+  request?: { place: string; path: string; line?: number; at: number } | null;
   // What a directory of the service's is for, where its name does not tell (see `nativeLabels`).
   aliasOf: (name: string) => string | undefined;
   // On the service, the selected session's working directory and where Claude Code keeps its memory and records.
@@ -166,7 +167,16 @@ export default function FilePanel({
     shown: Preview | null;
     error?: string;
     source?: boolean;
+    line?: number;
   } | null>(null);
+  // The line a link asked for, once it is drawn, in the middle of the preview.
+  const previewBox = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (preview?.line && preview.shown)
+      previewBox.current
+        ?.querySelector('.file-line-target')
+        ?.scrollIntoView({ block: 'center', behavior: 'instant' });
+  }, [preview?.path, preview?.line, preview?.shown]);
   const [reading, setReading] = useState(false);
   const [filter, setFilter] = useState('');
   const [transfers, setTransfers] = useState<Transfer[]>([]);
@@ -232,10 +242,10 @@ export default function FilePanel({
     await go(path);
   }
   // A path asked for opens its folder, and the file itself; one in another place waits for that place.
-  const pending = useRef<{ place: string; path: string } | null>(null);
+  const pending = useRef<{ place: string; path: string; line?: number } | null>(null);
   // Whether the panel has opened its first place, before which a request waits for it.
   const opened = useRef(false);
-  async function reveal(path: string) {
+  async function reveal(path: string, line?: number) {
     let directory = true;
     try {
       directory = (await api().stat(place.id, path)).kind === 'directory';
@@ -244,15 +254,16 @@ export default function FilePanel({
       return;
     }
     await go(directory ? path : parentOf(style, path));
-    if (!directory) void show(path);
+    if (directory) setSelected(path);
+    else void show(path, line);
   }
   useEffect(() => {
     if (!request) return;
-    pending.current = { place: request.place, path: request.path };
+    pending.current = { place: request.place, path: request.path, line: request.line };
     if (request.place !== placeId) setPlaceId(request.place);
     else if (opened.current) {
       pending.current = null;
-      void reveal(request.path);
+      void reveal(request.path, request.line);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [request?.at]);
@@ -261,7 +272,7 @@ export default function FilePanel({
     const asked = pending.current;
     if (asked?.place === place.id) {
       pending.current = null;
-      void reveal(asked.path);
+      void reveal(asked.path, asked.line);
       return;
     }
     void go();
@@ -311,15 +322,18 @@ export default function FilePanel({
     for (const directory of new Set(paths.map((path) => parentOf(style, path))))
       void load(directory);
   };
-  async function show(path: string) {
+  // A line asked for shows the file as text, Markdown too, at that line.
+  async function show(path: string, line?: number) {
     setSelected(path);
     setCurrent(parentOf(style, path));
-    setPreview({ path, size: 0, truncated: false, shown: null });
+    setPreview({ path, size: 0, truncated: false, shown: null, line, source: !!line });
     try {
       const read = await api().read(place.id, path);
       const shown = previewOf(baseName(style, path), read.bytes);
       setPreview((now) =>
-        now?.path === path ? { path, size: read.size, truncated: read.truncated, shown } : now,
+        now?.path === path
+          ? { path, size: read.size, truncated: read.truncated, shown, line, source: !!line }
+          : now,
       );
     } catch (error) {
       setPreview((now) =>
@@ -843,7 +857,9 @@ export default function FilePanel({
       {preview.truncated && preview.shown?.kind !== 'image' && (
         <p className="file-truncated">{t('files:truncated')}</p>
       )}
-      <div className="file-preview-body">{previewBody(preview)}</div>
+      <div className="file-preview-body" ref={previewBox}>
+        {previewBody(preview)}
+      </div>
     </section>
   ) : layout !== 'narrow' ? (
     <section className="file-preview empty" aria-label={t('files:previewLabel')}>
@@ -869,7 +885,7 @@ export default function FilePanel({
     return (
       <pre className="file-code">
         {lines.slice(0, SHOWN_LINES).map((line, index) => (
-          <div key={index}>
+          <div key={index} className={index + 1 === shown.line ? 'file-line-target' : undefined}>
             <span className="line-number">{index + 1}</span>
             {line || ' '}
           </div>

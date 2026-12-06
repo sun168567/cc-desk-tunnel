@@ -115,6 +115,7 @@ import { SetupTokenDialog } from './SetupTokenDialog.tsx';
 import { ForwardRequestDialog } from './ForwardSettings.tsx';
 import { IconButton, Menu, Modal } from './ui.tsx';
 import type { MenuItem, MenuPosition } from './ui.tsx';
+import type { FilesWhere } from './links.ts';
 
 // The notes of every version so far are read only when asked for, and stay out of what the window starts with.
 const ReleaseNotes = lazy(() => import('./ReleaseNotes.tsx'));
@@ -408,11 +409,19 @@ export function App({
   const [filesRequest, setFilesRequest] = useState<{
     place: string;
     path: string;
+    line?: number;
     at: number;
   } | null>(null);
-  const openInFiles = (path: string, here: boolean) => {
+  // `where`: this computer, the computer the session is on, or the service, for a path of the service's own in a
+  // session whose project is on Windows.
+  const openInFiles = (path: string, where: FilesWhere, line?: number) => {
     const device = selected?.device;
-    const placeId = here ? 'local' : device?.id === serverDevice ? 'server' : device?.id;
+    const placeId =
+      where === 'here'
+        ? 'local'
+        : where === 'server' || device?.id === serverDevice
+          ? 'server'
+          : device?.id;
     if (!placeId || !filesPlaces.some((entry) => entry.id === placeId)) {
       setError(t('session:files.offline'));
       return;
@@ -422,6 +431,7 @@ export function App({
     setFilesRequest({
       place: placeId,
       path: placeId === 'local' || placeId === 'server' ? path : sftpPath(path, platformOf(device)),
+      line,
       at: Date.now(),
     });
   };

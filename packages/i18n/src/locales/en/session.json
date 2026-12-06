@@ -169,6 +169,8 @@
     "webHint": "Click to confirm and open · {{key}} + click opens at once · right-click to copy the address",
     "elsewhereHint": "{{reason}} Right-click to copy the path.",
     "pathHint": "Click to open · right-click for more",
+    "pathFilesHint": "Click to view in the file panel · {{key}}+click to open · right-click for more",
+    "elsewhereFilesHint": "{{reason}} Click to view in the file panel; right-click to copy the path.",
     "leaveTitle": "Open an external link",
     "leaveMail": "Opens in your mail app:",
     "leaveWeb": "Opens in your browser:",
