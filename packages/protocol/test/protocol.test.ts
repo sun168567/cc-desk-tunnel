@@ -20,6 +20,7 @@ import {
   runWorking,
   commandSchema,
   eventSchema,
+  hostPath,
   mcpOfferSchema,
   nativeSettingsSchema,
   serverMessageSchema,
@@ -610,4 +611,24 @@ test('background service frames and commands enforce name safety, bounds, and ac
     devices: [{ id: deviceId, name: 'work-pc', ready: true, bg: [summary] }],
   });
   assert.equal(devicesMsg.type === 'devices' && devicesMsg.devices[0].bg?.[0]?.name, 'dev-web');
+});
+
+// A reply names a file on another computer as scp does, after its host; a shell's host is its computer's, and a
+// drive scp writes after a slash is the drive's.
+test('a path after its host is read as both', () => {
+  assert.deepEqual(hostPath('device-laptop-pwsh:/D:/notes/a.md'), {
+    host: 'device-laptop',
+    path: 'D:/notes/a.md',
+  });
+  assert.deepEqual(hostPath('server:/srv/x.log'), { host: 'server', path: '/srv/x.log' });
+  assert.deepEqual(hostPath('device:src/a.ts'), { host: 'device', path: 'src/a.ts' });
+  for (const other of [
+    'D:/notes',
+    'https://x',
+    'device-x://y',
+    'devices:/a',
+    'server:',
+    'src/a.ts',
+  ])
+    assert.equal(hostPath(other), null, other);
 });

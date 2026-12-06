@@ -904,6 +904,7 @@ function agentContext(config, values) {
   return {
     here,
     version,
+    pastedDir: join(config.paths.cli, 'pasted'),
     out: (text) => process.stdout.write(`${text}\n`),
     err: say,
     newest,
@@ -923,6 +924,10 @@ function agentContext(config, values) {
     },
     async keep(service, session) {
       if (session.device && session.device.id !== deviceId) return service;
+      return this.reach(service);
+    },
+    // This computer online with its channel, for runs on it, or for Claude to reach it from a session elsewhere.
+    async reach(service) {
       if (service.tunnel) {
         await service.channel();
         return service;

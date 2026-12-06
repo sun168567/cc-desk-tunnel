@@ -572,7 +572,12 @@ export type Resources = {
       mcpIgnored: 'ccdt acp 暂不连接客户端传来的 MCP 服务（{{names, series}}）。';
       noOption: '没有这个选项：{{id}}';
       noValue: '{{option}}没有这个值：{{value}}';
-      noText: '提示里没有文字。';
+      noText: '提示里没有内容。';
+      fileOn: '（在电脑“{{name}}”上）';
+      badImageType: '不支持的图片格式：{{type}}，只支持 PNG、JPEG、GIF 和 WebP。';
+      emptyImage: '图片内容为空。';
+      badImage: '图片数据无效。';
+      imageTooLarge: '图片不能超过 20 MB。';
       unsupported: '不支持 {{method}}';
       notJson: '不是 JSON。';
       inputEnded: '输入已结束。';
@@ -1101,13 +1106,44 @@ export type Resources = {
     };
     previewLabel: '文件预览';
     backToFolder: '返回目录';
+    backToFile: '回到文件';
     rendered: '排版';
     source: '原文';
     downloadHere: '下载到本机…';
-    readFull: '全屏阅读';
+    loadFull: '读取完整内容';
     truncated: '文件较大，只显示开头的部分。';
     choosePreview: '选择文件预览';
     noPreview: '无法预览';
+    wordWrap: '自动换行';
+    openDefault: '打开';
+    openMore: '更多打开方式';
+    tab: {
+      list: '打开的文件';
+      close: '关闭标签页';
+      closeOthers: '关闭其他';
+      closeRight: '关闭右侧';
+      revealInTree: '在树中显示';
+      onDevice: '在 {{place}} 上';
+    };
+    crumbs: {
+      path: '文件路径';
+      more: '中间文件夹';
+    };
+    find: {
+      open: '在文件中查找';
+      label: '文件内查找';
+      placeholder: '查找…';
+      matchCase: '区分大小写';
+      wholeWord: '全字匹配';
+      regexp: '正则表达式';
+      previous: '上一个（Shift+Enter）';
+      next: '下一个（Enter）';
+      close: '关闭查找（Esc）';
+    };
+    goto: {
+      open: '跳到行';
+      go: '跳转';
+    };
     place: {
       label: '位置';
       local: '本机';
@@ -1159,7 +1195,6 @@ export type Resources = {
     items_other: '{{count}} 项';
     changes: '已更改的文件';
     changed: '已更改';
-    moreLines_other: '还有 {{count}} 行未显示';
   };
   help: {
     groups: {
@@ -1459,7 +1494,7 @@ export type Resources = {
             '**运行中也能说**：Claude 在做时直接发消息，会加进正在进行的这一轮，用来纠偏或补充。',
             '**停止与继续**：输入框右下角停止这一轮。停止或断线后点“继续”接着做，不用再写一句话。',
             '**命令菜单**：输入 `/` 或 `\\`：压缩上下文，以及 Claude Code 的命令和 skills。',
-            '**给它文件和截图**：点 +，或拖入、粘贴。消息里放的是文件在你电脑上的路径，Claude 去那里读，不上传。',
+            '**给它文件和截图**：点 +，或拖入、粘贴。消息里放的是文件在你电脑上的路径，Claude 去那里读，不上传。会话在另一台电脑上时，路径后面会注明在哪台电脑上，这台在线 Claude 就能读到。',
             '**大改动先出计划**：切到[计划模式](#approval)，它写出计划，你改好、批准后再动手。',
             '**模型与推理强度**：在输入框下方切换，只影响这个会话。',
           ];
@@ -1514,8 +1549,8 @@ export type Resources = {
       };
       files: {
         title: '文件面板';
-        lead: '本机、服务端和每台在线电脑的文件，在一个面板里浏览、预览、互相复制。';
-        words: '文件 浏览 上传 下载 复制 粘贴 预览 SFTP';
+        lead: '本机、服务端和每台在线电脑的文件，在一个面板里浏览、多标签查看、互相复制。';
+        words: '文件 浏览 上传 下载 复制 粘贴 标签页 代码高亮 查找 SFTP';
         blocks: {
           steps1: readonly [
             {
@@ -1528,11 +1563,15 @@ export type Resources = {
               text: '左上角选本机、服务端或其他在线电脑。';
             },
             {
-              title: '预览、上传下载、复制粘贴';
-              text: '在不同位置之间复制粘贴，就是在电脑之间传文件。';
+              title: '查看、查找与传输';
+              text: '单击文件在预览标签打开，双击固定；支持语法高亮、代码折叠、文件内查找（[[find]]）和“打开 ▾”交给外部编辑器。在不同位置之间复制粘贴，就是在电脑之间传文件。';
             },
           ];
-          list1: readonly ['给 Claude 文件不用经过面板：拖进输入框即可。'];
+          list1: readonly [
+            '给 Claude 文件不用经过面板：拖进输入框即可。',
+            '回复里的文件和文件夹点一下就在面板里打开，带行号或行区间的定位并高亮对应行；会话在别的电脑上也一样。Ctrl（Mac 上 ⌘）+ 点击用默认程序打开。',
+            '回复里提到服务端或其他电脑上的文件，点一下就在面板里打开那台电脑上的这个文件。会话所在电脑上找不到的路径，会去服务端和其他在线电脑找。',
+          ];
           list2: readonly [
             '服务端上以编号命名的文件夹是会话的工作目录，旁边标出它属于哪个项目或会话。',
             '在服务端时，路径栏右端的两个按钮分别打开会话的工作目录，和 Claude 为它记下的记忆、对话记录。',
@@ -2024,6 +2063,7 @@ export type Resources = {
             '会话建在编辑器打开的文件夹对应的项目里，这里同样看得到。',
             '审批变成编辑器里的权限请求；模型、推理强度和审批模式在编辑器里直接选。',
             'Claude 的任务清单作为 ACP 的计划（plan）交给编辑器，编辑器支持就会显示。',
+            '编辑器里发的图片保存在这台电脑上，由 Claude 经执行通道读取，与图形客户端粘贴截图相同，载入的会话在别的电脑上也能读到；工具返回的图片也会交给编辑器。',
             'ACP 没有“提问”：Claude 的问题作为回复显示，下一条消息就是回答。',
             '不能往进行中的一轮追加内容，要纠偏就取消后重发。',
           ];
@@ -3370,21 +3410,20 @@ export type Resources = {
       waiting: '等待批准';
     };
     link: {
-      webHint: '单击确认后打开 · {{key}} + 单击直接打开 · 右键可复制地址';
-      elsewhereHint: '{{reason}}右键可复制路径。';
-      pathHint: '点击打开 · 右键查看更多操作';
       leaveTitle: '打开外部链接';
       leaveMail: '将用邮件程序打开：';
       leaveWeb: '将在浏览器中打开：';
       open: '打开';
       showInFiles: '在文件面板显示';
       elsewhere: {
-        share: '这是网络共享上的路径，不直接打开。';
-        partial: '这个路径不完整，没法确定在哪里。';
-        server: '这是服务端上的路径，本机没有这个文件。';
-        windows: '这是 Windows 上的路径，不在这个会话的电脑上。';
-        browser: '在浏览器里打不开电脑上的文件。';
-        away: '这个会话的项目在另一台电脑上。';
+        share: '网络共享上的路径';
+        partial: '路径不完整';
+        server: '在服务端上';
+        windows: '不在会话的电脑上';
+        browser: '浏览器里打不开';
+        away: '在会话的电脑上';
+        other: '在“{{name}}”上';
+        offline: '{{name}} 不在线';
       };
       openFailed: '没能打开这个链接。';
       openLink: '打开链接';
@@ -3479,6 +3518,7 @@ export type Resources = {
       progress: '任务 {{done}}/{{count}}';
     };
     composer: {
+      fileOn: '（在电脑“{{name}}”上）';
       message: '消息';
       remove: '移除';
       compact: '压缩上下文';
@@ -3669,6 +3709,7 @@ export type Resources = {
     };
     files: {
       offline: '这个路径所在的电脑现在不在线，文件面板打不开它。';
+      foundOn: '这个路径在几台电脑上都有';
       title: '文件';
       resize: '调整文件面板宽度';
     };
@@ -4924,6 +4965,11 @@ export type Messages = {
   'cli:acp.noOption': { id: Value };
   'cli:acp.noValue': { option: Value; value: Value };
   'cli:acp.noText': Record<string, never>;
+  'cli:acp.fileOn': { name: Value };
+  'cli:acp.badImageType': { type: Value };
+  'cli:acp.emptyImage': Record<string, never>;
+  'cli:acp.badImage': Record<string, never>;
+  'cli:acp.imageTooLarge': Record<string, never>;
   'cli:acp.unsupported': { method: Value };
   'cli:acp.notJson': Record<string, never>;
   'cli:acp.inputEnded': Record<string, never>;
@@ -5329,13 +5375,36 @@ export type Messages = {
   'files:col.modified': Record<string, never>;
   'files:previewLabel': Record<string, never>;
   'files:backToFolder': Record<string, never>;
+  'files:backToFile': Record<string, never>;
   'files:rendered': Record<string, never>;
   'files:source': Record<string, never>;
   'files:downloadHere': Record<string, never>;
-  'files:readFull': Record<string, never>;
+  'files:loadFull': Record<string, never>;
   'files:truncated': Record<string, never>;
   'files:choosePreview': Record<string, never>;
   'files:noPreview': Record<string, never>;
+  'files:wordWrap': Record<string, never>;
+  'files:openDefault': Record<string, never>;
+  'files:openMore': Record<string, never>;
+  'files:tab.list': Record<string, never>;
+  'files:tab.close': Record<string, never>;
+  'files:tab.closeOthers': Record<string, never>;
+  'files:tab.closeRight': Record<string, never>;
+  'files:tab.revealInTree': Record<string, never>;
+  'files:tab.onDevice': { place: Value };
+  'files:crumbs.path': Record<string, never>;
+  'files:crumbs.more': Record<string, never>;
+  'files:find.open': Record<string, never>;
+  'files:find.label': Record<string, never>;
+  'files:find.placeholder': Record<string, never>;
+  'files:find.matchCase': Record<string, never>;
+  'files:find.wholeWord': Record<string, never>;
+  'files:find.regexp': Record<string, never>;
+  'files:find.previous': Record<string, never>;
+  'files:find.next': Record<string, never>;
+  'files:find.close': Record<string, never>;
+  'files:goto.open': Record<string, never>;
+  'files:goto.go': Record<string, never>;
   'files:place.label': Record<string, never>;
   'files:place.local': Record<string, never>;
   'files:help': Record<string, never>;
@@ -5375,7 +5444,6 @@ export type Messages = {
   'files:items': { count: number };
   'files:changes': Record<string, never>;
   'files:changed': Record<string, never>;
-  'files:moreLines': { count: number };
   'help:groups.start': Record<string, never>;
   'help:groups.daily': Record<string, never>;
   'help:groups.devices': Record<string, never>;
@@ -5606,6 +5674,8 @@ export type Messages = {
   'help:articles.files.blocks.steps1.2.title': Record<string, never>;
   'help:articles.files.blocks.steps1.2.text': Record<string, never>;
   'help:articles.files.blocks.list1.0': Record<string, never>;
+  'help:articles.files.blocks.list1.1': Record<string, never>;
+  'help:articles.files.blocks.list1.2': Record<string, never>;
   'help:articles.files.blocks.list2.0': Record<string, never>;
   'help:articles.files.blocks.list2.1': Record<string, never>;
   'help:articles.files.blocks.prompts1.title': Record<string, never>;
@@ -5857,6 +5927,7 @@ export type Messages = {
   'help:articles.acp.blocks.list1.2': Record<string, never>;
   'help:articles.acp.blocks.list1.3': Record<string, never>;
   'help:articles.acp.blocks.list1.4': Record<string, never>;
+  'help:articles.acp.blocks.list1.5': Record<string, never>;
   'help:articles.acp.blocks.note1.title': Record<string, never>;
   'help:articles.acp.blocks.note1.text': Record<string, never>;
   'help:articles.quota.title': Record<string, never>;
@@ -6788,9 +6859,6 @@ export type Messages = {
   'session:plan.returned': Record<string, never>;
   'session:plan.open': Record<string, never>;
   'session:plan.waiting': Record<string, never>;
-  'session:link.webHint': { key: Value };
-  'session:link.elsewhereHint': { reason: Value };
-  'session:link.pathHint': Record<string, never>;
   'session:link.leaveTitle': Record<string, never>;
   'session:link.leaveMail': Record<string, never>;
   'session:link.leaveWeb': Record<string, never>;
@@ -6802,6 +6870,8 @@ export type Messages = {
   'session:link.elsewhere.windows': Record<string, never>;
   'session:link.elsewhere.browser': Record<string, never>;
   'session:link.elsewhere.away': Record<string, never>;
+  'session:link.elsewhere.other': { name: Value };
+  'session:link.elsewhere.offline': { name: Value };
   'session:link.openFailed': Record<string, never>;
   'session:link.openLink': Record<string, never>;
   'session:link.copyLink': Record<string, never>;
@@ -6873,6 +6943,7 @@ export type Messages = {
   'session:textMenu': Record<string, never>;
   'session:tasks.label': Record<string, never>;
   'session:tasks.progress': { done: Value; count: Value };
+  'session:composer.fileOn': { name: Value };
   'session:composer.message': Record<string, never>;
   'session:composer.remove': Record<string, never>;
   'session:composer.compact': Record<string, never>;
@@ -7019,6 +7090,7 @@ export type Messages = {
   'session:elsewhere.takeOver': Record<string, never>;
   'session:elsewhere.forkHere': Record<string, never>;
   'session:files.offline': Record<string, never>;
+  'session:files.foundOn': Record<string, never>;
   'session:files.title': Record<string, never>;
   'session:files.resize': Record<string, never>;
   'session:statusFailed': Record<string, never>;

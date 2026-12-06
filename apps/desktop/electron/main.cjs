@@ -218,14 +218,14 @@ handle('files:choose', async (event) => {
   return result.canceled ? [] : result.filePaths;
 });
 // A picture that is only on the clipboard has no file Claude could be pointed at. It is written into the
-// profile, from where Claude reads it like any other attached file; a week later it is removed at start.
+// profile, from where Claude reads it like any other attached file; a week later it is removed at start. The types
+// are those Claude Code's Read takes as pictures; `ccdt acp` saves the pictures of a prompt the same way (acp.mjs).
 const pastedDirectory = () => path.join(own(), 'pasted');
 const pictureTypes = {
   'image/png': 'png',
   'image/jpeg': 'jpg',
   'image/gif': 'gif',
   'image/webp': 'webp',
-  'image/bmp': 'bmp',
 };
 handle('image:save', async (_event, type, bytes) => {
   const extension = pictureTypes[String(type)];

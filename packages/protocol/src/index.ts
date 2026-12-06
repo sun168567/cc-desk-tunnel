@@ -15,8 +15,10 @@ export * from './web-certificate.ts';
 export * from './plugins.ts';
 export * from './bg.ts';
 export * from './tasks.ts';
+export * from './pictures.ts';
+export * from './hosts.ts';
 
-export const PROTOCOL_VERSION = 34;
+export const PROTOCOL_VERSION = 33;
 // The release each protocol version began with, from 0.2.4 on: a client newer than its service signs in with
 // the service's number to have it upgrade (see the README). A new number adds its line here.
 export const PROTOCOL_HISTORY: Readonly<Record<string, number>> = {
@@ -44,7 +46,6 @@ export const PROTOCOL_HISTORY: Readonly<Record<string, number>> = {
   '0.3.23': 31,
   '0.3.25': 32,
   '0.3.26': 33,
-  '0.3.27': 34,
 };
 export const MAX_FRAME_BYTES = 256 * 1024;
 // The longest global instructions edited here, in characters; it keeps a frame of them within MAX_FRAME_BYTES.

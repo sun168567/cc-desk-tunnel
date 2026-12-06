@@ -9,7 +9,12 @@ import type { ClientHttp2Session, ClientHttp2Stream } from 'node:http2';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createWebSocketStream } from 'ws';
 import type { WebSocket } from 'ws';
-import { TUNNEL_TARGETS, TUNNEL_WINDOWS, forwardTarget } from '@cc-desk-tunnel/protocol';
+import {
+  TUNNEL_TARGETS,
+  TUNNEL_WINDOWS,
+  deviceHosts,
+  forwardTarget,
+} from '@cc-desk-tunnel/protocol';
 import type {
   BgServiceSummary,
   DevicePlatform,
@@ -117,33 +122,8 @@ function devicesScript(list: string, device = '') {
   return `#!/bin/sh\n# The user's computers online now and the host names that reach each, used as device's are.\ncat ${quote(list)} 2>/dev/null | awk -v me=${quote(device)} ${quote(program)}\n`;
 }
 
-// The host names of the user's computers online: `device-<its name>`, and that with each of its shells after it, as
-// `device` has. Where its name gives nothing to make one of, or it would be taken already, by `device` and its
-// shells' or by another computer's, the start of the computer's ID tells it apart.
-const SHELL_NAMES = ['pwsh', 'bash', 'zsh'];
-export function deviceHosts(devices: { id: string; name: string }[]) {
-  const taken = new Set(['device', ...SHELL_NAMES.map((shell) => `device-${shell}`)]);
-  const all = (name: string) => [name, ...SHELL_NAMES.map((shell) => `${name}-${shell}`)];
-  const hosts = new Map<string, string>();
-  for (const device of [...devices].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
-    const slug = device.name
-      .normalize('NFKD')
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .slice(0, 24)
-      .replace(/^-+|-+$/g, '');
-    const tail = device.id.replaceAll('-', '').slice(0, 6);
-    let name = `device-${slug || tail}`;
-    if (
-      all(name).some((host) => taken.has(host)) ||
-      SHELL_NAMES.some((shell) => name.endsWith(`-${shell}`))
-    )
-      name = `device-${slug ? `${slug}-` : ''}${tail}`;
-    for (const host of all(name)) taken.add(host);
-    hosts.set(device.id, name);
-  }
-  return hosts;
-}
+// The host names, `deviceHosts`, are of the protocol: a window reads them in replies by the same rule.
+export { deviceHosts };
 export type OnlineDevice = {
   id: string;
   name: string;
