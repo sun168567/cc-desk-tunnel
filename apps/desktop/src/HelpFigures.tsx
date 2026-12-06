@@ -1,4 +1,5 @@
 import {
+  Activity,
   ArrowRight,
   Bell,
   BellOff,
@@ -424,6 +425,44 @@ export default function Figure({
               </li>
             </ul>
             <small>{t('help:figures.mcp.hosted')}</small>
+          </div>
+        </div>
+      );
+    // Long-lived background services started by Claude with `bg` and held directly by this computer's client.
+    case 'bg-services':
+      return (
+        <div className="fig fig-sync" aria-hidden="true">
+          <div className="fig-sync-side server">
+            <p>
+              <Server /> {t('help:figures.bg.server')}
+            </p>
+            <ul className="fig-files">
+              <li>
+                <SquareTerminal />
+                <code>bg run · bg log</code>
+              </li>
+            </ul>
+            <small>{t('help:figures.bg.session')}</small>
+          </div>
+          <div className="fig-sync-arrow">
+            <ArrowRight />
+            <span>{t('help:figures.bg.channel')}</span>
+          </div>
+          <div className="fig-sync-side">
+            <p>
+              <Laptop /> {browser ? other : here}
+            </p>
+            <ul className="fig-files">
+              <li>
+                <Activity />
+                <code>dev-web</code>
+              </li>
+              <li>
+                <Code2 />
+                <code>tsc-watch</code>
+              </li>
+            </ul>
+            <small>{t('help:figures.bg.held')}</small>
           </div>
         </div>
       );

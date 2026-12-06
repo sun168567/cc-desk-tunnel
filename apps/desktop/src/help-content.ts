@@ -1,4 +1,5 @@
 import {
+  Activity,
   BellRing,
   Blocks,
   Bot,
@@ -99,7 +100,8 @@ export type Figure =
   | 'notify'
   | 'forward'
   | 'forward-request'
-  | 'mcp';
+  | 'mcp'
+  | 'bg-services';
 export type Article = {
   id: string;
   group: GroupId;
@@ -488,7 +490,24 @@ const shapes: ArticleShape[] = [
         key: 'list1',
       },
     ],
-    related: ['devices', 'always-online', 'approval'],
+    related: ['devices', 'bg-services', 'always-online', 'approval'],
+  },
+  {
+    id: 'bg-services',
+    group: 'devices',
+    icon: Activity,
+    since: '0.3.26',
+    blocks: [
+      { kind: 'p', key: 'p1' },
+      { kind: 'figure', name: 'bg-services' },
+      { kind: 'prompts', key: 'prompts1' },
+      { kind: 'heading', id: 'commands' },
+      { kind: 'table', key: 'table1' },
+      { kind: 'heading', id: 'control' },
+      { kind: 'list', key: 'list1' },
+      { kind: 'actions', key: 'actions1', targets: [{ settings: 'general' }] },
+    ],
+    related: ['execution', 'remote-ops', 'always-online', 'forwards'],
   },
   {
     id: 'forwards',
@@ -1162,6 +1181,16 @@ const shapes: ArticleShape[] = [
       },
       {
         kind: 'heading',
+        id: 'long-lived',
+        since: '0.3.26',
+      },
+      {
+        kind: 'list',
+        key: 'list5',
+        since: '0.3.26',
+      },
+      {
+        kind: 'heading',
         id: 'tools',
       },
       {
@@ -1186,7 +1215,7 @@ const shapes: ArticleShape[] = [
         ],
       },
     ],
-    related: ['remote-ops', 'devices', 'troubleshoot'],
+    related: ['bg-services', 'remote-ops', 'devices', 'troubleshoot'],
   },
   // Sources: settings-reference#filecheckpointingenabled, settings-reference (permissions)
   {

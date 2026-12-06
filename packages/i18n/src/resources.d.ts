@@ -1342,6 +1342,12 @@ export type Resources = {
         channel: '加密通道';
         hosted: '客户端直接托管，无需端口转发';
       };
+      bg: {
+        server: '服务器';
+        session: '不占住这一轮；断线、升级都不影响';
+        channel: '加密通道';
+        held: '客户端直接持有，退出客户端时一并结束';
+      };
     };
     articles: {
       'how-it-works': {
@@ -1644,7 +1650,56 @@ export type Resources = {
             '在那边只做你要求的事，改动前先问你。',
             '那台电脑要在线：图形客户端开着（收在托盘也算），或运行着 `ccdt online`。',
             '名字写出能区分的一段就行。不确定时问它“现在哪些电脑在线”。',
+            '要在那台电脑上留着开发服务、`watch` 或长任务跑，让它在后台跑即可：Claude 会交给那台电脑的[后台服务](#bg-services)持有，断线或换个会话都不影响。',
           ];
+        };
+      };
+      'bg-services': {
+        title: '后台服务';
+        lead: '开发服务器、watch、要跑几个小时的其他 agent，由电脑上的客户端直接持有，不随 ssh 命令、断线或服务端升级而中断。';
+        words: '后台服务 bg 开发服务器 dev server watch 长驻 进程 日志 退出 通知 ccdt online';
+        blocks: {
+          p1: '单条 `ssh` 命令结束或网络闪断时，它启动的子进程会被执行通道一并回收。需要一直跑在电脑上的进程，Claude 会改用 `bg` 交给那台电脑的桌面客户端或 [ccdt online](#always-online) 持有：这一轮回答完它继续跑，断线重连和服务端重启都不影响。';
+          prompts1: {
+            title: '试试这样说';
+            items: readonly [
+              {
+                text: '帮我把前端开发服务器在后台跑起来，看看启动日志有没有报错';
+              },
+              {
+                text: '在 {device} 上后台跑一遍完整的回归构建，跑完通知我结果';
+              },
+            ];
+          };
+          commands: 'Claude 用的命令';
+          table1: {
+            head: readonly ['命令', '作用'];
+            rows: readonly [
+              readonly [
+                '`bg run <名称> -- <命令>`',
+                '在会话所在电脑（或 `--on <电脑>`）启动后台服务，默认在项目目录执行',
+              ],
+              readonly [
+                '`bg list` · `bg log <名称>`',
+                '查看各台在线电脑上的服务状态、退出码和输出日志（单文件约 8 MB 自动轮转）',
+              ],
+              readonly [
+                '`bg wait <名称>`',
+                '等到服务结束并打印退出码；作为后台任务运行即可在结束时自动叫醒下一轮',
+              ],
+              readonly [
+                '`bg stop` · `bg restart` · `bg rm`',
+                '停止整个进程树、重启服务，或清除已退出的记录和日志',
+              ],
+            ];
+          };
+          control: '生命周期与开关';
+          list1: readonly [
+            '**退出客户端不留孤儿进程**：只是断开连接或切换服务端时，服务留在电脑上继续跑；真正退出图形客户端（托盘退出、关窗退出、升级重启）前，还有服务在跑会先弹窗确认，`ccdt online` 退出时也会一并结束并提示。',
+            '**意外退出通知**：不是主动停止、且退出码不为 0 时，桌面客户端会发出失败通知，点开回到启动它的会话。',
+            '**随时可关掉启动权限**：在[常规](settings:general)里关掉“允许 Claude 启动后台服务”后，这台电脑拒绝新的 `bg run`，已经在跑的不受影响。每台电脑最多同时运行 16 个服务。',
+          ];
+          actions1: readonly ['打开常规设置'];
         };
       };
       forwards: {
@@ -2286,7 +2341,7 @@ export type Resources = {
       execution: {
         title: '在你电脑上执行';
         lead: 'Claude 在你电脑上读文件、改文件、跑构建，都是经执行通道运行命令完成的。Shell、命令输出上限和连接等待时间，决定这条路走得顺不顺。';
-        words: 'shell powershell git bash 命令输出 截断 上限 工具搜索 mcp artifact 连接等待 超时 域控制器 安全软件';
+        words: 'shell powershell git bash 命令输出 截断 上限 后台服务 bg watch 开发服务器 长驻 工具搜索 mcp artifact 连接等待 超时 域控制器 安全软件';
         blocks: {
           shell: 'Shell：PowerShell 还是 Git Bash';
           list1: readonly [
@@ -2301,6 +2356,11 @@ export type Resources = {
             '一条命令的输出超过上限，多出的部分存成文件，Claude 只看到开头和文件位置，要再去读。',
             '构建日志、测试结果常被截断、Claude 反复去翻文件时调大。上限越大，每次输出占的上下文越多，会话更快变长。',
             '范围 4K～128K 字符，默认 30K。',
+          ];
+          'long-lived': '需要一直跑着的进程';
+          list5: readonly [
+            '单条 `ssh` 命令结束或网络闪断时，它启动的子进程会被执行通道一并回收，不会留在后台。',
+            '开发服务器、`watch`、要跑很久的其他 agent，让 Claude 用[后台服务](#bg-services)启动：由这台电脑上的客户端持有，跨轮次、断线重连和服务端升级都继续跑，退出客户端时才一并结束。',
           ];
           tools: '工具搜索与 Artifact';
           list3: readonly [
@@ -5449,6 +5509,10 @@ export type Messages = {
   'help:figures.mcp.auto': Record<string, never>;
   'help:figures.mcp.channel': Record<string, never>;
   'help:figures.mcp.hosted': Record<string, never>;
+  'help:figures.bg.server': Record<string, never>;
+  'help:figures.bg.session': Record<string, never>;
+  'help:figures.bg.channel': Record<string, never>;
+  'help:figures.bg.held': Record<string, never>;
   'help:articles.how-it-works.title': Record<string, never>;
   'help:articles.how-it-works.lead': Record<string, never>;
   'help:articles.how-it-works.words': Record<string, never>;
@@ -5592,6 +5656,30 @@ export type Messages = {
   'help:articles.remote-ops.blocks.list1.1': Record<string, never>;
   'help:articles.remote-ops.blocks.list1.2': Record<string, never>;
   'help:articles.remote-ops.blocks.list1.3': Record<string, never>;
+  'help:articles.remote-ops.blocks.list1.4': Record<string, never>;
+  'help:articles.bg-services.title': Record<string, never>;
+  'help:articles.bg-services.lead': Record<string, never>;
+  'help:articles.bg-services.words': Record<string, never>;
+  'help:articles.bg-services.blocks.p1': Record<string, never>;
+  'help:articles.bg-services.blocks.prompts1.title': Record<string, never>;
+  'help:articles.bg-services.blocks.prompts1.items.0.text': Record<string, never>;
+  'help:articles.bg-services.blocks.prompts1.items.1.text': Record<string, never>;
+  'help:articles.bg-services.blocks.commands': Record<string, never>;
+  'help:articles.bg-services.blocks.table1.head.0': Record<string, never>;
+  'help:articles.bg-services.blocks.table1.head.1': Record<string, never>;
+  'help:articles.bg-services.blocks.table1.rows.0.0': Record<string, never>;
+  'help:articles.bg-services.blocks.table1.rows.0.1': Record<string, never>;
+  'help:articles.bg-services.blocks.table1.rows.1.0': Record<string, never>;
+  'help:articles.bg-services.blocks.table1.rows.1.1': Record<string, never>;
+  'help:articles.bg-services.blocks.table1.rows.2.0': Record<string, never>;
+  'help:articles.bg-services.blocks.table1.rows.2.1': Record<string, never>;
+  'help:articles.bg-services.blocks.table1.rows.3.0': Record<string, never>;
+  'help:articles.bg-services.blocks.table1.rows.3.1': Record<string, never>;
+  'help:articles.bg-services.blocks.control': Record<string, never>;
+  'help:articles.bg-services.blocks.list1.0': Record<string, never>;
+  'help:articles.bg-services.blocks.list1.1': Record<string, never>;
+  'help:articles.bg-services.blocks.list1.2': Record<string, never>;
+  'help:articles.bg-services.blocks.actions1.0': Record<string, never>;
   'help:articles.forwards.title': Record<string, never>;
   'help:articles.forwards.lead': Record<string, never>;
   'help:articles.forwards.words': Record<string, never>;
@@ -5978,6 +6066,9 @@ export type Messages = {
   'help:articles.execution.blocks.list2.0': Record<string, never>;
   'help:articles.execution.blocks.list2.1': Record<string, never>;
   'help:articles.execution.blocks.list2.2': Record<string, never>;
+  'help:articles.execution.blocks.long-lived': Record<string, never>;
+  'help:articles.execution.blocks.list5.0': Record<string, never>;
+  'help:articles.execution.blocks.list5.1': Record<string, never>;
   'help:articles.execution.blocks.tools': Record<string, never>;
   'help:articles.execution.blocks.list3.0': Record<string, never>;
   'help:articles.execution.blocks.list3.1': Record<string, never>;
