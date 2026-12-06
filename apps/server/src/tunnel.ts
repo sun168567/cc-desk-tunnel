@@ -93,7 +93,7 @@ export function sessionSsh(
     0o700,
   );
   write(join(bin, 'forward'), forwardCommand(forwardSocket(dataDir), sessionId), 0o700);
-  write(join(bin, 'bg'), bgCommand(bgSocket(dataDir), sessionId), 0o700);
+  write(join(bin, 'services'), bgCommand(bgSocket(dataDir), sessionId), 0o700);
   const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
   for (const name of ['ssh', 'scp', 'sftp'])
     write(

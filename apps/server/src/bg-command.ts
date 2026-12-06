@@ -1,8 +1,8 @@
 // How Claude manages long-lived background services held by the client on one of the user's computers:
-// `bg`, placed on every session's PATH beside `devices` and `forward` (see `sessionSsh`), sends its request
+// `services`, placed on every session's PATH beside `devices` and `forward` (see `sessionSsh`), sends its request
 // through a socket in `<dataDir>/devices/bg.sock` (reachable under Landlock confinement) to the server, which
 // forwards control actions over the device's authenticated control connection or watches state transitions for
-// `bg wait`.
+// `services wait`.
 //
 // Like `forward-command.ts`, this single file serves both as the server's socket listener (`listenBgRequests`)
 // and as the standalone CLI invoked by Node with zero non-Node runtime imports so startup is instantaneous.
@@ -96,8 +96,8 @@ export type BgCommandOutcome =
       detail?: string;
     };
 
-// Quotes multi-word argv tokens for the target computer's shell when `bg run ... -- cmd arg1 arg2` was split
-// by the caller's shell; single-argument `bg run ... -- 'cmd && cmd2'` bypasses this and runs verbatim.
+// Quotes multi-word argv tokens for the target computer's shell when `services run ... -- cmd arg1 arg2` was split
+// by the caller's shell; single-argument `services run ... -- 'cmd && cmd2'` bypasses this and runs verbatim.
 export function quoteShellCommand(argv: string[], shell: DeviceShell): string {
   if (argv.length === 1) return argv[0];
   const safe = /^[A-Za-z0-9_./:@%+=,-]+$/;
@@ -169,28 +169,28 @@ export async function listenBgRequests(
 
 export function bgCommand(path: string, session: string) {
   const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
-  return `#!/bin/sh\n# Starts, inspects, waits for, or stops background services on the user's computers; bg --help tells how.\nexec ${[process.execPath, fileURLToPath(import.meta.url), path, session].map(quote).join(' ')} "$@"\n`;
+  return `#!/bin/sh\n# Starts, inspects, waits for, or stops background services on the user's computers; services --help tells how.\nexec ${[process.execPath, fileURLToPath(import.meta.url), path, session].map(quote).join(' ')} "$@"\n`;
 }
 
 export const HELP_TEXT = `Usage:
-  bg run <name> [--on <host>] [--shell <shell>] [--cwd <dir>] -- <command>
-  bg list [--on <host>]
-  bg log <name> [--on <host>] [--tail <lines>]
-  bg stop <name> [--on <host>]
-  bg restart <name> [--on <host>]
-  bg wait <name> [--on <host>] [--timeout <seconds>]
-  bg rm <name> [--on <host>]
+  services run <name> [--on <host>] [--shell <shell>] [--cwd <dir>] -- <command>
+  services list [--on <host>]
+  services log <name> [--on <host>] [--tail <lines>]
+  services stop <name> [--on <host>]
+  services restart <name> [--on <host>]
+  services wait <name> [--on <host>] [--timeout <seconds>]
+  services rm <name> [--on <host>]
 
 Manages long-lived background services held by the client on a user's computer.
 Services keep running after ssh exits, across transient disconnects, across session turns, and
 across server restarts; they stop when the user disconnects or quits the client on that computer.
 
-When to use bg vs a background Bash task:
-- Use bg for anything on a user's computer that must outlive a single ssh command or turn:
+When to use services vs a background Bash task:
+- Use services for anything on a user's computer that must outlive a single ssh command or turn:
   dev servers, watchers, or other CLI agents running for minutes or hours. Do not start those
   directly inside ssh expecting them to stay alive.
 - Keep using a normal background Bash task for short parallel checks within the current turn.
-- To get notified when a bg service finishes without blocking your turn, run "bg wait <name>"
+- To get notified when a background service finishes without blocking your turn, run "services wait <name>"
   as a background Bash task: the server watches its state and wakes the task as soon as it ends,
   exiting with the service's own exit code (0-255, or 1 if out of range; 0 if stopped, 124 on
   timeout, 1 if offline or vanished).
@@ -198,12 +198,12 @@ When to use bg vs a background Bash task:
 Options:
   <name>              [a-z0-9][a-z0-9._-]{0,39}, unique per computer (up to ${MAX_RUNNING} running).
   --on <host>         Host name from "devices" (with or without -pwsh/-bash/-zsh); defaults to
-                      this session's computer ("bg list" without --on lists all online computers).
+                      this session's computer ("services list" without --on lists all online computers).
   --shell <shell>     Shell on that computer (pwsh, bash, zsh); defaults to its primary shell.
   --cwd <dir>         Working directory on that computer; defaults to this session's project
                       directory on its own computer, or the user's home directory elsewhere.
   --tail <lines>      Recent log lines to read (1-${MAX_TAIL_LINES}, default 100).
-  --timeout <seconds> Max seconds "bg wait" waits before exiting non-zero.
+  --timeout <seconds> Max seconds "services wait" waits before exiting non-zero.
 `;
 
 export type ParsedBgCli =
@@ -235,7 +235,7 @@ export function parseBgArgs(args: string[]): ParsedBgCli {
   ) {
     return {
       kind: 'error',
-      message: `Unknown subcommand "${sub ?? ''}". Run bg --help for usage.`,
+      message: `Unknown subcommand "${sub ?? ''}". Run services --help for usage.`,
     };
   }
 
@@ -259,7 +259,7 @@ export function parseBgArgs(args: string[]): ParsedBgCli {
       on = val;
     } else if (token === '--shell' || token.startsWith('--shell=')) {
       if (sub !== 'run')
-        return { kind: 'error', message: `--shell is only supported with "bg run".` };
+        return { kind: 'error', message: `--shell is only supported with "services run".` };
       const val = takeValue('--shell');
       if (!val || !SHELLS.has(val))
         return {
@@ -269,7 +269,7 @@ export function parseBgArgs(args: string[]): ParsedBgCli {
       shell = val as DeviceShell;
     } else if (token === '--cwd' || token.startsWith('--cwd=')) {
       if (sub !== 'run')
-        return { kind: 'error', message: `--cwd is only supported with "bg run".` };
+        return { kind: 'error', message: `--cwd is only supported with "services run".` };
       const val = takeValue('--cwd');
       if (
         !val ||
@@ -286,13 +286,13 @@ export function parseBgArgs(args: string[]): ParsedBgCli {
       cwd = val;
     } else if (token === '--tail' || token.startsWith('--tail=')) {
       if (sub !== 'log')
-        return { kind: 'error', message: `--tail is only supported with "bg log".` };
+        return { kind: 'error', message: `--tail is only supported with "services log".` };
       const val = takeValue('--tail');
       if (!val) return { kind: 'error', message: 'Missing line count after --tail <lines>.' };
       tail = val;
     } else if (token === '--timeout' || token.startsWith('--timeout=')) {
       if (sub !== 'wait')
-        return { kind: 'error', message: `--timeout is only supported with "bg wait".` };
+        return { kind: 'error', message: `--timeout is only supported with "services wait".` };
       const val = takeValue('--timeout');
       if (!val) return { kind: 'error', message: 'Missing seconds after --timeout <seconds>.' };
       timeout = val;
@@ -301,8 +301,8 @@ export function parseBgArgs(args: string[]): ParsedBgCli {
         kind: 'error',
         message:
           sub === 'run' && dashDash < 0
-            ? `Unknown option "${token}". Put -- before the command line, e.g. bg run <name> -- '<command>'.`
-            : `Unknown option "${token}". Run bg --help for usage.`,
+            ? `Unknown option "${token}". Put -- before the command line, e.g. services run <name> -- '<command>'.`
+            : `Unknown option "${token}". Run services --help for usage.`,
       };
     } else {
       positionals.push(token);
@@ -313,7 +313,7 @@ export function parseBgArgs(args: string[]): ParsedBgCli {
     if (positionals.length > 0 || afterDash !== undefined)
       return {
         kind: 'error',
-        message: 'Usage: bg list [--on <host>]',
+        message: 'Usage: services list [--on <host>]',
       };
     return { kind: 'request', request: { action: 'list', ...(on ? { on } : {}) } };
   }
@@ -322,7 +322,7 @@ export function parseBgArgs(args: string[]): ParsedBgCli {
   if (!name)
     return {
       kind: 'error',
-      message: `Missing service name for "bg ${sub}". Run bg --help for usage.`,
+      message: `Missing service name for "services ${sub}". Run services --help for usage.`,
     };
   if (!validServiceName(name))
     return {
@@ -335,13 +335,13 @@ export function parseBgArgs(args: string[]): ParsedBgCli {
     if (afterDash !== undefined && positionals.length > 1)
       return {
         kind: 'error',
-        message: `Unexpected argument "${positionals[1]}" before --. Usage: bg run <name> [--on <host>] [--shell <shell>] [--cwd <dir>] -- <command>`,
+        message: `Unexpected argument "${positionals[1]}" before --. Usage: services run <name> [--on <host>] [--shell <shell>] [--cwd <dir>] -- <command>`,
       };
     if (cmdTokens.length === 0 || (cmdTokens.length === 1 && !cmdTokens[0].trim()))
       return {
         kind: 'error',
         message:
-          'Missing command line. Usage: bg run <name> [--on <host>] [--shell <shell>] [--cwd <dir>] -- <command>',
+          'Missing command line. Usage: services run <name> [--on <host>] [--shell <shell>] [--cwd <dir>] -- <command>',
       };
     const cmdLength =
       cmdTokens.length === 1 ? cmdTokens[0].trim().length : cmdTokens.join(' ').length;
@@ -371,7 +371,7 @@ export function parseBgArgs(args: string[]): ParsedBgCli {
   if (positionals.length > 1 || afterDash !== undefined)
     return {
       kind: 'error',
-      message: `Unexpected extra arguments for "bg ${sub}". Run bg --help for usage.`,
+      message: `Unexpected extra arguments for "services ${sub}". Run services --help for usage.`,
     };
 
   if (sub === 'log') {
@@ -578,27 +578,27 @@ export function formatBgOutcome(
     case 'already_running': {
       const svc = outcome.serviceName ?? (asked && 'name' in asked ? asked.name : '<name>');
       return {
-        stderr: `Background service "${svc}" is already running on ${outcome.computer ?? 'that computer'}. Run bg restart ${svc}${onFlag} to restart it, bg log ${svc}${onFlag} to inspect its output, or choose another name.\n`,
+        stderr: `Background service "${svc}" is already running on ${outcome.computer ?? 'that computer'}. Run services restart ${svc}${onFlag} to restart it, services log ${svc}${onFlag} to inspect its output, or choose another name.\n`,
         exitCode: 1,
       };
     }
     case 'not_found': {
       const svc = outcome.serviceName ?? (asked && 'name' in asked ? asked.name : '<name>');
       return {
-        stderr: `No background service named "${svc}" on ${outcome.computer ?? 'that computer'}. Run bg list${onFlag} to see existing services.\n`,
+        stderr: `No background service named "${svc}" on ${outcome.computer ?? 'that computer'}. Run services list${onFlag} to see existing services.\n`,
         exitCode: 1,
       };
     }
     case 'still_running': {
       const svc = outcome.serviceName ?? (asked && 'name' in asked ? asked.name : '<name>');
       return {
-        stderr: `Background service "${svc}" is still running on ${outcome.computer ?? 'that computer'}. Stop it first with bg stop ${svc}${onFlag}, then run bg rm ${svc}${onFlag}.\n`,
+        stderr: `Background service "${svc}" is still running on ${outcome.computer ?? 'that computer'}. Stop it first with services stop ${svc}${onFlag}, then run services rm ${svc}${onFlag}.\n`,
         exitCode: 1,
       };
     }
     case 'limit_reached':
       return {
-        stderr: `${outcome.computer ?? 'That computer'} already has ${MAX_RUNNING} background services running (the per-computer limit). Run bg list${onFlag} and stop services that are no longer needed with bg stop <name>${onFlag}.\n`,
+        stderr: `${outcome.computer ?? 'That computer'} already has ${MAX_RUNNING} background services running (the per-computer limit). Run services list${onFlag} and stop services that are no longer needed with services stop <name>${onFlag}.\n`,
         exitCode: 1,
       };
     case 'invalid_shell':
@@ -619,13 +619,13 @@ export function formatBgOutcome(
     case 'timeout': {
       const svc = outcome.serviceName ?? (asked && 'name' in asked ? asked.name : '<name>');
       return {
-        stderr: `Timed out after ${outcome.timeout ?? 0}s waiting for "${svc}" on ${outcome.computer ?? 'that computer'}; it is still running. Run bg log ${svc}${onFlag} to check its output, or bg wait ${svc}${onFlag} again.\n`,
+        stderr: `Timed out after ${outcome.timeout ?? 0}s waiting for "${svc}" on ${outcome.computer ?? 'that computer'}; it is still running. Run services log ${svc}${onFlag} to check its output, or services wait ${svc}${onFlag} again.\n`,
         exitCode: 124,
       };
     }
     case 'device_timeout':
       return {
-        stderr: `${outcome.computer ?? 'That computer'} did not answer in time (its connection may have dropped). Run devices or bg list${onFlag} to check.\n`,
+        stderr: `${outcome.computer ?? 'That computer'} did not answer in time (its connection may have dropped). Run devices or services list${onFlag} to check.\n`,
         exitCode: 1,
       };
     case 'vanished':

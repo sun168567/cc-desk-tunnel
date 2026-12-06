@@ -58,7 +58,7 @@ async function waitUntil(check, label, timeoutMs = 10_000) {
 }
 
 test(
-  'end-to-end: session bg run reaches client over proxy-bridge, survives ssh stream close and full carrier/control reconnect, streams logs to bg log, and stops cleanly on bg stop',
+  'end-to-end: session services run reaches client over proxy-bridge, survives ssh stream close and full carrier/control reconnect, streams logs to services log, and stops cleanly on services stop',
   { timeout: 45_000 },
   async (t) => {
     const serverDir = realpathSync.native(await mkdtemp(join(tmpdir(), 'cc-bg-e2e-srv-')));
@@ -190,7 +190,7 @@ test(
     const sessionId = createdResp.sessionId;
     const sockPath = bgSocket(serverDir);
 
-    // 1. Start a long-lived background service from the session's `bg run`.
+    // 1. Start a long-lived background service from the session's `services run`.
     const jsCode = `
       let tick = 0;
       const emit = () => process.stdout.write('tick-' + (++tick) + ' cwd=' + process.cwd() + '\\n');
@@ -242,15 +242,15 @@ test(
       'reconnected devices[].bg snapshot',
     );
 
-    // 4. `bg log` reads output written before and during the disconnect!
+    // 4. `services log` reads output written before and during the disconnect!
     const logOut = await waitUntil(async () => {
       const res = await runBg(sockPath, sessionId, ['log', 'dev-watch', '--tail', '20']);
       return res.code === 0 && res.stdout.includes('tick-2') ? res : null;
-    }, 'bg log ticks');
+    }, 'services log ticks');
     assert.match(logOut.stdout, /tick-1/);
     assert.ok(logOut.stdout.includes(projectDir));
 
-    // 5. Start `bg wait` concurrently, then run `bg stop` and verify both complete and OS process is gone!
+    // 5. Start `services wait` concurrently, then run `services stop` and verify both complete and OS process is gone!
     const waiting = runBg(sockPath, sessionId, ['wait', 'dev-watch', '--timeout', '10']);
     await delay(80);
     const stopped = await runBg(sockPath, sessionId, ['stop', 'dev-watch']);
@@ -260,6 +260,6 @@ test(
     const waited = await waiting;
     assert.equal(waited.code, 0, waited.stderr);
     assert.match(waited.stdout, /Stopped.*dev-watch/);
-    await waitUntil(() => !pidAlive(servicePid), 'service process terminated after bg stop');
+    await waitUntil(() => !pidAlive(servicePid), 'service process terminated after services stop');
   },
 );
