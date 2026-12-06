@@ -54,6 +54,8 @@
   --shadow:
     0 10px 32px light-dark(#1b253324, #00000080), 0 1px 3px light-dark(#1b253314, #0000004d);
   --bar: 40px;
+  --font-mono:
+    Consolas, 'Cascadia Mono', 'Cascadia Code', 'SF Mono', Menlo, ui-monospace, monospace;
   font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
   font-size: 14px;
   color: var(--text);
@@ -153,7 +155,7 @@ a {
 pre,
 code,
 .empty-project {
-  font-family: Consolas, 'Cascadia Code', monospace;
+  font-family: var(--font-mono);
 }
 input {
   width: 100%;
@@ -1273,6 +1275,11 @@ dialog:has(.release-notes) {
   width: 16px;
   height: 16px;
   color: var(--muted);
+}
+.menu .menu-icon-spacer {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
 }
 .menu button.danger > svg {
   color: inherit;

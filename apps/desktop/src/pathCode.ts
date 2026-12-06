@@ -5,8 +5,8 @@ import { hostPath } from '@cc-desk-tunnel/protocol';
 // to it does (see links.ts, which says where it leads). What only looks like a path is left alone: a web address or
 // another scheme's, words with spaces, a command line, a package, a MIME type, a number or a version.
 
-// A line, and a column, at the end of a path: a.ts:12, a.ts:12:3, a.ts#L12, a.ts#L12C3, a.ts#L12-L20.
-const position = /(?:#L\d+(?:C\d+)?(?:-L?\d+(?:C\d+)?)?|:\d+(?::\d+)?(?:-\d+)?)$/;
+// A line, a column, or a range of lines at the end of a path: a.ts:12, a.ts:12:3, a.ts:12-20, a.ts#L12, a.ts#L12C3, a.ts#L12-L20.
+const position = /(?:#L\d+(?:C\d+)?(?:-L?\d+(?:C\d+)?)?|:\d+(?::\d+)?(?:-L?\d+)?)$/;
 // The kinds of file a name alone, with no folder, is taken to be; not those that read as a property in code
 // (console.log, process.env).
 const EXTENSIONS = new Set(

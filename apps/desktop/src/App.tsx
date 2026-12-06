@@ -389,6 +389,19 @@ export function App({
     }));
   };
   const serverDevice = state.devices.find((device) => device.server)?.id;
+  // Prefetches the Markdown/KaTeX renderer during browser idle time so opening a reply or README never flashes raw text.
+  useEffect(() => {
+    if ('requestIdleCallback' in window) {
+      const handle = window.requestIdleCallback(() => {
+        void import('./RichText.tsx');
+      });
+      return () => window.cancelIdleCallback(handle);
+    }
+    const timer = setTimeout(() => {
+      void import('./RichText.tsx');
+    }, 120);
+    return () => clearTimeout(timer);
+  }, []);
   const filesPlaces = useMemo(
     () => filePlaces(t, state.device, state.devices, state.files),
     [t, state.device, state.devices, state.files],
@@ -414,6 +427,7 @@ export function App({
     place: string;
     path: string;
     line?: number;
+    endLine?: number;
     at: number;
   } | null>(null);
   // Which computer a host a reply writes before a path is, for the selected session.
@@ -428,11 +442,17 @@ export function App({
     placeId === 'local' || placeId === 'server'
       ? path
       : sftpPath(path, platformOf(state.devices.find((device) => device.id === placeId)));
-  const showInFiles = (placeId: string, path: string, line?: number) => {
+  const showInFiles = (placeId: string, path: string, line?: number, endLine?: number) => {
     setFoundOn(null);
     setFilesPage(false);
     setPrefs((current) => ({ ...current, filePanel: { ...current.filePanel, open: true } }));
-    setFilesRequest({ place: placeId, path: pathIn(placeId, path), line, at: Date.now() });
+    setFilesRequest({
+      place: placeId,
+      path: pathIn(placeId, path),
+      line,
+      endLine,
+      at: Date.now(),
+    });
   };
   // `where`: this computer, the computer the session is on, the service (for a path of its own in a session whose
   // project is on Windows, or one after its host), or another computer a host names. A path not there may be on
@@ -442,6 +462,7 @@ export function App({
     path: string,
     where: FilesWhere,
     line?: number,
+    endLine?: number,
     at?: { x: number; y: number },
   ) => {
     const device = selected?.device;
@@ -466,7 +487,7 @@ export function App({
         ),
         new Promise<boolean>((resolve) => setTimeout(resolve, LOOK_MS, false)),
       ]);
-    if (await there(placeId)) return showInFiles(placeId, path, line);
+    if (await there(placeId)) return showInFiles(placeId, path, line, endLine);
     const windows = isWindowsPath(path);
     const kindOf = (place: FilePlace) =>
       place.kind === 'server'
@@ -482,17 +503,17 @@ export function App({
     const found = (
       await Promise.all(others.map(async (place) => ((await there(place.id)) ? place : null)))
     ).filter((place) => !!place);
-    if (found.length === 1) return showInFiles(found[0]!.id, path, line);
+    if (found.length === 1) return showInFiles(found[0]!.id, path, line, endLine);
     if (found.length > 1 && at)
       return setFoundOn({
         ...at,
         items: found.map((place) => ({
           label: place.label,
-          run: () => showInFiles(place.id, path, line),
+          run: () => showInFiles(place.id, path, line, endLine),
         })),
       });
     // Found nowhere else: the panel says what is missing where the reply put it.
-    showInFiles(placeId, path, line);
+    showInFiles(placeId, path, line, endLine);
   };
   function resizeFiles(event: ReactPointerEvent<HTMLDivElement>) {
     const startX = event.clientX;

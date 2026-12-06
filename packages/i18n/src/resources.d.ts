@@ -1096,13 +1096,44 @@ export type Resources = {
     };
     previewLabel: '文件预览';
     backToFolder: '返回目录';
+    backToFile: '回到文件';
     rendered: '排版';
     source: '原文';
     downloadHere: '下载到本机…';
-    readFull: '全屏阅读';
+    loadFull: '读取完整内容';
     truncated: '文件较大，只显示开头的部分。';
     choosePreview: '选择文件预览';
     noPreview: '无法预览';
+    wordWrap: '自动换行';
+    openDefault: '打开';
+    openMore: '更多打开方式';
+    tab: {
+      list: '打开的文件';
+      close: '关闭标签页';
+      closeOthers: '关闭其他';
+      closeRight: '关闭右侧';
+      revealInTree: '在树中显示';
+      onDevice: '在 {{place}} 上';
+    };
+    crumbs: {
+      path: '文件路径';
+      more: '中间文件夹';
+    };
+    find: {
+      open: '在文件中查找';
+      label: '文件内查找';
+      placeholder: '查找…';
+      matchCase: '区分大小写';
+      wholeWord: '全字匹配';
+      regexp: '正则表达式';
+      previous: '上一个（Shift+Enter）';
+      next: '下一个（Enter）';
+      close: '关闭查找（Esc）';
+    };
+    goto: {
+      open: '跳到行';
+      go: '跳转';
+    };
     place: {
       label: '位置';
       local: '本机';
@@ -1154,7 +1185,6 @@ export type Resources = {
     items_other: '{{count}} 项';
     changes: '已更改的文件';
     changed: '已更改';
-    moreLines_other: '还有 {{count}} 行未显示';
   };
   help: {
     groups: {
@@ -1503,8 +1533,8 @@ export type Resources = {
       };
       files: {
         title: '文件面板';
-        lead: '本机、服务端和每台在线电脑的文件，在一个面板里浏览、预览、互相复制。';
-        words: '文件 浏览 上传 下载 复制 粘贴 预览 SFTP';
+        lead: '本机、服务端和每台在线电脑的文件，在一个面板里浏览、多标签查看、互相复制。';
+        words: '文件 浏览 上传 下载 复制 粘贴 标签页 代码高亮 查找 SFTP';
         blocks: {
           steps1: readonly [
             {
@@ -1517,13 +1547,13 @@ export type Resources = {
               text: '左上角选本机、服务端或其他在线电脑。';
             },
             {
-              title: '预览、上传下载、复制粘贴';
-              text: '在不同位置之间复制粘贴，就是在电脑之间传文件。';
+              title: '查看、查找与传输';
+              text: '单击文件在预览标签打开，双击固定；支持语法高亮、代码折叠、文件内查找（[[find]]）和“打开 ▾”交给外部编辑器。在不同位置之间复制粘贴，就是在电脑之间传文件。';
             },
           ];
           list1: readonly [
             '给 Claude 文件不用经过面板：拖进输入框即可。',
-            '回复里的文件和文件夹点一下就在面板里打开，带行号的定位到那一行；会话在别的电脑上也一样。Ctrl（Mac 上 ⌘）+ 点击用默认程序打开。',
+            '回复里的文件和文件夹点一下就在面板里打开，带行号或行区间的定位并高亮对应行；会话在别的电脑上也一样。Ctrl（Mac 上 ⌘）+ 点击用默认程序打开。',
             '回复里提到服务端或其他电脑上的文件，点一下就在面板里打开那台电脑上的这个文件。会话所在电脑上找不到的路径，会去服务端和其他在线电脑找。',
           ];
           list2: readonly [
@@ -5250,13 +5280,36 @@ export type Messages = {
   'files:col.modified': Record<string, never>;
   'files:previewLabel': Record<string, never>;
   'files:backToFolder': Record<string, never>;
+  'files:backToFile': Record<string, never>;
   'files:rendered': Record<string, never>;
   'files:source': Record<string, never>;
   'files:downloadHere': Record<string, never>;
-  'files:readFull': Record<string, never>;
+  'files:loadFull': Record<string, never>;
   'files:truncated': Record<string, never>;
   'files:choosePreview': Record<string, never>;
   'files:noPreview': Record<string, never>;
+  'files:wordWrap': Record<string, never>;
+  'files:openDefault': Record<string, never>;
+  'files:openMore': Record<string, never>;
+  'files:tab.list': Record<string, never>;
+  'files:tab.close': Record<string, never>;
+  'files:tab.closeOthers': Record<string, never>;
+  'files:tab.closeRight': Record<string, never>;
+  'files:tab.revealInTree': Record<string, never>;
+  'files:tab.onDevice': { place: Value };
+  'files:crumbs.path': Record<string, never>;
+  'files:crumbs.more': Record<string, never>;
+  'files:find.open': Record<string, never>;
+  'files:find.label': Record<string, never>;
+  'files:find.placeholder': Record<string, never>;
+  'files:find.matchCase': Record<string, never>;
+  'files:find.wholeWord': Record<string, never>;
+  'files:find.regexp': Record<string, never>;
+  'files:find.previous': Record<string, never>;
+  'files:find.next': Record<string, never>;
+  'files:find.close': Record<string, never>;
+  'files:goto.open': Record<string, never>;
+  'files:goto.go': Record<string, never>;
   'files:place.label': Record<string, never>;
   'files:place.local': Record<string, never>;
   'files:help': Record<string, never>;
@@ -5296,7 +5349,6 @@ export type Messages = {
   'files:items': { count: number };
   'files:changes': Record<string, never>;
   'files:changed': Record<string, never>;
-  'files:moreLines': { count: number };
   'help:groups.start': Record<string, never>;
   'help:groups.daily': Record<string, never>;
   'help:groups.devices': Record<string, never>;

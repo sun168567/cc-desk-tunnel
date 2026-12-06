@@ -24,6 +24,7 @@ import {
   LoaderCircle,
   MessageSquare,
   CornerDownRight,
+  PanelRight,
   Pencil,
   Plus,
   Search,
@@ -942,12 +943,13 @@ export default function Conversation({
   progress: Record<string, TaskProgress> | undefined;
   // Which computer a host before a path in a reply is (see links.ts).
   hosts?: Place['host'];
-  // Shows a path in the file panel: one on this computer (`here`), the session's, the service's or another's; `at`
-  // is where it was clicked, for a choice of computers to be offered there.
+  // Shows a path in the file panel: one on this computer (`here`), the session's, the service's or another's, at
+  // its line or range; `at` is where it was clicked, for a choice of computers to be offered there.
   openInFiles?: (
     path: string,
     where: FilesWhere,
     line?: number,
+    endLine?: number,
     at?: { x: number; y: number },
   ) => void;
 }) {
@@ -1298,8 +1300,14 @@ export default function Conversation({
                     ? [
                         {
                           label: t('session:link.showInFiles'),
+                          icon: <PanelRight />,
                           run: () =>
-                            openInFiles(link.path, filesWhere(link) ?? 'session', link.line),
+                            openInFiles(
+                              link.path,
+                              filesWhere(link) ?? 'session',
+                              link.line,
+                              link.endLine,
+                            ),
                         },
                       ]
                     : []),
@@ -1331,7 +1339,10 @@ export default function Conversation({
           ) {
             // A file or folder is looked at in the file panel; the key held opens it in its own application.
             setLinkCard(null);
-            openInFiles(link.path, where, link.line, { x: event.clientX, y: event.clientY });
+            openInFiles(link.path, where, link.line, link.endLine, {
+              x: event.clientX,
+              y: event.clientY,
+            });
           } else if (link) void followLink(link, (note) => showLink(anchor, link, note));
         }}
         onPointerOver={(event) => {

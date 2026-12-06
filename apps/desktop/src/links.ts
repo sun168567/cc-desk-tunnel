@@ -25,13 +25,14 @@ export const LinkPlace = createContext<Place | null>(null);
 
 export type Link =
   | { kind: 'web'; url: string }
-  | { kind: 'path'; path: string; line?: number; column?: number }
+  | { kind: 'path'; path: string; line?: number; endLine?: number; column?: number }
   // A path this window cannot open; it can still be copied.
   | {
       kind: 'elsewhere';
       path: string;
       reason: Elsewhere;
       line?: number;
+      endLine?: number;
       column?: number;
       // The computer a host before the path named: one online, or the host as written.
       device?: { id?: string; name: string };
@@ -43,8 +44,8 @@ export type Elsewhere =
 export const elsewhereText = (t: T, link: Extract<Link, { kind: 'elsewhere' }>) =>
   t(`session:link.elsewhere.${link.reason}`, { name: link.device?.name ?? '' });
 
-// A line, and a column, at the end of a path: a.ts:12, a.ts:12:3, a.ts#L12, a.ts#L12C3, a.ts#L12-L20.
-const position = /(?:#L(\d+)(?:C(\d+))?(?:-L?\d+(?:C\d+)?)?|:(\d+)(?::(\d+))?(?:-\d+)?)$/;
+// A line, a column, or a range of lines at the end of a path: a.ts:12, a.ts:12:3, a.ts:12-20, a.ts#L12, a.ts#L12C3, a.ts#L12-L20.
+const position = /(?:#L(\d+)(?:C(\d+))?(?:-L?(\d+)(?:C\d+)?)?|:(\d+)(?::(\d+))?(?:-L?(\d+))?)$/;
 
 function decoded(text: string) {
   try {
@@ -106,15 +107,20 @@ export function linkTarget(href: string, place: Place | null): Link | null {
   let path = /^file:/i.test(bare) ? fromFileUrl(bare) : decoded(bare);
   // Another kind of address; a drive letter is one letter.
   if (!path || /^[a-z][a-z\d+.-]+:/i.test(path)) return null;
-  const [line, column] = [found?.[1] ?? found?.[3], found?.[2] ?? found?.[4]].map(
-    (value) => Number(value) || undefined,
-  );
+  const [rawLine, column, rawEnd] = [
+    found?.[1] ?? found?.[4],
+    found?.[2] ?? found?.[5],
+    found?.[3] ?? found?.[6],
+  ].map((value) => Number(value) || undefined);
+  const line = rawLine && rawEnd && rawEnd < rawLine ? rawEnd : rawLine;
+  const endLine = rawLine && rawEnd && rawEnd !== rawLine ? Math.max(rawLine, rawEnd) : undefined;
   // A path elsewhere keeps its line, for the file panel to show it at.
   const elsewhere = (reason: Elsewhere, device?: { id?: string; name: string }): Link => ({
     kind: 'elsewhere',
     path: path!,
     reason,
     ...(line ? { line } : {}),
+    ...(endLine ? { endLine } : {}),
     ...(column ? { column } : {}),
     ...(device ? { device } : {}),
   });
@@ -135,7 +141,7 @@ export function linkTarget(href: string, place: Place | null): Link | null {
   if (!isWindowsPath(path) && !path.startsWith('/')) path = joined(place.projectPath, path);
   if (isWindowsPath(path) !== windows) return elsewhere(windows ? 'server' : 'windows');
   if (!place.here) return elsewhere(place.browser ? 'browser' : 'away');
-  return { kind: 'path', path, line, column };
+  return { kind: 'path', path, line, column, ...(endLine ? { endLine } : {}) };
 }
 
 // The hosts a reply may write before a path, by the computers online as the service names them (`deviceHosts`):
