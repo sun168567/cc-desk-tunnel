@@ -36,6 +36,8 @@ const AUTH_RETRY_DELAY_MS = 40;
 const DEFAULT_POLL_TIMEOUT_MS = 25_000;
 const DEFAULT_BORROWER_GRACE_MS = 1_500;
 const PROBE_TIMEOUT_MS = 1_000;
+// How long after a socket refused a connection it is tried again before it is taken for stale (see tryBindServer).
+const STALE_RECHECK_MS = 50;
 const PENDING_STREAM_TIMEOUT_MS = 5_000;
 
 export function hubKeyPath(base) {
@@ -299,10 +301,18 @@ async function tryBindServer(
 
     if (probe === 'stale') {
       if (endpointInfo.kind === 'uds') {
+        // A process that has just bound the socket refuses connections until it listens, a moment
+        // later; taken for a stale socket, it would be deleted and both would hold. The socket is
+        // looked at again shortly and removed only if it still refuses.
+        await sleepAbortable(STALE_RECHECK_MS, signal);
+        if (signal?.aborted) return { outcome: 'aborted' };
+        const again = await probeSocket(endpointInfo.endpoint);
+        if (signal?.aborted) return { outcome: 'aborted' };
+        if (again === 'alive') return { outcome: 'borrower' };
         // Only unlink if the socket file's inode has not changed since before our probe, so a
         // racing process that already won election cannot have its fresh socket deleted.
         const currentStat = statSafe(endpointInfo.endpoint);
-        if (sameFile(beforeStat, currentStat) && currentStat?.isSocket()) {
+        if (again === 'stale' && sameFile(beforeStat, currentStat) && currentStat?.isSocket()) {
           try {
             unlinkSync(endpointInfo.endpoint);
           } catch {

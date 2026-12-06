@@ -100,7 +100,8 @@ async function connected(t) {
       const child = execFile(program, args, { timeout: 30000 }, (error, stdout, stderr) =>
         done({ code: error?.code ?? 0, stdout, stderr }),
       );
-      child.stdin.end(input);
+      // ssh may be gone before it reads its input (`-O exit`, a refused connection): writing then fails with EPIPE.
+      child.stdin.on('error', () => {}).end(input);
     });
   return {
     config,
