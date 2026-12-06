@@ -21,6 +21,7 @@ export async function stayOnline({
   stop,
   mark = () => {},
   watch = () => () => {},
+  closeServices = async () => 0,
   wait = (ms) => delay(ms),
   now = () => new Date(),
 }) {
@@ -31,50 +32,55 @@ export async function stayOnline({
     stopping = true;
     void service.close().catch(() => {});
   });
-  for (;;) {
-    let unwatch;
-    // The desktop client was to carry the commands and did not: taken over at once.
-    let own = false;
-    try {
-      if (service.tunnel === false) {
-        await service.channel(5000);
-        unwatch = watch(service);
-        say(`${stamp()} ${t('cli:online.byDesktop', { host: hostname() })}`);
-      } else {
-        await service.channel();
-        mark(true);
-        say(`${stamp()} ${t('cli:online.online', { host: hostname() })}`);
-      }
-    } catch (error) {
-      if (!service.ended && service.tunnel === false) {
-        own = true;
-        await service.close().catch(() => {});
-      } else if (!service.ended) {
-        // A connection that ended before its channel was ready is signed in again below.
-        await service.close().catch(() => {});
-        throw error;
-      }
-    }
-    await service.closed;
-    unwatch?.();
-    mark(false);
-    if (stopping) return 0;
-    const taking = own || !!service.handover;
-    say(`${stamp()} ${t(taking ? 'cli:online.takingOver' : 'cli:online.reconnecting')}`);
-    for (let ms = taking ? 0 : 1000; ; ms = Math.min(Math.max(ms * 2, 1000), 60000)) {
-      await Promise.race([wait(ms), stop]);
-      if (stopping) return 0;
+  try {
+    for (;;) {
+      let unwatch;
+      // The desktop client was to carry the commands and did not: taken over at once.
+      let own = false;
       try {
-        service = await connect(true, taking);
-        break;
+        if (service.tunnel === false) {
+          await service.channel(5000);
+          unwatch = watch(service);
+          say(`${stamp()} ${t('cli:online.byDesktop', { host: hostname() })}`);
+        } else {
+          await service.channel();
+          mark(true);
+          say(`${stamp()} ${t('cli:online.online', { host: hostname() })}`);
+        }
       } catch (error) {
-        if (error.code === 'unauthorized' || error.code === 'version_mismatch') throw error;
+        if (!service.ended && service.tunnel === false) {
+          own = true;
+          await service.close().catch(() => {});
+        } else if (!service.ended) {
+          // A connection that ended before its channel was ready is signed in again below.
+          await service.close().catch(() => {});
+          throw error;
+        }
+      }
+      await service.closed;
+      unwatch?.();
+      mark(false);
+      if (stopping) return 0;
+      const taking = own || !!service.handover;
+      say(`${stamp()} ${t(taking ? 'cli:online.takingOver' : 'cli:online.reconnecting')}`);
+      for (let ms = taking ? 0 : 1000; ; ms = Math.min(Math.max(ms * 2, 1000), 60000)) {
+        await Promise.race([wait(ms), stop]);
+        if (stopping) return 0;
+        try {
+          service = await connect(true, taking);
+          break;
+        } catch (error) {
+          if (error.code === 'unauthorized' || error.code === 'version_mismatch') throw error;
+        }
+      }
+      if (stopping) {
+        await service.close().catch(() => {});
+        return 0;
       }
     }
-    if (stopping) {
-      await service.close().catch(() => {});
-      return 0;
-    }
+  } finally {
+    const stoppedCount = await closeServices();
+    if (stoppedCount > 0) say(`${stamp()} ${t('cli:online.bgStopped', { count: stoppedCount })}`);
   }
 }
 

@@ -1,4 +1,4 @@
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, readFileSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -10,10 +10,11 @@ import { readKeys } from './keys.mjs';
 import { pad, pick } from './picker.mjs';
 import { choices, entries, parse, readRemote, save, shown } from './settings.mjs';
 import { discard, protect, revealLater } from './secret.mjs';
-import { bundled, desktop, releasePage, version } from './runtime.mjs';
+import { bundled, components, desktop, releasePage, version } from './runtime.mjs';
 import { relay, standby } from './terminal.mjs';
 import { offeredFor, watchForwards } from '../../desktop/electron/forward-rules.mjs';
 import { acquireMcpHub } from '../../desktop/electron/mcp-hub.mjs';
+import { BgServiceManager } from '../../desktop/electron/bg-manager.mjs';
 import { desktopCarries, markOnline, onlineAt, stayOnline } from './online.mjs';
 import { forwardCommand } from './forward.mjs';
 import { mcpCommand } from './mcp.mjs';
@@ -232,6 +233,7 @@ async function signIn(
   tunnel = undefined,
   forwards = undefined,
   mcp = { base: config.paths.desktop, eager: false },
+  bg = undefined,
 ) {
   const server = await target(config, values);
   const token = credentials(server);
@@ -243,6 +245,7 @@ async function signIn(
     waits: config.waits,
     forwards: forwards && (() => forwards(server.url)),
     mcp,
+    ...(bg ? { bg } : {}),
     tunnel:
       typeof tunnel === 'function'
         ? tunnel(server.url)
@@ -1125,6 +1128,31 @@ export async function main(argv) {
         mcpLease = null;
         await lease?.release();
       };
+      // Resident background service holder owned by `ccdt online` across reconnects and stopped on exit.
+      let bgManager = null;
+      const allowBgStart = () => {
+        try {
+          const settings = JSON.parse(
+            readFileSync(join(config.paths.desktop, 'settings.json'), 'utf8'),
+          );
+          return settings.allowBackgroundServices !== false;
+        } catch {
+          return true;
+        }
+      };
+      const ensureBgManager = (serviceUrl) => {
+        if (stoppingMcp) return undefined;
+        if (!bgManager) {
+          bgManager = new BgServiceManager({
+            baseDir: config.paths.desktop,
+            serviceUrl,
+            binaries: components(),
+            allowStart: allowBgStart,
+          });
+          void bgManager.init().catch(() => {});
+        }
+        return bgManager;
+      };
       let code;
       try {
         code = await stayOnline({
@@ -1137,6 +1165,7 @@ export async function main(argv) {
               own || ((url) => !desktopCarries(config.paths.desktop, url)),
               (url) => offeredFor(config.paths.desktop, url),
               { base: config.paths.desktop, getHub: ensureMcpHub },
+              { getManager: ensureBgManager },
             );
             // If desktop resumed carrying the channel while reconnecting, release our hub to avoid duplicate upstreams.
             if (service.tunnel === false) await releaseMcpHub();
@@ -1146,11 +1175,20 @@ export async function main(argv) {
           stop,
           mark: (on) => markOnline(onlinePath(config), values.server)(on),
           watch: shared,
+          closeServices: async () => {
+            const manager = bgManager;
+            bgManager = null;
+            if (!manager) return 0;
+            const running = manager.runningCount();
+            await manager.close();
+            return running;
+          },
         });
       } finally {
         stoppingMcp = true;
         unwatch();
         await releaseMcpHub();
+        await bgManager?.close();
       }
       process.exit(code);
     }

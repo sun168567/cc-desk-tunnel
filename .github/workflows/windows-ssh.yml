@@ -11,6 +11,8 @@ on:
       - scripts/prepare-windows.ps1
       - apps/desktop/electron/prepare-ssh.ps1
       - apps/desktop/electron/component-host.ps1
+      - apps/desktop/electron/job-object.ps1
+      - apps/desktop/electron/bg-host.ps1
       - apps/desktop/electron/windows-ssh.mjs
       - apps/desktop/electron/proxy-bridge.mjs
       - apps/desktop/electron/tunnel-carrier.mjs

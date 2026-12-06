@@ -213,6 +213,7 @@ export type Resources = {
       reconnecting: '连接断开，正在重连……';
       byDesktop: '已在线（{{host}}）：命令经桌面客户端执行，它断开后由这里接管。';
       takingOver: '桌面客户端已断开，正在接管执行通道……';
+      bgStopped_other: '已结束 {{count}} 个后台服务。';
     };
     forward: {
       on: '端口转发已打开。';
@@ -4561,6 +4562,7 @@ export type Messages = {
   'cli:online.reconnecting': Record<string, never>;
   'cli:online.byDesktop': { host: Value };
   'cli:online.takingOver': Record<string, never>;
+  'cli:online.bgStopped': { count: number };
   'cli:forward.on': Record<string, never>;
   'cli:forward.off': Record<string, never>;
   'cli:forward.ssh': Record<string, never>;

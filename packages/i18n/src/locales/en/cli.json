@@ -20,7 +20,9 @@
     "online": "Online: Claude can run commands on this computer ({{host}}).",
     "reconnecting": "Disconnected, reconnecting…",
     "byDesktop": "Online ({{host}}): commands run through the desktop client; this takes over when it disconnects.",
-    "takingOver": "The desktop client disconnected; taking over the execution channel…"
+    "takingOver": "The desktop client disconnected; taking over the execution channel…",
+    "bgStopped_one": "Stopped {{count}} background service.",
+    "bgStopped_other": "Stopped {{count}} background services."
   },
   "forward": {
     "on": "Port forwarding is on.",

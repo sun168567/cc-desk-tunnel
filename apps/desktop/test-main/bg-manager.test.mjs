@@ -1,0 +1,535 @@
+import assert from 'node:assert/strict';
+import { execFile, spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { access, mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
+import { stayOnline } from '../../cli/src/online.mjs';
+import { useLanguage } from '../../cli/src/i18n.mjs';
+import {
+  BgServiceManager,
+  readPosixProcessStart,
+  sanitizeServiceEnvironment,
+  sweepPosixOrphans,
+} from '../electron/bg-manager.mjs';
+import { findGitBash } from '../electron/git-bash.mjs';
+
+function pidAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error?.code === 'EPERM';
+  }
+}
+
+async function waitUntil(predicate, label, timeoutMs = 10_000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const value = await predicate();
+    if (value) return value;
+    await delay(40);
+  }
+  assert.fail(`Timed out waiting for ${label}`);
+}
+
+function nodeInlineCommand(jsSource) {
+  const b64 = Buffer.from(jsSource, 'utf8').toString('base64');
+  const exe = process.execPath;
+  if (process.platform === 'win32') {
+    return `& '${exe.replaceAll("'", "''")}' -e "eval(Buffer.from('${b64}','base64').toString('utf8'))"`;
+  }
+  return `'${exe.replaceAll("'", "'\\''")}' -e 'eval(Buffer.from("${b64}","base64").toString("utf8"))'`;
+}
+
+test('sanitizeServiceEnvironment strips client credentials and internal variables while keeping user and service vars', () => {
+  const cleaned = sanitizeServiceEnvironment(
+    {
+      PATH: '/usr/bin',
+      HOME: '/home/dev',
+      CCDT_TOKEN: 'secret-token',
+      CC_DESK_TUNNEL_START: '{"token":"secret"}',
+      CC_DESK_TUNNEL_PWSH: 'C:\\pwsh.exe',
+      CC_DESK_TUNNEL_BASH: 'C:\\bash.exe',
+      CC_DESK_TUNNEL_FILES: 'server',
+      PROXY_TOKEN: 'proxy-secret',
+      ELECTRON_RUN_AS_NODE: '1',
+      ELECTRON_CUSTOM_FLAG: 'yes',
+      CHROME_CRASHPAD_PIPE_NAME: 'pipe',
+      OPENSSH_POSIX_FD_STATE: 'fd',
+      USER_CUSTOM: 'kept',
+    },
+    { CC_DESK_TUNNEL_SERVICE: 'wss://example.test:8787/ws' },
+  );
+  assert.equal(cleaned.USER_CUSTOM, 'kept');
+  assert.equal(cleaned.CC_DESK_TUNNEL_SERVICE, 'wss://example.test:8787/ws');
+  for (const forbidden of [
+    'CCDT_TOKEN',
+    'CC_DESK_TUNNEL_START',
+    'CC_DESK_TUNNEL_PWSH',
+    'CC_DESK_TUNNEL_BASH',
+    'CC_DESK_TUNNEL_FILES',
+    'PROXY_TOKEN',
+    'ELECTRON_RUN_AS_NODE',
+    'ELECTRON_CUSTOM_FLAG',
+    'CHROME_CRASHPAD_PIPE_NAME',
+    'OPENSSH_POSIX_FD_STATE',
+  ]) {
+    assert.equal(forbidden in cleaned, false, forbidden);
+  }
+});
+
+test(
+  'BgServiceManager runs real processes, merges and rotates raw logs, kills only the target process tree on stop, and tracks unexpected exits',
+  { timeout: 45_000 },
+  async (t) => {
+    const root = await mkdtemp(join(tmpdir(), 'cc-bg-mgr-'));
+    const projectDir = join(root, '项目 目录');
+    await mkdir(projectDir, { recursive: true });
+    let allow = true;
+    const unexpected = [];
+
+    const prevSecret = process.env.CCDT_TOKEN;
+    process.env.CCDT_TOKEN = 'must-never-leak-to-bg';
+    const manager = new BgServiceManager({
+      baseDir: root,
+      serviceUrl: 'wss://example.test:8787/ws',
+      allowStart: () => allow,
+      graceMs: 600,
+      rotateBytes: 4096,
+      skipLoginEnv: true,
+    });
+    manager.onUnexpectedExit((evt) => unexpected.push(evt));
+
+    t.after(async () => {
+      if (prevSecret === undefined) delete process.env.CCDT_TOKEN;
+      else process.env.CCDT_TOKEN = prevSecret;
+      await manager.close(500);
+      await rm(root, { recursive: true, force: true });
+    });
+
+    // 1. Validation & allowStart toggle.
+    for (const badName of ['', '../escape', 'a..b', 'a/b', 'Upper', '-dash', 'a'.repeat(41)]) {
+      const res = await manager.run({ name: badName, command: 'echo hi', cwd: projectDir });
+      assert.equal(res.ok, false, badName);
+    }
+    const badCwd = await manager.run({
+      name: 'bad-cwd',
+      command: 'echo hi',
+      cwd: join(root, 'does-not-exist'),
+    });
+    assert.equal(badCwd.ok, false);
+    assert.equal(badCwd.code, 'invalid_cwd');
+
+    allow = false;
+    const blocked = await manager.run({ name: 'denied', command: 'echo hi', cwd: projectDir });
+    assert.equal(blocked.ok, false);
+    assert.equal(blocked.code, 'disabled');
+    allow = true;
+
+    // 2. Environment sanitization, Unicode cwd, stdin EOF, merged stdout+stderr, and log rotation.
+    const envCheckCmd = nodeInlineCommand(`
+      const chunks = [];
+      process.stdin.on('data', (c) => chunks.push(c));
+      process.stdin.on('end', () => {
+        process.stderr.write('STDERR_RAW_LINE\\n');
+        for (let i = 0; i < 100; i++) {
+          process.stdout.write('line-' + String(i).padStart(3, '0') + '-' + 'x'.repeat(48) + '\\n');
+        }
+        process.stdout.write(JSON.stringify({
+          cwd: process.cwd(),
+          leaked: Boolean(process.env.CCDT_TOKEN),
+          service: process.env.CC_DESK_TUNNEL_SERVICE,
+          stdinBytes: Buffer.concat(chunks).length,
+        }) + '\\n');
+      });
+    `);
+    const started = await manager.run({
+      name: 'probe',
+      command: envCheckCmd,
+      cwd: projectDir,
+      session: { id: randomUUID(), title: '探测会话' },
+    });
+    assert.equal(started.ok, true, started.message);
+
+    await waitUntil(
+      () => manager.getOffer().find((s) => s.name === 'probe')?.state === 'exited',
+      'probe exit',
+    );
+    const probeSummary = manager.getOffer().find((s) => s.name === 'probe');
+    assert.equal(probeSummary.exitCode, 0);
+    assert.equal(unexpected.length, 0);
+
+    // Log rotated because output exceeded 4096 bytes.
+    const rotatedExists = await access(join(manager.logsDirectory, 'probe.log.1')).then(
+      () => true,
+      () => false,
+    );
+    assert.equal(rotatedExists, true);
+
+    const fullTail = await manager.log('probe', 200);
+    assert.equal(fullTail.ok, true);
+    assert.match(fullTail.log, /STDERR_RAW_LINE/);
+    assert.match(fullTail.log, /line-000-/);
+    assert.match(fullTail.log, /line-099-/);
+    const jsonLine = fullTail.log.split('\n').find((line) => line.trim().startsWith('{'));
+    assert.ok(jsonLine, fullTail.log);
+    const parsedProbe = JSON.parse(jsonLine);
+    assert.equal(parsedProbe.cwd, resolve(projectDir));
+    assert.equal(parsedProbe.leaked, false);
+    assert.equal(parsedProbe.service, 'wss://example.test:8787/ws');
+    assert.equal(parsedProbe.stdinBytes, 0);
+
+    // 3. Process-tree isolation on `stop`: kills child + grandchild of target service while leaving sibling untouched.
+    const childPidFile = join(root, 'grandchild.pid');
+    const treeScript = nodeInlineCommand(`
+      const { spawn } = require('node:child_process');
+      const { writeFileSync } = require('node:fs');
+      const grand = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+        stdio: 'ignore',
+        windowsHide: true,
+      });
+      writeFileSync(${JSON.stringify(childPidFile)}, String(grand.pid));
+      setInterval(() => {}, 1000);
+    `);
+    const siblingScript = nodeInlineCommand(`
+      process.stdout.write('sibling-ready\\n');
+      setInterval(() => {}, 1000);
+    `);
+
+    const treeRun = await manager.run({ name: 'tree-svc', command: treeScript, cwd: projectDir });
+    const siblingRun = await manager.run({
+      name: 'sibling-svc',
+      command: siblingScript,
+      cwd: projectDir,
+    });
+    assert.equal(treeRun.ok, true);
+    assert.equal(siblingRun.ok, true);
+
+    const grandchildPid = await waitUntil(async () => {
+      try {
+        const val = Number((await readFile(childPidFile, 'utf8')).trim());
+        return val > 0 && pidAlive(val) ? val : 0;
+      } catch {
+        return 0;
+      }
+    }, 'grandchild spawn');
+    const treeParentPid = treeRun.service.pid;
+    const siblingPid = siblingRun.service.pid;
+    assert.equal(pidAlive(treeParentPid), true);
+    assert.equal(pidAlive(siblingPid), true);
+
+    // Stopping `tree-svc` kills both parent and grandchild, does NOT trigger unexpected exit, and keeps `sibling-svc` alive!
+    const stopRes = await manager.stop('tree-svc');
+    assert.equal(stopRes.ok, true);
+    assert.equal(stopRes.service.state, 'stopped');
+    await waitUntil(
+      () => !pidAlive(treeParentPid) && !pidAlive(grandchildPid),
+      'tree processes gone',
+    );
+    assert.equal(pidAlive(siblingPid), true);
+    assert.equal(unexpected.length, 0);
+
+    // Restarting `sibling-svc` replaces PID cleanly without firing unexpected exit.
+    const restartRes = await manager.restart('sibling-svc');
+    assert.equal(restartRes.ok, true);
+    assert.notEqual(restartRes.service.pid, siblingPid);
+    await waitUntil(() => !pidAlive(siblingPid), 'old sibling pid gone');
+    assert.equal(unexpected.length, 0);
+
+    // Disabling `allowStart` blocks `restart` while keeping running `sibling-svc` alive!
+    allow = false;
+    const blockedRestart = await manager.restart('sibling-svc');
+    assert.equal(blockedRestart.ok, false);
+    assert.equal(blockedRestart.code, 'disabled');
+    assert.equal(pidAlive(restartRes.service.pid), true);
+    allow = true;
+
+    // 4. Unexpected non-zero exit fires `onUnexpectedExit` with sessionId.
+    const crashSessionId = randomUUID();
+    const crashRun = await manager.run({
+      name: 'crasher',
+      command: nodeInlineCommand('process.stderr.write("boom\\n"); process.exit(5);'),
+      cwd: projectDir,
+      session: { id: crashSessionId, title: '崩溃会话' },
+    });
+    assert.equal(crashRun.ok, true);
+    await waitUntil(() => unexpected.length === 1, 'unexpected exit event');
+    assert.equal(unexpected[0].name, 'crasher');
+    assert.equal(unexpected[0].exitCode, 5);
+    assert.equal(unexpected[0].sessionId, crashSessionId);
+
+    // `rm` refuses while running and removes record + logs once stopped.
+    assert.equal((await manager.rm('sibling-svc')).code, 'still_running');
+    await manager.stop('sibling-svc');
+    assert.equal((await manager.rm('sibling-svc')).ok, true);
+    assert.equal((await manager.rm('probe')).ok, true);
+    const deletedLogExists = await access(join(manager.logsDirectory, 'probe.log')).then(
+      () => true,
+      () => false,
+    );
+    assert.equal(deletedLogExists, false);
+
+    // 5. Git Bash on Windows (when installed) runs cleanly with preserved cwd and UTF-8 output.
+    if (process.platform === 'win32') {
+      const bash = await findGitBash();
+      if (bash) {
+        const bashRun = await manager.run({
+          name: 'git-bash-svc',
+          shell: 'bash',
+          command: 'pwd && echo "bash-ok"',
+          cwd: projectDir,
+        });
+        assert.equal(bashRun.ok, true, bashRun.message);
+        await waitUntil(
+          () => manager.getOffer().find((s) => s.name === 'git-bash-svc')?.state === 'exited',
+          'git-bash-svc exit',
+        );
+        const bashLog = await manager.log('git-bash-svc', 20);
+        assert.match(bashLog.log, /bash-ok/);
+      }
+    }
+  },
+);
+
+test(
+  'BgServiceManager enforces max 16 concurrent running services and evicts oldest exited records past 50',
+  { timeout: 60_000 },
+  async (t) => {
+    const root = await mkdtemp(join(tmpdir(), 'cc-bg-limits-'));
+    const manager = new BgServiceManager({
+      baseDir: root,
+      serviceUrl: 'wss://limits.test:8787/ws',
+      graceMs: 300,
+      skipLoginEnv: true,
+    });
+    t.after(async () => {
+      await manager.close(300);
+      await rm(root, { recursive: true, force: true });
+    });
+
+    const sleepCmd = nodeInlineCommand('setInterval(() => {}, 1000)');
+    for (let i = 0; i < 16; i++) {
+      const res = await manager.run({ name: `run-${i}`, command: sleepCmd, cwd: root });
+      assert.equal(res.ok, true, `service ${i}: ${res.message}`);
+    }
+    const overLimit = await manager.run({ name: 'run-16', command: sleepCmd, cwd: root });
+    assert.equal(overLimit.ok, false);
+    assert.equal(overLimit.code, 'limit_reached');
+
+    // Stop run-0 and run-1 first so they have the earliest endedAt timestamps, then stop the rest.
+    await manager.stop('run-0');
+    await delay(15);
+    await manager.stop('run-1');
+    await delay(15);
+    await Promise.all(Array.from({ length: 14 }, (_, idx) => manager.stop(`run-${idx + 2}`)));
+
+    // Add 36 fast-exiting records in batches of 12 (total 16 + 36 = 52 > 50) and verify total stays capped at 50.
+    const fastCmd = process.platform === 'win32' ? '$null = 1' : 'true';
+    for (let batch = 0; batch < 3; batch++) {
+      const names = Array.from(
+        { length: 12 },
+        (_, k) => `done-${String(batch * 12 + k).padStart(2, '0')}`,
+      );
+      const startedBatch = await Promise.all(
+        names.map((name) => manager.run({ name, command: fastCmd, cwd: root })),
+      );
+      for (const res of startedBatch) assert.equal(res.ok, true);
+      await waitUntil(
+        () =>
+          names.every(
+            (name) => manager.getOffer().find((s) => s.name === name)?.state === 'exited',
+          ),
+        `batch ${batch} exit`,
+      );
+    }
+    const offer = manager.getOffer();
+    assert.equal(offer.length, 50);
+    assert.equal(
+      offer.some((s) => s.name === 'run-0'),
+      false,
+    );
+    assert.equal(
+      offer.some((s) => s.name === 'run-1'),
+      false,
+    );
+    assert.equal(
+      offer.some((s) => s.name === 'done-35'),
+      true,
+    );
+  },
+);
+
+test('POSIX orphan sweep terminates matching startToken process groups and never kills recycled PIDs', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'cc-bg-orphan-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const runningPath = join(dir, 'running.json');
+
+  await writeFile(
+    runningPath,
+    JSON.stringify([
+      { name: 'owned-orphan', pid: 22222, pgid: 22222, startToken: 'boot:1001' },
+      { name: 'recycled-pid', pid: 33333, pgid: 33333, startToken: 'boot:1002' },
+      { name: 'dead-pid', pid: 44444, pgid: 44444, startToken: 'boot:1003' },
+    ]),
+  );
+
+  const signals = [];
+  let orphanAlive = true;
+  const reclaimed = await sweepPosixOrphans(runningPath, {
+    graceMs: 120,
+    readProcessStart: async (pid) => {
+      if (pid === 22222) return 'boot:1001'; // Exact match: left over by our crashed client.
+      if (pid === 33333) return 'boot:9999'; // Different start time: OS reused PID! Must NOT kill!
+      return null; // Gone already.
+    },
+    killGroup: (pgid, sig) => {
+      signals.push([pgid, sig]);
+      if (pgid === 22222 && sig === 'SIGTERM') {
+        orphanAlive = false;
+        return true;
+      }
+      if (pgid === 22222 && sig === 0) return orphanAlive;
+      return false;
+    },
+  });
+
+  assert.deepEqual(reclaimed, ['owned-orphan']);
+  assert.equal(
+    signals.some(([pgid]) => pgid === 33333 || pgid === 44444),
+    false,
+    'Recycled or dead PIDs must never receive signals',
+  );
+  assert.deepEqual(signals[0], [22222, 'SIGTERM']);
+
+  if (process.platform !== 'win32') {
+    const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+      detached: true,
+      stdio: 'ignore',
+    });
+    t.after(() => {
+      try {
+        process.kill(-child.pid, 'SIGKILL');
+      } catch {}
+    });
+    const token = await readPosixProcessStart(child.pid);
+    assert.ok(token);
+    await writeFile(
+      runningPath,
+      JSON.stringify([{ name: 'real-orphan', pid: child.pid, pgid: child.pid, startToken: token }]),
+    );
+    const realReclaimed = await sweepPosixOrphans(runningPath, { graceMs: 300 });
+    assert.deepEqual(realReclaimed, ['real-orphan']);
+    await waitUntil(() => !pidAlive(child.pid), 'real POSIX orphan killed');
+  }
+});
+
+test(
+  'Windows Job Object automatically terminates background services when the owning client crashes abruptly',
+  { skip: process.platform !== 'win32', timeout: 30_000 },
+  async (t) => {
+    const root = await mkdtemp(join(tmpdir(), 'cc-bg-wincrash-'));
+    const pidFile = join(root, 'service.pid');
+    const mgrModuleUrl = new URL('../electron/bg-manager.mjs', import.meta.url).href;
+
+    const childCmd = nodeInlineCommand(`
+      const { writeFileSync } = require('node:fs');
+      writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));
+      setInterval(() => {}, 1000);
+    `);
+    const ownerScript = `
+      import(${JSON.stringify(mgrModuleUrl)}).then(async ({ BgServiceManager }) => {
+        const mgr = new BgServiceManager({
+          baseDir: ${JSON.stringify(root)},
+          serviceUrl: 'wss://crash.test:8787/ws',
+        });
+        const res = await mgr.run({
+          name: 'survivor-not',
+          command: ${JSON.stringify(childCmd)},
+          cwd: ${JSON.stringify(root)},
+        });
+        if (!res.ok) {
+          console.error(res.message);
+          process.exit(1);
+        }
+        setInterval(() => {}, 1000);
+      });
+    `;
+
+    const owner = spawn(process.execPath, ['--input-type=module', '-e', ownerScript], {
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    t.after(async () => {
+      if (owner.exitCode === null && owner.pid) {
+        await new Promise((res) =>
+          execFile(
+            'taskkill.exe',
+            ['/PID', String(owner.pid), '/T', '/F'],
+            { windowsHide: true },
+            res,
+          ),
+        );
+      }
+      await rm(root, { recursive: true, force: true });
+    });
+
+    const servicePid = await waitUntil(async () => {
+      try {
+        const pid = Number((await readFile(pidFile, 'utf8')).trim());
+        return pid > 0 && pidAlive(pid) ? pid : 0;
+      } catch {
+        return 0;
+      }
+    }, 'background service spawned by owner');
+
+    // Kill ONLY the owner client process (without `/T`): bg-host watches OwnerProcessId and closes Job handles.
+    await new Promise((res) =>
+      execFile('taskkill.exe', ['/PID', String(owner.pid), '/F'], { windowsHide: true }, res),
+    );
+    await waitUntil(() => !pidAlive(servicePid), 'background service reclaimed after owner crash');
+  },
+);
+
+test('ccdt stayOnline stops running background services on exit and prints a summary line', async () => {
+  useLanguage('zh-CN');
+  const lines = [];
+  let stopResolve;
+  const stop = new Promise((res) => {
+    stopResolve = res;
+  });
+  let closedCount = 0;
+
+  let closeConn;
+  const closed = new Promise((res) => {
+    closeConn = res;
+  });
+  const fakeService = {
+    tunnel: true,
+    ended: false,
+    closed,
+    channel: async () => {
+      stopResolve();
+    },
+    close: async () => {
+      fakeService.ended = true;
+      closeConn();
+    },
+  };
+
+  const code = await stayOnline({
+    connect: async () => fakeService,
+    say: (line) => lines.push(line),
+    stop,
+    closeServices: async () => {
+      closedCount++;
+      return 2;
+    },
+  });
+  assert.equal(code, 0);
+  assert.equal(closedCount, 1);
+  assert.ok(lines.some((line) => line.includes('已结束 2 个后台服务')));
+});
