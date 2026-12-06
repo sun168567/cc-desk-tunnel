@@ -7,7 +7,7 @@
 // Like `forward-command.ts`, this single file serves both as the server's socket listener (`listenBgRequests`)
 // and as the standalone CLI invoked by Node with zero non-Node runtime imports so startup is instantaneous.
 import { createHash } from 'node:crypto';
-import { mkdirSync, rmSync } from 'node:fs';
+import { mkdirSync, rmSync, realpathSync } from 'node:fs';
 import { createConnection, createServer } from 'node:net';
 import type { Server, Socket } from 'node:net';
 import { dirname, join } from 'node:path';
@@ -708,5 +708,7 @@ function main([path, session, ...args]: string[]) {
   });
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
+// Run directly, by a path that may go through a symbolic link (as macOS's /var does): Node names this module
+// by its real path.
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href)
   main(process.argv.slice(2));
