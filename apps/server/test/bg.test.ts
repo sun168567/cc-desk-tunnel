@@ -193,6 +193,7 @@ test('bg CLI parses subcommands, options, quoting, tables, and actionable error 
   assert.deepEqual(parseBgArgs(['run', '--help']), { kind: 'help' });
   assert.match(HELP_TEXT, /When to use bg vs a background Bash task/);
   assert.match(HELP_TEXT, /bg wait/);
+  assert.match(HELP_TEXT, /0-255/);
 
   assert.deepEqual(
     parseBgArgs([
@@ -293,6 +294,53 @@ test('bg CLI parses subcommands, options, quoting, tables, and actionable error 
   );
   assert.equal(already.exitCode, 1);
   assert.match(already.stderr ?? '', /bg restart dev-web --on device-work/);
+
+  // `bg wait` forwards the service's own exit code (0-255), maps out-of-range/negative codes to 1, and returns 0 on stopped.
+  const baseSvc: BgServiceSummary = {
+    name: 'task',
+    command: 'echo hi',
+    shell: 'pwsh',
+    cwd: 'D:\\work',
+    state: 'exited',
+    pid: null,
+    startedAt: '2026-12-06T08:00:00.000Z',
+    endedAt: '2026-12-06T08:01:00.000Z',
+    exitCode: 0,
+  };
+  assert.equal(
+    formatBgOutcome({ outcome: 'waited', computer: 'device', service: { ...baseSvc, exitCode: 0 } })
+      .exitCode,
+    0,
+  );
+  assert.equal(
+    formatBgOutcome({ outcome: 'waited', computer: 'device', service: { ...baseSvc, exitCode: 7 } })
+      .exitCode,
+    7,
+  );
+  assert.equal(
+    formatBgOutcome({
+      outcome: 'waited',
+      computer: 'device',
+      service: { ...baseSvc, exitCode: 300 },
+    }).exitCode,
+    1,
+  );
+  assert.equal(
+    formatBgOutcome({
+      outcome: 'waited',
+      computer: 'device',
+      service: { ...baseSvc, exitCode: -1 },
+    }).exitCode,
+    1,
+  );
+  assert.equal(
+    formatBgOutcome({
+      outcome: 'waited',
+      computer: 'device',
+      service: { ...baseSvc, state: 'stopped', exitCode: null },
+    }).exitCode,
+    0,
+  );
 
   // Standalone CLI script starts cleanly from outside the workspace without resolving workspace packages.
   const isolatedDir = mkdtempSync(join(tmpdir(), 'cc-bg-isolated-'));
@@ -687,15 +735,46 @@ test('bg wait resolves on state change, survives transient reconnects, and retur
   );
 
   const waited = await waitPromise;
-  assert.equal(waited.code, 0, waited.stderr);
+  assert.equal(waited.code, 7, waited.stderr);
   assert.match(waited.stdout, /Exited with code 7: "long-job"/);
 
   // 3. Waiting on an already-exited service returns immediately with its exit code.
   const immediate = await runBgCli(fx.socketPath, sessionId, ['wait', 'long-job']);
-  assert.equal(immediate.code, 0);
+  assert.equal(immediate.code, 7);
   assert.match(immediate.stdout, /Exited with code 7/);
 
-  // 4. Offline computer errors clearly when session's computer left.
+  // 4. Waiting on a stopped service returns exit code 0, and out-of-range exit codes map to 1.
+  dev.socket.send(
+    JSON.stringify({
+      type: 'bg.offer',
+      services: [
+        {
+          ...runningSummary,
+          state: 'stopped',
+          pid: null,
+          endedAt: new Date().toISOString(),
+          exitCode: null,
+        },
+        {
+          ...runningSummary,
+          name: 'big-code',
+          state: 'exited',
+          pid: null,
+          endedAt: new Date().toISOString(),
+          exitCode: 512,
+        },
+      ],
+    }),
+  );
+  await dev.next('devices', (m) => m.devices.find((d) => d.id === devId)?.bg?.length === 2);
+  const stoppedWait = await runBgCli(fx.socketPath, sessionId, ['wait', 'long-job']);
+  assert.equal(stoppedWait.code, 0);
+  assert.match(stoppedWait.stdout, /Stopped/);
+  const outOfRangeWait = await runBgCli(fx.socketPath, sessionId, ['wait', 'big-code']);
+  assert.equal(outOfRangeWait.code, 1);
+  assert.match(outOfRangeWait.stdout, /Exited with code 512/);
+
+  // 5. Offline computer errors clearly when session's computer left.
   dev.socket.send(JSON.stringify({ type: 'leave' }));
   dev.socket.close();
   await once(dev.socket, 'close');

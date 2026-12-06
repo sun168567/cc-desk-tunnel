@@ -15,8 +15,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { BgServiceSummary, DeviceShell } from '@cc-desk-tunnel/protocol';
 
 const MAX_RUNNING = 16;
-const MAX_COMMAND_LEN = 2048;
-const MAX_CWD_LEN = 1024;
+const MAX_COMMAND_LEN = 1024;
+const MAX_CWD_LEN = 512;
 const MAX_TAIL_LINES = 1000;
 const MAX_SOCKET_REQUEST = 32 * 1024;
 const MAX_SOCKET_RESPONSE = 512 * 1024;
@@ -181,8 +181,8 @@ export const HELP_TEXT = `Usage:
   bg rm <name> [--on <host>]
 
 Manages long-lived background services held by the client on a user's computer.
-Services keep running after ssh exits, across disconnects, across session turns, and across
-server restarts; they stop when the user quits the client on that computer.
+Services keep running after ssh exits, across transient disconnects, across session turns, and
+across server restarts; they stop when the user disconnects or quits the client on that computer.
 
 When to use bg vs a background Bash task:
 - Use bg for anything on a user's computer that must outlive a single ssh command or turn:
@@ -190,8 +190,9 @@ When to use bg vs a background Bash task:
   directly inside ssh expecting them to stay alive.
 - Keep using a normal background Bash task for short parallel checks within the current turn.
 - To get notified when a bg service finishes without blocking your turn, run "bg wait <name>"
-  as a background Bash task: the server watches its state and wakes the task with its exit
-  code as soon as it ends.
+  as a background Bash task: the server watches its state and wakes the task as soon as it ends,
+  exiting with the service's own exit code (0-255, or 1 if out of range; 0 if stopped, 124 on
+  timeout, 1 if offline or vanished).
 
 Options:
   <name>              [a-z0-9][a-z0-9._-]{0,39}, unique per computer (up to ${MAX_RUNNING} running).
@@ -269,12 +270,12 @@ export function parseBgArgs(args: string[]): ParsedBgCli {
       if (sub !== 'run')
         return { kind: 'error', message: `--cwd is only supported with "bg run".` };
       const val = takeValue('--cwd');
-      if (!val || val.includes('\0') || val.length > MAX_CWD_LEN)
+      if (!val || /[\x00-\x1f]/.test(val) || val.length > MAX_CWD_LEN)
         return {
           kind: 'error',
           message: !val
             ? 'Missing directory after --cwd <dir>.'
-            : `Invalid --cwd: must be 1-${MAX_CWD_LEN} characters without NUL.`,
+            : `Invalid --cwd: must be 1-${MAX_CWD_LEN} characters without control characters.`,
         };
       cwd = val;
     } else if (token === '--tail' || token.startsWith('--tail=')) {
@@ -522,14 +523,25 @@ export function formatBgOutcome(
         exitCode: 0,
       };
     }
-    case 'waited':
+    case 'waited': {
+      const rawCode = outcome.service.exitCode;
+      const waitedCode =
+        outcome.service.state === 'stopped'
+          ? 0
+          : typeof rawCode === 'number' &&
+              Number.isInteger(rawCode) &&
+              rawCode >= 0 &&
+              rawCode <= 255
+            ? rawCode
+            : 1;
       return {
         stdout:
           outcome.service.state === 'stopped'
-            ? `Stopped (exit code ${outcome.service.exitCode ?? 'none'}): "${outcome.service.name}" on ${outcome.computer}.\n`
-            : `Exited with code ${outcome.service.exitCode ?? 0}: "${outcome.service.name}" on ${outcome.computer}.\n`,
-        exitCode: 0,
+            ? `Stopped (exit code ${rawCode ?? 'none'}): "${outcome.service.name}" on ${outcome.computer}.\n`
+            : `Exited with code ${rawCode ?? 0}: "${outcome.service.name}" on ${outcome.computer}.\n`,
+        exitCode: waitedCode,
       };
+    }
     case 'own':
       return {
         stderr:

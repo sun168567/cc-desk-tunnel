@@ -501,6 +501,7 @@ export class BgServiceManager {
 
   #initPromise = null;
   #records = new Map();
+  #starting = new Set();
   #subscribers = new Set();
   #unexpectedListeners = new Set();
   #winHost = null;
@@ -612,7 +613,7 @@ export class BgServiceManager {
   #oldestExited() {
     let oldest = null;
     for (const entry of this.#records.values()) {
-      if (entry.state === 'running') continue;
+      if (entry.state === 'running' || this.#starting.has(entry.name)) continue;
       if (
         !oldest ||
         (entry.endedAtMs ?? entry.startedAtMs) < (oldest.endedAtMs ?? oldest.startedAtMs)
@@ -644,7 +645,7 @@ export class BgServiceManager {
   }
 
   runningCount() {
-    let count = 0;
+    let count = this.#starting.size;
     for (const entry of this.#records.values()) {
       if (entry.state === 'running') count++;
     }
@@ -872,6 +873,8 @@ export class BgServiceManager {
     if (this.#closed)
       return { ok: false, code: 'spawn_failed', message: 'Client is shutting down' };
     await this.init();
+    if (this.#closed)
+      return { ok: false, code: 'spawn_failed', message: 'Client is shutting down' };
 
     if (!bgServiceNameSchema.safeParse(name).success) {
       return { ok: false, code: 'invalid_request', message: 'Invalid service name' };
@@ -885,116 +888,135 @@ export class BgServiceManager {
     }
 
     const existing = this.#records.get(name);
-    if (existing?.state === 'running') {
+    if (this.#starting.has(name) || existing?.state === 'running') {
       return { ok: false, code: 'already_running' };
     }
     if (this.runningCount() >= MAX_BG_RUNNING) {
       return { ok: false, code: 'limit_reached' };
     }
 
-    const { shells } = await this.#resolveShells();
-    const chosenShell = shell ?? shells[0];
-    if (!shells.includes(chosenShell)) {
-      return { ok: false, code: 'invalid_shell', message: String(chosenShell) };
-    }
-
-    const rawCwd = typeof cwd === 'string' && cwd.trim() ? cwd.trim() : homedir();
-    if (rawCwd.length > MAX_BG_CWD_LENGTH || /[\x00-\x1f]/.test(rawCwd)) {
-      return { ok: false, code: 'invalid_cwd', message: 'Path is invalid' };
-    }
-    const resolvedCwd = resolve(rawCwd);
-    try {
-      const info = await stat(resolvedCwd);
-      if (!info.isDirectory()) {
-        return { ok: false, code: 'invalid_cwd', message: 'Not a directory' };
-      }
-    } catch (error) {
-      return { ok: false, code: 'invalid_cwd', message: error.code ?? error.message };
-    }
-
+    // Synchronously claim the name and running slot before awaiting shell/cwd/log preparation so concurrent
+    // `run()` requests cannot start two processes under the same name or exceed `MAX_BG_RUNNING`.
+    this.#starting.add(name);
+    let entry;
+    let resolvedCwd;
+    let chosenShell;
     let env;
+    let logPath;
+    let runId;
+    let onProcessExit;
     try {
-      env = await this.#prepareEnvironment();
-    } catch (error) {
-      return { ok: false, code: 'spawn_failed', message: error.message };
-    }
+      const { shells } = await this.#resolveShells();
+      chosenShell = shell ?? shells[0];
+      if (!shells.includes(chosenShell)) {
+        return { ok: false, code: 'invalid_shell', message: String(chosenShell) };
+      }
 
-    await this.#evictIfNeeded(name);
-    const logPath = this.#logPathFor(name);
-    if (restarting) {
-      // Preserve pre-restart output as `.1` when non-empty, starting the new run with a clean `.log`.
+      const rawCwd = typeof cwd === 'string' && cwd.trim() ? cwd.trim() : homedir();
+      if (rawCwd.length > MAX_BG_CWD_LENGTH || /[\x00-\x1f]/.test(rawCwd)) {
+        return { ok: false, code: 'invalid_cwd', message: 'Path is invalid' };
+      }
+      resolvedCwd = resolve(rawCwd);
       try {
-        const prevStat = await stat(logPath);
-        if (prevStat.size > 0) await rename(logPath, `${logPath}.1`);
-        else await rm(logPath, { force: true });
-      } catch {}
-    } else {
-      await Promise.all([
-        rm(logPath, { force: true }).catch(() => {}),
-        rm(`${logPath}.1`, { force: true }).catch(() => {}),
-      ]);
+        const info = await stat(resolvedCwd);
+        if (!info.isDirectory()) {
+          return { ok: false, code: 'invalid_cwd', message: 'Not a directory' };
+        }
+      } catch (error) {
+        return { ok: false, code: 'invalid_cwd', message: error.code ?? error.message };
+      }
+
+      try {
+        env = await this.#prepareEnvironment();
+      } catch (error) {
+        return { ok: false, code: 'spawn_failed', message: error.message };
+      }
+
+      await this.#evictIfNeeded(name);
+      logPath = this.#logPathFor(name);
+      if (restarting) {
+        // Preserve pre-restart output as `.1` when non-empty, starting the new run with a clean `.log`.
+        try {
+          const prevStat = await stat(logPath);
+          if (prevStat.size > 0) await rename(logPath, `${logPath}.1`);
+          else await rm(logPath, { force: true });
+        } catch {}
+      } else {
+        await Promise.all([
+          rm(logPath, { force: true }).catch(() => {}),
+          rm(`${logPath}.1`, { force: true }).catch(() => {}),
+        ]);
+      }
+
+      if (this.#closed) {
+        return { ok: false, code: 'spawn_failed', message: 'Client is shutting down' };
+      }
+
+      runId = randomUUID();
+      const startedAtMs = Date.now();
+      entry = {
+        runId,
+        name,
+        command: trimmedCmd,
+        shell: chosenShell,
+        cwd: resolvedCwd,
+        session: session ? { id: session.id, title: session.title } : undefined,
+        state: 'running',
+        pid: null,
+        startToken: null,
+        startedAt: new Date(startedAtMs).toISOString(),
+        startedAtMs,
+        endedAt: null,
+        endedAtMs: null,
+        exitCode: null,
+        stoppingReason: null,
+        handle: null,
+        exitPromise: null,
+        resolveExit: null,
+      };
+      entry.exitPromise = new Promise((res) => {
+        entry.resolveExit = res;
+      });
+
+      onProcessExit = (code, signalled) => {
+        if (entry.state !== 'running') return;
+        const reason = entry.stoppingReason;
+        entry.pid = null;
+        entry.endedAtMs = Date.now();
+        entry.endedAt = new Date(entry.endedAtMs).toISOString();
+        if (reason === 'stop' || reason === 'restart' || reason === 'shutdown') {
+          entry.state = 'stopped';
+          entry.exitCode = !signalled && code === 0 ? 0 : null;
+        } else {
+          entry.state = 'exited';
+          entry.exitCode = typeof code === 'number' ? code : 1;
+        }
+        entry.resolveExit();
+        void this.#persistPosixRunning();
+        if (this.#records.get(name) === entry) {
+          this.#notifyChange();
+        }
+        if (!reason && entry.exitCode !== 0 && !this.#closed) {
+          const summary = this.#toSummary(entry);
+          for (const listener of this.#unexpectedListeners) {
+            try {
+              listener({
+                name: entry.name,
+                exitCode: entry.exitCode,
+                sessionId: entry.session?.id ?? null,
+                service: summary,
+              });
+            } catch {}
+          }
+        }
+      };
+
+      this.#starting.delete(name);
+      this.#records.set(name, entry);
+    } finally {
+      this.#starting.delete(name);
     }
 
-    const runId = randomUUID();
-    const startedAtMs = Date.now();
-    const entry = {
-      runId,
-      name,
-      command: trimmedCmd,
-      shell: chosenShell,
-      cwd: resolvedCwd,
-      session: session ? { id: session.id, title: session.title } : undefined,
-      state: 'running',
-      pid: null,
-      startToken: null,
-      startedAt: new Date(startedAtMs).toISOString(),
-      startedAtMs,
-      endedAt: null,
-      endedAtMs: null,
-      exitCode: null,
-      stoppingReason: null,
-      handle: null,
-      exitPromise: null,
-      resolveExit: null,
-    };
-    entry.exitPromise = new Promise((res) => {
-      entry.resolveExit = res;
-    });
-
-    const onProcessExit = (code, signalled) => {
-      if (entry.state !== 'running') return;
-      const reason = entry.stoppingReason;
-      entry.pid = null;
-      entry.endedAtMs = Date.now();
-      entry.endedAt = new Date(entry.endedAtMs).toISOString();
-      if (reason === 'stop' || reason === 'restart' || reason === 'shutdown') {
-        entry.state = 'stopped';
-        entry.exitCode = !signalled && code === 0 ? 0 : null;
-      } else {
-        entry.state = 'exited';
-        entry.exitCode = typeof code === 'number' ? code : 1;
-      }
-      entry.resolveExit();
-      void this.#persistPosixRunning();
-      if (this.#records.get(name) === entry) {
-        this.#notifyChange();
-      }
-      if (!reason && entry.exitCode !== 0 && !this.#closed) {
-        const summary = this.#toSummary(entry);
-        for (const listener of this.#unexpectedListeners) {
-          try {
-            listener({
-              name: entry.name,
-              exitCode: entry.exitCode,
-              sessionId: entry.session?.id ?? null,
-              service: summary,
-            });
-          } catch {}
-        }
-      }
-    };
-
-    this.#records.set(name, entry);
     try {
       const handle = await this.#spawnProcess({
         runId,
@@ -1006,11 +1028,14 @@ export class BgServiceManager {
         logPath,
         onExit: onProcessExit,
       });
-      if (entry.state === 'running') {
-        entry.pid = handle.pid;
-      }
       entry.startToken = handle.startToken ?? null;
       entry.handle = handle;
+      if (entry.state === 'running') {
+        entry.pid = handle.pid;
+        if (entry.stoppingReason) {
+          void handle.stop(this.#graceMs);
+        }
+      }
     } catch (error) {
       if (this.#records.get(name) === entry) this.#records.delete(name);
       return { ok: false, code: 'spawn_failed', message: error.message };
@@ -1039,6 +1064,9 @@ export class BgServiceManager {
     if (!this.#allowStart()) {
       return { ok: false, code: 'disabled' };
     }
+    if (this.#starting.has(name)) {
+      return { ok: false, code: 'already_running' };
+    }
     const entry = this.#records.get(name);
     if (!entry) return { ok: false, code: 'not_found' };
     const { command, shell, cwd, session } = entry;
@@ -1062,6 +1090,7 @@ export class BgServiceManager {
 
   async rm(name) {
     await this.init();
+    if (this.#starting.has(name)) return { ok: false, code: 'still_running' };
     const entry = this.#records.get(name);
     if (!entry) return { ok: false, code: 'not_found' };
     if (entry.state === 'running') return { ok: false, code: 'still_running' };

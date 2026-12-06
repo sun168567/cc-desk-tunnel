@@ -647,3 +647,60 @@ test('BgServiceManager bounds log JSON bytes on CJK + ANSI lines and evicts olde
     true,
   );
 });
+
+test(
+  'BgServiceManager prevents duplicate names and running-limit overflow under concurrent run() calls and releases slot on failure',
+  { timeout: 60_000 },
+  async (t) => {
+    const root = await mkdtemp(join(tmpdir(), 'ccdt-bg-race-'));
+    const manager = new BgServiceManager({
+      baseDir: root,
+      serviceUrl: 'wss://race.example.test/ws',
+      graceMs: 300,
+      skipLoginEnv: true,
+    });
+    t.after(async () => {
+      await manager.close(300);
+      await rm(root, { recursive: true, force: true });
+    });
+
+    const sleepCmd = nodeInlineCommand('setInterval(() => {}, 1000);');
+
+    // 1. Failed run() (e.g. non-existent cwd) releases the reserved name and running slot immediately.
+    const failedRace = await Promise.all([
+      manager.run({ name: 'recover-me', command: sleepCmd, cwd: join(root, 'missing-1') }),
+      manager.run({ name: 'recover-me', command: sleepCmd, cwd: join(root, 'missing-2') }),
+    ]);
+    assert.equal(
+      failedRace.some((r) => !r.ok && r.code === 'invalid_cwd'),
+      true,
+    );
+    assert.equal(
+      failedRace.some((r) => !r.ok && r.code === 'already_running'),
+      true,
+    );
+    assert.equal(manager.runningCount(), 0);
+
+    // 2. Concurrent same-name run() calls: exactly one starts, the rest fail with `already_running`.
+    const sameNameResults = await Promise.all(
+      Array.from({ length: 5 }, () =>
+        manager.run({ name: 'recover-me', command: sleepCmd, cwd: root }),
+      ),
+    );
+    assert.equal(sameNameResults.filter((r) => r.ok).length, 1);
+    assert.equal(sameNameResults.filter((r) => !r.ok && r.code === 'already_running').length, 4);
+    assert.equal(manager.runningCount(), 1);
+    await manager.stop('recover-me');
+    assert.equal(manager.runningCount(), 0);
+
+    // 3. 20 concurrent distinct run() calls: strictly 16 succeed and 4 fail with `limit_reached`.
+    const burstResults = await Promise.all(
+      Array.from({ length: 20 }, (_, i) =>
+        manager.run({ name: `burst-${i}`, command: sleepCmd, cwd: root }),
+      ),
+    );
+    assert.equal(burstResults.filter((r) => r.ok).length, 16);
+    assert.equal(burstResults.filter((r) => !r.ok && r.code === 'limit_reached').length, 4);
+    assert.equal(manager.runningCount(), 16);
+  },
+);
