@@ -9,16 +9,34 @@ export const LinkPlace = createContext<Place | null>(null);
 
 export type Link =
   | { kind: 'web'; url: string }
-  | { kind: 'path'; path: string; line?: number; column?: number }
+  | { kind: 'path'; path: string; line?: number; endLine?: number; column?: number }
   // A path this window cannot open; it can still be copied.
-  | { kind: 'elsewhere'; path: string; reason: Elsewhere; line?: number; column?: number };
+  | {
+      kind: 'elsewhere';
+      path: string;
+      reason: Elsewhere;
+      line?: number;
+      endLine?: number;
+      column?: number;
+    };
 // Why a path cannot be opened here: on a network share, not whole, on the server, on Windows, in a browser, or on
 // another computer.
 export type Elsewhere = 'share' | 'partial' | 'server' | 'windows' | 'browser' | 'away';
 export const elsewhereText = (t: T, reason: Elsewhere) => t(`session:link.elsewhere.${reason}`);
 
-// A line, and a column, at the end of a path: a.ts:12, a.ts:12:3, a.ts#L12, a.ts#L12C3, a.ts#L12-L20.
-const position = /(?:#L(\d+)(?:C(\d+))?(?:-L?\d+(?:C\d+)?)?|:(\d+)(?::(\d+))?(?:-\d+)?)$/;
+// A line, a column, or a range of lines at the end of a path: a.ts:12, a.ts:12:3, a.ts:12-20, a.ts#L12, a.ts#L12C3, a.ts#L12-L20.
+const position = /(?:#L(\d+)(?:C(\d+))?(?:-L?(\d+)(?:C\d+)?)?|:(\d+)(?::(\d+))?(?:-L?(\d+))?)$/;
+
+// Reads a line number or range typed into "Go to line" (`42`, `:42-50`, `L42-L50`, `#L10-20`).
+export function parseLineRange(input: string): { line: number; endLine?: number } | null {
+  const match = /^[#:]?L?(\d+)(?:C\d+|:\d+)?(?:\s*[-–]\s*L?(\d+)(?:C\d+)?)?$/i.exec(input.trim());
+  if (!match) return null;
+  const first = Number(match[1]);
+  const second = match[2] ? Number(match[2]) : undefined;
+  if (!first) return null;
+  if (!second || second === first) return { line: first };
+  return { line: Math.min(first, second), endLine: Math.max(first, second) };
+}
 
 function decoded(text: string) {
   try {
@@ -69,15 +87,20 @@ export function linkTarget(href: string, place: Place | null): Link | null {
   let path = /^file:/i.test(bare) ? fromFileUrl(bare) : decoded(bare);
   // Another kind of address; a drive letter is one letter.
   if (!path || /^[a-z][a-z\d+.-]+:/i.test(path)) return null;
-  const [line, column] = [found?.[1] ?? found?.[3], found?.[2] ?? found?.[4]].map(
-    (value) => Number(value) || undefined,
-  );
+  const [rawLine, column, rawEnd] = [
+    found?.[1] ?? found?.[4],
+    found?.[2] ?? found?.[5],
+    found?.[3] ?? found?.[6],
+  ].map((value) => Number(value) || undefined);
+  const line = rawLine && rawEnd && rawEnd < rawLine ? rawEnd : rawLine;
+  const endLine = rawLine && rawEnd && rawEnd !== rawLine ? Math.max(rawLine, rawEnd) : undefined;
   // A path elsewhere keeps its line, for the file panel to show it at.
   const elsewhere = (reason: Elsewhere): Link => ({
     kind: 'elsewhere',
     path: path!,
     reason,
     ...(line ? { line } : {}),
+    ...(endLine ? { endLine } : {}),
     ...(column ? { column } : {}),
   });
   if (/^[\\/]{2}/.test(path)) return elsewhere('share');
@@ -87,7 +110,7 @@ export function linkTarget(href: string, place: Place | null): Link | null {
   if (!isWindowsPath(path) && !path.startsWith('/')) path = joined(place.projectPath, path);
   if (isWindowsPath(path) !== windows) return elsewhere(windows ? 'server' : 'windows');
   if (!place.here) return elsewhere(place.browser ? 'browser' : 'away');
-  return { kind: 'path', path, line, column };
+  return { kind: 'path', path, line, column, ...(endLine ? { endLine } : {}) };
 }
 
 export type FilesWhere = 'here' | 'session' | 'server';

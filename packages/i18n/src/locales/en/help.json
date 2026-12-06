@@ -349,8 +349,8 @@
     },
     "files": {
       "title": "The file panel",
-      "lead": "Files on this computer, on the server and on every computer online: browse, preview and copy between them in one panel.",
-      "words": "files browse upload download copy paste preview SFTP",
+      "lead": "Files on this computer, on the server and on every computer online: browse, view in tabs and copy between them in one panel.",
+      "words": "files browse upload download copy paste tabs syntax highlight find SFTP",
       "blocks": {
         "steps1": [
           {
@@ -363,13 +363,13 @@
             "text": "At the top left, pick this computer, the server or another computer online."
           },
           {
-            "title": "Preview, upload and download, copy and paste",
-            "text": "Copying and pasting between places is moving files between computers."
+            "title": "Read, search and move files",
+            "text": "Click a file to open a preview tab, or double-click to keep it open; code gets syntax highlighting, folding, in-file search ([[find]]) and “Open ▾” for your editors. Copying and pasting between places moves files between computers."
           }
         ],
         "list1": [
           "Giving Claude a file needs no panel: drag it into the input box.",
-          "Click a file or folder in a reply to open it in the panel, at its line if it has one, also for a session on another computer. Ctrl+click (⌘ on a Mac) opens it in its own application."
+          "Click a file or folder in a reply to open it in the panel, highlighting its line or line range if it has one, also for a session on another computer. Ctrl+click (⌘ on a Mac) opens it in its own application."
         ],
         "list2": [
           "The numbered folders on the server are the sessions’ working folders; each is marked with the project or session it belongs to.",

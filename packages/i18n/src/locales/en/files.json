@@ -32,10 +32,43 @@
   "rendered": "Rendered",
   "source": "Source",
   "downloadHere": "Download to this computer…",
-  "readFull": "Read full screen",
+  "loadFull": "Read full content",
   "truncated": "The file is large; only its start is shown.",
   "choosePreview": "Choose a file to preview",
+  "choosePreviewHint": "Click to preview, double-click to keep open",
   "noPreview": "Can’t preview",
+  "binaryHint": "Binary file — open it in an external app",
+  "wordWrap": "Word wrap",
+  "openDefault": "Open",
+  "openMore": "More ways to open",
+  "tab": {
+    "list": "Open files",
+    "close": "Close tab",
+    "closeOthers": "Close others",
+    "closeRight": "Close to the right",
+    "revealInTree": "Reveal in tree",
+    "onDevice": "On {{place}}"
+  },
+  "crumbs": {
+    "path": "File path",
+    "more": "Collapsed folders"
+  },
+  "find": {
+    "open": "Find in file",
+    "label": "Find in file",
+    "placeholder": "Find…",
+    "matchCase": "Match case",
+    "wholeWord": "Match whole word",
+    "regexp": "Regular expression",
+    "previous": "Previous match (Shift+Enter)",
+    "next": "Next match (Enter)",
+    "close": "Close find (Esc)"
+  },
+  "goto": {
+    "open": "Go to line",
+    "placeholder": "Line or range, e.g. 42 or 42-50",
+    "go": "Go"
+  },
   "place": {
     "label": "Location",
     "local": "This computer"
@@ -88,7 +121,5 @@
   "items_one": "{{count}} item",
   "items_other": "{{count}} items",
   "changes": "Changed files",
-  "changed": "changed",
-  "moreLines_one": "{{count}} more line not shown",
-  "moreLines_other": "{{count}} more lines not shown"
+  "changed": "changed"
 }

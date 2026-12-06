@@ -947,7 +947,7 @@ export default function Conversation({
   // What the session's background tasks last said of themselves, by task.
   progress: Record<string, TaskProgress> | undefined;
   // Shows a path in the file panel: one on this computer (`here`), or on the computer the session is on.
-  openInFiles?: (path: string, where: FilesWhere, line?: number) => void;
+  openInFiles?: (path: string, where: FilesWhere, line?: number, endLine?: number) => void;
 }) {
   const t = useT();
   const turns = useMemo(() => conversation(events, t), [events, t]);
@@ -1296,7 +1296,12 @@ export default function Conversation({
                         {
                           label: t('session:link.showInFiles'),
                           run: () =>
-                            openInFiles(link.path, filesWhere(link) ?? 'session', link.line),
+                            openInFiles(
+                              link.path,
+                              filesWhere(link) ?? 'session',
+                              link.line,
+                              link.endLine,
+                            ),
                         },
                       ]
                     : []),
@@ -1328,7 +1333,7 @@ export default function Conversation({
           ) {
             // A file or folder is looked at in the file panel; the key held opens it in its own application.
             setLinkCard(null);
-            openInFiles(link.path, where, link.line);
+            openInFiles(link.path, where, link.line, link.endLine);
           } else if (link) void followLink(link, (note) => showLink(anchor, link, note));
         }}
         onPointerOver={(event) => {

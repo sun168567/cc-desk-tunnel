@@ -7,13 +7,15 @@ import { connectionArgs, signInWindow } from './helpers.ts';
 
 // Pictures for a review, when asked for.
 const shot = async (page: Page, name: string) => {
-  if (process.env.PATH_SHOTS)
-    await page.screenshot({ path: resolve(process.env.PATH_SHOTS, `${name}.png`) });
+  if (!process.env.PATH_SHOTS) return;
+  const directory = resolve(process.env.PATH_SHOTS);
+  mkdirSync(directory, { recursive: true });
+  await page.screenshot({ path: join(directory, `${name}.png`) });
 };
 
 // A reply refers to files as Claude Code writes them, their paths in inline code; a click shows them in the file
-// panel, a file at its line. (The simulated reply says the message back, in a part of the turn that is opened.)
-test('Electron: paths a reply writes as code are links, and a click shows them in the file panel', async () => {
+// panel in a preview tab, centering and highlighting a single line or a line range.
+test('Electron: paths a reply writes as code are links, and a click shows them in the file panel at their line or range', async () => {
   test.slow();
   const env: Record<string, string> = {};
   for (const [name, value] of Object.entries(process.env))
@@ -52,7 +54,7 @@ test('Electron: paths a reply writes as code are links, and a click shows them i
     await page
       .getByRole('textbox', { name: '消息' })
       .fill(
-        '入口在 `src/main.ts:42`，说明见 `README.md`，文档在 `docs/`。`npm test` 和 `process.env` 不是路径。',
+        '入口在 `src/main.ts:42`，区间在 `src/main.ts:60-63`，说明见 `README.md`，文档在 `docs/`。`npm test` 和 `process.env` 不是路径。',
       );
     await page.getByRole('button', { name: '发送消息', exact: true }).click();
     // The simulated reply says the message back in its first part, which shows once opened.
@@ -64,6 +66,7 @@ test('Electron: paths a reply writes as code are links, and a click shows them i
     const link = (text: string) =>
       reply.locator('a', { has: page.locator('code', { hasText: text }) });
     await expect(link('src/main.ts:42')).toBeVisible();
+    await expect(link('src/main.ts:60-63')).toBeVisible();
     await expect(link('README.md')).toBeVisible();
     await expect(link('docs/')).toBeVisible();
     await expect(
@@ -76,24 +79,38 @@ test('Electron: paths a reply writes as code are links, and a click shows them i
     await expect(page.getByRole('tooltip')).toContainText('单击在文件面板查看');
     await shot(page, '1-回复里的路径链接-悬停');
 
-    // A file at its line.
+    // A file at its single target line, opened as a preview tab.
     await link('src/main.ts:42').click();
     const panel = page.getByRole('complementary', { name: '文件' });
     const preview = panel.getByRole('region', { name: '文件预览' });
+    await expect(preview.locator('.file-tab.preview')).toContainText('main.ts');
+    await expect(preview.locator('.file-line-target')).toHaveCount(1);
     await expect(preview.locator('.file-line-target')).toContainText('export const value42 = 42;');
     await expect(preview.locator('.file-line-target')).toBeInViewport();
     await shot(page, '2-点文件-面板定位到第42行');
+
+    // A file at a line range: all 4 lines (60..63) are highlighted and scrolled into view.
+    await link('src/main.ts:60-63').click();
+    await expect(preview.locator('.file-line-target')).toHaveCount(4);
+    await expect(preview.locator('.file-line-target').first()).toContainText(
+      'export const value60 = 60;',
+    );
+    await expect(preview.locator('.file-line-target').last()).toContainText(
+      'export const value63 = 63;',
+    );
+    await expect(preview.locator('.file-line-target').first()).toBeInViewport();
+    await shot(page, '3-点区间-面板高亮60至63行');
 
     // A folder, in the tree.
     await page.keyboard.press('Escape');
     await link('docs/').click();
     await expect(panel.locator('.file-tree .file-row', { hasText: 'notes.txt' })).toBeVisible();
-    await shot(page, '3-点文件夹-面板展开');
+    await shot(page, '4-点文件夹-面板展开');
 
     // Its menu still opens it elsewhere.
     await link('README.md').click({ button: 'right' });
     await expect(page.getByRole('menuitem', { name: '在文件面板显示' })).toBeVisible();
-    await shot(page, '4-右键菜单');
+    await shot(page, '5-右键菜单');
   } finally {
     await application.close();
     rmSync(base, { recursive: true, force: true });

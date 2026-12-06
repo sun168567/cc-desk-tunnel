@@ -31,10 +31,43 @@
   "rendered": "排版",
   "source": "原文",
   "downloadHere": "下载到本机…",
-  "readFull": "全屏阅读",
+  "loadFull": "读取完整内容",
   "truncated": "文件较大，只显示开头的部分。",
   "choosePreview": "选择文件预览",
+  "choosePreviewHint": "单击预览，双击固定到标签页",
   "noPreview": "无法预览",
+  "binaryHint": "二进制文件，可用外部程序打开",
+  "wordWrap": "自动换行",
+  "openDefault": "打开",
+  "openMore": "更多打开方式",
+  "tab": {
+    "list": "打开的文件",
+    "close": "关闭标签页",
+    "closeOthers": "关闭其他",
+    "closeRight": "关闭右侧",
+    "revealInTree": "在树中显示",
+    "onDevice": "在 {{place}} 上"
+  },
+  "crumbs": {
+    "path": "文件路径",
+    "more": "中间文件夹"
+  },
+  "find": {
+    "open": "在文件中查找",
+    "label": "文件内查找",
+    "placeholder": "查找…",
+    "matchCase": "区分大小写",
+    "wholeWord": "全字匹配",
+    "regexp": "正则表达式",
+    "previous": "上一个（Shift+Enter）",
+    "next": "下一个（Enter）",
+    "close": "关闭查找（Esc）"
+  },
+  "goto": {
+    "open": "跳到行",
+    "placeholder": "行号或区间，如 42 或 42-50",
+    "go": "跳转"
+  },
   "place": {
     "label": "位置",
     "local": "本机"
@@ -85,6 +118,5 @@
   "ok": "确定",
   "items_other": "{{count}} 项",
   "changes": "已更改的文件",
-  "changed": "已更改",
-  "moreLines_other": "还有 {{count}} 行未显示"
+  "changed": "已更改"
 }

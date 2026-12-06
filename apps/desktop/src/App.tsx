@@ -410,11 +410,12 @@ export function App({
     place: string;
     path: string;
     line?: number;
+    endLine?: number;
     at: number;
   } | null>(null);
   // `where`: this computer, the computer the session is on, or the service, for a path of the service's own in a
   // session whose project is on Windows.
-  const openInFiles = (path: string, where: FilesWhere, line?: number) => {
+  const openInFiles = (path: string, where: FilesWhere, line?: number, endLine?: number) => {
     const device = selected?.device;
     const placeId =
       where === 'here'
@@ -432,6 +433,7 @@ export function App({
       place: placeId,
       path: placeId === 'local' || placeId === 'server' ? path : sftpPath(path, platformOf(device)),
       line,
+      endLine,
       at: Date.now(),
     });
   };

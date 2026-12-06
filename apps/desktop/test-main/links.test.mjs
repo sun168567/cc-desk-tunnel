@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { filesWhere, linkTarget, localPicture } from '../src/links.ts';
+import { filesWhere, linkTarget, localPicture, parseLineRange } from '../src/links.ts';
 import { pictureNote, toolPictures } from '../src/pictures.ts';
 import { t } from '../src/i18n.ts';
 
@@ -38,6 +38,21 @@ test('paths are read as Markdown passed them on, with a line and column at the e
     kind: 'path',
     path: 'C:\\Work\\App\\src\\a.ts',
     line: 12,
+    endLine: 20,
+    column: undefined,
+  });
+  assert.deepEqual(linkTarget('src/a.ts:42-50', windows), {
+    kind: 'path',
+    path: 'C:\\Work\\App\\src\\a.ts',
+    line: 42,
+    endLine: 50,
+    column: undefined,
+  });
+  assert.deepEqual(linkTarget('src/a.ts:50-42', windows), {
+    kind: 'path',
+    path: 'C:\\Work\\App\\src\\a.ts',
+    line: 42,
+    endLine: 50,
     column: undefined,
   });
   assert.equal(linkTarget('./docs/../README.md', windows).path, 'C:\\Work\\App\\README.md');
@@ -97,12 +112,13 @@ test('pictures a tool looked at are taken out of its output', () => {
 test('a path is looked at in the file panel of the computer it is on, its line kept', () => {
   const away = { projectPath: 'C:\\Work\\App', here: false, browser: false };
   assert.equal(filesWhere(linkTarget('src/a.ts:12', windows)), 'here');
-  const there = linkTarget('src/a.ts#L12', away);
+  const there = linkTarget('src/a.ts#L12-L18', away);
   assert.deepEqual(there, {
     kind: 'elsewhere',
     path: 'C:\\Work\\App\\src\\a.ts',
     reason: 'away',
     line: 12,
+    endLine: 18,
   });
   assert.equal(filesWhere(there), 'session');
   assert.equal(filesWhere(linkTarget('/data/state/x.txt', windows)), 'server');
@@ -115,4 +131,16 @@ test('a path is looked at in the file panel of the computer it is on, its line k
     undefined,
   );
   assert.equal(filesWhere(linkTarget('https://example.com', windows)), undefined);
+});
+
+test('Go-to-line inputs parse single lines and inclusive line ranges', () => {
+  assert.deepEqual(parseLineRange('42'), { line: 42 });
+  assert.deepEqual(parseLineRange(':42:5'), { line: 42 });
+  assert.deepEqual(parseLineRange('42-50'), { line: 42, endLine: 50 });
+  assert.deepEqual(parseLineRange('#L10-L20'), { line: 10, endLine: 20 });
+  assert.deepEqual(parseLineRange('L20-10'), { line: 10, endLine: 20 });
+  assert.deepEqual(parseLineRange('15-15'), { line: 15 });
+  assert.equal(parseLineRange(''), null);
+  assert.equal(parseLineRange('0'), null);
+  assert.equal(parseLineRange('abc'), null);
 });
