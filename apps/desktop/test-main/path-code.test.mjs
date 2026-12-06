@@ -8,6 +8,7 @@ test('inline code that is a path reads as one; what only looks like a path does 
     'src/app.ts',
     'src/app.ts:42',
     'src/app.ts:42:5',
+    'src/app.ts:42-50',
     'src/app.ts#L42',
     'src/app.ts#L10-L20',
     'apps/server/',
