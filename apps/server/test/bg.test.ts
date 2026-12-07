@@ -28,6 +28,7 @@ import {
 } from '../src/bg-command.ts';
 import { createProxyServer } from '../src/server.ts';
 import { sessionSsh } from '../src/tunnel.ts';
+import { take } from './fixtures/wait.ts';
 
 const bgScriptPath = fileURLToPath(new URL('../src/bg-command.ts', import.meta.url));
 const token = 'bg-server-test-' + randomUUID();
@@ -90,21 +91,7 @@ async function serverFixture(t: TestContext, graceMs = 2000) {
     );
     await once(socket, 'open');
 
-    async function next<T extends ServerMessage['type']>(
-      type: T,
-      predicate?: (msg: Extract<ServerMessage, { type: T }>) => boolean,
-    ): Promise<Extract<ServerMessage, { type: T }>> {
-      const deadline = Date.now() + 5000;
-      while (Date.now() < deadline) {
-        const idx = messages.findIndex(
-          (m) =>
-            m.type === type && (!predicate || predicate(m as Extract<ServerMessage, { type: T }>)),
-        );
-        if (idx >= 0) return messages.splice(idx, 1)[0] as Extract<ServerMessage, { type: T }>;
-        await delay(5);
-      }
-      throw new Error(`Timed out waiting for ${type}: ${JSON.stringify(messages)}`);
-    }
+    const next = inbox(messages);
 
     socket.send(
       JSON.stringify({
@@ -167,26 +154,27 @@ async function serverFixture(t: TestContext, graceMs = 2000) {
     await once(socket, 'open');
     socket.send(JSON.stringify({ type: 'web.auth', protocolVersion: PROTOCOL_VERSION }));
 
-    async function next<T extends ServerMessage['type']>(
-      type: T,
-      predicate?: (msg: Extract<ServerMessage, { type: T }>) => boolean,
-    ): Promise<Extract<ServerMessage, { type: T }>> {
-      const deadline = Date.now() + 5000;
-      while (Date.now() < deadline) {
-        const idx = messages.findIndex(
-          (m) =>
-            m.type === type && (!predicate || predicate(m as Extract<ServerMessage, { type: T }>)),
-        );
-        if (idx >= 0) return messages.splice(idx, 1)[0] as Extract<ServerMessage, { type: T }>;
-        await delay(5);
-      }
-      throw new Error(`Timed out waiting for browser ${type}: ${JSON.stringify(messages)}`);
-    }
+    const next = inbox(messages);
     await next('ready');
     return { socket, messages, next };
   }
 
   return { dataDir, server, httpUrl, connectPeer, connectBrowser, socketPath: bgSocket(dataDir) };
+}
+
+// Waits for the next message of a type, which may also have to match.
+function inbox(messages: ServerMessage[]) {
+  return <T extends ServerMessage['type']>(
+    type: T,
+    predicate?: (message: Extract<ServerMessage, { type: T }>) => boolean,
+  ) =>
+    take(
+      messages,
+      (message): message is Extract<ServerMessage, { type: T }> =>
+        message.type === type &&
+        (!predicate || predicate(message as Extract<ServerMessage, { type: T }>)),
+      type,
+    );
 }
 
 test('bg CLI parses subcommands, options, quoting, tables, and actionable error messages', async (t) => {

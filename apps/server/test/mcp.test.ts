@@ -14,6 +14,7 @@ import { query } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import { WebSocket, WebSocketServer } from 'ws';
 import { TUNNEL_TARGETS } from '@cc-desk-tunnel/protocol';
+import { until } from './fixtures/wait.ts';
 import { createI18n, phrase, wordsText } from '@cc-desk-tunnel/i18n';
 import { readNativeStatus, sdkMcpOptions } from '../src/claude.ts';
 import {
@@ -312,13 +313,7 @@ test('end-to-end MCP tunnel: zero-port McpHub -> openCarrier -> Tunnel -> Door.m
     assert.equal(activeListenCount(), listenersBefore);
 
     // Wait for stdio upstream to become ready.
-    const deadline = Date.now() + 10_000;
-    while (Date.now() < deadline) {
-      const offer = hub.getOffer();
-      if (offer[0]?.state === 'ready') break;
-      await delay(25);
-    }
-    assert.equal(hub.getOffer()[0]?.state, 'ready');
+    await until(() => hub.getOffer()[0]?.state === 'ready', 'the stdio server to be ready');
     assert.equal(activeListenCount(), listenersBefore);
 
     // Start a WebSocket relay endpoint representing the server's carrier WebSocket route.

@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import type { EventPayload, Session } from '@cc-desk-tunnel/protocol';
 import { Plugins } from '../src/plugins.ts';
+import { until } from './fixtures/wait.ts';
 import { EVENTS_VERSION, ServiceEvents } from '../src/service-events.ts';
 import type { ServiceEvent } from '../src/service-events.ts';
 
@@ -233,14 +234,7 @@ function plugin(
 const node = (script: string, more: object = {}) => [
   { hooks: [{ type: 'command', command: process.execPath, args: [script], ...more }] },
 ];
-async function until<T>(read: () => T | undefined, what: string) {
-  for (const deadline = Date.now() + 10_000; Date.now() < deadline;) {
-    const value = read();
-    if (value !== undefined) return value;
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  }
-  throw new Error(`Never: ${what}`);
-}
+
 function fixture(t: TestContext) {
   const data = mkdtempSync(join(tmpdir(), 'ccdt-plugins-'));
   t.mock.method(console, 'error', () => {});

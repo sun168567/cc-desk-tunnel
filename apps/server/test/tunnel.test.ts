@@ -23,6 +23,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { WebSocket, WebSocketServer } from 'ws';
 import http2 from 'node:http2';
+import { until } from './fixtures/wait.ts';
 import { TUNNEL_TARGETS, forwardTarget } from '@cc-desk-tunnel/protocol';
 import { accept, playDevice } from './fixtures/carrier.ts';
 import type { TestContext } from 'node:test';
@@ -408,23 +409,18 @@ test('an SSH connection is one CONNECT stream to the SSH service, joined byte fo
     fromSsh.update(chunk);
     fromSshBytes += chunk.length;
   });
-  for (let attempt = 0; fromSshBytes < 16; attempt++) {
-    assert.ok(attempt < 300);
-    await delay(10);
-  }
+  await until(() => fromSshBytes >= 16, 'the SSH greeting');
   assert.equal(head.toString(), 'SSH-2.0-client\r\n');
   // Well beyond every window on the way, so that flow control in both directions is exercised.
   const outbound = randomBytes(24 * 1024 * 1024);
   const inbound = randomBytes(24 * 1024 * 1024);
   ssh.write(outbound);
   stream.write(inbound);
-  for (
-    let attempt = 0;
-    fromSshBytes < 16 + outbound.length || received().length < inbound.length;
-  ) {
-    assert.ok(attempt++ < 3000, 'transfer stalled');
-    await delay(10);
-  }
+  await until(
+    () => fromSshBytes >= 16 + outbound.length && received().length >= inbound.length,
+    () => `the transfer; ${fromSshBytes} and ${received().length} bytes have arrived`,
+    30_000,
+  );
   const expected = createHash('sha256').update('SSH-2.0-client\r\n').update(outbound);
   assert.equal(fromSsh.digest('hex'), expected.digest('hex'));
   assert.equal(received().equals(inbound), true);
@@ -446,10 +442,7 @@ test('concurrent SSH connections are each a stream of their own', async (t) => {
     }),
   );
   assert.deepEqual([...heard].sort(), sockets.map((_, index) => `connection ${index}\n`).sort());
-  for (let attempt = 0; outputs.some((output) => !output().length); attempt++) {
-    assert.ok(attempt < 500);
-    await delay(10);
-  }
+  await until(() => outputs.every((output) => output().length > 0), 'every echo');
   outputs.forEach((output, index) =>
     assert.equal(output().toString(), `echo connection ${index}\n`),
   );
@@ -550,10 +543,10 @@ test('more SSH connections than may wait at once are dropped instead of queued',
     void closed(socket).then(() => (done = true));
     return () => done;
   });
-  for (let attempt = 0; dropped.filter((done) => done()).length < 8; attempt++) {
-    assert.ok(attempt < 300, 'connections beyond the limit were kept');
-    await delay(10);
-  }
+  await until(
+    () => dropped.filter((done) => done()).length >= 8,
+    'the connections beyond the limit to be dropped',
+  );
   await delay(100);
   assert.equal(dropped.filter((done) => done()).length, 8);
   // Those kept go on the carrier when it comes.

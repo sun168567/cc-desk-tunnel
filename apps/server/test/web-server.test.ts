@@ -17,6 +17,7 @@ import { browserActivity, browserCommands } from '../src/web-commands.ts';
 import { terminalArguments } from '../src/native-terminal.ts';
 import { totp } from '../src/web-totp.ts';
 import { saying } from './fixtures/zh.ts';
+import { take } from './fixtures/wait.ts';
 
 const token = 'web-integration-token-' + randomUUID();
 class Client {
@@ -51,14 +52,8 @@ class Client {
   send(value: object) {
     this.socket.send(JSON.stringify(value));
   }
-  async wait(predicate: (value: ServerMessage) => boolean) {
-    const deadline = Date.now() + 5000;
-    while (Date.now() < deadline) {
-      const index = this.messages.findIndex(predicate);
-      if (index >= 0) return this.messages.splice(index, 1)[0];
-      await new Promise((resolve) => setTimeout(resolve, 5));
-    }
-    throw new Error('Missing server message: ' + JSON.stringify(this.messages));
+  wait(predicate: (value: ServerMessage) => boolean) {
+    return take(this.messages, predicate, 'a server message');
   }
   async request(value: object) {
     const requestId = randomUUID();

@@ -6,13 +6,13 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
-import { setTimeout as delay } from 'node:timers/promises';
 import { WebSocket, createWebSocketStream } from 'ws';
 import ssh2 from 'ssh2';
 import type { SFTPWrapper } from 'ssh2';
 import { FILES_TARGET_ENV, PROTOCOL_VERSION, TUNNEL_CLOSE } from '@cc-desk-tunnel/protocol';
 import { createProxyServer } from '../src/server.ts';
 import { FileService, hostKey, sftpPath } from '../src/files.ts';
+import { take } from './fixtures/wait.ts';
 
 // OpenSSH's SFTP server, as the service finds it; on Windows Git's, as the service run from source there does.
 // (Windows' own OpenSSH build only runs under its sshd.)
@@ -57,14 +57,7 @@ async function fixture(t: TestContext, landlock = false, sftp: string[] | null =
     const control = await socket();
     const messages: Message[] = [];
     control.on('message', (raw) => messages.push(JSON.parse(raw.toString())));
-    const next = async (type: string) => {
-      for (let attempt = 0; attempt < 600; attempt++) {
-        const index = messages.findIndex((message) => message.type === type);
-        if (index >= 0) return messages.splice(index, 1)[0]!;
-        await delay(5);
-      }
-      throw new Error(`No ${type}: ${JSON.stringify(messages)}`);
-    };
+    const next = (type: string) => take(messages, (message) => message.type === type, type);
     control.send(
       JSON.stringify({
         type: 'auth',
