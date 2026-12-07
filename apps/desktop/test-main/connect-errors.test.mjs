@@ -47,16 +47,16 @@ test('a failed control connection says which step failed and what to check', () 
 
 test('a component that stopped is named, with the reason it gave', () => {
   assert.match(
-    componentFailure('cc-desk-tunnel: sshd.exe exited 255\n', true),
+    componentFailure('cc-desk-tunnel: ccdt-sshd.exe exited 255\n', true),
     /sshd\.exe）已退出（退出代码 255）/,
   );
   // Windows would not start the program: 225 is its code for a file held to be malware.
   assert.match(
-    componentFailure('cc-desk-tunnel: cannot start sshd.exe error 225\n', true),
+    componentFailure('cc-desk-tunnel: cannot start ccdt-sshd.exe error 225\n', true),
     /sshd\.exe 被 Windows 或安全软件拦截[\s\S]*保护历史记录/,
   );
   assert.match(
-    componentFailure('cc-desk-tunnel: cannot start sshd.exe error 193\n', true),
+    componentFailure('cc-desk-tunnel: cannot start ccdt-sshd.exe error 193\n', true),
     /无法启动（系统错误 193）[\s\S]*重新安装/,
   );
   // Nothing said: early on that is what a quarantine looks like, later it is not.
@@ -65,7 +65,7 @@ test('a component that stopped is named, with the reason it gave', () => {
   // What it printed before it stopped is shown instead of a guess.
   assert.match(
     componentFailure(
-      '/path/sshd_config line 20: Bad configuration option: X\ncc-desk-tunnel: sshd.exe exited 255\n',
+      '/path/sshd_config line 20: Bad configuration option: X\ncc-desk-tunnel: ccdt-sshd.exe exited 255\n',
       true,
     ),
     /已退出（退出代码 255）。\n它的输出：\/path\/sshd_config line 20: Bad configuration option: X$/,
@@ -78,7 +78,7 @@ test('a component that stopped is named, with the reason it gave', () => {
     unsupportedShell('C:\\Windows\\System32\\bash.exe'),
     /^本机 OpenSSH 的默认 shell 是 C:\\Windows\\System32\\bash\.exe，[\s\S]*DefaultShell/,
   );
-  assert.match(missingComponent('sshd.exe'), /找不到随应用安装的 sshd\.exe/);
+  assert.match(missingComponent('ccdt-sshd.exe'), /找不到随应用安装的 ccdt-sshd\.exe/);
 });
 
 test('an execution channel that never got ready says what stood in the way', () => {

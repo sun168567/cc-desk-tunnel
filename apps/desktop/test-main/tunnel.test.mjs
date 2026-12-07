@@ -23,7 +23,7 @@ const execute = promisify(execFile);
 const vendor = resolve('apps/desktop/vendor');
 const available =
   process.platform === 'win32' &&
-  (await access(join(vendor, 'openssh/sshd.exe')).then(
+  (await access(join(vendor, 'openssh/ccdt-sshd.exe')).then(
     () => true,
     () => false,
   ));

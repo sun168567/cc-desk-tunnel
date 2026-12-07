@@ -72,7 +72,8 @@ public static class ComponentHost {
 }
 '@)
 }
-$executables = @((Join-Path $OpenSshDirectory 'sshd.exe'))
+# The bundled sshd under the name prepare-windows.ps1 gives it, which the system's settings for sshd.exe do not reach.
+$executables = @((Join-Path $OpenSshDirectory 'ccdt-sshd.exe'))
 $arguments = @("-D -e -f `"$(Join-Path $Runtime 'sshd_config')`"")
 # sshd detaches its session process, so each command's cmd.exe would open a visible console on the user's desktop.
 # This OpenSSH switch makes sshd create its children with CREATE_NO_WINDOW; it is set for this host's children only.

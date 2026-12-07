@@ -14,10 +14,10 @@
 | 证书不受信任 / 指纹不匹配 / 证书已过期 | TLS 校验没有通过 | 自签证书填写安装时给出的 SHA256 指纹；换过证书后用新指纹；过期则在服务器上续期 |
 | 服务凭据不正确 | 已连到服务端，凭据被拒绝 | 核对凭据；连续失败多次会被暂时拒绝 |
 | 版本不一致 | 客户端与服务端不是同一版本 | 按登录页的提示升级 |
-| SSH 服务被拦截 / 找不到 / 没能启动 | 凭据已通过，本机的 `sshd.exe` 或 PowerShell 没能运行 | 提示里带有它的输出时按输出处理；被拦截或找不到时见[杀毒软件与 SmartScreen](#杀毒软件与-smartscreen)，先看安全软件的保护记录 |
+| SSH 服务被拦截 / 找不到 / 没能启动 | 凭据已通过，本机的 `ccdt-sshd.exe` 或 PowerShell 没能运行 | 提示里带有它的输出时按输出处理；被拦截或找不到时见[杀毒软件与 SmartScreen](#杀毒软件与-smartscreen)，先看安全软件的保护记录 |
 | 执行通道没有就绪 | 凭据已通过，本机 SSH 服务已启动，服务端经执行通道连不回本机 | 提示里带有具体原因时按它处理；经反向代理或系统代理连接时，确认它允许同一地址同时有多条连接 |
 | 本机 SSH 服务没有执行探测命令 | 执行通道已建立，本机 SSH 服务没有执行服务端发来的探测命令 | 按“本机答复”处理，那是本机 shell 或 `ssh` 的原话 |
-| 本机 OpenSSH 的默认 shell 是 … | 系统 OpenSSH 设了 `DefaultShell`（注册表 `HKLM\SOFTWARE\OpenSSH`），内置的 `sshd.exe` 也用它执行命令 | 设为 PowerShell、pwsh 或 Git Bash 时客户端自动处理，命令仍按 cmd 执行；其他 shell 需删除或改回这个值 |
+| 本机 OpenSSH 的默认 shell 是 … | 系统 OpenSSH 设了 `DefaultShell`（注册表 `HKLM\SOFTWARE\OpenSSH`），内置的 `ccdt-sshd.exe` 也用它执行命令 | 设为 PowerShell、pwsh 或 Git Bash 时客户端自动处理，命令仍按 cmd 执行；其他 shell 需删除或改回这个值 |
 
 ## 用着用着断开时
 
@@ -50,7 +50,7 @@
 
 1. 在安全软件的“保护历史记录”或隔离区里，找到被拦截的具体文件。
 2. 核对来源。内置组件在安装目录 `%LOCALAPPDATA%\Programs\CC Desk Tunnel\resources\` 下，右键 → 属性 → 数字签名：
-   - `vendor\openssh\sshd.exe`、`sshd-session.exe`、`ssh-keygen.exe` 和 `vendor\pwsh\pwsh.exe` 是官方发布的 OpenSSH 与 PowerShell 7，签名为 Microsoft Corporation；
+   - `vendor\openssh\ccdt-sshd.exe`（官方的 `sshd.exe` 改了名）、`sshd-session.exe`、`ssh-keygen.exe` 和 `vendor\pwsh\pwsh.exe` 是官方发布的 OpenSSH 与 PowerShell 7，签名为 Microsoft Corporation；
    - `ccdt\node.exe` 签名为 OpenJS Foundation；
    - `CC Desk Tunnel.exe` 没有签名，核对安装包的 `SHA256SUMS`。
 3. 只为核对过的文件设置例外。Windows 安全中心在“病毒和威胁防护 → 管理设置 → 排除项”里添加文件；其他安全软件一般叫“信任区”或“白名单”。已被隔离的文件从隔离区恢复，或重新安装。

@@ -21,7 +21,7 @@ const output = join(root, 'artifacts/cli');
 const archive = join(output, packageName(version, system));
 const vendor = join(root, 'apps/desktop/vendor');
 if (windows)
-  for (const file of ['openssh/sshd.exe', 'openssh/ssh-keygen.exe', 'pwsh/pwsh.exe'])
+  for (const file of ['openssh/ccdt-sshd.exe', 'openssh/ssh-keygen.exe', 'pwsh/pwsh.exe'])
     if (!existsSync(join(vendor, file)))
       throw new Error(`Missing bundled component: ${file}. Run npm run prepare:windows:package.`);
 

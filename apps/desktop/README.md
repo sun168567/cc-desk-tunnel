@@ -47,7 +47,7 @@ npm.cmd run package:windows
 
 ## 自动远程连接
 
-源码调试用 `npm run prepare:windows` 下载校验官方组件到被忽略的 `vendor/`：独立官方 OpenSSH 10.0.0.0p2-Preview（当前已测试用户模式的固定版本，并非声称最新稳定）。正式发行包自带独立 PowerShell，不依赖系统 sshd 服务，不更改用户原有 OpenSSH；SHA256 与来源在脚本中，保留组件许可证。
+源码调试用 `npm run prepare:windows` 下载校验官方组件到被忽略的 `vendor/`：独立官方 OpenSSH 10.0.0.0p2-Preview（当前已测试用户模式的固定版本，并非声称最新稳定）。正式发行包自带独立 PowerShell，不依赖系统 sshd 服务，不更改用户原有 OpenSSH；SHA256 与来源在脚本中，保留组件许可证。准备时把 `sshd.exe` 改名为 `ccdt-sshd.exe`：Windows 按文件名套用映像劫持选项（IFEO），装过系统 OpenSSH 服务端的电脑会给 `sshd.exe` 开启 RedirectionGuard，它和它启动的命令都跟不了普通用户建的 junction 与符号链接，pnpm 等项目因此用不了。
 
 Electron 选择“远程代理”，输入可信 WSS 地址、代理 token；自签证书填写 SHA256 指纹，可信域名证书将指纹留空使用 CA / 有效期 / 主机名验证。不需要 Ubuntu SSH 账号。主进程完成 TLS 身份验证后才发送 token，收到本次连接的通道密钥后生成临时 SSH key / host key，启动环回 sshd；主进程另开一条到同一地址的承载连接，服务端的每条 SSH 连接是其上的一个 HTTP/2 CONNECT 流，接到本机 sshd 上；Linux 探测成功才进入工作区。
 
