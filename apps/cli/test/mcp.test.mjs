@@ -20,6 +20,7 @@ import { directories } from '../src/config.mjs';
 import { t } from '../src/i18n.mjs';
 import { extractMcp } from '../src/main.mjs';
 import { mcpCommand } from '../src/mcp.mjs';
+import { ccdtProcess } from './fixtures/ccdt.mjs';
 
 function makeBase(t_) {
   const base = mkdtempSync(join(tmpdir(), 'ccdt-mcp-'));
@@ -289,7 +290,7 @@ test('ccdt mcp returns exit code 2 for invalid arguments/config and exit code 1 
   assert.equal(Object.keys(readMcpConfig(base).mcpServers).length, MAX_MCP_SERVERS);
 });
 
-test('ccdt bin runs mcp commands non-interactively without swallowing flags after --, and help mentions ccdt mcp', (t_) => {
+test('ccdt bin runs mcp commands non-interactively without swallowing flags after --, and help mentions ccdt mcp', async (t_) => {
   const root = mkdtempSync(join(tmpdir(), 'ccdt-mcp-bin-'));
   t_.after(() => rmSync(root, { recursive: true, force: true }));
   const env = {
@@ -312,27 +313,29 @@ test('ccdt bin runs mcp commands non-interactively without swallowing flags afte
     directories({}, 'darwin', root).cli,
     join(root, 'Library', 'Application Support', 'ccdt'),
   );
-  const ccdt = (args, input = '') =>
-    spawnSync(process.execPath, ['apps/cli/bin/ccdt.mjs', ...args], {
-      encoding: 'utf8',
-      input,
-      env,
-    });
+  const run = ccdtProcess(t_);
+  const ccdt = (args, input = '') => run(args, { env, input });
 
   // Top-level `parseArgs` must not intercept `-e`, `-y`, `-s`, `-r`, or `-h` inside `ccdt mcp add`.
-  const added = ccdt([
-    'mcp',
-    'add',
-    '-e',
-    'TOKEN=cli-secret-123',
-    'playwright',
-    '--',
-    'npx',
-    '-y',
-    '@playwright/mcp@latest',
-    '-s',
-    '-r',
-  ]);
+  // Through the installed entry point once, which on Windows reads the command line again as it was written.
+  const added = spawnSync(
+    process.execPath,
+    [
+      'apps/cli/bin/ccdt.mjs',
+      'mcp',
+      'add',
+      '-e',
+      'TOKEN=cli-secret-123',
+      'playwright',
+      '--',
+      'npx',
+      '-y',
+      '@playwright/mcp@latest',
+      '-s',
+      '-r',
+    ],
+    { encoding: 'utf8', env },
+  );
   assert.equal(added.status, 0, added.stderr);
   assert.deepEqual(getMcpServer(desktopBase, 'playwright'), {
     type: 'stdio',
@@ -342,7 +345,7 @@ test('ccdt bin runs mcp commands non-interactively without swallowing flags afte
     enabled: true,
   });
 
-  const fromJson = ccdt(
+  const fromJson = await ccdt(
     ['mcp', 'add-json', 'figma', '-'],
     JSON.stringify({
       type: 'http',
@@ -352,32 +355,32 @@ test('ccdt bin runs mcp commands non-interactively without swallowing flags afte
   );
   assert.equal(fromJson.status, 0, fromJson.stderr);
 
-  const listJson = ccdt(['mcp', 'list', '--json']);
+  const listJson = await ccdt(['mcp', 'list', '--json']);
   assert.equal(listJson.status, 0, listJson.stderr);
   assert.equal(listJson.stdout.includes('cli-secret-123'), false);
   assert.equal(listJson.stdout.includes('tok-xyz'), false);
   const items = JSON.parse(listJson.stdout);
   assert.deepEqual(items.map((item) => item.name).sort(), ['figma', 'playwright']);
 
-  const removed = ccdt(['mcp', 'remove', 'playwright']);
+  const removed = await ccdt(['mcp', 'remove', 'playwright']);
   assert.equal(removed.status, 0, removed.stderr);
   assert.equal(getMcpServer(desktopBase, 'playwright'), undefined);
 
-  const bad = ccdt(['mcp', 'add', 'bad__name', 'node', 'a.js']);
+  const bad = await ccdt(['mcp', 'add', 'bad__name', 'node', 'a.js']);
   assert.equal(bad.status, 2);
 
   // `ccdt --help` and `ccdt help agents` both document `ccdt mcp`.
-  const mainHelp = ccdt(['--help']);
+  const mainHelp = await ccdt(['--help']);
   assert.equal(mainHelp.status, 0);
   assert.match(mainHelp.stderr, /ccdt mcp/);
 
-  const agentsHelp = ccdt(['help', 'agents']);
+  const agentsHelp = await ccdt(['help', 'agents']);
   assert.equal(agentsHelp.status, 0);
   assert.match(agentsHelp.stderr, /ccdt mcp add/);
   assert.match(agentsHelp.stderr, /--all-services/);
   assert.match(agentsHelp.stderr, /--server/);
 
-  const mcpHelp = ccdt(['mcp', '--help']);
+  const mcpHelp = await ccdt(['mcp', '--help']);
   assert.equal(mcpHelp.status, 0);
   assert.match(mcpHelp.stderr, /--server/);
   assert.match(mcpHelp.stderr, /--all-services/);
@@ -651,7 +654,7 @@ test('extractMcp recognizes ccdt mcp and ccdt --server x mcp without stealing ot
   assert.equal(extractMcp(['sessions']), undefined);
 });
 
-test('ccdt mcp --server targets a named service for add/add-json/enable/disable/list/get, rejects --all-services, and matches top-level errors', (t_) => {
+test('ccdt mcp --server targets a named service for add/add-json/enable/disable/list/get, rejects --all-services, and matches top-level errors', async (t_) => {
   const root = mkdtempSync(join(tmpdir(), 'ccdt-mcp-server-'));
   t_.after(() => rmSync(root, { recursive: true, force: true }));
   const baseEnv = {
@@ -692,15 +695,12 @@ test('ccdt mcp --server targets a named service for add/add-json/enable/disable/
     }),
   );
 
+  const run = ccdtProcess(t_);
   const ccdt = (args, { input = '', env = {} } = {}) =>
-    spawnSync(process.execPath, ['apps/cli/bin/ccdt.mjs', ...args], {
-      encoding: 'utf8',
-      input,
-      env: { ...baseEnv, ...env },
-    });
+    run(args, { input, env: { ...baseEnv, ...env } });
 
   // 1. add with --server (desktop connection name) and `--` passthrough (including `--server` after `--`).
-  const addWork = ccdt([
+  const addWork = await ccdt([
     'mcp',
     'add',
     '--server',
@@ -726,7 +726,7 @@ test('ccdt mcp --server targets a named service for add/add-json/enable/disable/
   });
 
   // 2. Top-level `ccdt --server x mcp add` matches `ccdt mcp add --server x` and preserves flags & `--`.
-  const addTop = ccdt([
+  const addTop = await ccdt([
     '--server',
     'tokyo-2',
     'mcp',
@@ -750,7 +750,7 @@ test('ccdt mcp --server targets a named service for add/add-json/enable/disable/
   });
 
   // 3. add-json with --server (both subcommand `--server=` and top-level `--server` + stdin `-`), overriding CC_DESK_TUNNEL_SERVICE.
-  const addJsonSub = ccdt(
+  const addJsonSub = await ccdt(
     [
       'mcp',
       'add-json',
@@ -763,7 +763,7 @@ test('ccdt mcp --server targets a named service for add/add-json/enable/disable/
   assert.equal(addJsonSub.status, 0, addJsonSub.stderr);
   assert.deepEqual(getMcpServer(paths.desktop, 'design')?.services, [workUrl]);
 
-  const addJsonTop = ccdt(['--server', 'tokyo-2', 'mcp', 'add-json', 'stdin-srv', '-'], {
+  const addJsonTop = await ccdt(['--server', 'tokyo-2', 'mcp', 'add-json', 'stdin-srv', '-'], {
     input: JSON.stringify({ url: 'http://127.0.0.1:3846/mcp' }),
   });
   assert.equal(addJsonTop.status, 0, addJsonTop.stderr);
@@ -773,7 +773,7 @@ test('ccdt mcp --server targets a named service for add/add-json/enable/disable/
   saveMcpClaudeNames(paths.desktop, workUrl, { browser: 'pc-work-browser' });
   saveMcpClaudeNames(paths.desktop, tokyo2Url, { browser: 'pc-tokyo2-browser' });
 
-  const listWork = ccdt(['mcp', 'list', '--json', '--server', '公司']);
+  const listWork = await ccdt(['mcp', 'list', '--json', '--server', '公司']);
   assert.equal(listWork.status, 0, listWork.stderr);
   const workByName = Object.fromEntries(
     JSON.parse(listWork.stdout).map((item) => [item.name, item]),
@@ -782,40 +782,42 @@ test('ccdt mcp --server targets a named service for add/add-json/enable/disable/
   assert.equal(workByName['from-top'].open, false);
 
   // Top-level `--server x mcp list --json` and `--json --server x mcp list` (second entry) give the same result.
-  const listWorkTop = ccdt(['--server', '公司', 'mcp', 'list', '--json']);
+  const listWorkTop = await ccdt(['--server', '公司', 'mcp', 'list', '--json']);
   assert.equal(listWorkTop.status, 0, listWorkTop.stderr);
   assert.equal(listWorkTop.stdout, listWork.stdout);
 
-  const listWorkSecondEntry = ccdt(['--json', '--server', '公司', 'mcp', 'list']);
+  const listWorkSecondEntry = await ccdt(['--json', '--server', '公司', 'mcp', 'list']);
   assert.equal(listWorkSecondEntry.status, 0, listWorkSecondEntry.stderr);
   assert.equal(listWorkSecondEntry.stdout, listWork.stdout);
 
-  const listTokyo2Text = ccdt(['mcp', '--server', 'tokyo-2']);
+  const listTokyo2Text = await ccdt(['mcp', '--server', 'tokyo-2']);
   assert.equal(listTokyo2Text.status, 0, listTokyo2Text.stderr);
   assert.match(listTokyo2Text.stdout, /browser.*\[已停用\]/);
 
-  const getWork = JSON.parse(ccdt(['mcp', 'get', 'browser', '--json', '--server', '公司']).stdout);
+  const getWork = JSON.parse(
+    (await ccdt(['mcp', 'get', 'browser', '--json', '--server', '公司'])).stdout,
+  );
   assert.equal(getWork.open, true);
   assert.equal(getWork.claudeName, 'pc-work-browser');
 
   const getTokyo2 = JSON.parse(
-    ccdt(['--server', 'tokyo-2', 'mcp', 'get', 'browser', '--json']).stdout,
+    (await ccdt(['--server', 'tokyo-2', 'mcp', 'get', 'browser', '--json'])).stdout,
   );
   assert.equal(getTokyo2.open, false);
   assert.equal(getTokyo2.claudeName, undefined);
 
   // 5. enable and disable with --server (both subcommand and top-level forms).
-  const enableTokyo2 = ccdt(['mcp', 'enable', '--server', 'tokyo-2', 'browser']);
+  const enableTokyo2 = await ccdt(['mcp', 'enable', '--server', 'tokyo-2', 'browser']);
   assert.equal(enableTokyo2.status, 0, enableTokyo2.stderr);
   assert.deepEqual(getMcpServer(paths.desktop, 'browser')?.services, [workUrl, tokyo2Url]);
 
   const getTokyo2After = JSON.parse(
-    ccdt(['mcp', 'get', 'browser', '--json', '--server', 'tokyo-2']).stdout,
+    (await ccdt(['mcp', 'get', 'browser', '--json', '--server', 'tokyo-2'])).stdout,
   );
   assert.equal(getTokyo2After.open, true);
   assert.equal(getTokyo2After.claudeName, 'pc-tokyo2-browser');
 
-  const disableWork = ccdt(['--server', '公司', 'mcp', 'disable', 'browser']);
+  const disableWork = await ccdt(['--server', '公司', 'mcp', 'disable', 'browser']);
   assert.equal(disableWork.status, 0, disableWork.stderr);
   assert.deepEqual(getMcpServer(paths.desktop, 'browser')?.services, [tokyo2Url]);
 
@@ -846,7 +848,7 @@ test('ccdt mcp --server targets a named service for add/add-json/enable/disable/
     ['mcp', 'disable', '--server', '公司', '--all-services', 'browser'],
     ['--server', '公司', 'mcp', 'disable', '--all-services', 'browser'],
   ]) {
-    const res = ccdt(badArgs);
+    const res = await ccdt(badArgs);
     assert.equal(
       res.status,
       2,
@@ -856,14 +858,14 @@ test('ccdt mcp --server targets a named service for add/add-json/enable/disable/
   }
 
   // `remove` does not take `--server` (neither subcommand nor top-level).
-  assert.equal(ccdt(['mcp', 'remove', '--server', '公司', 'browser']).status, 2);
-  assert.equal(ccdt(['--server', '公司', 'mcp', 'remove', 'browser']).status, 2);
+  assert.equal((await ccdt(['mcp', 'remove', '--server', '公司', 'browser'])).status, 2);
+  assert.equal((await ccdt(['--server', '公司', 'mcp', 'remove', 'browser'])).status, 2);
   assert.ok(getMcpServer(paths.desktop, 'browser'), 'remove with --server must not delete entry');
 
   // Missing or empty --server value -> exit 2.
-  assert.equal(ccdt(['mcp', 'list', '--server']).status, 2);
-  assert.equal(ccdt(['mcp', 'list', '--server=']).status, 2);
-  assert.equal(ccdt(['--server=', 'mcp', 'list']).status, 2);
+  assert.equal((await ccdt(['mcp', 'list', '--server'])).status, 2);
+  assert.equal((await ccdt(['mcp', 'list', '--server='])).status, 2);
+  assert.equal((await ccdt(['--server=', 'mcp', 'list'])).status, 2);
 
   // 7. Unknown or ambiguous --server matches top-level `--server` errors and exit code 1.
   for (const args of [
@@ -871,7 +873,7 @@ test('ccdt mcp --server targets a named service for add/add-json/enable/disable/
     ['--server', 'osaka', 'mcp', 'list'],
     ['mcp', 'add', '--server', 'osaka', 'x', 'http://127.0.0.1:3000/mcp'],
   ]) {
-    const res = ccdt(args);
+    const res = await ccdt(args);
     assert.equal(res.status, 1, res.stderr);
     assert.match(res.stderr, /没有登录过 osaka/);
   }
@@ -879,7 +881,7 @@ test('ccdt mcp --server targets a named service for add/add-json/enable/disable/
     ['mcp', 'list', '--server', 'tokyo'],
     ['--server', 'tokyo', 'mcp', 'enable', 'browser'],
   ]) {
-    const res = ccdt(args);
+    const res = await ccdt(args);
     assert.equal(res.status, 1, res.stderr);
     assert.match(res.stderr, /有几个服务端都符合 tokyo/);
   }

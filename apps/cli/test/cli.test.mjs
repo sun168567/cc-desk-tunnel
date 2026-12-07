@@ -28,6 +28,7 @@ import { packageName } from '../src/runtime.mjs';
 import { protect, reveal, revealLater } from '../src/secret.mjs';
 import { choices, entries, parse, save, shown } from '../src/settings.mjs';
 import { download, install } from '../src/upgrade.mjs';
+import { ccdtProcess } from './fixtures/ccdt.mjs';
 
 test('settings live where each system keeps them, beside the desktop client’s', () => {
   assert.deepEqual(directories({ APPDATA: 'C:\\A' }, 'win32', 'C:\\H'), {
@@ -358,25 +359,23 @@ test('the service connected to last is the one used when none is named, whatever
   assert.equal(chosen.find('tokyo-2')[0].usedAt, undefined, 'chosen, not yet connected to');
 });
 
-test('naming a service none or several answer, or choosing one away from a terminal, stops before connecting', (t) => {
+test('naming a service none or several answer, or choosing one away from a terminal, stops before connecting', async (t) => {
   const paths = signedIn(t);
+  const run = ccdtProcess(t);
   const ccdt = (...args) =>
-    spawnSync(process.execPath, ['apps/cli/bin/ccdt.mjs', ...args], {
-      encoding: 'utf8',
-      input: '',
+    run(args, {
       env: {
-        ...process.env,
         CCDT_CONFIG_DIR: paths.cli,
         APPDATA: join(paths.desktop, '..'),
         CC_DESK_TUNNEL_SERVICE: '',
       },
     });
-  const none = ccdt('sessions', '--server', 'osaka');
+  const none = await ccdt('sessions', '--server', 'osaka');
   assert.equal(none.status, 1);
   assert.match(none.stderr, /没有登录过 osaka/);
-  assert.match(ccdt('sessions', '--server', 'tokyo').stderr, /有几个服务端都符合 tokyo/);
-  assert.match(ccdt('-s').stderr, /选服务端需要在终端里运行/);
-  const listed = ccdt('server');
+  assert.match((await ccdt('sessions', '--server', 'tokyo')).stderr, /有几个服务端都符合 tokyo/);
+  assert.match((await ccdt('-s')).stderr, /选服务端需要在终端里运行/);
+  const listed = await ccdt('server');
   assert.equal(listed.status, 0);
   assert.match(listed.stderr, /tokyo\.example\.net .*（当前）/);
 });
@@ -397,24 +396,24 @@ test('upgrading with no service saved says to log in, rather than failing inside
   }
 });
 
-test('a token handed over by the desktop client is saved without connecting to check it', () => {
+test('a token handed over by the desktop client is saved without connecting to check it', async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'ccdt-handover-'));
   try {
+    const run = ccdtProcess(t);
     const ccdt = (args, input = '') =>
-      spawnSync(process.execPath, ['apps/cli/bin/ccdt.mjs', ...args], {
-        encoding: 'utf8',
+      run(args, {
         input,
-        env: { ...process.env, CCDT_CONFIG_DIR: join(root, 'cli'), APPDATA: join(root, 'appdata') },
+        env: { CCDT_CONFIG_DIR: join(root, 'cli'), APPDATA: join(root, 'appdata') },
       });
     // An address that resolves nowhere: connecting to it could only fail.
-    const login = ccdt(
+    const login = await ccdt(
       ['login', 'wss://nowhere.invalid/ws', '--token-stdin', '--no-verify', '--no-save'],
       's'.repeat(32),
     );
     assert.equal(login.status, 0, login.stderr);
     assert.match(login.stderr, /已登录 wss:\/\/nowhere\.invalid\/ws/);
     assert.doesNotMatch(login.stderr, /正在验证/);
-    assert.match(ccdt(['server']).stderr, /nowhere\.invalid/);
+    assert.match((await ccdt(['server'])).stderr, /nowhere\.invalid/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -1054,26 +1053,18 @@ test('ccdt bin follows CC_DESK_TUNNEL_SERVICE without overwriting current, respe
     }),
   );
 
+  const run = ccdtProcess(t);
   const runCcdt = (args, extraEnv = {}) =>
-    new Promise((resolve) => {
-      const child = spawn(process.execPath, ['apps/cli/bin/ccdt.mjs', ...args], {
-        stdio: ['ignore', 'pipe', 'pipe'],
-        env: {
-          ...process.env,
-          APPDATA: root,
-          XDG_CONFIG_HOME: root,
-          HOME: root,
-          USERPROFILE: root,
-          CCDT_CONFIG_DIR: paths.cli,
-          CC_DESK_TUNNEL_SERVICE: '',
-          ...extraEnv,
-        },
-      });
-      let stdout = '';
-      let stderr = '';
-      child.stdout.on('data', (chunk) => (stdout += chunk));
-      child.stderr.on('data', (chunk) => (stderr += chunk));
-      child.on('exit', (status) => resolve({ status, stdout, stderr }));
+    run(args, {
+      env: {
+        APPDATA: root,
+        XDG_CONFIG_HOME: root,
+        HOME: root,
+        USERPROFILE: root,
+        CCDT_CONFIG_DIR: paths.cli,
+        CC_DESK_TUNNEL_SERVICE: '',
+        ...extraEnv,
+      },
     });
 
   const savedCurrent = () =>
