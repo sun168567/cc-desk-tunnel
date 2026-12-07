@@ -28,10 +28,12 @@ export type AnsiMark = { from: number; to: number; style: string };
 // A log as a program printed it, cut into its plain text, which the viewer shows, searches and copies, and the
 // stretches of that text a terminal would draw in colour or weight. The sixteen named colours are the window's own
 // `--ansi-*` (file-panel.css), so they read in the light theme and the dark; the 256-colour palette and true colour
-// are drawn as given. anser reads only CSI sequences, so any other escape, such as a window title, goes first.
+// are drawn as given. anser reads only CSI sequences, so any other escape, such as a window title, goes first. A line
+// a progress bar rewrote with carriage returns shows as it last stood.
 export function parseAnsi(raw: string): { text: string; marks: AnsiMark[] } {
-  if (!raw.includes('\x1b')) return { text: raw, marks: [] };
-  const parts = Anser.ansiToJson(raw.replace(NON_CSI_RE, ''), {
+  const settled = raw.includes('\r') ? lastStates(raw) : raw;
+  if (!settled.includes('\x1b')) return { text: settled, marks: [] };
+  const parts = Anser.ansiToJson(settled.replace(NON_CSI_RE, ''), {
     json: true,
     remove_empty: true,
     use_classes: true,
@@ -44,6 +46,16 @@ export function parseAnsi(raw: string): { text: string; marks: AnsiMark[] } {
     text += part.content;
   }
   return { text, marks };
+}
+
+function lastStates(text: string): string {
+  return text
+    .split('\n')
+    .map((line) => {
+      const kept = line.replace(/\r+$/, '');
+      return kept.slice(kept.lastIndexOf('\r') + 1);
+    })
+    .join('\n');
 }
 
 // eslint-disable-next-line no-control-regex

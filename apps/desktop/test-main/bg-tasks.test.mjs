@@ -107,6 +107,10 @@ test('bgTasks helpers group by computer with local first, filter session running
       ],
     },
   );
+  assert.deepEqual(parseAnsi('build 10%\rbuild 60%\rbuild 100%\r\ndone\r\n'), {
+    text: 'build 100%\ndone\n',
+    marks: [],
+  });
   assert.equal(
     singleLineCommand('node worker.js\n  --watch\r\n  --port 3000'),
     'node worker.js --watch --port 3000',
