@@ -20,9 +20,12 @@ import { saveMcpServer, setMcpServerEnabled, setMcpServerOpen } from '../electro
 import {
   SHARED_HUB_VERSION,
   acquireMcpHub,
+  bridgeStream,
+  createMcpHub,
   hubKeyPath,
   ipcEndpointOf,
 } from '../electron/mcp-hub.mjs';
+import { createSharedMcpHub } from '../electron/mcp-hub-shared.mjs';
 import { openCarrier } from '../electron/tunnel-carrier.mjs';
 
 const fixtureServerPath = fileURLToPath(new URL('./fixtures/mcp-test-server.mjs', import.meta.url));
@@ -772,6 +775,44 @@ test('impostor holding the shared pipe without the secret key is rejected and re
     });
   }
 });
+
+test(
+  'a process that loses the race for the socket path by EEXIST, as macOS may say, borrows from the winner',
+  { skip: process.platform === 'win32' },
+  async (t) => {
+    const base = makeDir(t, 'mcp-shared-eexist-');
+    const shared = (log = () => {}) =>
+      createSharedMcpHub(base, {
+        eager: false,
+        createHub: createMcpHub,
+        wrapStream: bridgeStream,
+        log,
+      });
+    const holder = shared();
+    t.after(() => holder.close());
+    await waitUntil(() => holder.role === 'holder', 'the holder');
+    // The next bind of a socket is told EEXIST, as the borrowers of a holder that died may be on macOS.
+    const listen = http.Server.prototype.listen;
+    let binds = 0;
+    http.Server.prototype.listen = function (...args) {
+      if (binds++) return listen.apply(this, args);
+      process.nextTick(() =>
+        this.emit('error', Object.assign(new Error('listen EEXIST'), { code: 'EEXIST' })),
+      );
+      return this;
+    };
+    t.after(() => (http.Server.prototype.listen = listen));
+    const logs = [];
+    const borrower = shared((message) => logs.push(message));
+    t.after(() => borrower.close());
+    const role = await waitUntil(
+      () => borrower.role !== 'starting' && borrower.role,
+      'the second hub to settle',
+    );
+    assert.equal(role, 'borrower', logs.join('\n'));
+    assert.equal(binds, 1);
+  },
+);
 
 test(
   'POSIX stale socket file left by a dead process is cleaned up and replaced with a 0600 holder socket',
