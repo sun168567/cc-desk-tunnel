@@ -97,6 +97,9 @@ export class SessionStore {
     if (process.platform !== 'win32') chmodSync(join(directory, 'sessions.sqlite'), 0o600);
     this.database.exec(`
       PRAGMA journal_mode = WAL;
+      -- In WAL mode NORMAL syncs at checkpoints instead of on every commit: a crash of the process loses nothing and
+      -- the library is never corrupted; only an outage of the whole machine may take back the last few writes.
+      PRAGMA synchronous = NORMAL;
       PRAGMA foreign_keys = ON;
       CREATE TABLE IF NOT EXISTS sessions (
         id TEXT PRIMARY KEY, metadata TEXT NOT NULL, create_request_id TEXT UNIQUE NOT NULL
