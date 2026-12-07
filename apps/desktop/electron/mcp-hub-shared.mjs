@@ -286,7 +286,12 @@ async function tryBindServer(
     }
 
     const code = bound.error?.code;
-    const contention = code === 'EADDRINUSE' || (endpointInfo.kind === 'pipe' && code === 'EACCES');
+    // Someone else has the endpoint. Where two processes bind a socket path at once, as the borrowers of a holder
+    // that died do, macOS may tell the one that lost by EEXIST.
+    const contention =
+      code === 'EADDRINUSE' ||
+      (endpointInfo.kind === 'uds' && code === 'EEXIST') ||
+      (endpointInfo.kind === 'pipe' && code === 'EACCES');
     if (!contention) {
       return { outcome: 'fallback', error: bound.error };
     }
