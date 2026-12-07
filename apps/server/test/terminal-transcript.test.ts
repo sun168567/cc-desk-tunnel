@@ -6,6 +6,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  renameSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -14,18 +15,22 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { SessionMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { EventPayload } from '@cc-desk-tunnel/protocol';
+import { phrase } from '@cc-desk-tunnel/i18n';
 import {
   activitySteps,
   endsTurn,
   focusIn,
+  RecordReader,
   statusLineContext,
   terminalActivity,
   terminalEvents,
+  TerminalFollow,
   terminalHooks,
-  terminalRecord,
   terminalSettings,
   TerminalTranscript,
+  watchPath,
 } from '../src/terminal-transcript.ts';
+import { until } from './fixtures/wait.ts';
 import { zhOf } from './fixtures/zh.ts';
 
 const session = '11111111-2222-4333-8444-555555555555';
@@ -194,12 +199,11 @@ test('the record is read as the CLI writes it, and a turn shows part by part as 
   const transcript = new TerminalTranscript((event) => events.push(event));
   // What the record held as the terminal opened, and from where it was when the terminal's first hook named it.
   const known = new Set(['before']);
-  let offset = statSync(path).size;
+  const reader = new RecordReader(path, statSync(path).size);
   const read = () => {
-    const part = terminalRecord(path, offset);
-    offset = part.offset;
-    transcript.accept(part.messages, known);
-    for (const message of part.messages) known.add(message.uuid);
+    const messages = reader.read();
+    transcript.accept(messages, known);
+    for (const message of messages) known.add(message.uuid);
     return events
       .splice(0)
       .map((event) =>
@@ -212,7 +216,9 @@ test('the record is read as the CLI writes it, and a turn shows part by part as 
               : event.type,
       );
   };
-  assert.deepEqual(terminalRecord(join(directory, 'none.jsonl'), 0), { messages: [], offset: 0 });
+  const none = new RecordReader(join(directory, 'none.jsonl'));
+  assert.deepEqual(none.read(), []);
+  assert.equal(none.offset, 0);
 
   // A question and the first parts of the answer, with a line the CLI is still writing.
   const rest = replied('a3', 'msg_2', [{ type: 'text', text: '有一个文件' }], '5m');
@@ -351,13 +357,14 @@ test('the record is read as the CLI writes it, and a turn shows part by part as 
   );
   assert.deepEqual(read(), ['message.user /review 42']);
   // Read whole again as the turn ends, nothing shows twice.
-  transcript.accept(terminalRecord(path, 0).messages, known);
+  transcript.accept(new RecordReader(path).read(), known);
   transcript.settle();
   assert.deepEqual(events, []);
-  // Written anew, the record is read from its end.
+  // Written anew, the record is read from its end, and what was read no longer holds.
   writeFileSync(path, said('n1', '新的'));
   assert.deepEqual(read(), []);
-  assert.equal(offset, statSync(path).size);
+  assert.equal(reader.offset, statSync(path).size);
+  assert.equal(reader.diverged, true);
 });
 
 // A prompt typed while the CLI works is handed to the model within the turn and kept in the record as an attachment.
@@ -392,12 +399,11 @@ test('a prompt typed while a terminal turn runs shows where the CLI handed it ov
   const events: EventPayload[] = [];
   const transcript = new TerminalTranscript((event) => events.push(event));
   const known = new Set<string>();
-  let offset = 0;
+  const reader = new RecordReader(path);
   const read = () => {
-    const part = terminalRecord(path, offset);
-    offset = part.offset;
-    transcript.accept(part.messages, known);
-    for (const message of part.messages) known.add(message.uuid);
+    const messages = reader.read();
+    transcript.accept(messages, known);
+    for (const message of messages) known.add(message.uuid);
     return events
       .splice(0)
       .map((event) =>
@@ -693,4 +699,246 @@ test('an answer that asks for no tool, or the note of an interrupted turn, ends 
     true,
   );
   assert.equal(endsTurn(entry('user', { content: '你好' })), false);
+});
+
+// Lines of a record that say where they join the conversation, as the CLI writes them.
+const asked = (uuid: string, parent: string | null, content: unknown, fields = {}) =>
+  said(uuid, content, { parentUuid: parent, ...fields });
+const answered = (uuid: string, parent: string, text = '好的') =>
+  line({
+    type: 'assistant',
+    uuid,
+    parentUuid: parent,
+    message: {
+      id: `msg_${uuid}`,
+      role: 'assistant',
+      model: 'claude-opus-5-5',
+      stop_reason: 'end_turn',
+      content: [{ type: 'text', text }],
+    },
+  });
+const calls = (uuid: string, parent: string, id: string) =>
+  line({
+    type: 'assistant',
+    uuid,
+    parentUuid: parent,
+    message: {
+      id: 'msg_tools',
+      role: 'assistant',
+      model: 'claude-opus-5-5',
+      stop_reason: 'tool_use',
+      content: [{ type: 'tool_use', id, name: 'Bash', input: { command: 'ls' } }],
+    },
+  });
+const result = (uuid: string, parent: string, id: string) =>
+  asked(uuid, parent, [{ type: 'tool_result', tool_use_id: id, content: 'a.txt' }]);
+const kinds = (events: EventPayload[]) =>
+  events
+    .splice(0)
+    .map((event) =>
+      event.type === 'message.user' || event.type === 'text.delta'
+        ? `${event.type} ${event.text}`
+        : event.type === 'native.notice'
+          ? `${event.type} ${zhOf(event.text)}`
+          : event.type === 'native.compact'
+            ? `${event.type} ${event.trigger} ${event.previousTokens}`
+            : event.type,
+    );
+
+test('a terminal follows its record turn by turn without reading it whole, and reads it whole once after a rewind or a branch', async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'cc-desk-tunnel-terminal-follow-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const path = join(directory, `${session}.jsonl`);
+  writeFileSync(path, asked('q0', null, '你好') + answered('a0', 'q0'));
+  const events: EventPayload[] = [];
+  // What `getSessionMessages` gives along the conversation as it is, and how often it was asked.
+  let whole: SessionMessage[] = [];
+  let reads = 0;
+  const follow = new TerminalFollow(
+    session,
+    (event) => events.push(event),
+    async () => {
+      reads++;
+      return whole;
+    },
+  );
+  const q0 = entry('q0', 'user', { role: 'user', content: '你好' });
+  const a0 = answer('a0', 'msg_a0', [{ type: 'text', text: '好的' }]);
+  follow.start([q0, a0]);
+  follow.follow(path);
+
+  // A turn shows as the CLI writes it, and its end is known from the record.
+  appendFileSync(path, asked('q1', 'a0', '看看目录'));
+  follow.take();
+  assert.equal(follow.answering, true);
+  appendFileSync(path, answered('a1', 'q1', '有一个文件'));
+  follow.take();
+  assert.equal(follow.answering, false);
+  await follow.settle(true);
+  assert.deepEqual(kinds(events), ['message.user 看看目录', 'text.delta 有一个文件']);
+  assert.equal(reads, 0);
+  assert.equal(follow.last, 'a1');
+
+  // Results of tools called together hang under their own calls, which is no branch.
+  appendFileSync(
+    path,
+    asked('q2', 'a1', '两个一起') +
+      calls('t1', 'q2', 'toolu_1') +
+      calls('t2', 't1', 'toolu_2') +
+      result('r1', 't1', 'toolu_1') +
+      result('r2', 't2', 'toolu_2') +
+      answered('a2', 'r2'),
+  );
+  await follow.settle(true);
+  assert.equal(reads, 0);
+  assert.equal(kinds(events).length, 6);
+
+  // A prompt taken up from an earlier entry starts a branch: the record is read whole along it once, which says the
+  // conversation was rewound, and what was not shown yet shows.
+  const q3 = entry('q3', 'user', { role: 'user', content: '换个说法' });
+  const a3 = answer('a3', 'msg_a3', [{ type: 'text', text: '重新来' }]);
+  whole = [q0, a0, q3, a3];
+  appendFileSync(path, asked('q3', 'a0', '换个说法') + answered('a3', 'q3', '重新来'));
+  follow.take();
+  await follow.settle(true);
+  assert.equal(reads, 1);
+  assert.deepEqual(kinds(events), [
+    'message.user 换个说法',
+    'text.delta 重新来',
+    `native.notice ${zhOf(phrase('service:notice.terminalRewound'))}`,
+  ]);
+  // The branch grows as any conversation does.
+  appendFileSync(path, asked('q4', 'a3', '继续') + answered('a4', 'q4'));
+  await follow.settle(true);
+  assert.equal(reads, 1);
+  assert.equal(follow.last, 'a4');
+
+  // A rewind that writes the record anew: read whole once, then followed from its new end.
+  const q5 = entry('q5', 'user', { role: 'user', content: '从头' });
+  const a5 = answer('a5', 'msg_a5', [{ type: 'text', text: '好' }]);
+  whole = [q0, a0, q5, a5];
+  writeFileSync(
+    path,
+    asked('q0', null, '你好') +
+      answered('a0', 'q0') +
+      asked('q5', 'a0', '从头') +
+      answered('a5', 'q5', '好'),
+  );
+  kinds(events);
+  await follow.settle(true);
+  assert.equal(reads, 2);
+  assert.deepEqual(kinds(events), [
+    `native.notice ${zhOf(phrase('service:notice.terminalRewound'))}`,
+    'message.user 从头',
+    'text.delta 好',
+  ]);
+  appendFileSync(path, asked('q6', 'a5', '然后') + answered('a6', 'q6'));
+  await follow.settle(true);
+  assert.equal(reads, 2);
+  assert.equal(follow.empty, false);
+});
+
+test("a turn's end is read from the record: a local command's output, an interrupted turn, and a compaction read in parts", async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'cc-desk-tunnel-terminal-ends-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const path = join(directory, `${session}.jsonl`);
+  writeFileSync(path, '');
+  const events: EventPayload[] = [];
+  const follow = new TerminalFollow(
+    session,
+    (event) => events.push(event),
+    async () => [],
+  );
+  follow.follow(path);
+  appendFileSync(path, asked('c1', null, '<command-name>/model</command-name>'));
+  follow.take();
+  assert.equal(follow.answering, true);
+  appendFileSync(
+    path,
+    asked('c2', 'c1', '<local-command-stdout>Set model to Opus</local-command-stdout>'),
+  );
+  follow.take();
+  assert.equal(follow.answering, false);
+  appendFileSync(path, asked('q1', 'c2', '写个脚本') + calls('t1', 'q1', 'toolu_1'));
+  follow.take();
+  assert.equal(follow.answering, true);
+  appendFileSync(
+    path,
+    asked('i1', 't1', [{ type: 'text', text: '[Request interrupted by user for tool use]' }]),
+  );
+  follow.take();
+  assert.equal(follow.answering, false);
+  await follow.settle(false);
+  // The boundary of a compaction and its summary, read apart: the mark still says what the boundary said.
+  appendFileSync(
+    path,
+    line({
+      type: 'system',
+      subtype: 'compact_boundary',
+      uuid: 'b1',
+      parentUuid: null,
+      logicalParentUuid: 'i1',
+      compactMetadata: { trigger: 'auto', preTokens: 180000 },
+    }),
+  );
+  follow.take();
+  appendFileSync(
+    path,
+    asked('s1', 'b1', 'This session is being continued from a previous conversation.', {
+      isCompactSummary: true,
+    }),
+  );
+  follow.take();
+  assert.deepEqual(
+    kinds(events).filter((kind) => kind.startsWith('native.')),
+    [
+      `native.notice ${zhOf(phrase('service:notice.terminalCommandOutput', { command: '/model', output: 'Set model to Opus' }))}`,
+      'native.session',
+      'native.compact auto 180000',
+    ],
+  );
+});
+
+test('a terminal that opens takes the record up at its end; where the last entry is too long to look at, its next prompt reads the record whole', (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'cc-desk-tunnel-terminal-tail-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const path = join(directory, `${session}.jsonl`);
+  writeFileSync(path, asked('q0', null, '你好') + answered('a0', 'q0'));
+  const reader = RecordReader.atEnd(path);
+  appendFileSync(path, asked('q1', 'a0', '再问'));
+  reader.read();
+  assert.equal(reader.diverged, false);
+  // A tool's result larger than the part looked at.
+  writeFileSync(
+    path,
+    asked('q0', null, '读文件') +
+      calls('t0', 'q0', 'toolu_0') +
+      asked('r0', 't0', [
+        { type: 'tool_result', tool_use_id: 'toolu_0', content: 'x'.repeat(300_000) },
+      ]),
+  );
+  const long = RecordReader.atEnd(path);
+  appendFileSync(path, asked('q1', 'r0', '再问'));
+  long.read();
+  assert.equal(long.diverged, true);
+});
+
+test('a change to a watched file is noticed, also when the file is put in place by a rename, until watching stops', async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'cc-desk-tunnel-terminal-watch-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const path = join(directory, 'status');
+  writeFileSync(path, '1');
+  let changes = 0;
+  const stop = watchPath(path, 50, () => changes++);
+  appendFileSync(path, '2');
+  await until(() => changes > 0, 'the change of the file');
+  const seen = changes;
+  writeFileSync(`${path}.new`, '3');
+  renameSync(`${path}.new`, path);
+  await until(() => changes > seen, 'the file put in place by a rename');
+  stop();
+  const stopped = changes;
+  appendFileSync(path, '4');
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  assert.equal(changes, stopped);
 });

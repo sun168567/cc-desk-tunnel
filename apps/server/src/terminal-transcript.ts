@@ -1,5 +1,16 @@
 import { randomUUID } from 'node:crypto';
-import { closeSync, openSync, readFileSync, readSync, statSync, writeFileSync } from 'node:fs';
+import {
+  closeSync,
+  openSync,
+  readFileSync,
+  readSync,
+  statSync,
+  unwatchFile,
+  watch,
+  watchFile,
+  writeFileSync,
+} from 'node:fs';
+import { basename, dirname } from 'node:path';
 import type { SessionMessage } from '@anthropic-ai/claude-agent-sdk';
 import type {
   EventPayload,
@@ -16,7 +27,7 @@ import type { AutoModeRules } from './auto-mode.ts';
 import { removalHookCommand } from './removal-hook.ts';
 
 // Fields the CLI's record keeps beside the message, which `getSessionMessages` passes through. `compact` is what the
-// boundary before a compaction's summary says of it, which only the record itself has (see `terminalRecord`).
+// boundary before a compaction's summary says of it, which only the record itself has (see `RecordReader`).
 type Entry = SessionMessage & {
   isCompactSummary?: boolean;
   is_meta?: boolean;
@@ -39,8 +50,8 @@ const LEAVING = new Set(['/exit', '/quit']);
 
 // What a terminal that continues a session added to the CLI's record of it, as the events a chat run would have
 // recorded: prompts, answers, tool calls and their results, compactions. The record keeps no streaming, approvals or
-// thinking left unwritten, so those do not come back. What is read of it comes in parts, as the CLI writes it and once
-// more whole as a turn ends (see `terminalRecord`); `known` is what was read before, which a compaction keeps some of
+// thinking left unwritten, so those do not come back. What is read of it comes in parts, as the CLI writes it, and
+// whole where the record did not only grow (see `TerminalFollow`); `known` is what was read before, which a compaction keeps some of
 // after the summary, and that is not shown twice. An answer the record holds as several parts stays one message.
 export class TerminalTranscript {
   private stream: ClaudeStream;
@@ -207,60 +218,291 @@ export function endsTurn(entry: SessionMessage) {
   );
 }
 
-// What the CLI appended to its record of the session since `offset`, up to the last whole line, and where the next
-// read starts: the prompts and answers of the main conversation, as `getSessionMessages` gives them. A turn shows as
-// it goes, part by part, without reading the whole record anew each time; what the record holds is read whole again
-// as the turn ends, which also tells a rewind (see `importTerminal`).
-export function terminalRecord(path: string, offset: number) {
-  // The record was written anew, as by a rewind: what it holds now is read as the turn ends.
-  const { lines, next } = appended(path, offset);
-  const boundaries = new Map<string, Entry['compact']>();
-  const messages: SessionMessage[] = [];
-  const handed = new Set<string>();
-  for (const line of lines) {
-    let raw: Record<string, unknown>;
-    try {
-      raw = JSON.parse(line);
-    } catch {
-      continue;
-    }
-    if (raw?.type === 'system' && raw.subtype === 'compact_boundary')
-      boundaries.set(String(raw.uuid), raw.compactMetadata as Entry['compact']);
-    const queued = queuedPrompt(raw);
-    if (queued && !handed.has(queued.uuid)) {
-      handed.add(queued.uuid);
-      messages.push(queued);
-    }
-    if ((raw?.type !== 'user' && raw?.type !== 'assistant') || raw.isSidechain) continue;
-    if (typeof raw.uuid !== 'string') continue;
-    messages.push({
-      type: raw.type,
-      uuid: raw.uuid,
-      session_id: String(raw.sessionId ?? ''),
-      message: raw.message,
-      parent_tool_use_id: null,
-      timestamp: raw.timestamp,
-      ...(raw.isMeta ? { is_meta: true } : {}),
-      ...(raw.isCompactSummary
-        ? { isCompactSummary: true, compact: boundaries.get(String(raw.parentUuid)) }
-        : {}),
-      ...(raw.origin ? { origin: raw.origin } : {}),
-    } as unknown as SessionMessage);
+// What a terminal that continues a session adds to it, recorded as the events of a chat run (`TerminalTranscript`).
+// The CLI's record is read as it grows, from where it was when a hook first named it (`RecordReader`), and a turn
+// shows part by part. As a turn ends, what was read is settled. Where the record did not only grow, by a rewind or a
+// branch taken from an earlier entry, it is read whole once more along the line the conversation follows now
+// (`readWhole`), which also tells a rewind: a compaction leaves out what was there too, and is none.
+export class TerminalFollow {
+  readonly transcript: TerminalTranscript;
+  reader: RecordReader | undefined;
+  // The native session's messages already recorded, the last of them, and whether it held none when last looked at.
+  known = new Set<string>();
+  last: string | undefined;
+  empty: boolean | undefined;
+  // The model that answered last, for a session that does not say yet which native session it continues.
+  private model: string | undefined;
+  private readonly sessionId: string;
+  private readonly record: (event: EventPayload, at?: string) => void;
+  private readonly readWhole: () => Promise<SessionMessage[]>;
+  constructor(
+    sessionId: string,
+    record: (event: EventPayload, at?: string) => void,
+    readWhole: () => Promise<SessionMessage[]>,
+  ) {
+    this.sessionId = sessionId;
+    this.record = record;
+    this.readWhole = readWhole;
+    this.transcript = new TerminalTranscript(record);
   }
-  return { messages, offset: next };
+  // What the native session held as the terminal opened.
+  start(messages: SessionMessage[]) {
+    this.known = new Set(messages.map((message) => message.uuid));
+    this.last = messages.at(-1)?.uuid;
+    this.model = answeredBy(messages);
+  }
+  follow(path: string) {
+    this.reader = RecordReader.atEnd(path);
+  }
+  // Whether a prompt read has no answer in the record yet.
+  get answering() {
+    return !!this.reader?.open;
+  }
+  // What the CLI wrote since the record was last read.
+  take() {
+    if (this.reader) this.accept(this.reader.read());
+  }
+  // As a turn ends, or the terminal. `context`: the session says already which native session it continues.
+  async settle(context: boolean) {
+    const reader = this.reader;
+    // Reading tells also whether the record was written anew.
+    const messages = reader?.read();
+    if (!reader || !messages || reader.diverged) return this.whole(context);
+    this.model = reader.model ?? this.model;
+    this.empty = !this.known.size && !messages.length;
+    if (!this.empty && !context) this.continues(this.model);
+    this.accept(messages);
+    this.transcript.settle();
+    this.transcript.compactedSince();
+    this.last = reader.ended ?? this.last;
+  }
+  private async whole(context: boolean) {
+    const { known } = this;
+    const messages = await this.readWhole();
+    this.empty = !messages.length;
+    this.model = answeredBy(messages) ?? this.model;
+    if (messages.length && !context) this.continues(this.model);
+    // A compaction, read here or as the CLI wrote it, leaves out what was there: that is no rewind.
+    const compacted =
+      this.transcript.compactedSince() ||
+      messages.some((message) => !known.has(message.uuid) && (message as Entry).isCompactSummary);
+    if (this.last && !compacted && !messages.some((message) => message.uuid === this.last))
+      this.record({ type: 'native.notice', text: phrase('service:notice.terminalRewound') });
+    this.accept(messages);
+    this.transcript.settle();
+    this.transcript.compactedSince();
+    this.last = messages.at(-1)?.uuid ?? this.last;
+    this.reader?.rejoin();
+  }
+  private continues(model: string | undefined) {
+    this.record({
+      type: 'native.session',
+      nativeSessionId: this.sessionId,
+      model: model ?? '',
+      version: '',
+    });
+  }
+  private accept(messages: SessionMessage[]) {
+    this.transcript.accept(messages, this.known);
+    for (const message of messages) this.known.add(message.uuid);
+  }
+}
+function answeredBy(messages: SessionMessage[]) {
+  const answer = messages.findLast((message) => message.type === 'assistant')?.message as
+    { model?: unknown } | undefined;
+  return typeof answer?.model === 'string' ? answer.model : undefined;
+}
+
+// Calls `changed` as a file changes, by the system's notice of a change in its folder, which also sees a file put in
+// place by a rename; where the system gives none, by looking at the file every `interval` milliseconds. Returns what
+// stops it.
+export function watchPath(path: string, interval: number, changed: () => void) {
+  const name = basename(path);
+  let stop = () => {};
+  const poll = () => {
+    watchFile(path, { interval }, changed);
+    stop = () => unwatchFile(path, changed);
+  };
+  try {
+    const watcher = watch(dirname(path), (_event, file) => {
+      if (!file || basename(String(file)) === name) changed();
+    });
+    watcher.on('error', () => {
+      watcher.close();
+      poll();
+    });
+    stop = () => watcher.close();
+  } catch {
+    poll();
+  }
+  return () => stop();
+}
+
+// The CLI's record of a session, read as it grows from `offset`, up to the last whole line: the prompts and answers of
+// the main conversation in what it gained, as `getSessionMessages` gives them. A turn shows as it goes, part by part,
+// and the record is never read whole for it.
+// While the conversation goes on, the record only grows, each prompt after its last entry, and what was read is what
+// the conversation holds. A rewind writes the record anew, and a prompt taken up from an earlier entry starts another
+// branch: then what was read no longer is, which `diverged` says (see `TerminalFollow`). The reader also tells whether
+// a prompt read has no answer yet (`open`), the last entry that ended a turn, and the model that answered last.
+export class RecordReader {
+  offset: number;
+  open = false;
+  diverged = false;
+  ended: string | undefined;
+  model: string | undefined;
+  // The last entry of the conversation read, unknown until one is.
+  private tip: string | undefined;
+  // What the boundary before a compaction's summary says of it, by the boundary's ID: the summary may come in a later
+  // read than its boundary.
+  private boundaries = new Map<string, Entry['compact']>();
+  readonly path: string;
+  constructor(path: string, offset = 0) {
+    this.path = path;
+    this.offset = offset;
+  }
+  // From the end of the record as it is now.
+  static atEnd(path: string) {
+    const reader = new RecordReader(path, sizeOf(path));
+    reader.rejoin();
+    return reader;
+  }
+  // Takes up the record as it is after it was read whole: the last entry of the conversation, where it is not known,
+  // is looked for in the last part of the record. Where that holds no whole entry, the next prompt is taken for a
+  // branch, and the record is read whole once more.
+  rejoin() {
+    this.diverged = false;
+    this.tip ??= lastEntry(this.path, this.offset);
+  }
+  read() {
+    const { lines, next, rewritten } = appended(this.path, this.offset);
+    this.offset = next;
+    if (rewritten) {
+      this.diverged = true;
+      this.tip = undefined;
+    }
+    const messages: SessionMessage[] = [];
+    const handed = new Set<string>();
+    for (const line of lines) {
+      let raw: Record<string, unknown>;
+      try {
+        raw = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      if (!raw || typeof raw !== 'object') continue;
+      if (raw.type === 'system' && raw.subtype === 'compact_boundary')
+        this.boundaries.set(String(raw.uuid), raw.compactMetadata as Entry['compact']);
+      this.join(raw);
+      const queued = queuedPrompt(raw);
+      if (queued && !handed.has(queued.uuid)) {
+        handed.add(queued.uuid);
+        messages.push(queued);
+      }
+      if ((raw.type !== 'user' && raw.type !== 'assistant') || raw.isSidechain) continue;
+      if (typeof raw.uuid !== 'string') continue;
+      const entry = {
+        type: raw.type,
+        uuid: raw.uuid,
+        session_id: String(raw.sessionId ?? ''),
+        message: raw.message,
+        parent_tool_use_id: null,
+        timestamp: raw.timestamp,
+        ...(raw.isMeta ? { is_meta: true } : {}),
+        ...(raw.isCompactSummary
+          ? { isCompactSummary: true, compact: this.boundaries.get(String(raw.parentUuid)) }
+          : {}),
+        ...(raw.origin ? { origin: raw.origin } : {}),
+      } as unknown as SessionMessage;
+      messages.push(entry);
+      if (endsTurn(entry) || printedLocally(raw)) {
+        this.open = false;
+        this.ended = raw.uuid;
+      } else if (prompt(raw)) this.open = true;
+      const model = (raw.message as { model?: unknown } | undefined)?.model;
+      if (raw.type === 'assistant' && typeof model === 'string' && model !== '<synthetic>')
+        this.model = model;
+    }
+    return messages;
+  }
+  // An entry of the conversation joins it after its last one; a prompt that does not starts another branch.
+  private join(raw: Record<string, unknown>) {
+    if (typeof raw.uuid !== 'string' || !('parentUuid' in raw) || raw.isSidechain) return;
+    if (prompt(raw) && raw.parentUuid !== null && raw.parentUuid !== this.tip) this.diverged = true;
+    this.tip = raw.uuid;
+  }
+}
+
+// A prompt of the user's, a command of the CLI's own among them: what a turn starts with. Not the results of tools,
+// what the CLI writes for the model or on the user's behalf, nor what a local command printed.
+function prompt(raw: Record<string, unknown>) {
+  if (raw.type !== 'user' || raw.isMeta || raw.isCompactSummary || raw.isSidechain) return false;
+  const kind = (raw.origin as { kind?: unknown } | null | undefined)?.kind;
+  if (kind !== undefined && kind !== 'human') return false;
+  const content = (raw.message as { content?: unknown } | undefined)?.content;
+  if (typeof content === 'string') return !printedLocally(raw);
+  return Array.isArray(content) && !content.some((block) => block?.type === 'tool_result');
+}
+// What a local command printed, which ends its turn: the model was not asked.
+function printedLocally(raw: Record<string, unknown>) {
+  const content = (raw.message as { content?: unknown } | undefined)?.content;
+  return (
+    raw.type === 'user' &&
+    typeof content === 'string' &&
+    tag(content, 'local-command-stdout') !== undefined
+  );
+}
+
+const TAIL_BYTES = 256 * 1024;
+// The last entry of the conversation in the last part of a record before `end`, if that holds it whole.
+function lastEntry(path: string, end: number) {
+  const start = Math.max(0, end - TAIL_BYTES);
+  if (end <= start) return undefined;
+  const buffer = Buffer.alloc(end - start);
+  let file: number;
+  try {
+    file = openSync(path, 'r');
+  } catch {
+    return undefined;
+  }
+  try {
+    readSync(file, buffer, 0, buffer.length, start);
+  } finally {
+    closeSync(file);
+  }
+  const lines = buffer.toString('utf8').split('\n');
+  // A part that starts inside a line holds no whole first line.
+  if (start > 0) lines.shift();
+  for (const line of lines.reverse()) {
+    try {
+      const raw = JSON.parse(line);
+      if (typeof raw?.uuid === 'string' && 'parentUuid' in raw && !raw.isSidechain) return raw.uuid;
+    } catch {
+      /* Not a whole entry. */
+    }
+  }
+  return undefined;
+}
+
+function sizeOf(path: string) {
+  try {
+    return statSync(path).size;
+  } catch {
+    return 0;
+  }
 }
 
 // The whole lines a file gained since `offset`, and where the next read starts. Only what was added is read: a file
 // a terminal keeps adding to grows as long as it is open, and is read each time it does. A file shorter than
-// `offset` was written anew; the next read starts from its end.
+// `offset` was written anew (`rewritten`); the next read starts from its end.
 function appended(path: string, offset: number) {
   let size: number;
   try {
     size = statSync(path).size;
   } catch {
-    return { lines: [], next: offset };
+    return { lines: [], next: offset, rewritten: false };
   }
-  if (size <= offset) return { lines: [], next: size };
+  if (size <= offset) return { lines: [], next: size, rewritten: size < offset };
   const buffer = Buffer.alloc(size - offset);
   const file = openSync(path, 'r');
   try {
@@ -269,7 +511,11 @@ function appended(path: string, offset: number) {
     closeSync(file);
   }
   const end = buffer.lastIndexOf(10) + 1;
-  return { lines: buffer.subarray(0, end).toString('utf8').split('\n'), next: offset + end };
+  return {
+    lines: buffer.subarray(0, end).toString('utf8').split('\n'),
+    next: offset + end,
+    rewritten: false,
+  };
 }
 
 // A prompt typed while the CLI is working, which it hands to the model within the turn, between a tool's result and
