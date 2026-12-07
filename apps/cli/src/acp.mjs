@@ -4,7 +4,7 @@ import { lstatSync, mkdirSync, readdirSync, unlinkSync, writeFileSync } from 'no
 import { basename, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { TaskList, terminalStatuses, toolPictures } from '@cc-desk-tunnel/protocol';
+import { MESSAGE_LIMIT, TaskList, terminalStatuses, toolPictures } from '@cc-desk-tunnel/protocol';
 import { Follow, catchUp, findSession } from './agent.mjs';
 import { t } from './i18n.mjs';
 
@@ -138,11 +138,11 @@ function toolCall(name, input) {
 }
 const text = (words) => ({ type: 'text', text: words });
 
-// Pictures sent in an ACP prompt have no file on this computer yet: like the desktop client's clipboard paste, they
-// are written into ccdt's own `pasted` folder and quoted in the message so Claude reads them through the execution
-// channel (and the desktop client shows them as pictures too); a week later they are removed on the next save. The
-// types are those Claude Code's Read takes as pictures; the desktop client saves its pastes the same way (image:save in
-// apps/desktop/electron/main.cjs).
+// Pictures and prompts longer than MESSAGE_LIMIT have no file on this computer yet: like the desktop client's
+// clipboard paste, they are written into ccdt's own `pasted` folder and quoted in the message so Claude reads them
+// through the execution channel (and the desktop client shows pictures as thumbnails and text files as clickable
+// paths); a week later they are removed on the next save. The image types are those Claude Code's Read takes as
+// pictures; the desktop client saves its pastes the same way (image:save in apps/desktop/electron/main.cjs).
 const IMAGE_TYPES = {
   'image/png': 'png',
   'image/jpeg': 'jpg',
@@ -150,6 +150,7 @@ const IMAGE_TYPES = {
   'image/webp': 'webp',
 };
 export const IMAGE_LIMIT = 20 << 20;
+export const PROMPT_FILE_LIMIT = 20 << 20;
 const IMAGE_MAX_BASE64 = Math.ceil(IMAGE_LIMIT / 3) * 4;
 const PASTED_TTL_MS = 7 * 24 * 3600 * 1000;
 
@@ -190,12 +191,16 @@ function localImageUri(uri) {
   }
 }
 
-export function writePastedImage(directory, bytes, extension) {
+function writePasted(directory, data, extension) {
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
   const target = join(directory, `${stamp}-${randomUUID().slice(0, 6)}.${extension}`);
-  writeFileSync(target, bytes, { mode: 0o600, flag: 'wx' });
+  writeFileSync(target, data, { mode: 0o600, flag: 'wx' });
   return target;
+}
+
+export function writePastedImage(directory, bytes, extension) {
+  return writePasted(directory, bytes, extension);
 }
 
 export function clearPastedImages(directory, now = Date.now()) {
@@ -689,30 +694,41 @@ export async function serveAcp(context, { input = process.stdin, output = proces
       const run = made.sessions.get(sessionId)?.activeRun;
       const terminal = run?.surface === 'terminal' ? run : undefined;
       if (!terminal) made = await kept(made, made.sessions.get(sessionId) ?? { id: sessionId });
-      // Its pictures are files on this computer. A session on another one says which computer they are on, and
-      // Claude reaches this one by its name, as any of the user's computers that is online.
+      // Pictures and oversized prompts become files on this computer. A session on another computer (or on the
+      // server) says which computer they are on, and Claude reaches this one by its name, as any of the user's
+      // computers that is online.
       const device = made.sessions.get(sessionId)?.device;
+      const away = Boolean(device && device.id !== made.deviceId);
       let where = '';
-      if (device && device.id !== made.deviceId && pictured(prompt)) {
+      const reachHere = async () => {
+        if (!away || where) return;
         made = await reached(made);
         const name = made.devices.find((item) => item.id === made.deviceId)?.name ?? hostname();
         where = t('cli:acp.fileOn', { name });
-      }
+      };
+      if (pictured(prompt)) await reachHere();
       const written = [];
+      const savePasted = (data, extension) => {
+        if (!cleanedPasted) {
+          cleanedPasted = true;
+          clearPastedImages(pastedDir);
+        }
+        const file = writePasted(pastedDir, data, extension);
+        written.push(file);
+        return file;
+      };
       let words;
       try {
-        words = promptText(prompt, {
-          where,
-          saveImage: (bytes, extension) => {
-            if (!cleanedPasted) {
-              cleanedPasted = true;
-              clearPastedImages(pastedDir);
-            }
-            const file = writePastedImage(pastedDir, bytes, extension);
-            written.push(file);
-            return file;
-          },
-        });
+        words = promptText(prompt, { where, saveImage: savePasted });
+        if (!words) throw Object.assign(new Error(t('cli:acp.noText')), { code: -32602 });
+        if (words.length > MESSAGE_LIMIT) {
+          const bytes = Buffer.from(words, 'utf8');
+          if (bytes.length > PROMPT_FILE_LIMIT)
+            throw Object.assign(new Error(t('cli:acp.promptTooLarge')), { code: -32602 });
+          await reachHere();
+          const file = savePasted(bytes, 'txt');
+          words = t('cli:acp.promptFile', { file: `"${file}"${where}` });
+        }
       } catch (error) {
         for (const file of written)
           try {
@@ -720,7 +736,6 @@ export async function serveAcp(context, { input = process.stdin, output = proces
           } catch {}
         throw error;
       }
-      if (!words) throw Object.assign(new Error(t('cli:acp.noText')), { code: -32602 });
       entry.question = false;
       // The message's events may come before the answer to it: what is followed begins at it from the start. What was
       // learnt of the session's tools and approvals stays.

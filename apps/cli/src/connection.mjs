@@ -127,12 +127,18 @@ export class Service extends EventEmitter {
           resolve();
         } else if (message.type === 'connection.error') {
           this.error = message;
-          reject(
-            Object.assign(new Error(told(message)), {
-              code: message.code,
-              service: message.service,
-            }),
-          );
+          const failure = Object.assign(new Error(told(message)), {
+            code: message.code,
+            service: message.service,
+          });
+          reject(failure);
+          // Schema-rejected commands answer with `invalid_command` without a request ID and keep the socket open;
+          // fail the sole in-flight request immediately instead of hanging until the connection closes.
+          if (message.code === 'invalid_command' && this.waiting.size === 1) {
+            const [[requestId, pending]] = this.waiting;
+            this.waiting.delete(requestId);
+            pending.reject(failure);
+          }
         } else if (message.type === 'session.updated')
           this.sessions.set(message.session.id, message.session);
         else if (message.type === 'session.deleted') this.sessions.delete(message.sessionId);

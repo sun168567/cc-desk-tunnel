@@ -388,6 +388,8 @@
     "noValue": "{{option}} has no value {{value}}",
     "noText": "The prompt has no content.",
     "fileOn": " (on the computer “{{name}}”)",
+    "promptFile": "The full prompt is saved at {{file}}. Read it in full and respond to it.",
+    "promptTooLarge": "Only prompts up to 20 MB are supported.",
     "badImageType": "Unsupported image type: {{type}}. Only PNG, JPEG, GIF and WebP are supported.",
     "emptyImage": "The image is empty.",
     "badImage": "Invalid image data.",

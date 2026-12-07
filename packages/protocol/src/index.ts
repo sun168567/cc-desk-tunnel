@@ -48,6 +48,8 @@ export const PROTOCOL_HISTORY: Readonly<Record<string, number>> = {
   '0.3.26': 33,
 };
 export const MAX_FRAME_BYTES = 256 * 1024;
+// The longest chat or terminal message in characters; keeps every control frame within MAX_FRAME_BYTES.
+export const MESSAGE_LIMIT = 16_000;
 // The longest global instructions edited here, in characters; it keeps a frame of them within MAX_FRAME_BYTES.
 export const INSTRUCTIONS_LIMIT = 64_000;
 // The longest plan the user may hand back edited, or feedback on one, in characters; within MAX_FRAME_BYTES too.
@@ -903,7 +905,7 @@ export const commandSchema = z.discriminatedUnion('type', [
       ...request,
       sessionId: id,
       terminalId: id,
-      text: z.string().trim().min(1).max(16000),
+      text: z.string().trim().min(1).max(MESSAGE_LIMIT),
     })
     .strict(),
   z
@@ -931,7 +933,7 @@ export const commandSchema = z.discriminatedUnion('type', [
       type: z.literal('message.send'),
       ...request,
       sessionId: id,
-      text: z.string().trim().min(1).max(16000),
+      text: z.string().trim().min(1).max(MESSAGE_LIMIT),
       scenario: scenarioSchema.default('chat'),
     })
     .strict(),
