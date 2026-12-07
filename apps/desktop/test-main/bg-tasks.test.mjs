@@ -5,11 +5,11 @@ import {
   formatBgDuration,
   groupBgServices,
   sessionRunningBgServices,
+  parseAnsi,
   singleLineCommand,
-  stripAnsi,
 } from '../src/bgTasks.ts';
 
-test('bgTasks helpers group by computer with local first, filter session running services, format duration, and strip ANSI', () => {
+test('bgTasks helpers group by computer with local first, filter session running services, format duration, and read ANSI colours', () => {
   const devices = [
     {
       id: 'dev-b',
@@ -95,9 +95,17 @@ test('bgTasks helpers group by computer with local first, filter session running
   assert.equal(formatBgDuration(say, since, base + 93_600_000), 'common:span.hours {"h":26,"m":0}');
   assert.equal(formatBgDuration(say, 'not a date', base), '');
 
-  assert.equal(
-    stripAnsi('\x1b[32mVITE v6.0\x1b[0m ready in \x1b[1m120 ms\x1b[22m\n'),
-    'VITE v6.0 ready in 120 ms\n',
+  assert.deepEqual(
+    parseAnsi(
+      '\x1b]0;vite\x07\x1b[32mVITE v6.0\x1b[0m ready in \x1b[1;38;5;208m120 ms\x1b[22;39m\x1b[K\n',
+    ),
+    {
+      text: 'VITE v6.0 ready in 120 ms\n',
+      marks: [
+        { from: 0, to: 9, style: 'color: var(--ansi-green)' },
+        { from: 19, to: 25, style: 'color: rgb(255, 135, 0); font-weight: 600' },
+      ],
+    },
   );
   assert.equal(
     singleLineCommand('node worker.js\n  --watch\r\n  --port 3000'),

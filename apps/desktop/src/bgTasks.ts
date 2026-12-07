@@ -1,3 +1,4 @@
+import Anser from 'anser';
 import type { BgServiceSummary } from '@cc-desk-tunnel/protocol';
 import type { ConnectedDevice } from './client.ts';
 import type { T } from './i18n.ts';
@@ -22,12 +23,61 @@ export type SessionBgEntry = {
   service: BgServiceSummary;
 };
 
-const ANSI_ESCAPE_RE =
-  // eslint-disable-next-line no-control-regex
-  /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-Z\\-_]/g;
+export type AnsiMark = { from: number; to: number; style: string };
 
-export function stripAnsi(text: string): string {
-  return text.replace(ANSI_ESCAPE_RE, '');
+// A log as a program printed it, cut into its plain text, which the viewer shows, searches and copies, and the
+// stretches of that text a terminal would draw in colour or weight. The sixteen named colours are the window's own
+// `--ansi-*` (file-panel.css), so they read in the light theme and the dark; the 256-colour palette and true colour
+// are drawn as given. anser reads only CSI sequences, so any other escape, such as a window title, goes first.
+export function parseAnsi(raw: string): { text: string; marks: AnsiMark[] } {
+  if (!raw.includes('\x1b')) return { text: raw, marks: [] };
+  const parts = Anser.ansiToJson(raw.replace(NON_CSI_RE, ''), {
+    json: true,
+    remove_empty: true,
+    use_classes: true,
+  });
+  let text = '';
+  const marks: AnsiMark[] = [];
+  for (const part of parts) {
+    const style = styleOf(part);
+    if (style) marks.push({ from: text.length, to: text.length + part.content.length, style });
+    text += part.content;
+  }
+  return { text, marks };
+}
+
+// eslint-disable-next-line no-control-regex
+const NON_CSI_RE = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-Z\\-_]/g;
+
+function colourOf(name: string, truecolor: string): string | null {
+  if (!name) return null;
+  if (name === 'ansi-truecolor') return `rgb(${truecolor})`;
+  if (!name.startsWith('ansi-palette-')) return `var(--${name})`;
+  const index = Number(name.slice('ansi-palette-'.length));
+  if (index >= 232) {
+    const grey = 8 + (index - 232) * 10;
+    return `rgb(${grey}, ${grey}, ${grey})`;
+  }
+  const level = (step: number) => (step ? 55 + step * 40 : 0);
+  const cube = index - 16;
+  return `rgb(${level(Math.floor(cube / 36))}, ${level(Math.floor(cube / 6) % 6)}, ${level(cube % 6)})`;
+}
+
+function styleOf(part: Anser.AnserJsonEntry): string {
+  const has = (name: Anser.DecorationName) => part.decorations.includes(name);
+  const color = colourOf(part.fg, part.fg_truecolor);
+  const background = colourOf(part.bg, part.bg_truecolor);
+  const lines = [has('underline') && 'underline', has('strikethrough') && 'line-through'];
+  return [
+    color && `color: ${color}`,
+    background && `background-color: ${background}`,
+    has('bold') && 'font-weight: 600',
+    has('dim') && 'opacity: 0.65',
+    has('italic') && 'font-style: italic',
+    lines.some(Boolean) && `text-decoration: ${lines.filter(Boolean).join(' ')}`,
+  ]
+    .filter(Boolean)
+    .join('; ');
 }
 
 export function singleLineCommand(command: string): string {
