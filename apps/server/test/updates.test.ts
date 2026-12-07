@@ -18,6 +18,7 @@ import type { TestContext } from 'node:test';
 import type { ServiceUpdate } from '@cc-desk-tunnel/protocol';
 import { ServiceUpdates, isNewer, serviceVersion } from '../src/updates.ts';
 import { zhOf } from './fixtures/zh.ts';
+import { until } from './fixtures/wait.ts';
 
 // A stand-in for the GitHub releases API: one latest release with a manifest and an installer.
 async function feed(t: TestContext, version: string, runtime = 1) {
@@ -124,15 +125,13 @@ test('the installer of the running version is fetched for clients and checked ag
   updates.start();
   t.after(() => updates.stop());
   const target = join(f.directory, 'client', f.name);
-  for (let attempt = 0; attempt < 200; attempt++) {
+  await until(() => {
     try {
-      assert.deepEqual(readFileSync(target), f.installer);
-      return;
+      return readFileSync(target).equals(f.installer);
     } catch {
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      return false;
     }
-  }
-  assert.fail('The installer was not downloaded.');
+  }, 'the installer to be downloaded');
 });
 
 test('an installer download that slows to a halt is continued on new connections, and tried again after the page fails', async (t) => {
@@ -259,10 +258,7 @@ test('starting clears the programs of other versions and unfinished downloads, a
   updates.start();
   t.after(() => updates.stop());
   // The installer of this version arrives after the clearing, which is how the end of it is told.
-  for (let attempt = 0; !existsSync(join(client, f.name)); attempt++) {
-    assert.ok(attempt < 500, 'the installer did not arrive');
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  }
+  await until(() => existsSync(join(client, f.name)), 'the installer');
   assert.deepEqual(
     stale.filter((path) => existsSync(path)),
     [],
