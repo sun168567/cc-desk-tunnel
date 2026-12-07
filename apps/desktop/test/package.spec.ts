@@ -10,7 +10,7 @@ function componentProcesses(
   resources: string,
 ): Promise<{ ProcessId: number; Name: string; CommandLine: string }[]> {
   const script = `$root = '${resources.replaceAll("'", "''")}'; ConvertTo-Json -Compress -InputObject @(
-    Get-CimInstance Win32_Process -Filter "Name = 'pwsh.exe' OR Name = 'sshd.exe'" |
+    Get-CimInstance Win32_Process -Filter "Name = 'pwsh.exe' OR Name = 'ccdt-sshd.exe'" |
     Where-Object { $_.CommandLine -and $_.CommandLine.Contains($root) } |
     Select-Object ProcessId,Name,CommandLine
   )`;
@@ -105,7 +105,7 @@ test('packaged exe runs without development dependencies and reclaims bundled re
       ).toBe(1);
       const components = await componentProcesses(resources);
 
-      expect(components.some((row) => row.Name === 'sshd.exe')).toBe(true);
+      expect(components.some((row) => row.Name === 'ccdt-sshd.exe')).toBe(true);
       expect(
         components.some(
           (row) => row.Name === 'pwsh.exe' && row.CommandLine.includes('vendor\\pwsh'),

@@ -23,6 +23,12 @@ Expand-Archive -LiteralPath $archive -DestinationPath $extract -Force
 $openssh = Join-Path $VendorDirectory 'openssh'
 New-Item -ItemType Directory -Path $openssh -Force | Out-Null
 Copy-Item -Path (Join-Path $extract 'OpenSSH-Win64/*') -Destination $openssh -Recurse -Force
+# Windows applies Image File Execution Options by file name alone. Setting up the system's own OpenSSH server writes
+# MitigationOptions for sshd.exe there, turning on RedirectionGuard: that process and every command it starts then
+# refuse junctions and symbolic links a standard user made (pnpm's node_modules, npm link, workspace links). The
+# bundled sshd runs as the user, against whom the guard protects nothing, so it has a name of its own. sshd-session.exe
+# and sshd-auth.exe keep theirs, by which sshd finds them; they inherit no guard from an sshd without one.
+Move-Item -LiteralPath (Join-Path $openssh 'sshd.exe') -Destination (Join-Path $openssh 'ccdt-sshd.exe') -Force
 if ($IncludePowerShell) {
   $pwshArchive = Get-VerifiedArchive 'PowerShell-7.6.6-win-x64.zip' 'https://github.com/PowerShell/PowerShell/releases/download/v7.6.6/PowerShell-7.6.6-win-x64.zip' '02fe458be20493fbdf43f61ea20610b811ee6c738ab1676c61b9cfcd1a33c860'
   $pwshDirectory = Join-Path $VendorDirectory 'pwsh'
@@ -30,6 +36,6 @@ if ($IncludePowerShell) {
   & (Join-Path $pwshDirectory 'pwsh.exe') -NoLogo -NoProfile -NonInteractive -Command '$PSVersionTable.PSVersion.ToString()'
   if ($LASTEXITCODE) { throw 'Bundled PowerShell verification failed.' }
 }
-& (Join-Path $openssh 'sshd.exe') -V
+& (Join-Path $openssh 'ccdt-sshd.exe') -V
 if ($LASTEXITCODE) { throw 'OpenSSH verification failed.' }
 Write-Output "Windows components ready. PowerShell $($PSVersionTable.PSVersion); no existing sshd service or registry configuration modified."

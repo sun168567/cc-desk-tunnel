@@ -184,8 +184,8 @@ export async function startWindowsSsh(
   }
   try {
     check();
-    await access(join(binaries.openssh, 'sshd.exe')).catch(() => {
-      throw failureOf(missingComponent('sshd.exe'));
+    await access(join(binaries.openssh, 'ccdt-sshd.exe')).catch(() => {
+      throw failureOf(missingComponent('ccdt-sshd.exe'));
     });
     const port = await availablePort();
     if (keys)

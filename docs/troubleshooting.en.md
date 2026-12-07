@@ -14,10 +14,10 @@ The first line of the message on the sign-in page is the cause, and what follows
 | 证书不受信任 / 指纹不匹配 / 证书已过期 (certificate not trusted / fingerprint mismatch / certificate expired) | TLS verification failed | For a self-signed certificate, enter the SHA256 fingerprint the installer printed; after a certificate change, use the new one; renew an expired certificate on the server |
 | 服务凭据不正确 (wrong service token) | The service was reached and refused the token | Check the token; after several failures in a row the address is refused for a while |
 | 版本不一致 (version mismatch) | The client and the service are on different versions | Upgrade as the sign-in page suggests |
-| SSH 服务被拦截 / 找不到 / 没能启动 (SSH server blocked / missing / failed to start) | The token was accepted, but the local `sshd.exe` or PowerShell could not run | If the message includes their output, act on it; if blocked or missing, see [Antivirus and SmartScreen](#antivirus-and-smartscreen) and check your security software's history first |
+| SSH 服务被拦截 / 找不到 / 没能启动 (SSH server blocked / missing / failed to start) | The token was accepted, but the local `ccdt-sshd.exe` or PowerShell could not run | If the message includes their output, act on it; if blocked or missing, see [Antivirus and SmartScreen](#antivirus-and-smartscreen) and check your security software's history first |
 | 执行通道没有就绪 (execution channel not ready) | The token was accepted and the local SSH server started, but the service could not reach back to this computer through the execution channel | Follow the reason in the message if there is one; through a reverse proxy or a system proxy, make sure it allows several simultaneous connections to the same address |
 | 本机 SSH 服务没有执行探测命令 (the local SSH server did not run the probe) | The execution channel is up, but the local SSH server did not run the probe command the service sent | Follow the "本机答复" (local reply): it is what the local shell or `ssh` said |
-| 本机 OpenSSH 的默认 shell 是 … (the default shell of the local OpenSSH is …) | The system OpenSSH sets `DefaultShell` (registry `HKLM\SOFTWARE\OpenSSH`), and the bundled `sshd.exe` uses it too | PowerShell, pwsh and Git Bash are handled by the client, and commands still run as cmd; for any other shell, delete the value or set it back |
+| 本机 OpenSSH 的默认 shell 是 … (the default shell of the local OpenSSH is …) | The system OpenSSH sets `DefaultShell` (registry `HKLM\SOFTWARE\OpenSSH`), and the bundled `ccdt-sshd.exe` uses it too | PowerShell, pwsh and Git Bash are handled by the client, and commands still run as cmd; for any other shell, delete the value or set it back |
 
 ## When a working connection drops
 
@@ -50,7 +50,7 @@ Three things about the client can draw the attention of security software: the m
 
 1. Find the exact file that was blocked in your security software's protection history or quarantine.
 2. Check where it came from. The bundled components are under the install folder `%LOCALAPPDATA%\Programs\CC Desk Tunnel\resources\`; right-click → Properties → Digital Signatures:
-   - `vendor\openssh\sshd.exe`, `sshd-session.exe`, `ssh-keygen.exe` and `vendor\pwsh\pwsh.exe` are the official releases of OpenSSH and PowerShell 7, signed by Microsoft Corporation;
+   - `vendor\openssh\ccdt-sshd.exe` (the official `sshd.exe`, renamed), `sshd-session.exe`, `ssh-keygen.exe` and `vendor\pwsh\pwsh.exe` are the official releases of OpenSSH and PowerShell 7, signed by Microsoft Corporation;
    - `ccdt\node.exe` is signed by the OpenJS Foundation;
    - `CC Desk Tunnel.exe` is not signed; verify the installer against `SHA256SUMS`.
 3. Make an exception only for the files you checked. In Windows Security, add the file under "Virus & threat protection → Manage settings → Exclusions"; other security software usually calls it a trust zone or allowlist. Restore a quarantined file from quarantine, or reinstall.

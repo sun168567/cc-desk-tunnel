@@ -1481,7 +1481,7 @@
             ["Versions don’t match", "Upgrade one side as the message says"],
             [
               "The SSH service couldn’t start, or was blocked",
-              "Most often antivirus software quarantined the bundled sshd.exe or PowerShell; look at its protection history first"
+              "Most often antivirus software quarantined the bundled ccdt-sshd.exe or PowerShell; look at its protection history first"
             ],
             [
               "The execution channel isn’t ready",

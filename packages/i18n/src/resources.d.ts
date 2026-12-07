@@ -979,8 +979,8 @@ export type Resources = {
       blocked: '{{name}} 被 Windows 或安全软件拦截，无法启动（系统错误 {{code}}）。\n{{hint}}';
       cannotStart: '{{name}} 无法启动（系统错误 {{code}}）。\n请重新安装本应用；仍然出现时检查安全软件的拦截记录。';
       exitCode: '（退出代码 {{code}}）';
-      sshdSaid: '内置的 OpenSSH 服务（sshd.exe）已退出{{code}}。\n它的输出：{{said}}';
-      sshdExited: '内置的 OpenSSH 服务（sshd.exe）已退出{{code}}。\n请重新连接；反复出现时重新安装本应用。';
+      sshdSaid: '内置的 OpenSSH 服务（ccdt-sshd.exe）已退出{{code}}。\n它的输出：{{said}}';
+      sshdExited: '内置的 OpenSSH 服务（ccdt-sshd.exe）已退出{{code}}。\n请重新连接；反复出现时重新安装本应用。';
       notStartedSaid: '本机的 SSH 服务没能启动。\n它的输出：{{said}}';
       exitedSaid: '本机的 SSH 服务已退出。\n它的输出：{{said}}';
       notStarted: '本机的 SSH 服务没能启动。\n常见原因是内置的 PowerShell 或 OpenSSH 被安全软件拦截。{{hint}}';
@@ -2670,7 +2670,7 @@ export type Resources = {
               readonly ['版本不一致', '按提示升级其中一端'],
               readonly [
                 'SSH 服务没能启动、被拦截',
-                '多半是杀毒软件隔离了自带的 sshd.exe 或 PowerShell，先看它的保护记录',
+                '多半是杀毒软件隔离了自带的 ccdt-sshd.exe 或 PowerShell，先看它的保护记录',
               ],
               readonly ['执行通道没有就绪', '经代理连接时，确认代理允许同一地址的多条连接'],
             ];

@@ -118,7 +118,7 @@ export function componentFailure(output, early) {
   const name = exited?.[1] ?? '';
   // Otherwise the last line it printed is what is known of why.
   const said = lastLine(output);
-  if (/^sshd/i.test(name))
+  if (/sshd/i.test(name))
     return phrase(said ? 'desktop:component.sshdSaid' : 'desktop:component.sshdExited', {
       code: exited ? phrase('desktop:component.exitCode', { code: exited[2] }) : '',
       said,
