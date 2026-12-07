@@ -507,6 +507,7 @@ export class BgServiceManager {
   #rotateBytes;
   #maxLogBytes;
   #maxOfferBytes;
+  #maxRunning;
   #readProcessStart;
   #killGroup;
   #skipLoginEnv;
@@ -532,6 +533,7 @@ export class BgServiceManager {
     rotateBytes = BG_LOG_FILE_LIMIT,
     maxLogBytes = MAX_BG_LOG_BYTES,
     maxOfferBytes = MAX_BG_OFFER_BYTES,
+    maxRunning = MAX_BG_RUNNING,
     platform = process.platform,
     ownerPid = process.pid,
     readProcessStart = readPosixProcessStart,
@@ -561,6 +563,7 @@ export class BgServiceManager {
     this.#rotateBytes = rotateBytes;
     this.#maxLogBytes = maxLogBytes;
     this.#maxOfferBytes = maxOfferBytes;
+    this.#maxRunning = maxRunning;
     this.#readProcessStart = readProcessStart;
     this.#killGroup = killGroup;
     this.#skipLoginEnv = skipLoginEnv;
@@ -903,12 +906,12 @@ export class BgServiceManager {
     if (this.#starting.has(name) || existing?.state === 'running') {
       return { ok: false, code: 'already_running' };
     }
-    if (this.runningCount() >= MAX_BG_RUNNING) {
+    if (this.runningCount() >= this.#maxRunning) {
       return { ok: false, code: 'limit_reached' };
     }
 
     // Synchronously claim the name and running slot before awaiting shell/cwd/log preparation so concurrent
-    // `run()` requests cannot start two processes under the same name or exceed `MAX_BG_RUNNING`.
+    // `run()` requests cannot start two processes under the same name or exceed the running limit.
     this.#starting.add(name);
     let entry;
     let resolvedCwd;

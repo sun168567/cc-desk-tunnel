@@ -54,6 +54,7 @@ function readPids(filePath) {
     .filter((pid) => Number.isInteger(pid) && pid > 0);
 }
 
+// `label` may be a function, to say at the end what was last seen.
 async function waitUntil(check, label = 'condition', timeoutMs = 10_000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
@@ -61,8 +62,18 @@ async function waitUntil(check, label = 'condition', timeoutMs = 10_000) {
     if (value) return value;
     await delay(25);
   }
-  assert.fail(`Timed out waiting for ${label}`);
+  assert.fail(`Timed out waiting for ${typeof label === 'function' ? label() : label}`);
 }
+
+// What workers last said of themselves: their role, the state of each server and what their hub logged.
+const said = (states) =>
+  JSON.stringify(
+    states.map(({ role, offer, logs }) => ({
+      role,
+      offer: offer.map(({ state, error }) => (error ? `${state}: ${error}` : state)),
+      logs,
+    })),
+  );
 
 function killPidBestEffort(pid) {
   if (!pid || !Number.isInteger(pid)) return;
@@ -459,13 +470,17 @@ test('three processes starting concurrently elect one holder, share one upstream
     spawnWorker(t, base, { eager: true }),
   ]);
 
-  const initialStates = await waitUntil(async () => {
-    const states = await Promise.all(workers.map((w) => w.state()));
-    const allReady = states.every(
-      (s) => (s.role === 'holder' || s.role === 'borrower') && s.offer[0]?.state === 'ready',
-    );
-    return allReady ? states : null;
-  }, 'three concurrent workers converged and ready');
+  let last = [];
+  const initialStates = await waitUntil(
+    async () => {
+      const states = (last = await Promise.all(workers.map((w) => w.state())));
+      const allReady = states.every(
+        (s) => (s.role === 'holder' || s.role === 'borrower') && s.offer[0]?.state === 'ready',
+      );
+      return allReady ? states : null;
+    },
+    () => `three concurrent workers converged and ready; they said ${said(last)}`,
+  );
 
   const holders = initialStates.filter((s) => s.role === 'holder');
   const borrowers = initialStates.filter((s) => s.role === 'borrower');
@@ -491,13 +506,16 @@ test('three processes starting concurrently elect one holder, share one upstream
   await workers[holderIndex].killHard();
   const survivors = workers.filter((_w, idx) => idx !== holderIndex);
 
-  const afterStates = await waitUntil(async () => {
-    const states = await Promise.all(survivors.map((w) => w.state()));
-    const oneHolder = states.filter((s) => s.role === 'holder').length === 1;
-    const oneBorrower = states.filter((s) => s.role === 'borrower').length === 1;
-    const bothReady = states.every((s) => s.offer[0]?.state === 'ready');
-    return oneHolder && oneBorrower && bothReady ? states : null;
-  }, 'two surviving borrowers converge to 1 holder + 1 borrower');
+  const afterStates = await waitUntil(
+    async () => {
+      const states = (last = await Promise.all(survivors.map((w) => w.state())));
+      const oneHolder = states.filter((s) => s.role === 'holder').length === 1;
+      const oneBorrower = states.filter((s) => s.role === 'borrower').length === 1;
+      const bothReady = states.every((s) => s.offer[0]?.state === 'ready');
+      return oneHolder && oneBorrower && bothReady ? states : null;
+    },
+    () => `two surviving borrowers converge to 1 holder + 1 borrower; they said ${said(last)}`,
+  );
 
   assert.equal(afterStates.filter((s) => s.role === 'holder').length, 1);
   assert.equal(afterStates.filter((s) => s.role === 'borrower').length, 1);
