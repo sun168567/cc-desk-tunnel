@@ -656,6 +656,8 @@ export const serviceUpdateSchema = z.object({
 });
 export type ServiceUpdate = z.infer<typeof serviceUpdateSchema>;
 const request = { requestId: id };
+// The request ID a frame carries, also one that is no valid command: what it asked is answered as failed by it.
+export const requestIdOf = (value: unknown) => z.object(request).safeParse(value).data?.requestId;
 export const commandSchema = z.discriminatedUnion('type', [
   ...webCommandSchemas,
   ...pluginCommandSchemas,
