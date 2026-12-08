@@ -923,13 +923,16 @@ test('a terminal that opens takes the record up at its end; where the last entry
   assert.equal(long.diverged, true);
 });
 
-test('a change to a watched file is noticed, also when the file is put in place by a rename, until watching stops', async (t) => {
+test('a change to a watched file is noticed, also in a folder not there yet and when the file is put in place by a rename, until watching stops', async (t) => {
   const directory = mkdtempSync(join(tmpdir(), 'cc-desk-tunnel-terminal-watch-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
-  const path = join(directory, 'status');
-  writeFileSync(path, '1');
+  // As the record of a new project's first session: its folder comes with the first write. Looking at the file this
+  // seldom would not see it in time.
+  const path = join(directory, 'project', 'status');
   let changes = 0;
-  const stop = watchPath(path, 50, () => changes++);
+  const stop = watchPath(path, 60_000, () => changes++);
+  t.after(stop);
+  writeFileSync(path, '1');
   appendFileSync(path, '2');
   await until(() => changes > 0, 'the change of the file');
   const seen = changes;

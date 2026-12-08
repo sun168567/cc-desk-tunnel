@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
   closeSync,
+  mkdirSync,
   openSync,
   readFileSync,
   readSync,
@@ -315,7 +316,8 @@ function answeredBy(messages: SessionMessage[]) {
 
 // Calls `changed` as a file changes, by the system's notice of a change in its folder, which also sees a file put in
 // place by a rename; where the system gives none, by looking at the file every `interval` milliseconds. Returns what
-// stops it.
+// stops it. A folder not there yet is made, as the CLI would on its first write: the CLI makes the folder of a new
+// project's records only then, which would leave no folder to be told of and the record looked at slowly all along.
 export function watchPath(path: string, interval: number, changed: () => void) {
   const name = basename(path);
   let stop = () => {};
@@ -324,6 +326,7 @@ export function watchPath(path: string, interval: number, changed: () => void) {
     stop = () => unwatchFile(path, changed);
   };
   try {
+    mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
     const watcher = watch(dirname(path), (_event, file) => {
       if (!file || basename(String(file)) === name) changed();
     });
