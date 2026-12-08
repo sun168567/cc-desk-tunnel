@@ -850,6 +850,9 @@ test("a turn's end is read from the record: a local command's output, an interru
     async () => [],
   );
   follow.follow(path);
+  // The CLI took a prompt up and has not written it yet: the turn goes on until the record holds its end.
+  follow.submitted();
+  assert.equal(follow.answering, true);
   appendFileSync(path, asked('c1', null, '<command-name>/model</command-name>'));
   follow.take();
   assert.equal(follow.answering, true);

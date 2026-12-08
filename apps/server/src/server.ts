@@ -1493,6 +1493,8 @@ export function createProxyServer(options: ServerOptions) {
             continued.elsewhere = true;
           else if (!continued.follow.reader && typeof hook.transcript_path === 'string' && !ended)
             followRecord(terminal, hook.transcript_path);
+          if (hook.hook_event_name === 'UserPromptSubmit' && !continued.elsewhere)
+            continued.follow.submitted();
           const activity = terminalActivity(hook);
           if (activity) said.push(activity);
         }

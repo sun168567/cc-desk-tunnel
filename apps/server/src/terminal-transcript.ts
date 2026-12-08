@@ -255,9 +255,14 @@ export class TerminalFollow {
   follow(path: string) {
     this.reader = RecordReader.atEnd(path);
   }
-  // Whether a prompt read has no answer in the record yet.
+  // Whether a prompt read, or one the CLI said it took up (`submitted`), has no answer in the record yet.
   get answering() {
-    return !!this.reader?.open;
+    return !!this.reader && (this.reader.open || this.reader.awaiting);
+  }
+  // The CLI took a prompt up, as its hook says. It may write the turn to its record only once the turn is over, all
+  // at once, after saying so: the turn goes on until the record holds its end.
+  submitted() {
+    if (this.reader) this.reader.awaiting = true;
   }
   // What the CLI wrote since the record was last read.
   take() {
@@ -351,6 +356,8 @@ export function watchPath(path: string, interval: number, changed: () => void) {
 export class RecordReader {
   offset: number;
   open = false;
+  // A prompt the CLI took up is not in the record yet (see `TerminalFollow.submitted`).
+  awaiting = false;
   diverged = false;
   ended: string | undefined;
   model: string | undefined;
@@ -420,6 +427,7 @@ export class RecordReader {
       messages.push(entry);
       if (endsTurn(entry) || printedLocally(raw)) {
         this.open = false;
+        this.awaiting = false;
         this.ended = raw.uuid;
       } else if (prompt(raw)) this.open = true;
       const model = (raw.message as { model?: unknown } | undefined)?.model;
