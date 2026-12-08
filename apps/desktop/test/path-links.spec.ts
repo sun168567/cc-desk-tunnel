@@ -54,7 +54,7 @@ test('Electron: paths a reply writes as code are links, and a click shows them i
     await page
       .getByRole('textbox', { name: '消息' })
       .fill(
-        '入口在 `src/main.ts:42`，区间在 `src/main.ts#L42-L50` 与 `src/main.ts:60-63`，全文件见 `src/main.ts`，说明见 `README.md`，文档在 `docs/`。`npm test` 和 `process.env` 不是路径。',
+        '入口在 `src/main.ts:42`，区间在 `src/main.ts#L42-L50` 与 `src/main.ts:60-63`，全文件见 `src/main.ts`，说明见 `README.md`，文档在 `docs/`。`npm test` 和 `process.env` 不是路径。\n\n服务端日志在 `server:/srv/app/log.txt`。沙箱里的 `/mnt/workspace/run.py`、配置 `sharePath=/probe/users/u1`、示意的 `/…/users/x`，以及还没写的 `src/later.ts` 都不是这台电脑上的文件。',
       );
     await page.getByRole('button', { name: '发送消息', exact: true }).click();
     // The simulated reply says the message back in its first part, which shows once opened.
@@ -65,6 +65,24 @@ test('Electron: paths a reply writes as code are links, and a click shows them i
     const reply = page.locator('.transcript');
     const link = (text: string) =>
       reply.locator('a', { has: page.locator('code', { hasText: new RegExp(`^${text}$`) }) });
+    await expect(link('README\\.md')).toBeVisible();
+    await shot(page, '0-回复里的路径');
+    // A path after its host is a link to that computer's file; one that is no file here is code alone.
+    await expect(link('server:/srv/app/log\\.txt')).toHaveAttribute(
+      'data-link',
+      'server:/srv/app/log.txt',
+    );
+    for (const code of [
+      '/mnt/workspace/run.py',
+      'sharePath=/probe/users/u1',
+      '/…/users/x',
+      'src/later.ts',
+    ]) {
+      await expect(reply.locator('code', { hasText: code }).first()).toBeVisible();
+      await expect(
+        reply.locator('a', { has: page.locator('code', { hasText: code }) }),
+      ).toHaveCount(0);
+    }
     await expect(link('src/main\\.ts:42')).toBeVisible();
     await expect(link('src/main\\.ts#L42-L50')).toBeVisible();
     await expect(link('src/main\\.ts:60-63')).toBeVisible();

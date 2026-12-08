@@ -3,7 +3,9 @@ import { hostPath } from '@cc-desk-tunnel/protocol';
 // Claude Code refers to a file as its path in inline code, `src/app.ts:42`, as it is told to ("Reference code as
 // `file_path:line_number`"), and Codex is told the same. Such code reads as a link to the file, as a Markdown link
 // to it does (see links.ts, which says where it leads). What only looks like a path is left alone: a web address or
-// another scheme's, words with spaces, a command line, a package, a MIME type, a number or a version.
+// another scheme's, words with spaces, a command line, an assignment, a package, a MIME type, a number, a version,
+// or a path with an ellipsis standing for what it leaves out (`/…/users/x`). Whether there is such a file where the
+// link would lead is for the conversation to find out (see `codeLink` in links.ts).
 
 // A line, a column, or a range of lines at the end of a path: a.ts:12, a.ts:12:3, a.ts:12-20, a.ts#L12, a.ts#L12C3, a.ts#L12-L20.
 const position = /(?:#L\d+(?:C\d+)?(?:-L?\d+(?:C\d+)?)?|:\d+(?::\d+)?(?:-L?\d+)?)$/;
@@ -23,14 +25,15 @@ const MIME = /^(?:application|audio|font|image|model|multipart|text|video)\/[\w.
 
 export function pathLike(code: string) {
   const written = code.trim();
-  if (written.length < 2 || written.length > 400 || /\s|[`<>|*?"{}$;,]/.test(written)) return false;
+  if (written.length < 2 || written.length > 400 || /\s|[`<>|*?"{}$;,=…]/.test(written))
+    return false;
   // A path on another computer, or on the service, comes after its host as scp writes it (device-laptop:/D:/x).
   const text = hostPath(written)?.path ?? written;
   // A drive letter is one letter; any longer scheme is another kind of address.
   if (/^[a-z][a-z\d+.-]+:/i.test(text)) return false;
   if (/^[@-]/.test(text) || MIME.test(text)) return false;
   const path = text.replace(position, '');
-  if (!path || /^\.+[\\/]?$/.test(path)) return false;
+  if (!path || /^\.+[\\/]?$/.test(path) || /(?:^|[\\/])\.{3,}(?:[\\/]|$)/.test(path)) return false;
   const parts = path.split(/[\\/]/).filter(Boolean);
   const name = parts.at(-1) ?? '';
   if (/[\\/]/.test(path)) return parts.length > 0 && !/^\d+$/.test(name);
@@ -42,7 +45,9 @@ export function pathLike(code: string) {
   );
 }
 
-type Node = { type: string; value?: string; url?: string; children?: Node[] };
+type Node = { type: string; value?: string; url?: string; children?: Node[]; data?: object };
+// What the link's element carries, for RichText to tell it from a link the reply wrote.
+const CODE_PATH = { hProperties: { dataCodePath: true } };
 
 // A remark plugin: inline code that is a path becomes a link to it, its code kept as the link's text.
 export function remarkPathCode() {
@@ -50,7 +55,7 @@ export function remarkPathCode() {
     if (node.type === 'link' || node.type === 'linkReference' || !node.children) return;
     node.children = node.children.map((child) =>
       child.type === 'inlineCode' && child.value && pathLike(child.value)
-        ? { type: 'link', url: child.value.trim(), children: [child] }
+        ? { type: 'link', url: child.value.trim(), children: [child], data: CODE_PATH }
         : (walk(child), child),
     );
   };

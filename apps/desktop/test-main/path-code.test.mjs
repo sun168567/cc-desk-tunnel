@@ -54,6 +54,10 @@ test('inline code that is a path reads as one; what only looks like a path does 
     '$HOME/x',
     'src/*.ts',
     'git log --oneline',
+    'sharePath=/probe/users/u1',
+    '--out=dist/a.js',
+    '/…/users/x',
+    'src/.../a.ts',
     'x',
   ])
     assert.equal(pathLike(words), false, words);
@@ -79,7 +83,12 @@ test('a path in inline code becomes a link with that code as its text; code in a
   remarkPathCode()(tree);
   assert.deepEqual(tree.children[0].children, [
     { type: 'text', value: '见 ' },
-    { type: 'link', url: 'src/a.ts:12', children: [code('src/a.ts:12')] },
+    {
+      type: 'link',
+      url: 'src/a.ts:12',
+      children: [code('src/a.ts:12')],
+      data: { hProperties: { dataCodePath: true } },
+    },
     { type: 'text', value: ' 与 ' },
     code('npm test'),
     { type: 'link', url: 'b.ts', children: [code('b.ts')] },
