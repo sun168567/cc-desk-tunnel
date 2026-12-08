@@ -192,9 +192,22 @@ export class TerminalTranscript {
   private question(text: string) {
     this.command = undefined;
     this.askedCompact = text.split(' ')[0] === '/compact';
-    this.emit({ type: 'message.user', messageId: randomUUID(), text, scenario: 'chat' });
+    this.emit({
+      type: 'message.user',
+      messageId: randomUUID(),
+      text: unpasted(text),
+      scenario: 'chat',
+    });
   }
 }
+
+// What was pasted into a prompt the CLI tells the model between marks of its own, which the terminal does not show:
+// nor does the session. The same ID closes what it opens, so that a mark inside what was pasted ends nothing.
+export const unpasted = (text: string) =>
+  text.replace(
+    /<pasted_content id="([^"]*)">\n?([\s\S]*?)\n?<\/pasted_content id="\1">|<pasted_content>\n?([\s\S]*?)\n?<\/pasted_content>/g,
+    (_mark, _id, marked: string | undefined, plain: string | undefined) => marked ?? plain ?? '',
+  );
 
 // The messages read in one go, as a chat run's events (see `TerminalTranscript`).
 export function terminalEvents(
