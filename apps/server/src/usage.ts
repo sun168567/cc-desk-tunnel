@@ -12,6 +12,7 @@ export type UsageQuery = {
   from?: string;
   to?: string;
   model?: string;
+  deviceId?: string;
   beforeId?: number;
   offset?: number;
   limit: number;
@@ -52,6 +53,7 @@ export class UsageLog {
   database: DatabaseSync;
   retentionDays: number;
   maxRows: number;
+  private deviceOf: (sessionId: string) => string | null = () => null;
   constructor(database: DatabaseSync, retentionDays = 35, maxRows = 200_000) {
     this.database = database;
     this.retentionDays = retentionDays;
@@ -75,6 +77,11 @@ export class UsageLog {
       database.exec('ALTER TABLE api_requests ADD COLUMN prompt_id TEXT');
     database.exec('CREATE INDEX IF NOT EXISTS api_requests_prompt ON api_requests(prompt_id)');
     database.exec('CREATE INDEX IF NOT EXISTS api_requests_session ON api_requests(session_id)');
+    // The computer the request's session was on when it was made: a session moved to another computer later
+    // leaves what it had cost with the first.
+    if (!columns.some((column) => column.name === 'device_id'))
+      database.exec('ALTER TABLE api_requests ADD COLUMN device_id TEXT');
+    database.exec('CREATE INDEX IF NOT EXISTS api_requests_device ON api_requests(device_id, at)');
     this.restoreStarts();
     this.prune();
   }
@@ -164,11 +171,36 @@ export class UsageLog {
     }
     return resets;
   }
+  // Tells which computer a session is on, for the requests that arrive from now on. The requests recorded before
+  // computers were kept take, once, the computer their session is on now; those of deleted sessions stay without.
+  attribute(deviceOf: (sessionId: string) => string | null) {
+    this.deviceOf = deviceOf;
+    if (this.database.prepare("SELECT 1 FROM migrations WHERE name = 'usage-device'").get()) return;
+    this.database.exec('BEGIN');
+    try {
+      const assign = this.database.prepare(
+        'UPDATE api_requests SET device_id = ? WHERE session_id = ? AND device_id IS NULL',
+      );
+      for (const row of this.database
+        .prepare(
+          'SELECT DISTINCT session_id FROM api_requests WHERE device_id IS NULL AND session_id IS NOT NULL',
+        )
+        .all() as { session_id: string }[]) {
+        const device = deviceOf(row.session_id);
+        if (device) assign.run(device, row.session_id);
+      }
+      this.database.prepare("INSERT INTO migrations VALUES ('usage-device')").run();
+      this.database.exec('COMMIT');
+    } catch (error) {
+      this.database.exec('ROLLBACK');
+      throw error;
+    }
+  }
   // Accepts one OTLP/HTTP JSON log export and keeps only the model request records.
   ingest(body: unknown) {
     const insert = this.database.prepare(`INSERT OR IGNORE INTO api_requests
-      (at, session_id, model, input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens, cost_usd, duration_ms, ttft_ms, source, request_id, prompt_id)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+      (at, session_id, model, input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens, cost_usd, duration_ms, ttft_ms, source, request_id, prompt_id, device_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
     let stored = 0;
     for (const resource of asArray((body as { resourceLogs?: unknown })?.resourceLogs))
       for (const scope of asArray(resource?.scopeLogs))
@@ -195,10 +227,11 @@ export class UsageLog {
             Date.parse(String(fields.get('event.timestamp'))) ||
             Math.floor(Number(record.timeUnixNano) / 1e6) ||
             Date.now();
+          const session = text('session.id');
           stored += Number(
             insert.run(
               at,
-              text('session.id'),
+              session,
               text('model') ?? 'unknown',
               number('input_tokens'),
               number('output_tokens'),
@@ -210,6 +243,7 @@ export class UsageLog {
               text('query_source'),
               text('request_id'),
               text('prompt.id'),
+              session && this.deviceOf(session),
             ).changes,
           );
         }
@@ -267,7 +301,9 @@ export class UsageLog {
         );
     }
   }
-  summary(now = Date.now()): Summary {
+  // The periods are the account's, and so is how much of each is used; the totals are those of one computer
+  // when one is named.
+  summary(now = Date.now(), deviceId?: string): Summary {
     const windows = this.database
       .prepare('SELECT name, started_at, resets_at, utilization FROM usage_windows ORDER BY rowid')
       .all() as {
@@ -292,8 +328,10 @@ export class UsageLog {
           resetsAt: window.resets_at && !expired ? new Date(window.resets_at).toISOString() : null,
           utilization: expired ? null : window.utilization,
           ...(this.database
-            .prepare(`SELECT ${totals} FROM api_requests WHERE at >= ?`)
-            .get(startedAt) as Omit<
+            .prepare(
+              `SELECT ${totals} FROM api_requests WHERE at >= ?${deviceId ? ' AND device_id = ?' : ''}`,
+            )
+            .get(startedAt, ...(deviceId ? [deviceId] : [])) as Omit<
             Summary['windows'][number],
             'name' | 'startedAt' | 'resetsAt' | 'utilization'
           >),
@@ -301,14 +339,22 @@ export class UsageLog {
       }),
     };
   }
-  query(query: UsageQuery, title: (sessionId: string) => string | null): Page {
+  query(
+    query: UsageQuery,
+    title: (sessionId: string) => string | null,
+    deviceName: (deviceId: string) => string | null = () => null,
+  ): Page {
     const conditions = ['at >= ?', 'at < ?'];
     const range: (string | number)[] = [
       query.from ? Date.parse(query.from) : 0,
       query.to ? Date.parse(query.to) : Number.MAX_SAFE_INTEGER,
     ];
-    const filtered = [...conditions, ...(query.model ? ['model = ?'] : [])].join(' AND ');
-    const values = [...range, ...(query.model ? [query.model] : [])];
+    const ofModel = query.model ? ['model = ?'] : [],
+      ofDevice = query.deviceId ? ['device_id = ?'] : [];
+    const model = query.model ? [query.model] : [],
+      device = query.deviceId ? [query.deviceId] : [];
+    const filtered = [...conditions, ...ofModel, ...ofDevice].join(' AND ');
+    const values = [...range, ...model, ...device];
     const rows = this.database
       .prepare(
         `SELECT id, at, session_id, model, input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens,
@@ -341,13 +387,20 @@ export class UsageLog {
       bucket: number;
       tokens: number;
     } & Page['series'][number])[];
-    // Like the model list, the breakdown covers every model of the range, whichever one is being looked at.
+    // Like the model list, the breakdown covers every model of the range, whichever one is being looked at; and
+    // likewise every computer, whichever one is. Each follows the other's filter.
     const byModel = this.database
       .prepare(
-        `SELECT model, ${totals} FROM api_requests WHERE ${conditions.join(' AND ')}
+        `SELECT model, ${totals} FROM api_requests WHERE ${[...conditions, ...ofDevice].join(' AND ')}
         GROUP BY model ORDER BY costUsd DESC, requests DESC, model`,
       )
-      .all(...range) as Page['byModel'];
+      .all(...range, ...device) as Page['byModel'];
+    const byDevice = this.database
+      .prepare(
+        `SELECT device_id AS deviceId, ${totals} FROM api_requests WHERE ${[...conditions, ...ofModel].join(' AND ')}
+        GROUP BY device_id ORDER BY costUsd DESC, requests DESC, device_id`,
+      )
+      .all(...range, ...model) as Omit<Page['byDevice'][number], 'deviceName'>[];
     const { streamedTokens, streamedMs, ...sums } = total;
     return {
       rows: rows.slice(0, query.limit).map((row) => ({
@@ -373,6 +426,10 @@ export class UsageLog {
       // The model list ignores the model filter so the filter can be changed from any selection.
       models: byModel.map((row) => row.model).sort(),
       byModel,
+      byDevice: byDevice.map((row) => ({
+        ...row,
+        deviceName: row.deviceId ? deviceName(row.deviceId) : null,
+      })),
       series: series.map(({ bucket: index, ...item }) => ({
         ...item,
         at: new Date(index * bucket - offset).toISOString(),

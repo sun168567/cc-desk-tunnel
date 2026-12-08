@@ -3867,7 +3867,7 @@ button.quota-period:hover {
   font-weight: 400;
   color: var(--muted);
 }
-.usage-models {
+.usage-breakdown {
   margin-bottom: 22px;
 }
 .usage-share {
@@ -3916,8 +3916,8 @@ button.quota-period:hover {
 .usage-pager > span {
   margin-left: auto;
 }
-.usage-models th:nth-child(3),
-.usage-models td:nth-child(3) {
+.usage-breakdown th:nth-child(3),
+.usage-breakdown td:nth-child(3) {
   text-align: right;
 }
 .spinning {

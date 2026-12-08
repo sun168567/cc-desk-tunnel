@@ -7,6 +7,9 @@
     "rangeLabel": "Time range",
     "model": "Model",
     "allModels": "All models",
+    "device": "Computer",
+    "allDevices": "All computers",
+    "noDevice": "No computer",
     "from": "Start time",
     "to": "to",
     "toLabel": "End time",
@@ -66,6 +69,7 @@
     "retentionSince_other": "Call records are kept for {{count}} days; the earliest: {{first}}.",
     "composition": "Token composition",
     "byModel": "By model",
+    "byDevice": "By computer",
     "costShare": "Cost share",
     "tokenShare": "Token share",
     "hitRateValue": "Cache hit rate {{rate}}"

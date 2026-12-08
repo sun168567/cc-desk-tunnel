@@ -185,30 +185,37 @@ export function TokenTrend({
   );
 }
 
-// What each model accounts for in the range. The bar is its share of the cost, or of the tokens when the
-// range cost nothing.
-export function ModelBreakdown({
-  models,
+// What each model, or each computer, accounts for in the range. The bar is its share of the cost, or of the
+// tokens when the range cost nothing.
+export function Breakdown({
+  title,
+  column,
+  kind,
+  rows,
   tokens,
   dollars,
 }: {
-  models: UsagePage['byModel'];
+  title: string;
+  column: string;
+  kind: 'models' | 'devices';
+  rows: (Omit<UsagePage['byModel'][number], 'model'> & { key: string; name: string })[];
   tokens: (value: number) => string;
   dollars: (value: number) => string;
 }) {
   const t = useT();
-  const sum = (item: UsagePage['byModel'][number]) =>
+  type Row = (typeof rows)[number];
+  const sum = (item: Row) =>
     item.inputTokens + item.outputTokens + item.cacheReadTokens + item.cacheCreationTokens;
-  const byCost = models.some((item) => item.costUsd > 0);
-  const weight = (item: UsagePage['byModel'][number]) => (byCost ? item.costUsd : sum(item));
-  const whole = models.reduce((total, item) => total + weight(item), 0);
+  const byCost = rows.some((item) => item.costUsd > 0);
+  const weight = (item: Row) => (byCost ? item.costUsd : sum(item));
+  const whole = rows.reduce((total, item) => total + weight(item), 0);
   return (
-    <div className="usage-table usage-models">
-      <h2 className="usage-section">{t('account:usage.byModel')}</h2>
+    <div className={`usage-table usage-breakdown usage-${kind}`}>
+      <h2 className="usage-section">{title}</h2>
       <table>
         <thead>
           <tr>
-            <th>{t('account:usage.model')}</th>
+            <th>{column}</th>
             <th>{byCost ? t('account:usage.costShare') : t('account:usage.tokenShare')}</th>
             <th>{t('account:usage.measure.requests')}</th>
             <th>Token</th>
@@ -217,11 +224,11 @@ export function ModelBreakdown({
           </tr>
         </thead>
         <tbody>
-          {models.map((item) => {
+          {rows.map((item) => {
             const share = whole ? weight(item) / whole : 0;
             return (
-              <tr key={item.model}>
-                <td>{item.model}</td>
+              <tr key={item.key}>
+                <td>{item.name}</td>
                 <td>
                   <span className="usage-share">
                     <i style={{ width: `${share * 100}%` }} />

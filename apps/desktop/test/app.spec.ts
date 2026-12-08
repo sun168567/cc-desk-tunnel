@@ -630,6 +630,8 @@ test('usage log: period-independent totals, chart hover, model filter and table'
   page,
 }) => {
   const database = new DatabaseSync(resolve('.local/ui-test/sessions/sessions.sqlite'));
+  const laptop = '6f1c2d3e-0000-4000-8000-000000000001';
+  const tower = '7a2b3c4d-0000-4000-8000-000000000002';
   try {
     database.exec('DELETE FROM api_requests');
     const insert = database.prepare(`INSERT INTO api_requests
@@ -638,6 +640,10 @@ test('usage log: period-independent totals, chart hover, model filter and table'
     insert.run(Date.now() - 60_000, 'claude-opus-5-5', 0.75, `ui-${Date.now()}-a`);
     insert.run(Date.now() - 30_000, 'claude-opus-5-5', 0.5, `ui-${Date.now()}-b`);
     insert.run(Date.now() - 10_000, 'claude-haiku-4-5', 0.0123, `ui-${Date.now()}-c`);
+    // One computer made the first request, another the last; the one between has no known session.
+    const place = database.prepare('UPDATE api_requests SET device_id = ? WHERE request_id LIKE ?');
+    place.run(laptop, 'ui-%-a');
+    place.run(tower, 'ui-%-c');
   } finally {
     database.close();
   }
@@ -677,6 +683,21 @@ test('usage log: period-independent totals, chart hover, model filter and table'
   // The breakdown keeps every model of the range.
   await expect(page.locator('.usage-models tbody tr')).toHaveCount(2);
   await page.getByLabel('模型').selectOption('');
+  // A computer the service has no name for goes by the start of its ID; requests of no computer come last
+  // and cannot be picked.
+  const computers = page.locator('.usage-devices tbody tr');
+  await expect(computers).toHaveCount(3);
+  await expect(computers.first()).toContainText(laptop.slice(0, 8));
+  await expect(computers.first()).toContainText('59.4%');
+  await expect(computers.nth(1)).toContainText('未归属到电脑');
+  await expect(page.getByLabel('电脑', { exact: true }).locator('option')).toHaveCount(3);
+  await page.getByLabel('电脑', { exact: true }).selectOption(tower);
+  await expect(page.locator('.usage-log tbody tr')).toHaveCount(1);
+  await expect(tiles).toContainText('请求数1');
+  await expect(page.locator('.usage-models tbody tr')).toHaveCount(1);
+  // The breakdown keeps every computer of the range.
+  await expect(computers).toHaveCount(3);
+  await page.getByLabel('电脑', { exact: true }).selectOption('');
 
   // More records than one page holds: the pager walks them from the newest and jumps by number.
   const more = new DatabaseSync(resolve('.local/ui-test/sessions/sessions.sqlite'));

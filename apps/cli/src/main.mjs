@@ -630,7 +630,9 @@ function listed(sessions) {
     .join('\n');
 }
 
-function usage(summary) {
+// The quota is the account's; the requests and the amount beside it are those of `device`, the name of this
+// computer, when one is given.
+function usage(summary, device) {
   const lines = summary.windows.map((window) => {
     const name = quotaName(t, window.name) ?? window.name;
     return t(window.resetsAt ? 'cli:usage.lineReset' : 'cli:usage.line', {
@@ -642,7 +644,11 @@ function usage(summary) {
     });
   });
   if (!lines.length) return t('cli:usage.none');
-  return [...lines, dim(t('cli:usage.note'))].join('\n');
+  return [
+    ...lines,
+    dim(t(device ? 'cli:usage.here' : 'cli:usage.everywhere', { name: device })),
+    dim(t('cli:usage.note')),
+  ].join('\n');
 }
 
 // Shows the session's terminal until it ends, taking it up again after the connection is lost. Closing the window
@@ -1061,6 +1067,7 @@ export async function main(argv) {
         'no-save': { type: 'boolean' },
         'no-verify': { type: 'boolean' },
         all: { type: 'boolean' },
+        here: { type: 'boolean' },
         check: { type: 'boolean' },
         yes: { type: 'boolean', short: 'y' },
         force: { type: 'boolean' },
@@ -1260,7 +1267,14 @@ export async function main(argv) {
       return 0;
     }
     if (command === 'usage') {
-      say(usage(await service.request({ type: 'usage.summary' })));
+      say(
+        values.here
+          ? usage(
+              await service.request({ type: 'usage.summary', deviceId: config.device() }),
+              hostname(),
+            )
+          : usage(await service.request({ type: 'usage.summary' })),
+      );
       await service.close();
       return 0;
     }
