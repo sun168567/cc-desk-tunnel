@@ -25,6 +25,7 @@ import {
   terminalActivity,
   terminalEvents,
   TerminalFollow,
+  unpasted,
   terminalHooks,
   terminalSettings,
   TerminalTranscript,
@@ -48,6 +49,16 @@ const answer = (uuid: string, id: string, content: unknown[]) =>
   entry(uuid, 'assistant', { id, role: 'assistant', model: 'claude-opus-5-5', content });
 
 // Shapes as `getSessionMessages` of SDK 0.3.286 returns them for CLI 2.1.293, including after a /compact.
+test('what was pasted into a prompt shows as it was, without the marks the CLI puts around it for the model', () => {
+  assert.equal(
+    unpasted(
+      '看看这段：\n<pasted_content id="fe80">\n第一行\n</pasted_content> 第二行\n</pasted_content id="fe80">\n怎么样',
+    ),
+    '看看这段：\n第一行\n</pasted_content> 第二行\n怎么样',
+  );
+  assert.equal(unpasted('<pasted_content>a</pasted_content>'), 'a');
+});
+
 test('a terminal turn comes back as the events of a chat run, without what was there before', () => {
   const events: EventPayload[] = [];
   terminalEvents(
