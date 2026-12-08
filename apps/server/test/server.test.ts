@@ -1417,11 +1417,12 @@ test('the idle compaction setting is read, changed for every window and kept wit
   assert.ok(told.type === 'compaction.state');
   assert.deepEqual(told.values, { enabled: true, afterMinutes: 50, minTokens: 150_000 });
   // Past the hour the cache has lapsed: refused, and nothing changes.
-  other.send({ type: 'compaction.update', requestId: randomUUID(), values: { afterMinutes: 60 } });
-  assert.equal(
-    (await other.wait((message) => message.type === 'connection.error')).type,
-    'connection.error',
+  const refused = randomUUID();
+  other.send({ type: 'compaction.update', requestId: refused, values: { afterMinutes: 60 } });
+  const answer = await other.wait(
+    (message) => message.type === 'response' && message.requestId === refused,
   );
+  assert.ok(answer.type === 'response' && !answer.ok && answer.code === 'invalid_command');
   // Kept with the sessions, for the service as it starts again.
   assert.equal(readIdleCompaction(f.directory).minTokens, 150_000);
 });
