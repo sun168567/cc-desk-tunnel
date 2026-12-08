@@ -17,6 +17,7 @@ import {
 import {
   authSchema,
   commandSchema,
+  requestIdOf,
   continues,
   deviceIdentitySchema,
   isFragment,
@@ -3495,11 +3496,19 @@ export function createProxyServer(options: ServerOptions) {
         }
         const command = commandSchema.safeParse(value);
         if (!command.success) {
-          send(peer, {
-            type: 'connection.error',
+          // A request is answered as one that failed, for whoever waits on it to know; what asked nothing is told
+          // to the connection.
+          const requestId = requestIdOf(value);
+          const told = {
             code: 'invalid_command',
             ...said(phrase('service:connection.invalidCommand')),
-          });
+          };
+          send(
+            peer,
+            requestId
+              ? { type: 'response', requestId, ok: false, ...told }
+              : { type: 'connection.error', ...told },
+          );
           return;
         }
         if (peer.browser) {

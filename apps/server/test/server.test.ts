@@ -333,20 +333,22 @@ test('handshakes the WebSocket library refuses give back their places among thos
   await f.connect();
 });
 
-test('malformed frames and invalid commands never create sessions', async (t) => {
+test('malformed frames and invalid commands never create sessions; an invalid request is answered as failed', async (t) => {
   const f = await fixture(t);
   const client = await f.connect();
-  client.send({
-    type: 'session.create',
-    requestId: randomUUID(),
-    title: '',
-    projectPath: 'D:\\测试',
-  });
+  const requestId = randomUUID();
+  client.send({ type: 'session.create', requestId, title: '', projectPath: 'D:\\测试' });
+  const refused = await client.wait(
+    (message) => message.type === 'response' && message.requestId === requestId,
+  );
+  assert.ok(refused.type === 'response' && !refused.ok && refused.code === 'invalid_command');
+  assert.equal(f.server.store.list().length, 0);
+  // Without a request ID, the connection is told.
+  client.send({ type: 'session.create', title: '', projectPath: 'D:\\测试' });
   assert.equal(
     (await client.wait((message) => message.type === 'connection.error')).type,
     'connection.error',
   );
-  assert.equal(f.server.store.list().length, 0);
   client.socket.send('not JSON');
   const error = await client.wait((message) => message.type === 'connection.error');
   assert.ok(error.type === 'connection.error' && error.code === 'invalid_json');
@@ -1415,11 +1417,12 @@ test('the idle compaction setting is read, changed for every window and kept wit
   assert.ok(told.type === 'compaction.state');
   assert.deepEqual(told.values, { enabled: true, afterMinutes: 50, minTokens: 150_000 });
   // Past the hour the cache has lapsed: refused, and nothing changes.
-  other.send({ type: 'compaction.update', requestId: randomUUID(), values: { afterMinutes: 60 } });
-  assert.equal(
-    (await other.wait((message) => message.type === 'connection.error')).type,
-    'connection.error',
+  const refused = randomUUID();
+  other.send({ type: 'compaction.update', requestId: refused, values: { afterMinutes: 60 } });
+  const answer = await other.wait(
+    (message) => message.type === 'response' && message.requestId === refused,
   );
+  assert.ok(answer.type === 'response' && !answer.ok && answer.code === 'invalid_command');
   // Kept with the sessions, for the service as it starts again.
   assert.equal(readIdleCompaction(f.directory).minTokens, 150_000);
 });
