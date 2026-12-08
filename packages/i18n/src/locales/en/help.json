@@ -375,7 +375,7 @@
         ],
         "list1": [
           "Giving Claude a file needs no panel: drag it into the input box.",
-          "Click a file or folder in a reply to open it in the panel, highlighting its line or line range if it has one, also for a session on another computer. Ctrl+click (⌘ on a Mac) opens it in its own application.",
+          "Click a file or folder in a reply to open it in the panel, highlighting its line or line range if it has one, also for a session on another computer. Ctrl+click (⌘ on a Mac) opens it in its own application. A path on this computer shows as a link only once the file is found.",
           "A file a reply names on the server or another computer opens in the panel on that computer. A path missing from the session’s computer is looked for on the server and your other computers online."
         ],
         "list2": [
@@ -802,7 +802,7 @@
         ],
         "note1": {
           "title": "While a session is open in a terminal",
-          "text": "The client shows which computer the terminal is open on and what it’s doing. A message written here goes to that terminal, as if typed there; while the terminal waits for a choice, has a menu open, or has something typed, it isn’t sent: see to it there. Choose “Continue here” to close that terminal and carry on here; the ccdt there stands by, keeping its computer online, and Enter takes the session back."
+          "text": "The client shows which computer the terminal is open on and what it’s doing. A message written here goes to that terminal, as if typed there, except that a leading `!` stays text rather than running a command there; while the terminal is idle you can also compact it from here. While the terminal waits for a choice, has a menu open, or has something typed, it isn’t sent: see to it there. Choose “Continue here” to close that terminal and carry on here; the ccdt there stands by, keeping its computer online, and Enter takes the session back."
         },
         "commands": "Common commands",
         "table1": {
