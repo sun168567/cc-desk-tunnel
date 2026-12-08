@@ -1,13 +1,5 @@
 import { randomUUID, createHash, timingSafeEqual } from 'node:crypto';
-import {
-  createReadStream,
-  mkdirSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  unwatchFile,
-  watchFile,
-} from 'node:fs';
+import { createReadStream, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -109,14 +101,13 @@ import {
 import type { NativeTerminal } from './native-terminal.ts';
 import {
   activitySteps,
-  endsTurn,
   focusIn,
   statusLineContext,
   terminalActivity,
+  TerminalFollow,
   terminalHooks,
-  terminalRecord,
   terminalSettings,
-  TerminalTranscript,
+  watchPath,
 } from './terminal-transcript.ts';
 import { Plugins } from './plugins.ts';
 import { inOrder } from './question.ts';
@@ -252,12 +243,11 @@ type Terminal = {
   device: string;
   process?: NativeTerminal;
   idle?: ReturnType<typeof setTimeout>;
-  // How the terminal continues its session: the native session's messages already recorded and the last of them, its
-  // own files and how far its hooks were read, what its CLI was last doing, the time of the last of its turns' events
-  // recorded, and whether it moved to another native session (and the session was told).
+  // How the terminal continues its session: what it adds to the session, read from the CLI's record (see
+  // `TerminalFollow`), its own files and how far its hooks were read, what its CLI was last doing, the time of the last
+  // of its turns' events recorded, and whether it moved to another native session (and the session was told).
   continued: {
-    known: Set<string>;
-    last?: string;
+    follow: TerminalFollow;
     settingsPath: string;
     mcpConfigPath?: string;
     hooksPath: string;
@@ -274,15 +264,12 @@ type Terminal = {
     holder: string;
     elsewhere?: boolean;
     toldElsewhere?: boolean;
-    // The native session held no message when last looked at.
-    empty?: boolean;
-    // Its record holds the end of the turn its CLI last took up (see `turnWritten`).
-    answered?: boolean;
-    // The CLI's record of the session, which a hook names, and how far it was read as the CLI wrote it; what was read
-    // of it goes through `transcript`.
-    record?: string;
-    recordOffset: number;
-    transcript: TerminalTranscript;
+    // What stops watching its files, and what a wait for its record to change goes on with (see `turnWritten`).
+    stops: (() => void)[];
+    changed?: () => void;
+    // Reads of its hooks or record asked for and not begun yet (see `hookChanged`).
+    hooksQueued?: boolean;
+    recordQueued?: boolean;
   };
 };
 const INTERRUPTS = new Set(['\x1b', '\x03', '\x1b[27u', '\x1b[99;5u']);
@@ -1253,7 +1240,16 @@ export function createProxyServer(options: ServerOptions) {
       owner: peer,
       device,
       continued: {
-        known: new Set(),
+        follow: new TerminalFollow(
+          command.sessionId,
+          (payload, at) => terminalEvent(current, payload, at),
+          () =>
+            getSessionMessages(command.sessionId, {
+              dir: nativeDirectory(store.directory, nativeRoot(command.sessionId)),
+              includeSystemMessages: true,
+            }),
+        ),
+        stops: [],
         settingsPath: join(directory, `${id}.json`),
         hooksPath: join(directory, `${id}.hooks`),
         statusPath: join(directory, `${id}.status`),
@@ -1263,9 +1259,6 @@ export function createProxyServer(options: ServerOptions) {
         at: new Date().toISOString(),
         connectionId: peer.id,
         holder: peer.name,
-        recordOffset: 0,
-        answered: true,
-        transcript: new TerminalTranscript((payload, at) => terminalEvent(current, payload, at)),
       },
     };
     terminals.set(current.sessionId, current);
@@ -1282,8 +1275,7 @@ export function createProxyServer(options: ServerOptions) {
       // not clear it away (see the end below), makes the CLI refuse the session's ID as one in use.
       if (!resume && !messages.length)
         await deleteSession(session.id, { dir: cwd }).catch(() => {});
-      current.continued.known = new Set(messages.map((message) => message.uuid));
-      current.continued.last = messages.at(-1)?.uuid;
+      current.continued.follow.start(messages);
       mkdirSync(directory, { recursive: true, mode: 0o700 });
       const execution =
         device !== serverDevice.id
@@ -1359,13 +1351,11 @@ export function createProxyServer(options: ServerOptions) {
           if (terminals.get(current.sessionId) !== current) return;
           clearTimeout(current.idle);
           const { hooksPath, mcpConfigPath, settingsPath, statusPath } = current.continued;
-          unwatchFile(hooksPath);
-          unwatchFile(statusPath);
-          if (current.continued.record) unwatchFile(current.continued.record);
+          for (const stop of current.continued.stops) stop();
           await heardTerminal(current, true);
           // A terminal that said nothing leaves no native session: its record, with nothing in it, would keep the
           // session's ID from a chat run or the next terminal, which the CLI refuses it to as one in use.
-          if (current.continued.empty)
+          if (current.continued.follow.empty)
             await deleteSession(current.sessionId, { dir: cwd }).catch(() => {});
           else
             record(
@@ -1417,8 +1407,10 @@ export function createProxyServer(options: ServerOptions) {
         { quiet: true },
       );
       updated(command.sessionId);
-      watchFile(current.continued.hooksPath, { interval: 500 }, () => void heardTerminal(current));
-      watchFile(current.continued.statusPath, { interval: 1000 }, () => terminalStatus(current));
+      current.continued.stops.push(
+        watchPath(current.continued.hooksPath, 500, () => hookChanged(current)),
+        watchPath(current.continued.statusPath, 1000, () => terminalStatus(current)),
+      );
       send(peer, { type: 'terminal.opened', sessionId: command.sessionId, terminalId: current.id });
     } catch {
       await current.process?.close();
@@ -1484,39 +1476,38 @@ export function createProxyServer(options: ServerOptions) {
     }, graceMs);
   }
   // What the hooks of a terminal that continues its session wrote since they were last read: the session shows what
-  // its CLI is doing, and what a turn added is read whole once it ended (see `importTerminal`). Reads go one at a time,
-  // and the last, when the terminal `ended`, records what is left. `told` is what the CLI is doing as it says so itself
-  // (see `programStatus`), or as a key that interrupts it implies; it holds when no hook came since. A turn the user
-  // stops runs no hook, so its end is known only this way.
+  // its CLI is doing, and a turn that ended is settled once the record holds its end (see `turnWritten`). Reads go one
+  // at a time, and the last, when the terminal `ended`, records what is left. `told` is what the CLI is doing as it
+  // says so itself (see `programStatus`), or as a key that interrupts it implies; it holds when no hook came since. A
+  // turn the user stops runs no hook, so its end is known only this way.
   function heardTerminal(terminal: Terminal, ended = false, told?: TerminalActivity) {
     const { continued } = terminal;
     const task = continued.heard
       .then(async () => {
+        continued.hooksQueued = false;
         const { hooks, offset } = terminalHooks(continued.hooksPath, continued.offset);
         continued.offset = offset;
         const said: TerminalActivity[] = [];
         for (const hook of hooks) {
           if (typeof hook.session_id === 'string' && hook.session_id !== terminal.sessionId)
             continued.elsewhere = true;
-          else if (!continued.record && typeof hook.transcript_path === 'string' && !ended)
+          else if (!continued.follow.reader && typeof hook.transcript_path === 'string' && !ended)
             followRecord(terminal, hook.transcript_path);
+          if (hook.hook_event_name === 'UserPromptSubmit' && !continued.elsewhere)
+            continued.follow.submitted();
           const activity = terminalActivity(hook);
           if (activity) said.push(activity);
-          if (hook.hook_event_name === 'UserPromptSubmit') continued.answered = false;
         }
         if (told && !hooks.length) said.push(told);
         const stopped = told === 'idle' && !hooks.length && continued.activity !== 'idle';
         if (ended || stopped || hooks.some((hook) => terminalActivity(hook) === 'idle')) {
-          await importTerminal(terminal);
+          if (!ended) await turnWritten(terminal);
+          await settleTerminal(terminal);
           terminalTurnEnded(terminal);
         }
         if (ended) return;
         const steps = activitySteps(continued.activity, said);
         if (!steps.length) return;
-        if (steps.includes('idle')) {
-          takeRecord(terminal);
-          await turnWritten(terminal);
-        }
         for (const step of steps) {
           continued.activity = step;
           record(terminal.sessionId, terminal.id, {
@@ -1534,47 +1525,49 @@ export function createProxyServer(options: ServerOptions) {
     continued.heard = task;
     return task;
   }
+  // The system tells of one change to a file several times: a read is asked for once until it begins.
+  function hookChanged(terminal: Terminal) {
+    if (terminal.continued.hooksQueued) return;
+    terminal.continued.hooksQueued = true;
+    void heardTerminal(terminal);
+  }
   // The CLI's record of the session, read as the CLI writes it, from where it is when a hook names it: a turn shows
-  // here part by part as it goes, a moment after the terminal (see `terminalRecord`). Nothing the CLI writes before
+  // here part by part as it goes, a moment after the terminal (see `TerminalFollow`). Nothing the CLI writes before
   // its first hook is a turn's. Reads go one at a time, with those of the hooks.
   function followRecord(terminal: Terminal, path: string) {
-    const { continued } = terminal;
-    continued.record = path;
-    try {
-      continued.recordOffset = statSync(path).size;
-    } catch {
-      continued.recordOffset = 0;
-    }
-    watchFile(path, { interval: 1000 }, () => void readRecord(terminal));
+    terminal.continued.follow.follow(path);
+    terminal.continued.stops.push(watchPath(path, 1000, () => recordChanged(terminal)));
   }
-  function readRecord(terminal: Terminal) {
+  function recordChanged(terminal: Terminal) {
     const { continued } = terminal;
-    const task = continued.heard
+    continued.changed?.();
+    if (continued.recordQueued) return;
+    continued.recordQueued = true;
+    continued.heard = continued.heard
       .then(() => {
-        takeRecord(terminal);
+        continued.recordQueued = false;
+        continued.follow.take();
         // The CLI writes the end of a turn a moment after it says the turn is over.
         if (continued.activity === 'idle') terminalTurnEnded(terminal);
       })
       .catch(() => {});
-    continued.heard = task;
-    return task;
   }
-  // What the CLI wrote of the session since it was last read, recorded in it.
-  function takeRecord(terminal: Terminal) {
-    const { continued } = terminal;
-    if (!continued.record) return;
-    const { messages, offset } = terminalRecord(continued.record, continued.recordOffset);
-    continued.recordOffset = offset;
-    continued.transcript.accept(messages, continued.known);
-    for (const message of messages) continued.known.add(message.uuid);
-    if (messages.some(endsTurn)) continued.answered = true;
-  }
-  // The CLI writes a turn to its record as it says the turn is over, or a moment after. The end of the turn is recorded
-  // once the turn is, for whoever follows it to read it whole; a turn that wrote no end of its own is waited for a while.
+  // The CLI writes a turn to its record as it says the turn is over, or a moment after. The turn is settled and its end
+  // recorded once the record holds its end, for whoever follows it to read it whole; a turn whose end does not come
+  // is waited for a while.
   async function turnWritten(terminal: Terminal) {
-    for (let waited = 0; !terminal.continued.answered && waited < 3000; waited += 100) {
-      await new Promise((resolve) => setTimeout(resolve, 100));
-      takeRecord(terminal);
+    const { continued } = terminal;
+    const until = Date.now() + 3000;
+    continued.follow.take();
+    while (continued.follow.answering && Date.now() < until) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await new Promise<void>((resolve) => {
+        continued.changed = resolve;
+        timer = setTimeout(resolve, until - Date.now());
+      });
+      clearTimeout(timer);
+      continued.changed = undefined;
+      continued.follow.take();
     }
   }
   // Records what a terminal's CLI wrote, each at the time the CLI recorded it, after what was recorded of its turns
@@ -1602,7 +1595,7 @@ export function createProxyServer(options: ServerOptions) {
   // A terminal's turn is over, as a chat run's: the context it left and how long the cache it wrote lasts, from which
   // the session tells how long it has been idle (see idle.ts). A turn that asked the model nothing says nothing.
   function terminalTurnEnded(terminal: Terminal) {
-    const ttl = terminal.continued.transcript.cacheTtl();
+    const ttl = terminal.continued.follow.transcript.cacheTtl();
     if (!ttl) return;
     const last = store.lastMetrics(terminal.sessionId);
     record(terminal.sessionId, terminal.id, {
@@ -1654,48 +1647,15 @@ export function createProxyServer(options: ServerOptions) {
         void heardTerminal(terminal, false, 'idle');
     }, 2000).unref();
   }
-  // What a terminal that continued its session added to the native session since it was last looked at, recorded in
-  // the session as the events of a chat run; see terminal-transcript.ts. A compaction can leave out what was there; a
-  // rewind does too, and is told, as is moving on to another native session, whose turns do not belong here.
-  async function importTerminal(terminal: Terminal) {
+  // A turn of a terminal that continues its session ended, or the terminal did: what its CLI added to the native
+  // session is settled in the session as the events of a chat run (see `TerminalFollow`). Moving on to another native
+  // session, whose turns do not belong here, is told.
+  async function settleTerminal(terminal: Terminal) {
     const { continued } = terminal;
-    const { known } = continued;
-    const { sessionId } = terminal;
-    const emit = (payload: EventPayload) => terminalEvent(terminal, payload);
-    const dir = nativeDirectory(store.directory, nativeRoot(sessionId));
-    const messages = await getSessionMessages(sessionId, { dir, includeSystemMessages: true });
-    continued.empty = !messages.length;
-    if (messages.length && !store.hasNativeContext(sessionId)) {
-      const answer = messages.findLast((message) => message.type === 'assistant')?.message as
-        { model?: unknown } | undefined;
-      emit({
-        type: 'native.session',
-        nativeSessionId: sessionId,
-        model: typeof answer?.model === 'string' ? answer.model : '',
-        version: '',
-      });
-    }
-    // A compaction, read here or as the CLI wrote it, leaves out what was there: that is no rewind.
-    const compacted =
-      continued.transcript.compactedSince() ||
-      messages.some(
-        (message) =>
-          !known.has(message.uuid) && (message as { isCompactSummary?: boolean }).isCompactSummary,
-      );
-    if (
-      continued.last &&
-      !compacted &&
-      !messages.some((message) => message.uuid === continued.last)
-    )
-      emit({ type: 'native.notice', text: phrase('service:notice.terminalRewound') });
-    continued.transcript.accept(messages, known);
-    continued.transcript.settle();
-    continued.transcript.compactedSince();
-    for (const message of messages) known.add(message.uuid);
-    continued.last = messages.at(-1)?.uuid ?? continued.last;
+    await continued.follow.settle(store.hasNativeContext(terminal.sessionId));
     if (continued.elsewhere && !continued.toldElsewhere) {
       continued.toldElsewhere = true;
-      emit({
+      terminalEvent(terminal, {
         type: 'native.notice',
         text: phrase('service:notice.terminalSwitched'),
       });
