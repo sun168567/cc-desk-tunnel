@@ -103,7 +103,8 @@ export type Figure =
   | 'forward-request'
   | 'mcp'
   | 'bg-services'
-  | 'bg-panel';
+  | 'bg-panel'
+  | 'queue';
 export type Article = {
   id: string;
   group: GroupId;
@@ -290,6 +291,13 @@ const shapes: ArticleShape[] = [
         news: true,
       },
       { kind: 'p', key: 'queueUsage', since: '0.3.29' },
+      { kind: 'figure', name: 'queue', since: '0.3.29' },
+      {
+        kind: 'actions',
+        key: 'queueActions',
+        since: '0.3.29',
+        targets: [{ settings: 'appearance' }, { settings: 'shortcuts' }],
+      },
       {
         kind: 'heading',
         id: 'tasks',

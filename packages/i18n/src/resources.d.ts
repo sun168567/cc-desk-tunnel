@@ -1317,6 +1317,11 @@ export type Resources = {
       searchHint: '换个说法试试，比如“额度”“其他电脑”“连不上”。';
     };
     figures: {
+      queue: {
+        first: '跑一遍测试，有失败就修好';
+        second: '把这次的改动写成提交说明';
+        draft: '再看看手机上的布局';
+      };
       anotherComputer: '另一台电脑';
       runsOn: '在 {{device}} 上执行';
       default: '默认';
@@ -1518,7 +1523,7 @@ export type Resources = {
       conversation: {
         title: '对话技巧';
         lead: '和用 Claude Code 一样说话，这里多了几样顺手的东西。';
-        words: '追加 停止 继续 斜杠 命令 skills 附件 截图 图片 粘贴 模型 推理强度 快捷键 查找';
+        words: '追加 停止 继续 斜杠 命令 skills 附件 截图 图片 粘贴 模型 推理强度 快捷键 查找 排队 队列';
         blocks: {
           list1: readonly [
             '**运行中也能说**：Claude 在做时直接发消息，会加进正在进行的这一轮，用来纠偏或补充。',
@@ -1533,6 +1538,7 @@ export type Resources = {
             text: '只说明这段时间没有新消息传来，不代表出了问题；跑长命令时常这样。';
           };
           queue: '排队发送';
+          queueActions: readonly ['打开外观设置', '打开快捷键设置'];
           queueUsage: '运行中按 [[queueSend]] 或长按发送键排队（设置的“外观”里可以改成 Enter 排队），每轮发一条，压缩上下文也可排队。排着的消息显示在输入框上方。按住左侧拖动柄排序，也可立即插话、撤回修改或删除。停止或出错后队列暂停，点输入框右下角的「继续」接着发。会话开在 `ccdt` 终端里时，排着的消息等终端关掉后暂停，同样点「继续」接着发。';
           tasks: '任务清单';
           p2: '较长的工作，Claude 会先列出步骤，做完一步勾一步。没做完时清单显示在输入框上方，点标题可以折叠；`ccdt status` 和 ACP 编辑器里也看得到进度。较新的模型本来不列清单，本服务替它打开了；不需要时在 CLI 设置里关掉“任务清单”。';
@@ -5604,6 +5610,9 @@ export type Messages = {
   'help:page.found': { count: number };
   'help:page.notFound': Record<string, never>;
   'help:page.searchHint': Record<string, never>;
+  'help:figures.queue.first': Record<string, never>;
+  'help:figures.queue.second': Record<string, never>;
+  'help:figures.queue.draft': Record<string, never>;
   'help:figures.anotherComputer': Record<string, never>;
   'help:figures.runsOn': { device: Value };
   'help:figures.default': Record<string, never>;
@@ -5734,6 +5743,8 @@ export type Messages = {
   'help:articles.conversation.blocks.note1.title': Record<string, never>;
   'help:articles.conversation.blocks.note1.text': Record<string, never>;
   'help:articles.conversation.blocks.queue': Record<string, never>;
+  'help:articles.conversation.blocks.queueActions.0': Record<string, never>;
+  'help:articles.conversation.blocks.queueActions.1': Record<string, never>;
   'help:articles.conversation.blocks.queueUsage': Record<string, never>;
   'help:articles.conversation.blocks.tasks': Record<string, never>;
   'help:articles.conversation.blocks.p2': Record<string, never>;

@@ -669,6 +669,7 @@ function Appearance({ browser }: { browser: boolean }) {
         <label>
           <SettingText
             title={t('settings:input.enter')}
+            help="conversation"
             detail={t(otherKey ? 'settings:input.enterDetail' : 'settings:input.enterDetailHold', {
               key: show(t, otherKey),
               other: t(enterQueues ? 'session:queue.now' : 'session:queue.queue'),

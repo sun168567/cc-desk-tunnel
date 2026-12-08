@@ -1168,6 +1168,27 @@
   flex: none;
   color: var(--accent);
 }
+/* The message box under the queue's tray, drawn plainly; it covers the tray's lower edge as the real one does. */
+.fig-queue {
+  background: var(--surface);
+}
+.fig-queue-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  background: var(--raised);
+  color: var(--text);
+}
+.fig-queue-box span {
+  flex: 1;
+}
+.fig-queue-box svg {
+  color: var(--muted);
+}
 .fig-terminal {
   overflow: hidden;
   padding: 0;
