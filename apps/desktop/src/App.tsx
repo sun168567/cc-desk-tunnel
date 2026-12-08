@@ -647,6 +647,10 @@ export function App({
       ? terminalRun.activity === 'waiting'
       : !!selected?.activeRun && (!nativeMode || !ownsRun)) ||
     refreshing;
+  // A terminal at rest is compacted as it would be by typing /compact there; another session, when no run holds it.
+  const compactable = terminalRun
+    ? connected && !busy && terminalRun.activity === 'idle'
+    : canCompact && !controlsDisabled;
   const draft = selected ? (drafts[selected.id] ?? '') : '';
   // The last turn of the session did not reach its end: it can be taken up again from the message box.
   const lastStatus = selected
@@ -1447,11 +1451,16 @@ export function App({
     });
   }
   async function compact() {
-    if (!selected || controlsDisabled || !canCompact) return;
+    if (!selected || !compactable) return;
+    const sessionId = selected.id;
     setSlashOpen(false);
-    setDraft(selected.id, '');
+    setDraft(sessionId, '');
     await act(async () => {
-      await client.request({ type: 'session.compact', sessionId: selected.id });
+      await client.request(
+        terminalRun
+          ? { type: 'terminal.send', sessionId, terminalId: terminalRun.id, text: '/compact' }
+          : { type: 'session.compact', sessionId },
+      );
     });
   }
   async function configure(values: {
@@ -2643,7 +2652,7 @@ export function App({
                 controlsDisabled={controlsDisabled}
                 slashOpen={slashOpen}
                 setSlashOpen={setSlashOpen}
-                canCompact={canCompact}
+                canCompact={compactable}
                 scenario={scenario}
                 setScenario={setScenario}
                 capabilities={capabilities}
