@@ -18,7 +18,7 @@ export * from './tasks.ts';
 export * from './pictures.ts';
 export * from './hosts.ts';
 
-export const PROTOCOL_VERSION = 34;
+export const PROTOCOL_VERSION = 35;
 // The release each protocol version began with, from 0.2.4 on: a client newer than its service signs in with
 // the service's number to have it upgrade (see the README). A new number adds its line here.
 export const PROTOCOL_HISTORY: Readonly<Record<string, number>> = {
@@ -47,6 +47,7 @@ export const PROTOCOL_HISTORY: Readonly<Record<string, number>> = {
   '0.3.25': 32,
   '0.3.26': 33,
   '0.3.28': 34,
+  '0.3.29': 35,
 };
 export const MAX_FRAME_BYTES = 256 * 1024;
 // The longest chat or terminal message in characters; keeps every control frame within MAX_FRAME_BYTES.
@@ -313,6 +314,33 @@ export const terminalStatuses = new Set<RunStatus>(['completed', 'cancelled', 'f
 export type RunStatus = z.infer<typeof runStatusSchema>;
 
 const scenarioSchema = z.enum(['chat', 'tool', 'question', 'plan', 'error']);
+export const QUEUE_ITEM_LIMIT = 20;
+// Bounds the text in a session.queue snapshot to keep it within MAX_FRAME_BYTES, even were every character escaped to
+// six bytes in JSON.
+export const QUEUE_TEXT_LIMIT = 40_000;
+const messageText = z.string().trim().min(1).max(MESSAGE_LIMIT);
+const queueContent = {
+  text: messageText.optional(),
+  compact: z.literal(true).optional(),
+};
+const oneContent = (item: { text?: string; compact?: true }) =>
+  (item.text !== undefined) !== (item.compact !== undefined);
+const queueItemSchema = z
+  .object({ id, ...queueContent, scenario: scenarioSchema.optional() })
+  .strict()
+  .refine(oneContent);
+export type QueueItem = z.infer<typeof queueItemSchema>;
+export const queueSchema = z.object({
+  paused: z.boolean(),
+  items: z
+    .array(queueItemSchema)
+    .max(QUEUE_ITEM_LIMIT)
+    .refine(
+      (items) => items.reduce((sum, item) => sum + (item.text?.length ?? 0), 0) <= QUEUE_TEXT_LIMIT,
+    ),
+});
+export type MessageQueue = z.infer<typeof queueSchema>;
+
 const toolSchema = z.object({
   toolId: z.string().min(1),
   name: z.string().min(1),
@@ -945,10 +973,40 @@ export const commandSchema = z.discriminatedUnion('type', [
       type: z.literal('message.send'),
       ...request,
       sessionId: id,
-      text: z.string().trim().min(1).max(MESSAGE_LIMIT),
+      text: messageText,
       scenario: scenarioSchema.default('chat'),
     })
     .strict(),
+  z
+    .object({
+      type: z.literal('queue.add'),
+      ...request,
+      sessionId: id,
+      itemId: id,
+      ...queueContent,
+      scenario: scenarioSchema.default('chat'),
+    })
+    .strict()
+    .refine(oneContent),
+  z
+    .object({
+      type: z.literal('queue.remove'),
+      ...request,
+      sessionId: id,
+      itemId: id,
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('queue.move'),
+      ...request,
+      sessionId: id,
+      itemId: id,
+      index: z.number().int().nonnegative(),
+    })
+    .strict(),
+  z.object({ type: z.literal('queue.send'), ...request, sessionId: id, itemId: id }).strict(),
+  z.object({ type: z.literal('queue.resume'), ...request, sessionId: id }).strict(),
   z.object({ type: z.literal('run.cancel'), ...request, sessionId: id, runId: id }).strict(),
   // Takes up a session whose last turn was stopped or cut off, without the user writing a message.
   z.object({ type: z.literal('run.continue'), ...request, sessionId: id }).strict(),
@@ -1225,6 +1283,7 @@ export const serverMessageSchema = z.discriminatedUnion('type', [
     message: z.string().optional(),
     phrase: phraseSchema.optional(),
   }),
+  z.object({ type: z.literal('session.queue'), sessionId: id, queue: queueSchema }),
   z.object({ type: z.literal('session.snapshot'), ...historyPageSchema.shape }),
   z.object({ type: z.literal('session.updated'), session: sessionSchema }),
   // What the service alone sees of a session that the user is to be told of: the Claude of a `ccdt` terminal has said
