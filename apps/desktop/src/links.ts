@@ -166,6 +166,20 @@ export function hostTargets(
   };
 }
 
+// What a path a reply writes as code is, its link found by the conversation rather than written (see pathCode.ts):
+// a link; one to a file of this computer, shown once the file is found there (`check`); or none, for a path of the
+// other kind of system than the session's computer's with no host before it, which the session was told to write
+// after one (the service's own after `server`) and so is mostly no file of the user's: a container's, an example.
+export function codeLink(code: string, place: Place | null): 'link' | 'check' | null {
+  const link = linkTarget(code, place);
+  if (!link || link.kind === 'web') return null;
+  if (link.kind === 'path') return 'check';
+  const host = hostPath(code)?.host;
+  if ((!host || host === 'device') && (link.reason === 'server' || link.reason === 'windows'))
+    return null;
+  return 'link';
+}
+
 export type FilesWhere = 'here' | 'session' | 'server' | { device: string };
 // Which computer's files the file panel shows a link's path among: this one's, the session's, the service's (a
 // path of the service's own beside a project on Windows, or after its host), or another its host names. Others it

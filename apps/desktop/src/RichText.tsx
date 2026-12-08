@@ -4,12 +4,13 @@ import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 import 'katex/dist/katex.min.css';
-import { isValidElement, memo, useContext, useRef, useState } from 'react';
+import { isValidElement, memo, useContext, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Code, Image } from 'lucide-react';
+import { hostPath } from '@cc-desk-tunnel/protocol';
 import { useT } from './i18n.ts';
 import { CopyButton } from './copy.tsx';
-import { isPicture, LinkPlace, linkTarget, localPicture } from './links.ts';
+import { codeLink, isPicture, LinkPlace, linkTarget, localPicture } from './links.ts';
 import { remarkPathCode } from './pathCode.ts';
 import { Picture } from './Picture.tsx';
 
@@ -84,9 +85,10 @@ function Figure({ src, alt }: { src: string; alt: string }) {
 }
 
 // A link keeps the address it was written with, a path on the user's computer too; the conversation follows it
-// (see links.ts), as the window itself opens nothing. Addresses of other kinds are dropped.
+// (see links.ts), as the window itself opens nothing, and one on another computer after its host. Addresses of other
+// kinds are dropped.
 const urlTransform = (url: string) =>
-  /^(?:[a-z]:(?:[\\/]|%5c)|file:)/i.test(url) ? url : defaultUrlTransform(url);
+  /^(?:[a-z]:(?:[\\/]|%5c)|file:)/i.test(url) || hostPath(url) ? url : defaultUrlTransform(url);
 function decoded(text: string) {
   try {
     return decodeURIComponent(text);
@@ -95,11 +97,61 @@ function decoded(text: string) {
   }
 }
 
+// Whether a file is on this computer, looked at once for every link to it. One not found is looked for again
+// when shown a while later, as a reply may name a file before writing it.
+const AGAIN_MS = 5000;
+const looked = new Map<string, { there: boolean; at: number }>();
+const looking = new Map<string, Promise<boolean>>();
+function seen(path: string) {
+  const found = looked.get(path);
+  return found && (found.there || Date.now() - found.at < AGAIN_MS) ? found.there : undefined;
+}
+function look(path: string) {
+  let pending = looking.get(path);
+  if (!pending) {
+    pending = window
+      .desktop!.files.stat('local', path)
+      .then(
+        () => true,
+        () => false,
+      )
+      .then((there) => {
+        if (looked.size > 5000) looked.clear();
+        looked.set(path, { there, at: Date.now() });
+        looking.delete(path);
+        return there;
+      });
+    looking.set(path, pending);
+  }
+  return pending;
+}
+function useOnThisComputer(path: string | undefined) {
+  const [there, setThere] = useState(() => (path ? seen(path) : undefined));
+  useEffect(() => {
+    if (!path) return;
+    const known = seen(path);
+    if (known !== undefined) return setThere(known);
+    let shown = true;
+    void look(path).then((found) => shown && setThere(found));
+    return () => {
+      shown = false;
+    };
+  }, [path]);
+  return there;
+}
+
 // A path this window cannot open still reads as a link, a quieter one; its menu can copy it. Where a link leads is
-// shown beside it by the conversation; outside one, as the browser's own tip.
-function Anchor({ href, children }: { href?: string; children?: ReactNode }) {
+// shown beside it by the conversation; outside one, as the browser's own tip. A path a reply wrote as code is a
+// link only where it can be (see `codeLink`), one on this computer once it is found there: until then, its code.
+function Anchor({ href, children, code }: { href?: string; children?: ReactNode; code?: boolean }) {
   const place = useContext(LinkPlace);
-  const elsewhere = href && linkTarget(href, place)?.kind === 'elsewhere';
+  const target = href ? linkTarget(href, place) : null;
+  const asCode = code && href ? codeLink(href, place) : undefined;
+  const there = useOnThisComputer(
+    asCode === 'check' && target?.kind === 'path' ? target.path : undefined,
+  );
+  if (asCode === null || (asCode === 'check' && !there)) return children;
+  const elsewhere = target?.kind === 'elsewhere';
   return (
     <a
       href={href}
@@ -114,7 +166,11 @@ function Anchor({ href, children }: { href?: string; children?: ReactNode }) {
 
 const components: Components = {
   pre: CodeBlock,
-  a: ({ href, children }) => <Anchor href={href}>{children}</Anchor>,
+  a: ({ href, children, node }) => (
+    <Anchor href={href} code={!!node?.properties.dataCodePath}>
+      {children}
+    </Anchor>
+  ),
   img: ({ src, alt }) => <Figure src={typeof src === 'string' ? src : ''} alt={alt ?? ''} />,
 };
 

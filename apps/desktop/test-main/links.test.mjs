@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { filesWhere, hostTargets, linkTarget, localPicture } from '../src/links.ts';
+import { codeLink, filesWhere, hostTargets, linkTarget, localPicture } from '../src/links.ts';
 import { pictureNote, toolPictures } from '../src/pictures.ts';
 import { t } from '../src/i18n.ts';
 
@@ -81,6 +81,18 @@ test('a path this window cannot open says why', () => {
   );
   // On a Mac, whether a POSIX path is the service's is for the desktop to find out.
   assert.equal(linkTarget('/data/state/x.txt', mac).kind, 'path');
+});
+
+// What a reply writes as code is a link where it can be: a file of this computer once found, and a path of the
+// other kind of system than the session's computer's only after a host.
+test('a path written as code is a link to be checked here, a link elsewhere, or none', () => {
+  assert.equal(codeLink('src/a.ts:12', windows), 'check');
+  assert.equal(codeLink('/data/state/x.txt', mac), 'check');
+  assert.equal(codeLink('src/a.ts', { ...windows, here: false }), 'link');
+  for (const written of ['/mnt/workspace/a.txt', 'device:/mnt/a.txt'])
+    assert.equal(codeLink(written, windows), null, written);
+  assert.equal(codeLink('C:\\x\\a.ts', mac), null);
+  assert.equal(codeLink('server:/srv/app/log.txt', windows), 'link');
 });
 
 test('a picture on this computer has an address of its own', () => {
