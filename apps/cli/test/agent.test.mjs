@@ -1022,7 +1022,7 @@ test('with -p, -r takes the session it continues, as claude -p’s does; alone i
   assert.deepEqual(printing(['-r', '--all']), ['-r', '--all']);
 });
 
-test('ccdt acp: Claude Code’s task list is the session’s plan, given whole each time it changes', async (t) => {
+test('ccdt acp: Claude Code’s task list is the session’s plan, given whole each time it changes; how full the context is, a usage update', async (t) => {
   const f = await fixture(t);
   const client = acpClient(f, () => ({ outcome: 'cancelled' }));
   await client.request('initialize', { protocolVersion: 1, clientCapabilities: {} });
@@ -1047,6 +1047,22 @@ test('ccdt acp: Claude Code’s task list is the session’s plan, given whole e
     { content: '读代码', priority: 'medium', status: 'in_progress' },
     { content: '改代码', priority: 'medium', status: 'pending' },
   ]);
+  const context = {
+    model: 'claude-opus-5-5',
+    usedTokens: 29799.4,
+    windowTokens: 1_000_000,
+    percentage: 3,
+  };
+  event({ type: 'native.metrics', context: null, usage: null });
+  event({
+    type: 'native.metrics',
+    context: { ...context, measuredAt: new Date().toISOString(), categories: [] },
+    usage: null,
+  });
+  const usage = () =>
+    client.updates(sessionId).filter((update) => update.sessionUpdate === 'usage_update');
+  while (!usage().length) await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.deepEqual(usage(), [{ sessionUpdate: 'usage_update', used: 29799, size: 1_000_000 }]);
   client.end();
   await client.served;
 });

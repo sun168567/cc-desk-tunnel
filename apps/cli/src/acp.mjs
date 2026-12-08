@@ -527,6 +527,16 @@ export async function serveAcp(context, { input = process.stdin, output = proces
       case 'native.title':
         notify(id, { sessionUpdate: 'session_info_update', title: payload.title });
         break;
+      // How full the context is, as measured after a turn: ACP's usage update, which the client shows. A loaded
+      // session's replay gives the last measure too.
+      case 'native.metrics':
+        if (payload.context)
+          notify(id, {
+            sessionUpdate: 'usage_update',
+            used: Math.round(payload.context.usedTokens),
+            size: Math.round(payload.context.windowTokens),
+          });
+        break;
       case 'run.error':
         notify(id, {
           sessionUpdate: 'agent_message_chunk',

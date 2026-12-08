@@ -234,7 +234,7 @@ ccdt -p "…" --permission-mode acceptEdits --model sonnet --effort high
 
 ### ACP
 
-`ccdt acp` 让 `ccdt` 作为 [Agent Client Protocol](https://agentclientprotocol.com) 的 agent 运行，经标准输入输出通信。会说 ACP 的编辑器和 agent 工具（Zed、JetBrains、[acpx](https://github.com/openclaw/acpx) 等）把它配成 agent 命令，就能像使用本地 agent 一样使用服务端上的 Claude：会话在启动目录对应的项目里新建，也可以加载已有会话（回放最近一页记录）；回复和工具调用逐条显示；审批作为权限请求交给客户端；发送的图片（PNG、JPEG、GIF、WebP，单张不超过 20 MB）保存在这台电脑 `ccdt` 配置目录下的 `pasted/` 中（7 天后自动清理），以加引号的路径写入消息由 Claude 经执行通道读取；提示超过一条消息的 16,000 字时，编辑器附带的文件内容也各存一份、只在消息里写路径，你自己写的话照常留在消息里，只有这部分本身就超长时才整段存成文件（每份不超过 20 MB），与图形客户端粘贴截图一致（会话在另一台电脑上时，路径后注明这台电脑的名字，Claude 到这台电脑上读），工具结果里包含的图片也会以 ACP 图片块回传给客户端。模型、推理强度和审批模式作为会话选项（ACP 的 session config options）给出，客户端显示成选择器：模型列表就是图形客户端里的那份，取自 Claude Code，这个 `ccdt acp` 进程里第一次新建会话时读一次（要几秒）；选的模型和强度存在会话上，和在窗口里选的一样，在窗口里改了也会同步到客户端。只认会话模式的旧客户端照常能切换审批模式。
+`ccdt acp` 让 `ccdt` 作为 [Agent Client Protocol](https://agentclientprotocol.com) 的 agent 运行，经标准输入输出通信。会说 ACP 的编辑器和 agent 工具（Zed、JetBrains、[acpx](https://github.com/openclaw/acpx) 等）把它配成 agent 命令，就能像使用本地 agent 一样使用服务端上的 Claude：会话在启动目录对应的项目里新建，也可以加载已有会话（回放最近一页记录）；回复和工具调用逐条显示；审批作为权限请求交给客户端；发送的图片（PNG、JPEG、GIF、WebP，单张不超过 20 MB）保存在这台电脑 `ccdt` 配置目录下的 `pasted/` 中（7 天后自动清理），以加引号的路径写入消息由 Claude 经执行通道读取；提示超过一条消息的 16,000 字时，编辑器附带的文件内容也各存一份、只在消息里写路径，你自己写的话照常留在消息里，只有这部分本身就超长时才整段存成文件（每份不超过 20 MB），与图形客户端粘贴截图一致（会话在另一台电脑上时，路径后注明这台电脑的名字，Claude 到这台电脑上读），工具结果里包含的图片也会以 ACP 图片块回传给客户端；每轮结束后的上下文用量以 ACP 的 `usage_update` 交给客户端（载入会话时给出最近一次的）。模型、推理强度和审批模式作为会话选项（ACP 的 session config options）给出，客户端显示成选择器：模型列表就是图形客户端里的那份，取自 Claude Code，这个 `ccdt acp` 进程里第一次新建会话时读一次（要几秒）；选的模型和强度存在会话上，和在窗口里选的一样，在窗口里改了也会同步到客户端。只认会话模式的旧客户端照常能切换审批模式。
 
 ```json
 // acpx：项目目录里的 .acpxrc.json，之后 acpx ccdt "任务"、acpx ccdt exec "任务"
