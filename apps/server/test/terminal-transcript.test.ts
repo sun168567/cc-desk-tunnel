@@ -57,6 +57,11 @@ test('what was pasted into a prompt shows as it was, without the marks the CLI p
     '看看这段：\n第一行\n</pasted_content> 第二行\n怎么样',
   );
   assert.equal(unpasted('<pasted_content>a</pasted_content>'), 'a');
+  // As a message the window sent comes when nothing was typed before it.
+  assert.equal(
+    unpasted('\n\n<pasted_content id="4865">\n第一行\n第二行\n</pasted_content id="4865">'),
+    '第一行\n第二行',
+  );
 });
 
 test('a terminal turn comes back as the events of a chat run, without what was there before', () => {

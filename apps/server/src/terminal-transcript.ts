@@ -212,12 +212,16 @@ export class TerminalTranscript {
 }
 
 // What was pasted into a prompt the CLI tells the model between marks of its own, which the terminal does not show:
-// nor does the session. The same ID closes what it opens, so that a mark inside what was pasted ends nothing.
-export const unpasted = (text: string) =>
-  text.replace(
+// nor does the session. The same ID closes what it opens, so that a mark inside what was pasted ends nothing. The CLI
+// puts a blank line before what was pasted, also where nothing was typed before it (CLI 2.1.321): a message begins
+// and ends with what was in it.
+export function unpasted(text: string) {
+  const shown = text.replace(
     /<pasted_content id="([^"]*)">\n?([\s\S]*?)\n?<\/pasted_content id="\1">|<pasted_content>\n?([\s\S]*?)\n?<\/pasted_content>/g,
     (_mark, _id, marked: string | undefined, plain: string | undefined) => marked ?? plain ?? '',
   );
+  return shown === text ? text : shown.replace(/^(?:[ \t]*\n)+/, '').trimEnd();
+}
 
 // The messages read in one go, as a chat run's events (see `TerminalTranscript`).
 export function terminalEvents(
