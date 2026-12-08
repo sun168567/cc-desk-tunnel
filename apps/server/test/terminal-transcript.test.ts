@@ -282,6 +282,31 @@ test('the record is read as the CLI writes it, and a turn shows part by part as 
   );
   assert.deepEqual(read(), ['native.notice 在终端里执行了 /model：Set model to Opus 5.5']);
 
+  // As CLI 2.1.321 records a local command that draws a chart, and one it does not know, which the model never sees.
+  const note = (uuid: string, subtype: string, content: string) =>
+    line({ type: 'system', subtype, uuid, content, isMeta: false });
+  appendFileSync(
+    path,
+    note(
+      'n1',
+      'local_command',
+      '<command-name>/context</command-name>\n  <command-args></command-args>',
+    ) +
+      note(
+        'n2',
+        'local_command',
+        '<local-command-stdout>\u001b[1mContext Usage\u001b[22m\n⛀ ⛀ ⛶</local-command-stdout>',
+      ) +
+      said('n3', '## Context Usage', { isMeta: true }) +
+      note('n4', 'informational', 'Unknown command: /foo-bar') +
+      note('n5', 'informational', 'Args from unknown skill: hello'),
+  );
+  assert.deepEqual(read(), [
+    'native.notice 在终端里执行了 /context',
+    'native.notice Unknown command: /foo-bar',
+    'native.notice Args from unknown skill: hello',
+  ]);
+
   // /compact: what the user typed, and one mark with what the boundary says of it. The CLI writes the command and what
   // it printed again after the summary.
   appendFileSync(

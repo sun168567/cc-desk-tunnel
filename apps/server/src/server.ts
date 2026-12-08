@@ -1211,7 +1211,9 @@ export function createProxyServer(options: ServerOptions) {
     await terminal.process?.close();
   }
   // A window's message to the CLI of the terminal holding the session. Not while the CLI waits on a choice, which the
-  // text would answer.
+  // text would answer. A command after a slash is the CLI's, as typed there. A message begun with `!` is a message:
+  // the CLI would run the rest as a shell command at once, unasked, which no one sending from elsewhere means; begun
+  // with a space, it is not (CLI 2.1.321).
   async function sendToTerminal(command: CommandOf<'terminal.send'>) {
     const terminal = terminals.get(command.sessionId);
     if (!terminal?.process || terminal.id !== command.terminalId)
@@ -1220,7 +1222,7 @@ export function createProxyServer(options: ServerOptions) {
       throw new DomainError('terminal_waiting', phrase('service:terminal.waiting'));
     if ((await terminal.process.atPrompt()) === false)
       throw new DomainError('terminal_unready', phrase('service:terminal.unready'));
-    await terminal.process.submit(command.text);
+    await terminal.process.submit(command.text.startsWith('!') ? ` ${command.text}` : command.text);
   }
   // The terminal occupies its session like a run does, so other connections see it as busy.
   async function openTerminal(peer: Peer, command: CommandOf<'terminal.open'>, session: Session) {

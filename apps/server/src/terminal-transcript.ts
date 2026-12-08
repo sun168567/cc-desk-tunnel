@@ -35,6 +35,9 @@ type Entry = SessionMessage & {
   timestamp?: string;
   origin?: { kind?: string };
   compact?: { trigger?: unknown; preTokens?: unknown };
+  // A note the CLI wrote in the terminal (see `localNote`).
+  subtype?: unknown;
+  content?: unknown;
 };
 type Block = { type?: unknown; text?: unknown };
 
@@ -101,6 +104,9 @@ export class TerminalTranscript {
         this.askedCompact = false;
         continue;
       }
+      // What the CLI said in the terminal of a command it does not know, as it says it there.
+      if (entry.type === 'system' && entry.subtype === 'informational')
+        this.emit({ type: 'native.notice', text: plain(String(entry.content)) });
       // The CLI's own notes to the model, and messages it wrote on the user's behalf, such as a task's report.
       if (entry.type === 'system' || entry.is_meta) continue;
       if (entry.origin?.kind && entry.origin.kind !== 'human') continue;
@@ -110,13 +116,17 @@ export class TerminalTranscript {
         const command = this.command;
         this.command = undefined;
         if (this.skipPrinted) this.skipPrinted = false;
-        else if (command && !LEAVING.has(command.split(' ')[0]))
+        else if (command && !LEAVING.has(command.split(' ')[0])) {
+          // A line of what it printed; a table or a chart, such as /context draws, stays in the terminal.
+          const said = plain(output);
           this.emit({
             type: 'native.notice',
-            text: plain(output)
-              ? phrase('service:notice.terminalCommandOutput', { command, output: plain(output) })
-              : phrase('service:notice.terminalCommand', { command }),
+            text:
+              said && !said.includes('\n') && said.length <= 300
+                ? phrase('service:notice.terminalCommandOutput', { command, output: said })
+                : phrase('service:notice.terminalCommand', { command }),
           });
+        }
         continue;
       }
       const wasCompacted = this.compacted;
@@ -422,6 +432,8 @@ export class RecordReader {
         handed.add(queued.uuid);
         messages.push(queued);
       }
+      const noted = localNote(raw);
+      if (noted) messages.push(noted);
       if ((raw.type !== 'user' && raw.type !== 'assistant') || raw.isSidechain) continue;
       if (typeof raw.uuid !== 'string') continue;
       const entry = {
@@ -540,6 +552,25 @@ function appended(path: string, offset: number) {
     next: offset + end,
     rewritten: false,
   };
+}
+
+// What CLI 2.1.321 records of a command run in the terminal as notes of its own rather than as prompts: a local
+// command such as /context and what it printed, read as the prompts that /compact and /model still are, and what it
+// says of a command it does not know, which never reaches the model (`informational`). Neither is a turn.
+function localNote(raw: Record<string, unknown>) {
+  const { subtype, content, uuid } = raw;
+  if (raw.type !== 'system' || raw.isSidechain || typeof content !== 'string') return;
+  if (typeof uuid !== 'string' || (subtype !== 'local_command' && subtype !== 'informational'))
+    return;
+  return {
+    type: subtype === 'local_command' ? 'user' : 'system',
+    ...(subtype === 'informational' ? { subtype, content } : {}),
+    uuid,
+    session_id: String(raw.sessionId ?? ''),
+    message: { role: 'user', content },
+    parent_tool_use_id: null,
+    timestamp: raw.timestamp,
+  } as unknown as SessionMessage;
 }
 
 // A prompt typed while the CLI is working, which it hands to the model within the turn, between a tool's result and

@@ -192,7 +192,7 @@ export default function Composer({
             detail: metrics?.context
               ? t('session:composer.contextUsed', { percent: metrics.context.percentage })
               : '/compact',
-            disabled: controlsDisabled || !canCompact,
+            disabled: !canCompact,
             run: compact,
           },
         ]
