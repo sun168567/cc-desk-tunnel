@@ -811,7 +811,7 @@
             ["`ccdt`", "Run in a project folder: continues the latest session, or starts one"],
             ["`ccdt -r`", "Pick one of this project’s sessions"],
             ["`ccdt new`", "Start a session"],
-            ["`ccdt usage`", "Quota, and this computer’s usage figures"],
+            ["`ccdt usage`", "Quota and usage figures; `--here` for this computer’s alone"],
             ["`ccdt config`", "View and change settings"],
             ["`ccdt upgrade`", "Upgrade the server and ccdt"]
           ]

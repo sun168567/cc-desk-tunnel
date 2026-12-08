@@ -1067,6 +1067,7 @@ export async function main(argv) {
         'no-save': { type: 'boolean' },
         'no-verify': { type: 'boolean' },
         all: { type: 'boolean' },
+        here: { type: 'boolean' },
         check: { type: 'boolean' },
         yes: { type: 'boolean', short: 'y' },
         force: { type: 'boolean' },
@@ -1267,12 +1268,12 @@ export async function main(argv) {
     }
     if (command === 'usage') {
       say(
-        values.all
-          ? usage(await service.request({ type: 'usage.summary' }))
-          : usage(
+        values.here
+          ? usage(
               await service.request({ type: 'usage.summary', deviceId: config.device() }),
               hostname(),
-            ),
+            )
+          : usage(await service.request({ type: 'usage.summary' })),
       );
       await service.close();
       return 0;
