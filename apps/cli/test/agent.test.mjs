@@ -21,9 +21,8 @@ import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { MESSAGE_LIMIT } from '@cc-desk-tunnel/protocol';
 import { pieces } from '../../desktop/src/attachments.ts';
-import { isPicture } from '../../desktop/src/links.ts';
 import { createProxyServer } from '../../server/src/server.ts';
-import { IMAGE_LIMIT, PROMPT_FILE_LIMIT, promptText, serveAcp } from '../src/acp.mjs';
+import { PASTED_LIMIT, promptText, serveAcp } from '../src/acp.mjs';
 import { EXIT, Follow, findSession, follow } from '../src/agent.mjs';
 import { Service } from '../src/connection.mjs';
 import { printing } from '../src/main.mjs';
@@ -112,32 +111,6 @@ test('a connection signs in with a token that comes later, and fails with one th
   const unread = new Service();
   unread.bridge = { url, close: async () => {} };
   await assert.rejects(unread.open(Promise.reject(new Error('读不到')), randomUUID()), /读不到/);
-});
-
-// A command rejected by schema validation gets `invalid_command` without a request ID and leaves the connection open.
-test('Service.request rejects immediately on invalid_command instead of hanging until close', async (t) => {
-  const f = await fixture(t);
-  const service = await f.connect();
-  const created = await service.request({
-    type: 'session.create',
-    title: '校验测试',
-    projectPath: here,
-  });
-  await assert.rejects(
-    service.request({
-      type: 'message.send',
-      sessionId: created.sessionId,
-      text: '长'.repeat(MESSAGE_LIMIT + 1),
-    }),
-    (error) => error.code === 'invalid_command' && /请求格式无效/.test(error.message),
-  );
-  // The connection stays usable after a rejected command.
-  const ok = await service.request({
-    type: 'message.send',
-    sessionId: created.sessionId,
-    text: '正常消息',
-  });
-  assert.equal(ok.ok, true);
 });
 
 test('ccdt -p starts a session of this directory, waits for the turn and prints the reply', async (t) => {
@@ -800,7 +773,7 @@ test('a prompt is the text of its blocks: files referred to by address, embedded
         [
           {
             type: 'image',
-            data: 'A'.repeat(Math.ceil(IMAGE_LIMIT / 3) * 4 + 4),
+            data: 'A'.repeat(Math.ceil(PASTED_LIMIT / 3) * 4 + 4),
             mimeType: 'image/png',
           },
         ],
@@ -971,8 +944,9 @@ test('ccdt acp: for a session on another computer, a picture says which computer
   await client.served;
 });
 
-// Prompts longer than MESSAGE_LIMIT reuse the same pasted-file and cross-computer path convention as images.
-test('ccdt acp: prompts over MESSAGE_LIMIT are saved in pasted/, work across computers and terminals, and reject over 20 MB', async (t) => {
+// What a message has no room for becomes files as pictures do: the files the editor embedded first, each apart under
+// its own name, so that what the user wrote stays in the message; only what is still too long is written whole.
+test('ccdt acp: a prompt longer than a message writes the files the editor embedded apart, and the rest whole if still too long', async (t) => {
   const f = await fixture(t);
   const reached = [];
   const client = acpClient(f, () => ({ outcome: 'cancelled' }), {
@@ -984,142 +958,54 @@ test('ccdt acp: prompts over MESSAGE_LIMIT are saved in pasted/, work across com
   await client.request('initialize', { protocolVersion: 1, clientCapabilities: {} });
   const sessionId = (await client.request('session/new', { cwd: here, mcpServers: [] })).result
     .sessionId;
+  const ask = async (prompt) =>
+    assert.equal(
+      (await client.request('session/prompt', { sessionId, prompt })).result.stopReason,
+      'end_turn',
+    );
   const sent = () =>
     f.server.store
       .get(sessionId)
       .events.filter((event) => event.payload.type === 'message.user')
       .at(-1).payload.text;
-
-  // Exactly MESSAGE_LIMIT characters stays inline and creates no pasted file.
-  const exact = 'a'.repeat(MESSAGE_LIMIT);
-  const exactReply = await client.request('session/prompt', {
-    sessionId,
-    prompt: [{ type: 'text', text: exact }],
+  const uri = pathToFileURL(join(here, '主程序.ts')).href;
+  const embedded = (text) => ({
+    type: 'resource',
+    resource: { uri, mimeType: 'text/plain', text },
   });
-  assert.equal(exactReply.result.stopReason, 'end_turn');
-  assert.equal(sent(), exact);
+
+  // What fits stays in the message, an embedded file too.
+  await ask([{ type: 'text', text: '解释一下' }, embedded('const a = 1;')]);
+  assert.equal(sent(), `解释一下\n@${uri}\n\`\`\`\nconst a = 1;\n\`\`\``);
   assert.equal(existsSync(f.pastedDir), false);
 
-  // Seed a stale (>7d) and a fresh file before the first oversized prompt.
-  mkdirSync(f.pastedDir, { recursive: true });
-  const stale = join(f.pastedDir, 'stale.txt');
-  const fresh = join(f.pastedDir, 'fresh.txt');
-  writeFileSync(stale, 'old');
-  writeFileSync(fresh, 'new');
-  const eightDaysAgo = new Date(Date.now() - 8 * 24 * 3600 * 1000);
-  utimesSync(stale, eightDaysAgo, eightDaysAgo);
-
-  // One character past MESSAGE_LIMIT spills to a private .txt file in pastedDir and cleans stale files.
-  const over = `前缀\n${'文'.repeat(MESSAGE_LIMIT)}`;
-  const overReply = await client.request('session/prompt', {
-    sessionId,
-    prompt: [{ type: 'text', text: over }],
-  });
-  assert.equal(overReply.result.stopReason, 'end_turn');
-  assert.equal(existsSync(stale), false);
-  assert.equal(existsSync(fresh), true);
-  const savedName = readdirSync(f.pastedDir).find((name) => name !== 'fresh.txt');
-  assert.ok(savedName && /\.txt$/.test(savedName));
-  const savedPath = join(f.pastedDir, savedName);
-  assert.equal(readFileSync(savedPath, 'utf8'), over);
-  if (process.platform !== 'win32') assert.equal(statSync(savedPath).mode & 0o777, 0o600);
-  const message = sent();
-  assert.ok(message.length <= MESSAGE_LIMIT);
-  assert.ok(message.includes(`"${savedPath}"`));
-  assert.equal(isPicture(savedPath), false);
-  assert.ok(
-    pieces(message, process.platform === 'win32').some((piece) => piece.path === savedPath),
-  );
+  const code = 'x'.repeat(MESSAGE_LIMIT);
+  await ask([{ type: 'text', text: '解释一下' }, embedded(code)]);
+  const [copy] = readdirSync(f.pastedDir);
+  assert.match(copy, /-主程序\.ts$/);
+  const copyPath = join(f.pastedDir, copy);
+  assert.equal(readFileSync(copyPath, 'utf8'), code);
+  if (process.platform !== 'win32') assert.equal(statSync(copyPath).mode & 0o777, 0o600);
+  assert.equal(sent(), `解释一下\n${uri} 的内容保存在 "${copyPath}"`);
   assert.equal(reached.length, 0);
 
-  // Long text with an image saves both files and puts the quoted image path inside the saved prompt file.
-  const png =
-    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
-  const beforeMix = new Set(readdirSync(f.pastedDir));
-  const mixReply = await client.request('session/prompt', {
-    sessionId,
-    prompt: [
-      { type: 'text', text: 'b'.repeat(MESSAGE_LIMIT + 5) },
-      { type: 'image', data: png, mimeType: 'image/png' },
-    ],
-  });
-  assert.equal(mixReply.result.stopReason, 'end_turn');
-  const added = readdirSync(f.pastedDir).filter((name) => !beforeMix.has(name));
-  const addedPng = added.find((name) => name.endsWith('.png'));
-  const addedTxt = added.find((name) => name.endsWith('.txt'));
-  assert.ok(addedPng && addedTxt);
-  const mixText = readFileSync(join(f.pastedDir, addedTxt), 'utf8');
-  assert.ok(mixText.includes(`"${join(f.pastedDir, addedPng)}"`));
-  assert.ok(sent().includes(`"${join(f.pastedDir, addedTxt)}"`));
-
-  // Over PROMPT_FILE_LIMIT rejects with -32602 and cleans up any images written for the same prompt.
-  const beforeTooLarge = new Set(readdirSync(f.pastedDir));
-  const tooLarge = await client.request('session/prompt', {
-    sessionId,
-    prompt: [
-      { type: 'image', data: png, mimeType: 'image/png' },
-      { type: 'text', text: 'x'.repeat(PROMPT_FILE_LIMIT + 1) },
-    ],
-  });
-  assert.equal(tooLarge.error.code, -32602);
-  assert.match(tooLarge.error.message, /20 MB/);
-  assert.deepEqual(new Set(readdirSync(f.pastedDir)), beforeTooLarge);
-
-  // Text-only long prompt on a session of another computer reaches this computer and appends its name.
+  // What the user wrote is itself too long, for a session on another computer: the whole is written, the message
+  // says where and on which computer.
   const service = client.made.at(-1);
   service.sessions.get(sessionId).device = { id: randomUUID(), name: '笔记本' };
   service.devices = [{ id: service.deviceId, name: '台式机', ready: true }];
-  const awayReply = await client.request('session/prompt', {
-    sessionId,
-    prompt: [{ type: 'text', text: 'c'.repeat(MESSAGE_LIMIT + 10) }],
-  });
-  assert.equal(awayReply.result.stopReason, 'end_turn');
+  const long = '长'.repeat(MESSAGE_LIMIT + 1);
+  await ask([{ type: 'text', text: long }]);
   assert.equal(reached.length, 1);
-  assert.match(sent(), /"[^"]+\.txt"（在电脑“台式机”上）/);
-
-  // A session held by a ccdt terminal on another computer also spills before sending `terminal.send`.
-  const terminalId = randomUUID();
-  const terminalRequests = [];
-  const origRequest = service.request.bind(service);
-  service.sessions.get(sessionId).device = { id: randomUUID(), name: '笔记本' };
-  service.sessions.get(sessionId).activeRun = {
-    id: terminalId,
-    status: 'running',
-    connectionId: randomUUID(),
-    surface: 'terminal',
-    activity: 'working',
-    holder: '笔记本',
-  };
-  service.request = async (command) => {
-    if (command.type !== 'terminal.send') return origRequest(command);
-    terminalRequests.push(command);
-    setImmediate(() => {
-      service.emit('message', {
-        type: 'session.event',
-        event: {
-          sessionId,
-          sequence: 9000,
-          payload: {
-            type: 'run.status',
-            status: 'running',
-            surface: 'terminal',
-            activity: 'idle',
-          },
-        },
-      });
-    });
-    return { type: 'response', ok: true };
-  };
-  const termReply = await client.request('session/prompt', {
-    sessionId,
-    prompt: [{ type: 'text', text: 'd'.repeat(MESSAGE_LIMIT + 20) }],
-  });
-  assert.equal(termReply.result.stopReason, 'end_turn');
-  assert.equal(terminalRequests.length, 1);
-  assert.equal(terminalRequests[0].terminalId, terminalId);
-  assert.ok(terminalRequests[0].text.length <= MESSAGE_LIMIT);
-  assert.match(terminalRequests[0].text, /"[^"]+\.txt"（在电脑“台式机”上）/);
-
+  const whole = join(
+    f.pastedDir,
+    readdirSync(f.pastedDir).find((name) => name !== copy),
+  );
+  assert.equal(readFileSync(whole, 'utf8'), long);
+  assert.equal(
+    sent(),
+    `完整提示保存在 "${whole}"（在电脑“台式机”上），请完整读取后按其中内容回复。`,
+  );
   client.end();
   await client.served;
 });

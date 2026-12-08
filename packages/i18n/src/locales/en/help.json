@@ -883,7 +883,7 @@
           "Sessions go to the project of the folder the editor has open, and show here too.",
           "Approvals become the editor’s permission requests; the model, effort and approval mode are picked in the editor.",
           "Claude’s task list goes to the editor as ACP’s plan, shown where the editor supports it.",
-          "Images and prompts longer than 16,000 characters sent from the editor are saved on this computer for Claude to read through the execution channel, like pasted screenshots in the desktop client, also for a loaded session on another computer; images returned by tools go back to the editor too.",
+          "Images sent from the editor are saved on this computer for Claude to read through the execution channel, and so are the files the editor attaches to a prompt over 16,000 characters (the whole prompt where that is not enough), like pasted screenshots in the desktop client, also for a loaded session on another computer; images returned by tools go back to the editor too.",
           "ACP has no questions: Claude’s question shows as its reply, and your next message is the answer.",
           "Nothing can be added to a turn under way; to steer, cancel and send again."
         ],
