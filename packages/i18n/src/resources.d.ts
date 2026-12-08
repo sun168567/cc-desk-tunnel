@@ -574,6 +574,9 @@ export type Resources = {
       noValue: '{{option}}没有这个值：{{value}}';
       noText: '提示里没有内容。';
       fileOn: '（在电脑“{{name}}”上）';
+      promptFile: '完整提示保存在 {{file}}，请完整读取后按其中内容回复。';
+      resourceFile: '{{uri}} 的内容保存在 {{file}}';
+      promptTooLarge: '提示太长：存成文件的每一份不能超过 20 MB。';
       badImageType: '不支持的图片格式：{{type}}，只支持 PNG、JPEG、GIF 和 WebP。';
       emptyImage: '图片内容为空。';
       badImage: '图片数据无效。';
@@ -2092,7 +2095,7 @@ export type Resources = {
             '会话建在编辑器打开的文件夹对应的项目里，这里同样看得到。',
             '审批变成编辑器里的权限请求；模型、推理强度和审批模式在编辑器里直接选。',
             'Claude 的任务清单作为 ACP 的计划（plan）交给编辑器，编辑器支持就会显示。',
-            '编辑器里发的图片保存在这台电脑上，由 Claude 经执行通道读取，与图形客户端粘贴截图相同，载入的会话在别的电脑上也能读到；工具返回的图片也会交给编辑器。',
+            '编辑器里发的图片保存在这台电脑上，提示超过 16,000 字时，编辑器附带的文件内容（放不下时整段提示）也一样，由 Claude 经执行通道读取，与图形客户端粘贴截图相同，载入的会话在别的电脑上也能读到；工具返回的图片也会交给编辑器。',
             'ACP 没有“提问”：Claude 的问题作为回复显示，下一条消息就是回答。',
             '不能往进行中的一轮追加内容，要纠偏就取消后重发。',
           ];
@@ -5001,6 +5004,9 @@ export type Messages = {
   'cli:acp.noValue': { option: Value; value: Value };
   'cli:acp.noText': Record<string, never>;
   'cli:acp.fileOn': { name: Value };
+  'cli:acp.promptFile': { file: Value };
+  'cli:acp.resourceFile': { uri: Value; file: Value };
+  'cli:acp.promptTooLarge': Record<string, never>;
   'cli:acp.badImageType': { type: Value };
   'cli:acp.emptyImage': Record<string, never>;
   'cli:acp.badImage': Record<string, never>;

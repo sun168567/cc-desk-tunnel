@@ -4,7 +4,7 @@ import { lstatSync, mkdirSync, readdirSync, unlinkSync, writeFileSync } from 'no
 import { basename, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { TaskList, terminalStatuses, toolPictures } from '@cc-desk-tunnel/protocol';
+import { MESSAGE_LIMIT, TaskList, terminalStatuses, toolPictures } from '@cc-desk-tunnel/protocol';
 import { Follow, catchUp, findSession } from './agent.mjs';
 import { t } from './i18n.mjs';
 
@@ -138,19 +138,20 @@ function toolCall(name, input) {
 }
 const text = (words) => ({ type: 'text', text: words });
 
-// Pictures sent in an ACP prompt have no file on this computer yet: like the desktop client's clipboard paste, they
-// are written into ccdt's own `pasted` folder and quoted in the message so Claude reads them through the execution
-// channel (and the desktop client shows them as pictures too); a week later they are removed on the next save. The
-// types are those Claude Code's Read takes as pictures; the desktop client saves its pastes the same way (image:save in
-// apps/desktop/electron/main.cjs).
+// Pictures have no file on this computer yet, nor does what makes a prompt longer than a message may be: like the
+// desktop client's clipboard paste, they are written into ccdt's own `pasted` folder and quoted in the message so Claude
+// reads them through the execution channel (and the desktop client shows pictures as thumbnails, other files as paths
+// to open); a week later they are removed on the next save. The image types are those Claude Code's Read takes as
+// pictures; the desktop client saves its pastes the same way (image:save in apps/desktop/electron/main.cjs).
 const IMAGE_TYPES = {
   'image/png': 'png',
   'image/jpeg': 'jpg',
   'image/gif': 'gif',
   'image/webp': 'webp',
 };
-export const IMAGE_LIMIT = 20 << 20;
-const IMAGE_MAX_BASE64 = Math.ceil(IMAGE_LIMIT / 3) * 4;
+// The largest file written, a picture or text.
+export const PASTED_LIMIT = 20 << 20;
+const IMAGE_MAX_BASE64 = Math.ceil(PASTED_LIMIT / 3) * 4;
 const PASTED_TTL_MS = 7 * 24 * 3600 * 1000;
 
 const mimeOf = (value) =>
@@ -174,7 +175,7 @@ function decodeImage(data, mimeType) {
   const bytes = Buffer.from(encoded, 'base64');
   if (bytes.toString('base64').replace(/=+$/, '') !== encoded.replace(/=+$/, ''))
     throw Object.assign(new Error(t('cli:acp.badImage')), { code: -32602 });
-  if (bytes.length > IMAGE_LIMIT)
+  if (bytes.length > PASTED_LIMIT)
     throw Object.assign(new Error(t('cli:acp.imageTooLarge')), { code: -32602 });
   return { bytes, extension };
 }
@@ -190,13 +191,26 @@ function localImageUri(uri) {
   }
 }
 
-export function writePastedImage(directory, bytes, extension) {
+// `name` ends the file's name, the extension with it: a picture's type, or the name of the file a text came from.
+function writePasted(directory, data, name) {
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
-  const target = join(directory, `${stamp}-${randomUUID().slice(0, 6)}.${extension}`);
-  writeFileSync(target, bytes, { mode: 0o600, flag: 'wx' });
+  const target = join(directory, `${stamp}-${randomUUID().slice(0, 6)}${name}`);
+  writeFileSync(target, data, { mode: 0o600, flag: 'wx' });
   return target;
 }
+
+// The name of the file an embedded text came from, kept in the name of its copy so that what it is shows, its
+// extension too; `.txt` where the address names none.
+function resourceName(uri) {
+  let last = '';
+  try {
+    last = decodeURIComponent(new URL(uri).pathname.split('/').filter(Boolean).at(-1) ?? '');
+  } catch {}
+  const name = last.replace(/[^\p{L}\p{N}._-]+/gu, '_').slice(-60);
+  return /\.[A-Za-z0-9]{1,10}$/.test(name) ? `-${name}` : `-${name || 'prompt'}.txt`;
+}
+const tooLarge = () => Object.assign(new Error(t('cli:acp.promptTooLarge')), { code: -32602 });
 
 export function clearPastedImages(directory, now = Date.now()) {
   const cutoff = now - PASTED_TTL_MS;
@@ -247,7 +261,10 @@ const pictured = (blocks) =>
 // one with its text, and a picture as its quoted path on this computer (written when given as base64 data), with
 // `where` after it: on which computer, for a session on another. Every image block is validated before any file is
 // written so a rejected prompt leaves nothing on disk.
-export function promptText(blocks = [], { saveImage, where = '' } = {}) {
+// A message holds MESSAGE_LIMIT characters at most. Beyond it, with `saveText`, the files an editor embeds are written
+// on this computer and quoted the same way, as their own files: what the user wrote stays in the message. Where that
+// alone is still too long, the whole of it is, and the message says where.
+export function promptText(blocks = [], { saveImage, saveText, where = '' } = {}) {
   const list = Array.isArray(blocks) ? blocks : [];
   const parts = [];
   for (const block of list) {
@@ -260,8 +277,9 @@ export function promptText(blocks = [], { saveImage, where = '' } = {}) {
         parts.push({ kind: 'text', value: `@${block.uri}` });
     } else if (block.type === 'resource' && typeof block.resource?.text === 'string') {
       parts.push({
-        kind: 'text',
-        value: `@${block.resource.uri}\n\`\`\`\n${block.resource.text}\n\`\`\``,
+        kind: 'resource',
+        uri: String(block.resource.uri ?? ''),
+        text: block.resource.text,
       });
     } else if (block.type === 'image') {
       if (typeof block.data === 'string' && block.data.trim())
@@ -285,16 +303,52 @@ export function promptText(blocks = [], { saveImage, where = '' } = {}) {
       }
     }
   }
-  return parts
-    .map((part) => {
-      if (part.kind === 'text') return part.value;
-      if (typeof saveImage !== 'function')
-        throw Object.assign(new Error(t('cli:acp.badImage')), { code: -32603 });
-      return `"${saveImage(part.bytes, part.extension)}"${where}`;
-    })
-    .filter(Boolean)
-    .join('\n')
-    .trim();
+  const saved = (data, name) => {
+    if (Buffer.byteLength(data) > PASTED_LIMIT) throw tooLarge();
+    return `"${saveText(data, name)}"${where}`;
+  };
+  const words = (spill) =>
+    parts
+      .map((part) => {
+        if (part.kind === 'text') return part.value;
+        if (part.kind === 'resource')
+          return spill
+            ? t('cli:acp.resourceFile', {
+                uri: part.uri,
+                file: saved(part.text, resourceName(part.uri)),
+              })
+            : `@${part.uri}\n\`\`\`\n${part.text}\n\`\`\``;
+        if (typeof saveImage !== 'function')
+          throw Object.assign(new Error(t('cli:acp.badImage')), { code: -32603 });
+        // Written once: what is written stands for the picture from then on.
+        Object.assign(part, {
+          kind: 'text',
+          value: `"${saveImage(part.bytes, part.extension)}"${where}`,
+        });
+        return part.value;
+      })
+      .filter(Boolean)
+      .join('\n')
+      .trim();
+  const whole = words(false);
+  if (whole.length <= MESSAGE_LIMIT || typeof saveText !== 'function') return whole;
+  const kept = words(true);
+  if (kept.length <= MESSAGE_LIMIT) return kept;
+  return t('cli:acp.promptFile', { file: saved(kept, '.txt') });
+}
+
+// About how long a prompt's message is before any of it is written to a file, at most a little more: whether it may
+// need to be.
+export function promptLength(blocks = []) {
+  let length = 0;
+  for (const block of Array.isArray(blocks) ? blocks : []) {
+    if (block?.type === 'text' && typeof block.text === 'string') length += block.text.length + 1;
+    else if (block?.type === 'resource_link' && typeof block.uri === 'string')
+      length += block.uri.length + 2;
+    else if (block?.type === 'resource' && typeof block.resource?.text === 'string')
+      length += String(block.resource.uri ?? '').length + block.resource.text.length + 10;
+  }
+  return length;
 }
 
 export async function serveAcp(context, { input = process.stdin, output = process.stdout } = {}) {
@@ -689,30 +743,37 @@ export async function serveAcp(context, { input = process.stdin, output = proces
       const run = made.sessions.get(sessionId)?.activeRun;
       const terminal = run?.surface === 'terminal' ? run : undefined;
       if (!terminal) made = await kept(made, made.sessions.get(sessionId) ?? { id: sessionId });
-      // Its pictures are files on this computer. A session on another one says which computer they are on, and
-      // Claude reaches this one by its name, as any of the user's computers that is online.
+      // Pictures, and what a message has no room for, become files on this computer. A session on another computer, or
+      // the server's, says which computer they are on, and Claude reaches this one by its name, as any of the user's
+      // computers that is online.
       const device = made.sessions.get(sessionId)?.device;
+      const away = Boolean(device && device.id !== made.deviceId);
       let where = '';
-      if (device && device.id !== made.deviceId && pictured(prompt)) {
+      const reachHere = async () => {
+        if (!away || where) return;
         made = await reached(made);
         const name = made.devices.find((item) => item.id === made.deviceId)?.name ?? hostname();
         where = t('cli:acp.fileOn', { name });
-      }
+      };
+      if (pictured(prompt) || promptLength(prompt) > MESSAGE_LIMIT) await reachHere();
       const written = [];
+      const savePasted = (data, name) => {
+        if (!cleanedPasted) {
+          cleanedPasted = true;
+          clearPastedImages(pastedDir);
+        }
+        const file = writePasted(pastedDir, data, name);
+        written.push(file);
+        return file;
+      };
       let words;
       try {
         words = promptText(prompt, {
           where,
-          saveImage: (bytes, extension) => {
-            if (!cleanedPasted) {
-              cleanedPasted = true;
-              clearPastedImages(pastedDir);
-            }
-            const file = writePastedImage(pastedDir, bytes, extension);
-            written.push(file);
-            return file;
-          },
+          saveImage: (bytes, extension) => savePasted(bytes, `.${extension}`),
+          saveText: savePasted,
         });
+        if (!words) throw Object.assign(new Error(t('cli:acp.noText')), { code: -32602 });
       } catch (error) {
         for (const file of written)
           try {
@@ -720,7 +781,6 @@ export async function serveAcp(context, { input = process.stdin, output = proces
           } catch {}
         throw error;
       }
-      if (!words) throw Object.assign(new Error(t('cli:acp.noText')), { code: -32602 });
       entry.question = false;
       // The message's events may come before the answer to it: what is followed begins at it from the start. What was
       // learnt of the session's tools and approvals stays.

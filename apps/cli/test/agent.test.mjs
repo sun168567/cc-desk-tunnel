@@ -19,9 +19,10 @@ import { PassThrough } from 'node:stream';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
+import { MESSAGE_LIMIT } from '@cc-desk-tunnel/protocol';
 import { pieces } from '../../desktop/src/attachments.ts';
 import { createProxyServer } from '../../server/src/server.ts';
-import { IMAGE_LIMIT, promptText, serveAcp } from '../src/acp.mjs';
+import { PASTED_LIMIT, promptText, serveAcp } from '../src/acp.mjs';
 import { EXIT, Follow, findSession, follow } from '../src/agent.mjs';
 import { Service } from '../src/connection.mjs';
 import { printing } from '../src/main.mjs';
@@ -772,7 +773,7 @@ test('a prompt is the text of its blocks: files referred to by address, embedded
         [
           {
             type: 'image',
-            data: 'A'.repeat(Math.ceil(IMAGE_LIMIT / 3) * 4 + 4),
+            data: 'A'.repeat(Math.ceil(PASTED_LIMIT / 3) * 4 + 4),
             mimeType: 'image/png',
           },
         ],
@@ -939,6 +940,72 @@ test('ccdt acp: for a session on another computer, a picture says which computer
   await client.request('session/prompt', { sessionId, prompt: [{ type: 'text', text: '好' }] });
   assert.equal(sent(), '好');
   assert.equal(reached.length, 1);
+  client.end();
+  await client.served;
+});
+
+// What a message has no room for becomes files as pictures do: the files the editor embedded first, each apart under
+// its own name, so that what the user wrote stays in the message; only what is still too long is written whole.
+test('ccdt acp: a prompt longer than a message writes the files the editor embedded apart, and the rest whole if still too long', async (t) => {
+  const f = await fixture(t);
+  const reached = [];
+  const client = acpClient(f, () => ({ outcome: 'cancelled' }), {
+    reach: async (service) => {
+      reached.push(service);
+      return service;
+    },
+  });
+  await client.request('initialize', { protocolVersion: 1, clientCapabilities: {} });
+  const sessionId = (await client.request('session/new', { cwd: here, mcpServers: [] })).result
+    .sessionId;
+  const ask = async (prompt) =>
+    assert.equal(
+      (await client.request('session/prompt', { sessionId, prompt })).result.stopReason,
+      'end_turn',
+    );
+  const sent = () =>
+    f.server.store
+      .get(sessionId)
+      .events.filter((event) => event.payload.type === 'message.user')
+      .at(-1).payload.text;
+  const uri = pathToFileURL(join(here, '主程序.ts')).href;
+  const embedded = (text) => ({
+    type: 'resource',
+    resource: { uri, mimeType: 'text/plain', text },
+  });
+
+  // What fits stays in the message, an embedded file too.
+  await ask([{ type: 'text', text: '解释一下' }, embedded('const a = 1;')]);
+  assert.equal(sent(), `解释一下\n@${uri}\n\`\`\`\nconst a = 1;\n\`\`\``);
+  assert.equal(existsSync(f.pastedDir), false);
+
+  const code = 'x'.repeat(MESSAGE_LIMIT);
+  await ask([{ type: 'text', text: '解释一下' }, embedded(code)]);
+  const [copy] = readdirSync(f.pastedDir);
+  assert.match(copy, /-主程序\.ts$/);
+  const copyPath = join(f.pastedDir, copy);
+  assert.equal(readFileSync(copyPath, 'utf8'), code);
+  if (process.platform !== 'win32') assert.equal(statSync(copyPath).mode & 0o777, 0o600);
+  assert.equal(sent(), `解释一下\n${uri} 的内容保存在 "${copyPath}"`);
+  assert.equal(reached.length, 0);
+
+  // What the user wrote is itself too long, for a session on another computer: the whole is written, the message
+  // says where and on which computer.
+  const service = client.made.at(-1);
+  service.sessions.get(sessionId).device = { id: randomUUID(), name: '笔记本' };
+  service.devices = [{ id: service.deviceId, name: '台式机', ready: true }];
+  const long = '长'.repeat(MESSAGE_LIMIT + 1);
+  await ask([{ type: 'text', text: long }]);
+  assert.equal(reached.length, 1);
+  const whole = join(
+    f.pastedDir,
+    readdirSync(f.pastedDir).find((name) => name !== copy),
+  );
+  assert.equal(readFileSync(whole, 'utf8'), long);
+  assert.equal(
+    sent(),
+    `完整提示保存在 "${whole}"（在电脑“台式机”上），请完整读取后按其中内容回复。`,
+  );
   client.end();
   await client.served;
 });

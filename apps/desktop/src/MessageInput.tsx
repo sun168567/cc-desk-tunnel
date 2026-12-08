@@ -7,6 +7,7 @@ import {
   useState,
 } from 'react';
 import type { ClipboardEvent, KeyboardEvent } from 'react';
+import { MESSAGE_LIMIT } from '@cc-desk-tunnel/protocol';
 import { fileName, pieces, quote } from './attachments.ts';
 import { t as say, useT } from './i18n.ts';
 import { isPicture, localPicture } from './links.ts';
@@ -31,7 +32,7 @@ type Props = {
   onPaste: (event: ClipboardEvent<HTMLElement>) => void;
 };
 
-const limit = 16000;
+const limit = MESSAGE_LIMIT;
 
 // A browser can put no files in a message: the box there is plain text.
 const PlainInput = forwardRef<MessageInputHandle, Props>(function PlainInput(
