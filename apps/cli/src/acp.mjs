@@ -359,6 +359,7 @@ export async function serveAcp(context, { input = process.stdin, output = proces
   const asked = new Map();
   // The account's models as Claude Code last gave them in any session served, for the sessions made after.
   let models = [];
+  let canElicitForm = false;
   let nextId = 1;
   const { pastedDir } = context;
   let cleanedPasted = false;
@@ -546,25 +547,154 @@ export async function serveAcp(context, { input = process.stdin, output = proces
     }
   }
 
-  // Claude waits on a tool or its plan: the client is asked. A question has no ACP form: it is said as text and the
-  // turn ends, and the next prompt is the answer, as a message written in the chat is.
+  // Claude waits on a tool, a question, or its plan: the client is asked. A question uses an ACP elicitation form
+  // when the client declares support; otherwise it falls back to text and the turn ends so the next prompt answers it.
   async function permission(served, approvalId) {
     const approval = served.follow.pending();
     if (!approval || approval.approvalId !== approvalId) return;
     if (approval.kind === 'question') {
-      served.question = true;
-      notify(served.id, {
-        sessionUpdate: 'agent_message_chunk',
-        content: text(
-          `\n\n${approval.questions
-            .map(
-              (item, index) =>
-                `${index + 1}. ${item.question}${item.options.length ? t('cli:acp.options', { options: item.options.join(' / ') }) : ''}`,
-            )
-            .join('\n')}\n\n${t('cli:acp.replyToAnswer')}`,
-        ),
+      const tool = served.follow.tools.get(approval.toolId);
+      const input = parse(tool?.input);
+      const questions = Array.isArray(input?.questions) ? input.questions : approval.questions;
+      const items = (Array.isArray(questions) ? questions : []).map((item) => {
+        const seen = new Set();
+        const options = (Array.isArray(item?.options) ? item.options : [])
+          .map((option) =>
+            typeof option === 'string'
+              ? { label: option }
+              : { label: option?.label, description: option?.description },
+          )
+          .filter((option) => {
+            if (typeof option.label !== 'string' || !option.label.trim()) return false;
+            option.label = option.label.trim();
+            if (seen.has(option.label)) return false;
+            seen.add(option.label);
+            return true;
+          });
+        return {
+          header: typeof item?.header === 'string' ? item.header : '',
+          question: item?.question,
+          multiSelect: Boolean(item.multiSelect),
+          options,
+        };
       });
-      served.wake?.();
+      const textFallback = () => {
+        served.question = true;
+        notify(served.id, {
+          sessionUpdate: 'agent_message_chunk',
+          content: text(
+            `\n\n${(approval.questions ?? [])
+              .map((item, index) => {
+                const options = (item.options ?? []).map((option) =>
+                  typeof option === 'string' ? option : option.label,
+                );
+                return `${index + 1}. ${item.question}${options.length ? t('cli:acp.options', { options: options.join(' / ') }) : ''}`;
+              })
+              .join('\n')}\n\n${t('cli:acp.replyToAnswer')}`,
+          ),
+        });
+        served.wake?.();
+      };
+      const questionTexts = items.map((item) => item.question);
+      if (
+        !canElicitForm ||
+        !items.length ||
+        questionTexts.some((question) => typeof question !== 'string' || !question.trim()) ||
+        questionTexts.some((question) => question.length > 2000 || question === '__proto__') ||
+        new Set(questionTexts).size !== questionTexts.length
+      ) {
+        textFallback();
+        return;
+      }
+      const properties = {};
+      const required = [];
+      items.forEach((item, index) => {
+        const key = `q${index}`;
+        const title = item.header || `Question ${index + 1}`;
+        const description = item.question;
+        const choices = item.options.map((option) => ({
+          const: option.label,
+          title: option.label,
+          ...(option.description ? { description: option.description } : {}),
+        }));
+        properties[key] = item.options.length
+          ? item.multiSelect
+            ? {
+                type: 'array',
+                title,
+                description,
+                minItems: 1,
+                items: { anyOf: choices },
+              }
+            : { type: 'string', title, description, oneOf: choices }
+          : { type: 'string', title, description, minLength: 1, maxLength: 4000 };
+        required.push(key);
+      });
+      let res;
+      try {
+        res = await ask('elicitation/create', {
+          sessionId: served.id,
+          toolCallId: approval.toolId,
+          mode: 'form',
+          message: items[0].question,
+          requestedSchema: { type: 'object', properties, required },
+          // ACP clients that support it can offer free-text "Other" input; other clients ignore this extension.
+          _meta: { 'cognition.ai/allowOther': true },
+        });
+      } catch {
+        if (!served.follow.approvals.has(approvalId) || served.cancelledRunId === approval.runId)
+          return;
+        textFallback();
+        return;
+      }
+      if (!served.follow.approvals.has(approvalId) || served.cancelledRunId === approval.runId)
+        return;
+      const content = res?.content;
+      const plainObject =
+        content !== null &&
+        typeof content === 'object' &&
+        (Object.getPrototypeOf(content) === Object.prototype ||
+          Object.getPrototypeOf(content) === null);
+      let answers;
+      if (res?.action === 'accept' && plainObject) {
+        answers = {};
+        let valid = true;
+        items.forEach((item, index) => {
+          const value = content[`q${index}`];
+          const multiSelect = item.options.length > 0 && item.multiSelect;
+          if (multiSelect) {
+            if (
+              !Array.isArray(value) ||
+              !value.length ||
+              !value.every((part) => typeof part === 'string' && part.trim() !== '')
+            ) {
+              valid = false;
+              return;
+            }
+            const answer = value.join(', ');
+            if (answer.length > 4000) valid = false;
+            else answers[item.question] = answer;
+          } else if (typeof value === 'string' && value.trim() && value.length <= 4000)
+            answers[item.question] = value;
+          else valid = false;
+        });
+        if (!valid) answers = undefined;
+      }
+      try {
+        const made = await connected();
+        if (!served.follow.approvals.has(approvalId) || served.cancelledRunId === approval.runId)
+          return;
+        await made.request({
+          type: 'approval.reply',
+          sessionId: served.id,
+          runId: approval.runId,
+          approvalId,
+          allowed: Boolean(answers),
+          ...(answers ? { answers } : {}),
+        });
+      } catch (error) {
+        context.err(t('cli:acp.replyFailed', { reason: error.message }));
+      }
       return;
     }
     const plan = approval.kind === 'plan';
@@ -661,17 +791,20 @@ export async function serveAcp(context, { input = process.stdin, output = proces
   }
 
   const methods = {
-    initialize: () => ({
-      protocolVersion: ACP_VERSION,
-      agentCapabilities: {
-        loadSession: true,
-        promptCapabilities: { image: true, audio: false, embeddedContext: true },
-        mcpCapabilities: { http: false, sse: false },
-        sessionCapabilities: { close: {} },
-      },
-      authMethods: [],
-      agentInfo: { name: 'ccdt', title: 'CC Desk Tunnel', version: context.version },
-    }),
+    initialize: (params) => {
+      canElicitForm = Boolean(params?.clientCapabilities?.elicitation?.form);
+      return {
+        protocolVersion: ACP_VERSION,
+        agentCapabilities: {
+          loadSession: true,
+          promptCapabilities: { image: true, audio: false, embeddedContext: true },
+          mcpCapabilities: { http: false, sse: false },
+          sessionCapabilities: { close: {} },
+        },
+        authMethods: [],
+        agentInfo: { name: 'ccdt', title: 'CC Desk Tunnel', version: context.version },
+      };
+    },
     async 'session/new'({ cwd, mcpServers }) {
       ignored(mcpServers);
       const made = await connected();
@@ -792,6 +925,7 @@ export async function serveAcp(context, { input = process.stdin, output = proces
         throw error;
       }
       entry.question = false;
+      entry.cancelledRunId = undefined;
       // The message's events may come before the answer to it: what is followed begins at it from the start. What was
       // learnt of the session's tools and approvals stays.
       const messageId = randomUUID();
@@ -875,10 +1009,12 @@ export async function serveAcp(context, { input = process.stdin, output = proces
     if (message.method === 'session/cancel') {
       const entry = sessions.get(message.params?.sessionId);
       const run = entry && service?.sessions.get(entry.id)?.activeRun;
-      if (run)
+      if (run) {
+        entry.cancelledRunId = run.id;
         await service
           .request({ type: 'run.cancel', sessionId: entry.id, runId: run.id })
           .catch(() => {});
+      }
       return;
     }
     const method = methods[message.method];
