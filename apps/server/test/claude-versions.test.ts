@@ -135,7 +135,7 @@ test('a failed installation leaves the custom version as it was and says why', a
   let state = await versions.state();
   assert.equal(state.state, 'failed');
   assert.equal(state.custom, '2.1.330');
-  assert.match(zhOf(state.detail!), /9\.9\.9 没有装上.*No matching version found/);
+  assert.match(zhOf(state.detail!), /9\.9\.9 没有装上：No matching version found/);
   assert.ok(!existsSync(join(root, '9.9.9')));
   await versions.install('2.1.401');
   state = await versions.state();

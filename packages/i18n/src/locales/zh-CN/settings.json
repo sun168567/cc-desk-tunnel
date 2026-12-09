@@ -42,7 +42,10 @@
     "terminal": "终端使用",
     "terminalDetail": "ccdt 打开的终端会话",
     "bundledOption": "自带 {{version}}",
-    "customOption": "自定义 {{version}}"
+    "customOption": "自定义 {{version}}",
+    "installed": "已安装 {{version}}",
+    "installingState": "安装中",
+    "specificPlaceholder": "如 {{version}}"
   },
   "idle": {
     "enabled": {

@@ -194,12 +194,16 @@ test('a custom Claude Code is installed beside the bundled one and chosen for co
   const panel = page.getByRole('region', { name: 'CLI 设置' });
   await expect(panel.getByText('npm 上的最新版本是 2.1.337')).toBeVisible();
   await expect(panel.getByText('2.1.321', { exact: true })).toBeVisible();
+  await expect(panel.getByText('未安装', { exact: true })).toBeVisible();
   // Nothing to choose until there is a custom version.
   await expect(panel.getByLabel('对话使用', { exact: true })).toBeDisabled();
   await panel.getByRole('button', { name: '安装 2.1.337', exact: true }).click();
   await expect(panel.getByRole('status')).toHaveText('正在安装 2.1.337，需要几分钟');
+  await expect(panel.getByText('安装中', { exact: true })).toBeVisible();
   await expect(panel.getByRole('button', { name: '已是最新', exact: true })).toBeDisabled();
   await expect(panel.getByRole('status')).toHaveCount(0);
+  await expect(panel.getByText('已安装 2.1.337', { exact: true })).toBeVisible();
+  await expect(panel.getByPlaceholder('如 2.1.337')).toBeVisible();
   await panel.getByLabel('对话使用', { exact: true }).selectOption('custom');
   await expect(panel.getByLabel('对话使用', { exact: true })).toHaveValue('custom');
   await expect(panel.getByLabel('终端使用', { exact: true })).toHaveValue('bundled');
@@ -212,7 +216,7 @@ test('a custom Claude Code is installed beside the bundled one and chosen for co
   await expect(panel.getByRole('button', { name: '安装', exact: true })).toBeDisabled();
   await typed.fill('2.1.332');
   await typed.press('Enter');
-  await expect(panel.getByText('2.1.332', { exact: true })).toBeVisible();
+  await expect(panel.getByText('已安装 2.1.332', { exact: true })).toBeVisible();
   await expect(typed).toHaveValue('');
   await panel.getByRole('button', { name: '卸载', exact: true }).click();
   await expect(panel.getByText('未安装', { exact: true })).toBeVisible();

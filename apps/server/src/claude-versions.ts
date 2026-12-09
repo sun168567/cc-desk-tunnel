@@ -290,6 +290,8 @@ function reasonOf(error: unknown): Words {
     .split('\n')
     .filter((line) => /^npm (error|ERR!)/.test(line))
     .map((line) => line.replace(/^npm (error|ERR!)\s*/, '').trim())
-    .filter((line) => line && !/complete log|^(code|syscall|errno|path|dest)\s/.test(line));
+    .filter((line) => line && !/complete log|^(code|syscall|errno|path|dest)\s/.test(line))
+    // npm heads its message with a word of its own (`notarget No matching version …`): the message is what tells.
+    .map((line) => line.replace(/^[a-z][a-z0-9]*\s+(?=[A-Z])/, ''));
   return said[0] || stderr.trim().split('\n').at(-1) || wordsOf(error);
 }

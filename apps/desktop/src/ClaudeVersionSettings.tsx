@@ -99,23 +99,26 @@ export default function ClaudeVersionSettings({ client }: { client: ProxyClient 
           title={t('settings:claudeVersions.bundled')}
           detail={t('settings:claudeVersions.bundledDetail')}
         >
-          <span className="setting-actions">
-            <code>{bundled ?? '—'}</code>
-          </span>
+          <span className="setting-value">{bundled ?? '—'}</span>
         </Row>
         {versions.available && (
           <>
             <Row
               title={t('settings:claudeVersions.custom')}
-              detail={
-                custom
-                  ? t('settings:claudeVersions.customDetail')
-                  : t('settings:claudeVersions.none')
-              }
+              detail={t('settings:claudeVersions.customDetail')}
             >
-              {custom && (
-                <span className="setting-actions">
-                  <code>{custom}</code>
+              <span className="setting-actions">
+                {/* Whether one is installed reads at a glance, as a state beside the row. */}
+                <span
+                  className={`claude-version-state${state === 'installing' ? ' installing' : custom ? ' installed' : ''}`}
+                >
+                  {state === 'installing'
+                    ? t('settings:claudeVersions.installingState')
+                    : custom
+                      ? t('settings:claudeVersions.installed', { version: custom })
+                      : t('settings:claudeVersions.none')}
+                </span>
+                {custom && (
                   <button
                     type="button"
                     className="button"
@@ -124,8 +127,8 @@ export default function ClaudeVersionSettings({ client }: { client: ProxyClient 
                   >
                     {t('settings:claudeVersions.remove')}
                   </button>
-                </span>
-              )}
+                )}
+              </span>
             </Row>
             <Row
               title={t('settings:claudeVersions.latest')}
@@ -167,7 +170,9 @@ export default function ClaudeVersionSettings({ client }: { client: ProxyClient 
                 <input
                   aria-label={t('settings:claudeVersions.specific')}
                   value={typed}
-                  placeholder={latest ?? '2.1.0'}
+                  placeholder={t('settings:claudeVersions.specificPlaceholder', {
+                    version: latest ?? '2.1.0',
+                  })}
                   maxLength={20}
                   spellCheck={false}
                   disabled={busy}

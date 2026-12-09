@@ -42,7 +42,10 @@
     "terminal": "Terminals use",
     "terminalDetail": "Terminal sessions opened with ccdt",
     "bundledOption": "Bundled {{version}}",
-    "customOption": "Custom {{version}}"
+    "customOption": "Custom {{version}}",
+    "installed": "Installed {{version}}",
+    "installingState": "Installing",
+    "specificPlaceholder": "e.g. {{version}}"
   },
   "idle": {
     "enabled": {

@@ -3878,6 +3878,9 @@ export type Resources = {
       terminalDetail: 'ccdt 打开的终端会话';
       bundledOption: '自带 {{version}}';
       customOption: '自定义 {{version}}';
+      installed: '已安装 {{version}}';
+      installingState: '安装中';
+      specificPlaceholder: '如 {{version}}';
     };
     idle: {
       enabled: {
@@ -7326,6 +7329,9 @@ export type Messages = {
   'settings:claudeVersions.terminalDetail': Record<string, never>;
   'settings:claudeVersions.bundledOption': { version: Value };
   'settings:claudeVersions.customOption': { version: Value };
+  'settings:claudeVersions.installed': { version: Value };
+  'settings:claudeVersions.installingState': Record<string, never>;
+  'settings:claudeVersions.specificPlaceholder': { version: Value };
   'settings:idle.enabled.title': Record<string, never>;
   'settings:idle.enabled.detail': Record<string, never>;
   'settings:idle.after.title': Record<string, never>;
