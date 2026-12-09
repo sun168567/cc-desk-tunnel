@@ -16,6 +16,34 @@
     "heading": "Connection waits",
     "resetDetail": "Takes effect on the next connection; no need to change while connecting works"
   },
+  "claudeVersions": {
+    "heading": "Claude Code version",
+    "intro": "Besides the bundled version you can install one custom version, and choose which one conversations and terminals use. Changes apply to sessions started afterwards.",
+    "unavailable": "This installation runs only the bundled version.",
+    "bundled": "Bundled version",
+    "bundledDetail": "Released and tested with this service",
+    "custom": "Custom version",
+    "customDetail": "Not tested with this service; switch back to the bundled version if something goes wrong",
+    "none": "Not installed",
+    "remove": "Uninstall",
+    "latest": "Newest upstream",
+    "latestDetail": "The newest version on npm is {{version}}",
+    "latestUnknown": "Not looked up yet",
+    "checking": "Looking up the newest version…",
+    "installLatest": "Install newest",
+    "installVersion": "Install {{version}}",
+    "upToDate": "Up to date",
+    "specific": "Install a version",
+    "specificDetail": "Replaces the custom version there is",
+    "install": "Install",
+    "installing": "Installing {{version}}; this takes a few minutes",
+    "chat": "Conversations use",
+    "chatDetail": "Sessions in the client and the browser",
+    "terminal": "Terminals use",
+    "terminalDetail": "Terminal sessions opened with ccdt",
+    "bundledOption": "Bundled {{version}}",
+    "customOption": "Custom {{version}}"
+  },
   "idle": {
     "enabled": {
       "title": "Auto compaction",
@@ -262,7 +290,7 @@
     },
     "claude": {
       "name": "CLI settings",
-      "words": "auto compaction thinking fast mode memory checkpoints cache language model fallback attribution tool search"
+      "words": "auto compaction thinking fast mode memory checkpoints cache language model fallback attribution tool search version upgrade update custom latest"
     },
     "instructions": {
       "name": "Global instructions",

@@ -134,6 +134,8 @@ import { FileService } from './files.ts';
 import type { FilesOptions } from './files.ts';
 import type { TunnelOptions } from './tunnel.ts';
 import { ServiceUpdates, serviceVersion } from './updates.ts';
+import { ClaudeVersions } from './claude-versions.ts';
+import { confinedCli } from './confinement.ts';
 import type { UpdateOptions } from './updates.ts';
 import { UsageLog, createUsageReceiver, telemetryEnvironment } from './usage.ts';
 import { WebAccess } from './web-access.ts';
@@ -304,6 +306,9 @@ export type ServerOptions = {
   maxRuns?: number;
   // Following the published releases; absent, the service neither looks for nor installs newer versions.
   updates?: Omit<UpdateOptions, 'clientDir'>;
+  // Where the custom Claude Code is installed (see claude-versions.ts); by default in the directory of the programs
+  // of `updates`, and without that there is none.
+  claudeDir?: string;
   // How long the runs of a computer go on after its last connection broke, for it to come back to. By default
   // five minutes with the real CLI and none in simulation.
   graceMs?: number;
@@ -424,6 +429,23 @@ export function createProxyServer(options: ServerOptions) {
         (state) => broadcast({ type: 'service.update', ...state }),
       )
     : undefined;
+  const programDir = options.updates?.programDir;
+  const confinement = options.claude?.confinement;
+  // The Claude Code that conversations and terminals start; signing in and out stays with the bundled one.
+  const versions = options.claude
+    ? new ClaudeVersions({
+        root: options.claudeDir ?? (programDir ? join(programDir, 'claude') : undefined),
+        dataDir: options.dataDir,
+        bundled: options.claude.executable,
+        ...(confinement && {
+          launcher: (path: string) =>
+            confinedCli(options.dataDir, confinement, path, 'claude-custom'),
+        }),
+        publish: (state) => broadcast({ type: 'claude.versions', ...state }),
+      })
+    : undefined;
+  // The options a conversation's CLI starts with: the version chosen for conversations.
+  const chatClaude = () => ({ ...options.claude!, executable: versions!.executable('chat') });
   const throttle = new Throttle();
   const web = new WebAccess({
     database: store.database,
@@ -953,7 +975,7 @@ export function createProxyServer(options: ServerOptions) {
           });
       };
       const said = store.promptValues(run.sessionId);
-      const status = await runClaude(options.claude!, {
+      const status = await runClaude(chatClaude(), {
         sessionId: run.sessionId,
         nativeRoot: session.nativeRoot ?? session.id,
         projectPath: said.projectPath,
@@ -1179,7 +1201,7 @@ export function createProxyServer(options: ServerOptions) {
     peer.socket.once('close', closed);
     try {
       const events = await readNativeStatus(
-        options.claude,
+        chatClaude(),
         store.directory,
         nativeRoot(command.sessionId),
         command.sessionId,
@@ -1312,7 +1334,7 @@ export function createProxyServer(options: ServerOptions) {
       completeOnboarding();
       const reach = sessionSsh(store.directory, session.id, ssh, session.device?.id);
       current.process = new NativeTerminal(
-        options.claude.executable,
+        versions!.executable('terminal'),
         terminalArguments(options.claude, session, {
           resume,
           settingsPath: current.continued.settingsPath,
@@ -2113,6 +2135,23 @@ export function createProxyServer(options: ServerOptions) {
           ...usage.sessionStats(command.sessionId),
         });
         return undefined;
+      case 'claude.versions.get':
+      case 'claude.versions.install':
+      case 'claude.versions.remove':
+      case 'claude.versions.use': {
+        if (!versions)
+          throw new DomainError('native_unavailable', phrase('service:claudeVersions.simulation'));
+        if (command.type === 'claude.versions.get' && command.check) void versions.check();
+        if (command.type === 'claude.versions.install') void versions.install(command.version);
+        if (command.type === 'claude.versions.remove') await versions.remove();
+        if (command.type === 'claude.versions.use') versions.use(command.uses);
+        send(peer, {
+          type: 'claude.versions',
+          requestId: command.requestId,
+          ...(await versions.state()),
+        });
+        return undefined;
+      }
       case 'service.update.check':
         if (!updates)
           throw new DomainError('updates_unavailable', phrase('service:update.untracked'));

@@ -95,12 +95,17 @@ export function confined({ python, rules }: Confinement, argv: string[]) {
 }
 
 // The program the service starts Claude Code with when it is confined: a script that runs the CLI found now, in a
-// directory of the data directory closed to what it starts.
-export function confinedCli(dataDir: string, confinement: Confinement, executable: string) {
+// directory of the data directory closed to what it starts. `name` tells apart the launchers of several versions.
+export function confinedCli(
+  dataDir: string,
+  confinement: Confinement,
+  executable: string,
+  name = 'claude',
+) {
   const directory = join(dataDir, 'launchers');
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
-  const path = join(directory, 'claude');
+  const path = join(directory, name);
   const next = `${path}.${randomBytes(6).toString('hex')}`;
   writeFileSync(
     next,

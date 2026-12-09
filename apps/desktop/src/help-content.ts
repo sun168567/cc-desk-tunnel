@@ -853,6 +853,28 @@ const shapes: ArticleShape[] = [
           },
         ],
       },
+      {
+        kind: 'heading',
+        id: 'version',
+        since: '0.3.29',
+      },
+      {
+        kind: 'p',
+        key: 'p2',
+        since: '0.3.29',
+        news: true,
+      },
+      {
+        kind: 'list',
+        key: 'list1',
+        since: '0.3.29',
+      },
+      {
+        kind: 'callout',
+        key: 'note1',
+        tone: 'warn',
+        since: '0.3.29',
+      },
     ],
     related: ['context', 'unattended', 'model-settings'],
   },

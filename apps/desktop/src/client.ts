@@ -14,6 +14,7 @@ import type {
   Command,
   Device,
   IdleCompaction,
+  ClaudeVersions,
   NativeCapabilities,
   AccountQuota,
   ServerMessage,
@@ -47,6 +48,7 @@ type DataMessage = Extract<
       | 'session.stats'
       | 'settings.state'
       | 'compaction.state'
+      | 'claude.versions'
       | 'instructions.state'
       | 'web.settings.state'
       | 'web.totp.setup'
@@ -64,6 +66,10 @@ type Replies = {
   'settings.update': 'settings.state';
   'compaction.get': 'compaction.state';
   'compaction.update': 'compaction.state';
+  'claude.versions.get': 'claude.versions';
+  'claude.versions.install': 'claude.versions';
+  'claude.versions.remove': 'claude.versions';
+  'claude.versions.use': 'claude.versions';
   'instructions.get': 'instructions.state';
   'instructions.update': 'instructions.state';
   'web.settings.get': 'web.settings.state';
@@ -102,6 +108,7 @@ export class RequestInterruptedError extends Error {
       'session.stats',
       'settings.get',
       'compaction.get',
+      'claude.versions.get',
       'instructions.get',
       'web.settings.get',
       'web.certificate.get',
@@ -175,6 +182,9 @@ export type ClientState = {
   setupToken: SetupTokenResult | null;
   // The service's idle compaction setting, as it last said; every window is told when it changes.
   compaction: IdleCompaction | null;
+  // The service's Claude Code versions, as it last said; installing goes on in the background and every window
+  // follows it.
+  claudeVersions: ClaudeVersions | null;
   // What each session's background tasks last said of themselves, by task: kept while the window is open
   // and nowhere else.
   progress: Record<string, Record<string, TaskProgress>>;
@@ -218,6 +228,7 @@ export class ProxyClient {
     account: null,
     setupToken: null,
     compaction: null,
+    claudeVersions: null,
     progress: {},
     forwardStates: null,
     forwardRequest: null,
@@ -344,6 +355,7 @@ export class ProxyClient {
       quota: null,
       account: null,
       compaction: null,
+      claudeVersions: null,
     });
     this.open();
   }
@@ -630,6 +642,10 @@ export class ProxyClient {
         if (message.requestId && this.pending.has(message.requestId))
           this.results.set(message.requestId, message);
         this.update({ compaction: message.values });
+      } else if (message.type === 'claude.versions') {
+        const { type: _type, requestId, ...versions } = message;
+        if (requestId && this.pending.has(requestId)) this.results.set(requestId, message);
+        this.update({ claudeVersions: versions });
       } else if (message.type === 'service.update') {
         const { type: _type, client, ...update } = message;
         this.update(

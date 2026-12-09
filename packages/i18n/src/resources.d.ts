@@ -2200,9 +2200,22 @@ export type Resources = {
             ];
           };
           actions1: readonly ['打开 CLI 设置'];
+          version: '换用其他版本的 Claude Code';
+          p2: '服务端自带的 Claude Code 和每个版本一起测试，默认用它。想先用上新版本的功能或模型，可以在 [CLI 设置](settings:claude)顶部另装一个自定义版本（Docker 部署的服务端）：';
+          list1: readonly [
+            '**安装**：一键装 npm 上的最新版，或填版本号装指定版本。自定义版本只有一个，装新的会替换旧的。',
+            '**选用**：“对话使用”管客户端和浏览器里的会话，“终端使用”管 `ccdt` 打开的终端，可以分开选。对之后启动的会话生效，进行中的不受影响。',
+            '**退回**：随时切回自带版本，或卸载自定义版本；自带版本一直都在。',
+            '**保存**：装在服务端的数据目录里，重启、升级服务端后还在，约占 800 MB。被替换或卸载的版本在服务端下次启动时清除。Claude Code 自己的自动更新仍然关闭，版本只在你装的时候变。',
+          ];
+          note1: {
+            title: '自定义版本没有经过本服务测试';
+            text: 'Claude Code 更新后，对话记录、钩子或控制方式的变化可能让消息显示、审批等出错。遇到问题先切回自带版本。登录和退出账号一直用自带版本。';
+          };
         };
         news: {
           tip2: '界面有了英文，默认跟随系统';
+          p2: '可以另装一个自定义版本的 Claude Code，对话和终端分别选用';
         };
       };
       context: {
@@ -3181,6 +3194,16 @@ export type Resources = {
       terminalCommandOutput: '在终端里执行了 {{command}}：{{output}}';
       mcpFailed: '会话所在电脑的 MCP 没连上：{{names, series}}。';
     };
+    claudeVersions: {
+      simulation: '模拟服务不运行 Claude Code。';
+      unavailable: '这种安装方式只能使用自带的 Claude Code。';
+      busy: '正在安装或查询 Claude Code，完成后再试。';
+      noCustom: '还没有安装自定义版本的 Claude Code。';
+      checkFailed: '没能查到 Claude Code 的最新版本：{{reason}}';
+      unknownLatest: 'npm 没有给出最新版本号：{{found}}';
+      installFailed: 'Claude Code {{version}} 没有装上：{{reason}}';
+      wrongVersion: '装好的程序报告版本是 {{found}}，不是 {{version}}。';
+    };
     update: {
       untracked: '此服务未启用版本跟踪。';
       upgrading: '服务端正在升级，重启完成后再发送。';
@@ -3820,6 +3843,34 @@ export type Resources = {
       heading: '连接等待时间';
       resetDetail: '下次连接时生效；连接正常时不需要改';
     };
+    claudeVersions: {
+      heading: 'Claude Code 版本';
+      intro: '可在自带版本之外再装一个自定义版本，分别选择对话和终端用哪个。改动对之后启动的会话生效。';
+      unavailable: '这种安装方式只能使用自带版本。';
+      bundled: '自带版本';
+      bundledDetail: '随本服务发布，经过测试';
+      custom: '自定义版本';
+      customDetail: '未经本服务测试，出问题时切回自带版本';
+      none: '未安装';
+      remove: '卸载';
+      latest: '上游最新版';
+      latestDetail: 'npm 上的最新版本是 {{version}}';
+      latestUnknown: '尚未查到';
+      checking: '正在查询最新版本…';
+      installLatest: '安装最新版';
+      installVersion: '安装 {{version}}';
+      upToDate: '已是最新';
+      specific: '安装指定版本';
+      specificDetail: '替换现有的自定义版本';
+      install: '安装';
+      installing: '正在安装 {{version}}，需要几分钟';
+      chat: '对话使用';
+      chatDetail: '客户端和浏览器里的会话';
+      terminal: '终端使用';
+      terminalDetail: 'ccdt 打开的终端会话';
+      bundledOption: '自带 {{version}}';
+      customOption: '自定义 {{version}}';
+    };
     idle: {
       enabled: {
         title: '自动压缩';
@@ -4064,7 +4115,7 @@ export type Resources = {
       };
       claude: {
         name: 'CLI 设置';
-        words: '自动压缩 思考 快速模式 记忆 检查点 缓存 语言 模型 备用模型 署名 工具搜索';
+        words: '自动压缩 思考 快速模式 记忆 检查点 缓存 语言 模型 备用模型 署名 工具搜索 版本 升级 更新 自定义 最新版 latest';
       };
       instructions: {
         name: '全局说明';
@@ -6067,7 +6118,16 @@ export type Messages = {
   'help:articles.settings.blocks.table3.rows.3.0': Record<string, never>;
   'help:articles.settings.blocks.table3.rows.3.1': Record<string, never>;
   'help:articles.settings.blocks.actions1.0': Record<string, never>;
+  'help:articles.settings.blocks.version': Record<string, never>;
+  'help:articles.settings.blocks.p2': Record<string, never>;
+  'help:articles.settings.blocks.list1.0': Record<string, never>;
+  'help:articles.settings.blocks.list1.1': Record<string, never>;
+  'help:articles.settings.blocks.list1.2': Record<string, never>;
+  'help:articles.settings.blocks.list1.3': Record<string, never>;
+  'help:articles.settings.blocks.note1.title': Record<string, never>;
+  'help:articles.settings.blocks.note1.text': Record<string, never>;
   'help:articles.settings.news.tip2': Record<string, never>;
+  'help:articles.settings.news.p2': Record<string, never>;
   'help:articles.context.title': Record<string, never>;
   'help:articles.context.lead': Record<string, never>;
   'help:articles.context.words': Record<string, never>;
@@ -6737,6 +6797,14 @@ export type Messages = {
   'service:notice.terminalCommand': { command: Value };
   'service:notice.terminalCommandOutput': { command: Value; output: Value };
   'service:notice.mcpFailed': { names: ListValue };
+  'service:claudeVersions.simulation': Record<string, never>;
+  'service:claudeVersions.unavailable': Record<string, never>;
+  'service:claudeVersions.busy': Record<string, never>;
+  'service:claudeVersions.noCustom': Record<string, never>;
+  'service:claudeVersions.checkFailed': { reason: Value };
+  'service:claudeVersions.unknownLatest': { found: Value };
+  'service:claudeVersions.installFailed': { version: Value; reason: Value };
+  'service:claudeVersions.wrongVersion': { found: Value; version: Value };
   'service:update.untracked': Record<string, never>;
   'service:update.upgrading': Record<string, never>;
   'service:update.held': { reasons: ListValue };
@@ -7218,6 +7286,32 @@ export type Messages = {
   'settings:wait.withDefault': { detail: Value; seconds: Value };
   'settings:wait.heading': Record<string, never>;
   'settings:wait.resetDetail': Record<string, never>;
+  'settings:claudeVersions.heading': Record<string, never>;
+  'settings:claudeVersions.intro': Record<string, never>;
+  'settings:claudeVersions.unavailable': Record<string, never>;
+  'settings:claudeVersions.bundled': Record<string, never>;
+  'settings:claudeVersions.bundledDetail': Record<string, never>;
+  'settings:claudeVersions.custom': Record<string, never>;
+  'settings:claudeVersions.customDetail': Record<string, never>;
+  'settings:claudeVersions.none': Record<string, never>;
+  'settings:claudeVersions.remove': Record<string, never>;
+  'settings:claudeVersions.latest': Record<string, never>;
+  'settings:claudeVersions.latestDetail': { version: Value };
+  'settings:claudeVersions.latestUnknown': Record<string, never>;
+  'settings:claudeVersions.checking': Record<string, never>;
+  'settings:claudeVersions.installLatest': Record<string, never>;
+  'settings:claudeVersions.installVersion': { version: Value };
+  'settings:claudeVersions.upToDate': Record<string, never>;
+  'settings:claudeVersions.specific': Record<string, never>;
+  'settings:claudeVersions.specificDetail': Record<string, never>;
+  'settings:claudeVersions.install': Record<string, never>;
+  'settings:claudeVersions.installing': { version: Value };
+  'settings:claudeVersions.chat': Record<string, never>;
+  'settings:claudeVersions.chatDetail': Record<string, never>;
+  'settings:claudeVersions.terminal': Record<string, never>;
+  'settings:claudeVersions.terminalDetail': Record<string, never>;
+  'settings:claudeVersions.bundledOption': { version: Value };
+  'settings:claudeVersions.customOption': { version: Value };
   'settings:idle.enabled.title': Record<string, never>;
   'settings:idle.enabled.detail': Record<string, never>;
   'settings:idle.after.title': Record<string, never>;

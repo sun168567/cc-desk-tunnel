@@ -16,6 +16,34 @@
     "heading": "连接等待时间",
     "resetDetail": "下次连接时生效；连接正常时不需要改"
   },
+  "claudeVersions": {
+    "heading": "Claude Code 版本",
+    "intro": "可在自带版本之外再装一个自定义版本，分别选择对话和终端用哪个。改动对之后启动的会话生效。",
+    "unavailable": "这种安装方式只能使用自带版本。",
+    "bundled": "自带版本",
+    "bundledDetail": "随本服务发布，经过测试",
+    "custom": "自定义版本",
+    "customDetail": "未经本服务测试，出问题时切回自带版本",
+    "none": "未安装",
+    "remove": "卸载",
+    "latest": "上游最新版",
+    "latestDetail": "npm 上的最新版本是 {{version}}",
+    "latestUnknown": "尚未查到",
+    "checking": "正在查询最新版本…",
+    "installLatest": "安装最新版",
+    "installVersion": "安装 {{version}}",
+    "upToDate": "已是最新",
+    "specific": "安装指定版本",
+    "specificDetail": "替换现有的自定义版本",
+    "install": "安装",
+    "installing": "正在安装 {{version}}，需要几分钟",
+    "chat": "对话使用",
+    "chatDetail": "客户端和浏览器里的会话",
+    "terminal": "终端使用",
+    "terminalDetail": "ccdt 打开的终端会话",
+    "bundledOption": "自带 {{version}}",
+    "customOption": "自定义 {{version}}"
+  },
   "idle": {
     "enabled": {
       "title": "自动压缩",
@@ -260,7 +288,7 @@
     },
     "claude": {
       "name": "CLI 设置",
-      "words": "自动压缩 思考 快速模式 记忆 检查点 缓存 语言 模型 备用模型 署名 工具搜索"
+      "words": "自动压缩 思考 快速模式 记忆 检查点 缓存 语言 模型 备用模型 署名 工具搜索 版本 升级 更新 自定义 最新版 latest"
     },
     "instructions": {
       "name": "全局说明",
