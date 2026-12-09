@@ -505,10 +505,15 @@ async function configure(config, values, [name, ...words]) {
         return 0;
       }
       const value = parse(entry, words.join(' '));
-      await save(entry, value, { config, service });
+      const kept = await save(entry, value, { config, service, tell: (text) => say(dim(text)) });
       // Read again, in the language it may have just chosen.
       const saved = list().find((item) => item.name === name);
-      say(t('cli:config.value', { title: saved.title, value: shown({ ...saved, value }) }));
+      say(
+        t('cli:config.value', {
+          title: saved.title,
+          value: shown({ ...saved, value: kept === undefined ? value : kept }),
+        }),
+      );
       return 0;
     }
     if (!process.stdin.isTTY) {
@@ -567,7 +572,7 @@ async function configure(config, values, [name, ...words]) {
         }
       }
       try {
-        await save(entry, value, { config, service });
+        await save(entry, value, { config, service, tell: (text) => say(dim(text)) });
         if (service && !ownSetting(entry.name)) remote = await readRemote(service);
       } catch (error) {
         say(t('cli:config.notSaved', { reason: failureText(error) }));

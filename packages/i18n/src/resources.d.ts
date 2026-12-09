@@ -420,6 +420,13 @@ export type Resources = {
         title: 'ccdt 的语言';
         detail: 'ccdt 输出的语言；跟随系统时按 LANG 等环境变量';
       };
+      claude: {
+        group: '版本';
+        detail: '自带 {{bundled}}，npm 最新 {{latest}}。填版本号或 latest 安装，none 卸载';
+        words: '{{title}}：填版本号（如 2.1.337）、latest 或 none';
+        installing: '正在安装，需要几分钟…';
+        notDone: '安装还没结束，稍后用 ccdt config 查看';
+      };
     };
     sessions: {
       device: '（{{name}}）';
@@ -2204,8 +2211,9 @@ export type Resources = {
           p2: '服务端自带的 Claude Code 和每个版本一起测试，默认用它。想先用上新版本的功能或模型，可以在 [CLI 设置](settings:claude)顶部另装一个自定义版本（Docker 部署的服务端）：';
           list1: readonly [
             '**安装**：一键装 npm 上的最新版，或填版本号装指定版本。自定义版本只有一个，装新的会替换旧的。',
-            '**选用**：“对话使用”管客户端和浏览器里的会话，“终端使用”管 `ccdt` 打开的终端，可以分开选。对之后启动的会话生效，进行中的不受影响。',
+            '**选用**：“对话使用”管客户端和浏览器里的会话，“终端使用”管 `ccdt` 打开的终端，可以分开选。对之后启动的会话生效，进行中的不受影响。同一个会话换版本后接着聊，记录照常互通。',
             '**退回**：随时切回自带版本，或卸载自定义版本；自带版本一直都在。',
+            '**在终端里**：`ccdt config claude.custom latest` 装最新版（或填版本号），`none` 卸载；`ccdt config claude.chat custom`、`claude.terminal` 选用。',
             '**保存**：装在服务端的数据目录里，重启、升级服务端后还在，约占 800 MB。被替换或卸载的版本在服务端下次启动时清除。Claude Code 自己的自动更新仍然关闭，版本只在你装的时候变。',
           ];
           note1: {
@@ -4945,6 +4953,11 @@ export type Messages = {
   'cli:settings.connectFirst': Record<string, never>;
   'cli:settings.language.title': Record<string, never>;
   'cli:settings.language.detail': Record<string, never>;
+  'cli:settings.claude.group': Record<string, never>;
+  'cli:settings.claude.detail': { bundled: Value; latest: Value };
+  'cli:settings.claude.words': { title: Value };
+  'cli:settings.claude.installing': Record<string, never>;
+  'cli:settings.claude.notDone': Record<string, never>;
   'cli:sessions.device': { name: Value };
   'cli:sessions.none': Record<string, never>;
   'cli:sessions.noneHere': Record<string, never>;
@@ -6124,6 +6137,7 @@ export type Messages = {
   'help:articles.settings.blocks.list1.1': Record<string, never>;
   'help:articles.settings.blocks.list1.2': Record<string, never>;
   'help:articles.settings.blocks.list1.3': Record<string, never>;
+  'help:articles.settings.blocks.list1.4': Record<string, never>;
   'help:articles.settings.blocks.note1.title': Record<string, never>;
   'help:articles.settings.blocks.note1.text': Record<string, never>;
   'help:articles.settings.news.tip2': Record<string, never>;

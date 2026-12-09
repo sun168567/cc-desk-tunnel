@@ -26,7 +26,7 @@ import { readKeys } from '../src/keys.mjs';
 import { fit } from '../src/picker.mjs';
 import { packageName } from '../src/runtime.mjs';
 import { protect, reveal, revealLater } from '../src/secret.mjs';
-import { choices, entries, parse, save, shown } from '../src/settings.mjs';
+import { choices, entries, parse, readRemote, save, shown } from '../src/settings.mjs';
 import { download, install } from '../src/upgrade.mjs';
 import { ccdtProcess } from './fixtures/ccdt.mjs';
 
@@ -1150,4 +1150,114 @@ test('ccdt bin follows CC_DESK_TUNNEL_SERVICE without overwriting current, respe
   assert.equal(normalSwitch.status, 0, normalSwitch.stderr);
   assert.equal(JSON.parse(normalSwitch.stdout)[0].title, 'session-beta');
   assert.equal(savedCurrent(), serverB.url);
+});
+
+test('ccdt installs, chooses and uninstalls the custom Claude Code, waiting for the service as the desktop client does', async () => {
+  const state = (change = {}) => ({
+    type: 'claude.versions',
+    available: true,
+    bundled: '2.1.321',
+    latest: '2.1.337',
+    uses: { chat: 'bundled', terminal: 'bundled' },
+    state: 'idle',
+    ...change,
+  });
+  // A service that answers at once and tells every connection how an installation ends.
+  const service = new EventEmitter();
+  const requests = [];
+  let after = [];
+  service.request = async (command) => {
+    requests.push(command);
+    if (command.type === 'claude.versions.get') {
+      setTimeout(() => service.emit('message', state({ custom: '2.1.330' })), 5);
+      return state({ state: 'checking', latest: undefined, custom: '2.1.330' });
+    }
+    if (command.type === 'claude.versions.install')
+      setTimeout(() => after.forEach((message) => service.emit('message', message)), 5);
+    return state({ state: 'installing', custom: '2.1.330' });
+  };
+  // The newest published version is waited for, briefly.
+  const remote = await readRemote(service);
+  assert.equal(remote.claude.latest, '2.1.337');
+  assert.deepEqual(
+    requests.splice(0).find((command) => command.type.startsWith('claude.')),
+    { type: 'claude.versions.get', check: true },
+  );
+  const list = entries({ claude: remote.claude });
+  const named = (name) => list.find((entry) => entry.name === name);
+  assert.deepEqual(
+    list.filter((entry) => entry.name.startsWith('claude.')).map((entry) => entry.group),
+    ['Claude Code · 版本', 'Claude Code · 版本', 'Claude Code · 版本'],
+  );
+  assert.equal(shown(named('claude.custom')), '2.1.330');
+  assert.match(named('claude.custom').detail, /2\.1\.321.*2\.1\.337/);
+  assert.equal(shown(named('claude.chat')), '自带 2.1.321');
+  assert.deepEqual(choices(named('claude.terminal')), [
+    ['bundled', '自带 2.1.321'],
+    ['custom', '自定义 2.1.330'],
+  ]);
+  // A version, the newest or none; nothing else.
+  const custom = named('claude.custom');
+  assert.equal(parse(custom, '2.1.300'), '2.1.300');
+  assert.equal(parse(custom, 'Latest'), 'latest');
+  assert.equal(parse(custom, 'none'), null);
+  assert.equal(parse(custom, '卸载'), null);
+  assert.throws(() => parse(custom, '2.1'), /latest 或 none/);
+  assert.equal(parse(named('claude.chat'), '自定义 2.1.330'), 'custom');
+  assert.throws(() => parse(named('claude.chat'), 'newest'), /bundled、custom/);
+  // Installing the newest waits for the version it turned out to be.
+  const told = [];
+  after = [
+    state({ state: 'installing', target: '2.1.337', custom: '2.1.330' }),
+    state({ custom: '2.1.337' }),
+  ];
+  assert.equal(
+    await save(custom, 'latest', { service, tell: (text) => told.push(text) }),
+    '2.1.337',
+  );
+  assert.equal(told.length, 1);
+  // Messages of other kinds and other services' are passed over; a failure says why.
+  after = [
+    { type: 'session.updated' },
+    state({
+      state: 'failed',
+      custom: '2.1.337',
+      detail: {
+        key: 'service:claudeVersions.installFailed',
+        params: { version: '9.9.9', reason: 'notarget No matching version' },
+      },
+    }),
+  ];
+  await assert.rejects(save(custom, '9.9.9', { service }), /9\.9\.9[\s\S]*notarget/);
+  assert.equal(service.listenerCount('message'), 0);
+  await save(named('claude.terminal'), 'custom', { service });
+  await save(custom, null, { service });
+  assert.deepEqual(requests, [
+    { type: 'claude.versions.install', version: 'latest' },
+    { type: 'claude.versions.install', version: '9.9.9' },
+    { type: 'claude.versions.use', uses: { terminal: 'custom' } },
+    { type: 'claude.versions.remove' },
+  ]);
+  // Without a custom version only the bundled one is offered; where none can be installed it says so.
+  const none = entries({ claude: state() });
+  assert.equal(shown(none.find((entry) => entry.name === 'claude.custom')), '未安装');
+  assert.deepEqual(
+    choices(none.find((entry) => entry.name === 'claude.chat')).map(([value]) => value),
+    ['bundled'],
+  );
+  const fixed = entries({ claude: state({ available: false }) }).filter((entry) =>
+    entry.name.startsWith('claude.'),
+  );
+  assert.deepEqual(
+    fixed.map((entry) => [entry.name, entry.kind]),
+    [['claude.custom', 'pending']],
+  );
+  assert.throws(() => parse(fixed[0], 'latest'), /只能使用自带版本/);
+  // A service before custom versions lists none of them.
+  assert.equal(
+    entries({ claude: { error: 'unknown command' } }).some((entry) =>
+      entry.name.startsWith('claude.'),
+    ),
+    false,
+  );
 });

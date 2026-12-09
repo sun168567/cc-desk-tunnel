@@ -7,7 +7,7 @@ import {
   waitRange,
 } from '../../desktop/src/setting-fields.ts';
 import { languageNames, languages } from '@cc-desk-tunnel/i18n';
-import { t, useLanguage } from './i18n.mjs';
+import { t, useLanguage, wordsOf } from './i18n.mjs';
 
 // The settings ccdt changes, with the desktop client's words and choices: how this computer connects, which ccdt
 // keeps for itself, and the service's own and Claude Code's, which the service keeps for every client. Each has a
@@ -31,20 +31,55 @@ export async function readRemote(service) {
       return { error: error.message };
     }
   };
-  const [compaction, cli, web] = await Promise.all([
+  // The Claude Code versions, with the newest published one looked up meanwhile.
+  const versions = async () => {
+    try {
+      return await settled(
+        service,
+        await service.request({ type: 'claude.versions.get', check: true }),
+        5000,
+      );
+    } catch (error) {
+      return { error: error.message };
+    }
+  };
+  const [compaction, cli, web, claude] = await Promise.all([
     read('compaction.get'),
     read('settings.get'),
     read('web.settings.get'),
+    versions(),
   ]);
   // This computer as the service lists it, with its shells.
   const here = service.devices?.find((device) => device.id === service.deviceId);
-  return { compaction, cli, web, here };
+  return { compaction, cli, web, claude, here };
+}
+
+// The versions once nothing is installed or looked up any more, as the service tells every connection; what it said
+// last after `ms`.
+function settled(service, versions, ms) {
+  const busy = (state) => state.state === 'installing' || state.state === 'checking';
+  if (!busy(versions)) return Promise.resolve(versions);
+  return new Promise((resolve) => {
+    let last = versions;
+    const done = () => {
+      clearTimeout(timer);
+      service.off('message', heard);
+      resolve(last);
+    };
+    const heard = (message) => {
+      if (message.type !== 'claude.versions') return;
+      last = message;
+      if (!busy(message)) done();
+    };
+    const timer = setTimeout(done, ms);
+    service.on('message', heard);
+  });
 }
 
 // Every setting with its current value. `waits` and `language` are ccdt's own: the waits in seconds, a missing one
 // taking the default, and the language it writes in, none for the system's. A language is named in itself, as the
 // desktop client's settings name it.
-export function entries({ waits = {}, language, compaction, cli, web, here } = {}) {
+export function entries({ waits = {}, language, compaction, cli, web, claude, here } = {}) {
   const rows = [
     {
       name: 'ccdt.language',
@@ -134,6 +169,52 @@ export function entries({ waits = {}, language, compaction, cli, web, here } = {
     kind: 'pending',
     where: t('cli:settings.web.where'),
   });
+  // The Claude Code that conversations and terminals start: the bundled one, or a custom one installed beside it.
+  if (usable(claude)) {
+    const group = `Claude Code · ${t('cli:settings.claude.group')}`;
+    const title = t('settings:claudeVersions.custom');
+    if (!claude.available)
+      rows.push({
+        name: 'claude.custom',
+        group,
+        title,
+        kind: 'pending',
+        where: t('settings:claudeVersions.unavailable'),
+      });
+    else {
+      const named = (use) =>
+        use === 'custom'
+          ? t('settings:claudeVersions.customOption', { version: claude.custom })
+          : t('settings:claudeVersions.bundledOption', { version: claude.bundled ?? '—' });
+      rows.push({
+        name: 'claude.custom',
+        group,
+        title,
+        detail: t('cli:settings.claude.detail', {
+          bundled: claude.bundled ?? '—',
+          latest: claude.latest ?? '?',
+        }),
+        kind: 'version',
+        value: claude.custom ?? null,
+        unset: t('settings:claudeVersions.none'),
+        write: (value) => value ?? '',
+      });
+      for (const use of ['chat', 'terminal'])
+        rows.push({
+          name: `claude.${use}`,
+          group,
+          title: t(`settings:claudeVersions.${use}`),
+          detail: t(`settings:claudeVersions.${use}Detail`),
+          kind: 'choice',
+          value: claude.uses[use],
+          options: ['bundled', ...(claude.custom ? ['custom'] : [])].map((name) => [
+            name,
+            named(name),
+          ]),
+          read: String,
+        });
+    }
+  }
   if (usable(cli))
     for (const group of cliSettingGroups(t, cli))
       for (const field of group.fields)
@@ -171,6 +252,7 @@ export function shown(entry) {
       ? t('cli:settings.secondsDefault', { seconds: entry.fallback })
       : t('cli:settings.seconds', { seconds: value });
   if (kind === 'switch') return onOff(value);
+  if (kind === 'version') return value ?? entry.unset;
   if (value === null || value === undefined)
     return kind === 'toggle' || kind === 'choice' ? (entry.unset ?? fallback()) : fallback();
   if (kind === 'toggle') return onOff(value);
@@ -206,6 +288,14 @@ export function parse(entry, text) {
   const lower = word.toLowerCase();
   if (entry.kind === 'pending')
     throw new Error(t('cli:settings.notHere', { title: entry.title, where: entry.where }));
+  // A custom version: a version number or the newest to install, none to uninstall.
+  if (entry.kind === 'version') {
+    const remove = t('settings:claudeVersions.remove').toLowerCase();
+    if ([...DEFAULT, 'none', 'remove', 'uninstall', remove].includes(lower)) return null;
+    if (lower === 'latest') return 'latest';
+    if (/^\d+\.\d+\.\d+$/.test(word)) return word;
+    throw new Error(t('cli:settings.claude.words', { title: entry.title }));
+  }
   if (entry.kind !== 'switch' && DEFAULT.includes(lower)) return null;
   if (entry.kind === 'switch' || entry.kind === 'toggle') {
     if (ON.includes(lower)) return true;
@@ -246,8 +336,9 @@ export function parse(entry, text) {
   return entry.read(word);
 }
 
-// Keeps a value: ccdt's own in its configuration, the service's by asking it, as the desktop client does.
-export async function save(entry, value, { config, service }) {
+// Keeps a value: ccdt's own in its configuration, the service's by asking it, as the desktop client does. Returns
+// the value kept where it is not the one given: the version a custom one installed as the newest is.
+export async function save(entry, value, { config, service, tell = () => {} }) {
   const [scope, key] = [
     entry.name.slice(0, entry.name.indexOf('.')),
     entry.name.slice(entry.name.indexOf('.') + 1),
@@ -265,6 +356,26 @@ export async function save(entry, value, { config, service }) {
     return;
   }
   if (!service) throw new Error(t('cli:settings.connectFirst'));
+  if (scope === 'claude') {
+    if (key !== 'custom') {
+      await service.request({ type: 'claude.versions.use', uses: { [key]: value } });
+      return undefined;
+    }
+    if (value === null) {
+      await service.request({ type: 'claude.versions.remove' });
+      return undefined;
+    }
+    // Installing takes a while in the service; ccdt waits for it, as the desktop client shows it.
+    tell(t('cli:settings.claude.installing'));
+    const versions = await settled(
+      service,
+      await service.request({ type: 'claude.versions.install', version: value }),
+      20 * 60_000,
+    );
+    if (versions.state === 'failed') throw new Error(wordsOf(versions.detail));
+    if (versions.state !== 'idle') throw new Error(t('cli:settings.claude.notDone'));
+    return versions.custom;
+  }
   if (scope === 'device') {
     if (value && !entry.available.includes(value)) throw new Error(shellField(t).missing);
     await service.request({ type: 'device.shell', shell: value });
