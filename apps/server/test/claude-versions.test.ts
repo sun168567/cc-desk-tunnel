@@ -204,22 +204,29 @@ test(
     writeFileSync(secret, 'PROXY_TOKEN=SECRET');
     const confine = confinement({ dataDir, secrets: [secret], programDir: program });
     // npm that installs a CLI which tells whether it could change its own program and read the secret.
+    const template = join(dir, 'claude.sh');
+    writeFileSync(
+      template,
+      [
+        '#!/bin/sh',
+        'if [ "$1" = --version ]; then echo "VERSION (Claude Code)"; exit 0; fi',
+        '(echo x >> "$0") 2>/dev/null && echo changed || echo unchanged',
+        `(cat '${secret}') >/dev/null 2>&1 && echo read || echo unread`,
+        '',
+      ].join('\n'),
+    );
     const npm = join(dir, 'npm.cjs');
     writeFileSync(
       npm,
       `
-const { mkdirSync, writeFileSync } = require('node:fs');
+const { mkdirSync, readFileSync, writeFileSync } = require('node:fs');
 const { join } = require('node:path');
 const args = process.argv.slice(2);
 const version = args.at(-1).split('@').at(-1);
 const prefix = args[args.indexOf('--prefix') + 1];
 mkdirSync(join(prefix, 'bin'), { recursive: true });
-writeFileSync(join(prefix, 'bin', 'claude'), [
-  '#!/bin/sh',
-  'if [ "$1" = --version ]; then echo "' + version + ' (Claude Code)"; exit 0; fi',
-  '(echo x >> "$0") 2>/dev/null && echo changed || echo unchanged',
-  "(cat ${JSON.stringify(secret)}) >/dev/null 2>&1 && echo read || echo unread",
-].join('\\n') + '\\n', { mode: 0o755 });
+const program = readFileSync(${JSON.stringify(template)}, 'utf8').replace('VERSION', version);
+writeFileSync(join(prefix, 'bin', 'claude'), program, { mode: 0o755 });
 `,
     );
     const versions = new ClaudeVersions({
@@ -231,7 +238,8 @@ writeFileSync(join(prefix, 'bin', 'claude'), [
       publish: () => {},
     });
     await versions.install('2.1.500');
-    assert.equal((await versions.state()).custom, '2.1.500');
+    const state = await versions.state();
+    assert.equal(state.custom, '2.1.500', state.detail && zhOf(state.detail));
     versions.use({ chat: 'custom' });
     const launcher = versions.executable('chat');
     assert.equal(launcher, join(dataDir, 'launchers', 'claude-custom'));
