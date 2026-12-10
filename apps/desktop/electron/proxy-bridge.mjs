@@ -525,12 +525,10 @@ export async function openProxyBridge(
               message,
               (authority) => {
                 if (authority === TUNNEL_TARGETS.ssh) return { host: '127.0.0.1', port: ssh.port };
-                // Built-in MCP target is independent of user port-forwarding rules and its on/off toggle.
-                if (authority === TUNNEL_TARGETS.mcp) {
-                  return mcpHub?.hasEnabled(address.href)
-                    ? { accept: (stream) => mcpHub.accept(stream, { service: address.href }) }
-                    : undefined;
-                }
+                // The built-in MCP target bypasses user forwards. The shared hub can serve session
+                // registrations from other processes even with an empty device offer, and checks each route.
+                if (authority === TUNNEL_TARGETS.mcp && mcpHub)
+                  return { accept: (stream) => mcpHub.accept(stream, { service: address.href }) };
                 return reachable.get(authority);
               },
               dialChannel,

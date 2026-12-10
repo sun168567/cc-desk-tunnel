@@ -8,6 +8,7 @@ import { builtinModules } from 'node:module';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Duplex, PassThrough } from 'node:stream';
 import { setTimeout as delay } from 'node:timers/promises';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -246,6 +247,9 @@ async function startLegacyHttpUpstream(t) {
   });
   return {
     url: `http://127.0.0.1:${server.address().port}/mcp`,
+    get header() {
+      return seenHeader;
+    },
     async restart() {
       epoch++;
       const old = [...sessions.values()];
@@ -312,6 +316,117 @@ async function startLegacySseUpstream(t) {
   });
   return `http://127.0.0.1:${server.address().port}/sse`;
 }
+
+test('session stdio MCP keeps its literal env, service scope, and lifetime over a hub stream', async (t) => {
+  const base = mkdtempSync(join(tmpdir(), 'mcp-hub-'));
+  const hub = createMcpHub(base, { watch: false });
+  // The hub's stdio child has to end before Windows lets its directory go.
+  t.after(async () => {
+    await hub.close();
+    rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  });
+  const id = randomUUID();
+  const service = 'wss://service.invalid/';
+  const literalEnv = '${TEST_SECRET}';
+  const controller = new AbortController();
+  const registration = await hub.openSessionMcp(
+    id,
+    [
+      {
+        name: 'stdio',
+        type: 'stdio',
+        command: process.execPath,
+        args: [fixtureServerPath],
+        env: { TEST_SECRET: literalEnv },
+      },
+    ],
+    { service, cwd: base, signal: controller.signal },
+  );
+  function call(scope) {
+    const incoming = new PassThrough();
+    const outgoing = new PassThrough();
+    const client = Duplex.from({ readable: outgoing, writable: incoming });
+    hub.accept(Duplex.from({ readable: incoming, writable: outgoing }), { service: scope });
+    return new Promise((resolve, reject) => {
+      const req = http.request(
+        {
+          method: 'POST',
+          path: `/mcp/session/${id}/stdio`,
+          createConnection: () => client,
+          headers: {
+            'content-type': 'application/json',
+            accept: 'application/json, text/event-stream',
+            'mcp-protocol-version': '2025-03-26',
+          },
+        },
+        async (res) => {
+          try {
+            const chunks = [];
+            for await (const chunk of res) chunks.push(chunk);
+            resolve({ status: res.statusCode, body: Buffer.concat(chunks).toString('utf8') });
+          } catch (error) {
+            reject(error);
+          }
+        },
+      );
+      req.on('error', reject);
+      req.end(
+        JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'tools/call',
+          params: { name: 'echo_env' },
+        }),
+      );
+    });
+  }
+  assert.equal((await call('wss://other.invalid/')).status, 404);
+  assert.equal((await call(undefined)).status, 404);
+  hub.reload();
+  const response = await call(service);
+  assert.equal(response.status, 200);
+  assert.ok(response.body.includes(literalEnv));
+  assert.deepEqual(hub.getOffer(), []);
+  assert.deepEqual(hub.getStatuses(), []);
+  assert.equal(existsSync(join(base, 'mcp.json')), false);
+
+  controller.abort();
+  await registration.closed;
+  assert.equal((await call(service)).status, 404);
+});
+
+test('session HTTP MCP sends literal headers to its upstream and hides its startup errors', async (t) => {
+  const base = makeDir(t);
+  const httpUpstream = await startLegacyHttpUpstream(t);
+  const hub = createMcpHub(base, { watch: false, readyTimeoutMs: 1000 });
+  t.after(() => hub.close());
+  const id = randomUUID();
+  const service = 'wss://service.invalid/';
+  const header = 'Bearer ${HTTP_TOKEN}';
+  const servers = [
+    { name: 'http', type: 'http', url: httpUpstream.url, headers: { 'X-Test-Auth': header } },
+    { name: 'unavailable', type: 'stdio', command: join(base, 'sensitive-target-name') },
+  ];
+  const registration = await hub.openSessionMcp(id, servers, { service, cwd: base });
+
+  const { baseUrl } = await bridgeHubViaCarrier(t, hub, service);
+  const route = `/mcp/session/${id}`;
+  assert.equal((await fetch(`${baseUrl}/mcp/http`)).status, 404);
+
+  const httpClient = new ClientV2({ name: 'session-http', version: '1.0.0' });
+  await httpClient.connect(new HttpClientV2(new URL(`${baseUrl}${route}/http`)));
+  t.after(() => httpClient.close());
+  assert.equal((await httpClient.listTools()).tools[0].name, 'http_echo');
+  assert.equal(httpUpstream.header, header);
+
+  const failure = await fetch(`${baseUrl}${route}/unavailable`);
+  assert.equal(failure.status, 503);
+  assert.equal((await failure.json()).error.message, 'MCP upstream unavailable');
+
+  registration.close();
+  await registration.closed;
+  assert.equal((await fetch(`${baseUrl}${route}/http`)).status, 404);
+});
 
 test('hub serves 1.x stdio, Streamable HTTP, and legacy SSE upstreams to v2 and 1.x clients over CONNECT with zero listening ports', async (t) => {
   const base = makeDir(t);

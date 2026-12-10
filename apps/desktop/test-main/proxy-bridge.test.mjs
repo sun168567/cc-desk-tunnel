@@ -266,12 +266,6 @@ test('proxy-bridge routes TUNNEL_TARGETS.mcp independently of user forwards and 
 
   // Reach built-in TUNNEL_TARGETS.mcp over the carrier even though user forwarding is empty.
   const carrier = await waitUntil(() => service.getCarrier(), 'carrier session');
-  const h2Req = carrier.request(
-    { ':method': 'CONNECT', ':authority': TUNNEL_TARGETS.mcp },
-    { endStream: false },
-  );
-  const [connectHeaders] = await once(h2Req, 'response');
-  assert.equal(connectHeaders[':status'], 200);
   const discoverBody = JSON.stringify({
     jsonrpc: '2.0',
     id: 1,
@@ -284,28 +278,33 @@ test('proxy-bridge routes TUNNEL_TARGETS.mcp independently of user forwards and 
       },
     },
   });
-  h2Req.write(
-    `POST /mcp/demo HTTP/1.1\r\nHost: mcp.local\r\nContent-Type: application/json\r\nAccept: application/json, text/event-stream\r\nMCP-Protocol-Version: 2026-07-28\r\nMCP-Method: server/discover\r\nContent-Length: ${Buffer.byteLength(discoverBody)}\r\nConnection: close\r\n\r\n${discoverBody}`,
-  );
-  let httpReply = '';
-  h2Req.on('data', (chunk) => (httpReply += chunk.toString('utf8')));
-  await once(h2Req, 'end');
-  h2Req.end();
+  async function discoverDemo() {
+    const h2Req = carrier.request(
+      { ':method': 'CONNECT', ':authority': TUNNEL_TARGETS.mcp },
+      { endStream: false },
+    );
+    const [connectHeaders] = await once(h2Req, 'response');
+    assert.equal(connectHeaders[':status'], 200);
+    h2Req.write(
+      `POST /mcp/demo HTTP/1.1\r\nHost: mcp.local\r\nContent-Type: application/json\r\nAccept: application/json, text/event-stream\r\nMCP-Protocol-Version: 2026-07-28\r\nMCP-Method: server/discover\r\nContent-Length: ${Buffer.byteLength(discoverBody)}\r\nConnection: close\r\n\r\n${discoverBody}`,
+    );
+    let reply = '';
+    h2Req.on('data', (chunk) => (reply += chunk.toString('utf8')));
+    await once(h2Req, 'end');
+    h2Req.end();
+    return reply;
+  }
+  const httpReply = await discoverDemo();
   assert.match(httpReply, /^HTTP\/1\.1 200 OK/);
   assert.match(httpReply, /"2026-07-28"/);
 
-  // Disabling the server on disk triggers a debounced empty mcp.offer and refuses CONNECT with 404.
+  // Disabling the server clears the device offer. CONNECT stays available and the disabled route returns 404.
   setMcpServerEnabled(base, 'demo', false);
   await waitUntil(
     () => service.received.findLast((m) => m.type === 'mcp.offer')?.servers?.length === 0,
     'empty mcp.offer after disable',
   );
-  const refused = carrier.request(
-    { ':method': 'CONNECT', ':authority': TUNNEL_TARGETS.mcp },
-    { endStream: false },
-  );
-  const [refusedHeaders] = await once(refused, 'response');
-  assert.equal(refusedHeaders[':status'], 404);
+  assert.match(await discoverDemo(), /^HTTP\/1\.1 404 Not Found/);
 
   local.close();
   await bridge.close();

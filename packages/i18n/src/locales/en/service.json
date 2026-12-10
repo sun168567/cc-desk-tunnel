@@ -84,6 +84,7 @@
     "updating": "The session is being updated. Try again shortly.",
     "inCcdt": "This session is open in a ccdt terminal: take it over or close that terminal first.",
     "notFound": "The session does not exist.",
+    "mcpServerSession": "The editor cannot attach MCP servers to a session on the server itself.",
     "deleteRunActive": "Stop the run before deleting the session.",
     "modeRunActive": "End the current run before changing the approval mode.",
     "projectRunActive": "End the current run before changing the project.",

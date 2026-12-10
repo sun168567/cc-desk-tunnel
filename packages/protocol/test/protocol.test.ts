@@ -31,6 +31,7 @@ import {
   mcpOfferSchema,
   nativeSettingsSchema,
   serverMessageSchema,
+  sessionMcpSchema,
   terminalControlSchema,
   tunnelCredentialsSchema,
 } from '../src/index.ts';
@@ -439,6 +440,34 @@ test('mcp.offer and devices[].mcps enforce name, transport, state, count, and st
     }).success,
     false,
   );
+});
+
+test('session.mcp exchanges only scoped names and allows empty replacements and withdrawals', () => {
+  const command = {
+    type: 'session.mcp',
+    requestId: randomUUID(),
+    sessionId: randomUUID(),
+    registrationId: randomUUID(),
+    servers: ['demo', 'another_server'],
+  };
+  assert.deepEqual(commandSchema.parse(command), command);
+  assert.deepEqual(commandSchema.parse({ ...command, servers: [] }), { ...command, servers: [] });
+  const { registrationId: _, ...withoutId } = command;
+  assert.equal(commandSchema.safeParse({ ...withoutId, servers: [] }).success, true);
+  for (const invalid of [
+    withoutId,
+    { ...command, sessionId: 'not-a-session-id' },
+    { ...command, registrationId: 'not-a-registration-id' },
+    { ...command, servers: ['one', 'one'] },
+    { ...command, servers: ['bad__name'] },
+    { ...command, servers: Array.from({ length: MAX_MCP_SERVERS + 1 }, (_, n) => `mcp-${n}`) },
+    { ...command, servers: [{ name: 'demo', url: 'http://127.0.0.1:1/mcp' }] },
+    { ...command, headers: { Authorization: 'Bearer example' } },
+    { ...command, env: { TOKEN: 'example' } },
+  ]) {
+    assert.equal(sessionMcpSchema.safeParse(invalid).success, false);
+    assert.equal(commandSchema.safeParse(invalid).success, false);
+  }
 });
 
 test('background service frames and commands enforce name safety, bounds, and action shapes', () => {

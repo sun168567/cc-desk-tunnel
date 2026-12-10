@@ -591,7 +591,12 @@ export type Resources = {
       reject: '拒绝';
       replyFailed: '回复审批失败：{{reason}}';
       noSession: '没有这个会话：{{id}}';
-      mcpIgnored: 'ccdt acp 暂不连接客户端传来的 MCP 服务（{{names, series}}）。';
+      badCwd: '会话工作目录必须是绝对路径。';
+      badCursor: '会话列表的分页游标无效。';
+      commandTooLarge: '斜杠命令及其参数必须放在一条消息内（最多 {{limit}} 字）。';
+      mcpUnavailable: '当前连接无法接入客户端为这个会话提供的 MCP 服务。';
+      mcpInvalid: '客户端提供的 MCP 服务配置无效。';
+      mcpFailed: '无法为这个会话接入客户端提供的 MCP 服务。';
       noOption: '没有这个选项：{{id}}';
       noValue: '{{option}}没有这个值：{{value}}';
       noText: '提示里没有内容。';
@@ -2112,8 +2117,8 @@ export type Resources = {
       };
       acp: {
         title: '在编辑器里用（ACP）';
-        lead: 'Zed、JetBrains、acpx 等支持 ACP 的工具，把 ccdt acp 配成 agent，就能在编辑器里用服务端上的 Claude。';
-        words: 'ACP Zed JetBrains acpx 编辑器 IDE';
+        lead: 'Zed、JetBrains、T3 Code、acpx 等支持 ACP 的工具，把 ccdt acp 配成 agent，就能在编辑器里用服务端上的 Claude。';
+        words: 'ACP Zed JetBrains T3 Code acpx 编辑器 IDE MCP 会话工具';
         blocks: {
           code1: {
             label: 'Zed：settings.json';
@@ -2124,10 +2129,12 @@ export type Resources = {
             text: '{ "agents": { "ccdt": { "argv": ["ccdt", "acp"] } } }';
           };
           list1: readonly [
-            '会话建在编辑器打开的文件夹对应的项目里，这里同样看得到。',
+            '会话建在编辑器打开的文件夹对应的项目里，这里同样看得到。编辑器可以列出本机会话、加载并回放最近的记录、直接续接，或从会话的最新状态创建分叉。',
+            '编辑器提供的 MCP 服务（stdio、Streamable HTTP 或 SSE）仅供新建或载入的会话使用。再次载入时更新清单，关闭会话或断开编辑器连接时撤销。请求头和环境变量只保存在运行 ccdt acp 的电脑内存中。服务端本机会话沿用服务端的 MCP 配置。',
             '审批变成编辑器里的权限请求；模型、推理强度和审批模式在编辑器里直接选。',
             'Claude 的任务清单作为 ACP 的计划（plan）交给编辑器，上下文用了多少作为用量更新（usage_update）交给编辑器，编辑器支持就会显示。',
             '编辑器里发的图片保存在这台电脑上，提示超过 16,000 字时，编辑器附带的文件内容（放不下时整段提示）也一样，由 Claude 经执行通道读取，与图形客户端粘贴截图相同，载入的会话在别的电脑上也能读到；工具返回的图片也会交给编辑器。',
+            '编辑器支持时，命令菜单会显示 Claude Code 的斜杠命令及 skills。工具调用可以打开本机上能确定位置的文件，也会显示 shell 命令输出。T3 Code 的逐轮差异会显示本机 Git 工作树里的修改。',
             'Claude 提问时，编辑器支持表单（ACP 的 elicitation）就弹出表单来答；不支持的，问题作为回复显示，下一条消息就是回答。',
             '不能往进行中的一轮追加内容，要纠偏就取消后重发。',
           ];
@@ -3173,6 +3180,7 @@ export type Resources = {
       updating: '会话正在更新，请稍后重试。';
       inCcdt: '这个会话开在 ccdt 终端里：先接过来或关闭终端，再做这项操作。';
       notFound: '会话不存在。';
+      mcpServerSession: '编辑器无法给服务端本机会话接入 MCP 服务。';
       deleteRunActive: '请先停止运行再删除会话。';
       modeRunActive: '请先结束当前运行再修改审批模式。';
       projectRunActive: '请先结束当前运行再更换项目。';
@@ -5135,7 +5143,12 @@ export type Messages = {
   'cli:acp.reject': Record<string, never>;
   'cli:acp.replyFailed': { reason: Value };
   'cli:acp.noSession': { id: Value };
-  'cli:acp.mcpIgnored': { names: ListValue };
+  'cli:acp.badCwd': Record<string, never>;
+  'cli:acp.badCursor': Record<string, never>;
+  'cli:acp.commandTooLarge': { limit: Value };
+  'cli:acp.mcpUnavailable': Record<string, never>;
+  'cli:acp.mcpInvalid': Record<string, never>;
+  'cli:acp.mcpFailed': Record<string, never>;
   'cli:acp.noOption': { id: Value };
   'cli:acp.noValue': { option: Value; value: Value };
   'cli:acp.noText': Record<string, never>;
@@ -6137,6 +6150,8 @@ export type Messages = {
   'help:articles.acp.blocks.list1.3': Record<string, never>;
   'help:articles.acp.blocks.list1.4': Record<string, never>;
   'help:articles.acp.blocks.list1.5': Record<string, never>;
+  'help:articles.acp.blocks.list1.6': Record<string, never>;
+  'help:articles.acp.blocks.list1.7': Record<string, never>;
   'help:articles.acp.blocks.note1.title': Record<string, never>;
   'help:articles.acp.blocks.note1.text': Record<string, never>;
   'help:articles.quota.title': Record<string, never>;
@@ -6843,6 +6858,7 @@ export type Messages = {
   'service:session.updating': Record<string, never>;
   'service:session.inCcdt': Record<string, never>;
   'service:session.notFound': Record<string, never>;
+  'service:session.mcpServerSession': Record<string, never>;
   'service:session.deleteRunActive': Record<string, never>;
   'service:session.modeRunActive': Record<string, never>;
   'service:session.projectRunActive': Record<string, never>;

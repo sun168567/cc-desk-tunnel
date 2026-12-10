@@ -868,8 +868,8 @@
     },
     "acp": {
       "title": "在编辑器里用（ACP）",
-      "lead": "Zed、JetBrains、acpx 等支持 ACP 的工具，把 ccdt acp 配成 agent，就能在编辑器里用服务端上的 Claude。",
-      "words": "ACP Zed JetBrains acpx 编辑器 IDE",
+      "lead": "Zed、JetBrains、T3 Code、acpx 等支持 ACP 的工具，把 ccdt acp 配成 agent，就能在编辑器里用服务端上的 Claude。",
+      "words": "ACP Zed JetBrains T3 Code acpx 编辑器 IDE MCP 会话工具",
       "blocks": {
         "code1": {
           "label": "Zed：settings.json",
@@ -880,10 +880,12 @@
           "text": "{ \"agents\": { \"ccdt\": { \"argv\": [\"ccdt\", \"acp\"] } } }"
         },
         "list1": [
-          "会话建在编辑器打开的文件夹对应的项目里，这里同样看得到。",
+          "会话建在编辑器打开的文件夹对应的项目里，这里同样看得到。编辑器可以列出本机会话、加载并回放最近的记录、直接续接，或从会话的最新状态创建分叉。",
+          "编辑器提供的 MCP 服务（stdio、Streamable HTTP 或 SSE）仅供新建或载入的会话使用。再次载入时更新清单，关闭会话或断开编辑器连接时撤销。请求头和环境变量只保存在运行 ccdt acp 的电脑内存中。服务端本机会话沿用服务端的 MCP 配置。",
           "审批变成编辑器里的权限请求；模型、推理强度和审批模式在编辑器里直接选。",
           "Claude 的任务清单作为 ACP 的计划（plan）交给编辑器，上下文用了多少作为用量更新（usage_update）交给编辑器，编辑器支持就会显示。",
           "编辑器里发的图片保存在这台电脑上，提示超过 16,000 字时，编辑器附带的文件内容（放不下时整段提示）也一样，由 Claude 经执行通道读取，与图形客户端粘贴截图相同，载入的会话在别的电脑上也能读到；工具返回的图片也会交给编辑器。",
+          "编辑器支持时，命令菜单会显示 Claude Code 的斜杠命令及 skills。工具调用可以打开本机上能确定位置的文件，也会显示 shell 命令输出。T3 Code 的逐轮差异会显示本机 Git 工作树里的修改。",
           "Claude 提问时，编辑器支持表单（ACP 的 elicitation）就弹出表单来答；不支持的，问题作为回复显示，下一条消息就是回答。",
           "不能往进行中的一轮追加内容，要纠偏就取消后重发。"
         ],
