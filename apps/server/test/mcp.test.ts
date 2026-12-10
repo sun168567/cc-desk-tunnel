@@ -824,7 +824,14 @@ test(
       new URL(scopedConfig['acp-demo']!.url).port,
       new URL(scopedConfig['work-demo']!.url).port,
     );
-    assert.deepEqual(startup(other), { 'work-demo': scopedConfig['work-demo'] });
+    // The computer's servers are the same for both, each request naming its own session.
+    assert.equal(scopedConfig['work-demo']!.headers?.[MCP_SESSION_HEADER], scoped);
+    assert.deepEqual(startup(other), {
+      'work-demo': {
+        ...scopedConfig['work-demo'],
+        headers: { ...scopedConfig['work-demo']!.headers, [MCP_SESSION_HEADER]: other },
+      },
+    });
 
     const replacement = randomUUID();
     const current = await connect(editorId, 'Editor');
