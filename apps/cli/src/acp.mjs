@@ -5,7 +5,7 @@ import { basename, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { MESSAGE_LIMIT, TaskList, terminalStatuses, toolPictures } from '@cc-desk-tunnel/protocol';
-import { Follow, catchUp, findSession } from './agent.mjs';
+import { Follow, catchUp, findSession, questionsOf } from './agent.mjs';
 import { t } from './i18n.mjs';
 
 // `ccdt acp`: Claude Code on the service as an agent of the Agent Client Protocol (agentclientprotocol.com), over
@@ -351,6 +351,67 @@ export function promptLength(blocks = []) {
   return length;
 }
 
+// What the service takes for a question and its answer (`approval.reply`).
+const QUESTION_LIMIT = 2000;
+const ANSWER_LIMIT = 4000;
+
+// Claude's questions as an ACP form: a field each, one choice, several, or words of the user's own where Claude gave
+// no options. None where the answers could not be told apart by question, as the service keys them.
+function questionForm(questions) {
+  const texts = questions.map((item) => item.question);
+  if (
+    !texts.length ||
+    texts.some((question) => !question.trim() || question.length > QUESTION_LIMIT) ||
+    new Set(texts).size < texts.length
+  )
+    return undefined;
+  const one = questions.length === 1;
+  const fields = questions.map((item, index) => {
+    const choices = [...new Map(item.options.map((option) => [option.label, option])).values()].map(
+      ({ label, description }) => ({
+        const: label,
+        title: label,
+        ...(description ? { description } : {}),
+      }),
+    );
+    const field = {
+      title: item.header || t('cli:acp.question', { number: index + 1 }),
+      ...(one ? {} : { description: item.question }),
+    };
+    return [
+      `q${index}`,
+      !choices.length
+        ? { type: 'string', ...field, minLength: 1, maxLength: ANSWER_LIMIT }
+        : item.multiSelect
+          ? { type: 'array', ...field, minItems: 1, items: { anyOf: choices } }
+          : { type: 'string', ...field, oneOf: choices },
+    ];
+  });
+  return {
+    message: one ? texts[0] : t('cli:acp.questions', { number: texts.length }),
+    requestedSchema: {
+      type: 'object',
+      properties: Object.fromEntries(fields),
+      required: fields.map(([key]) => key),
+    },
+  };
+}
+
+// The form as filled in, as the answers Claude reads, keyed by question; several choices are joined with commas, as
+// `ccdt answer` takes them. None where any is missing or more than the service takes.
+function answersOf(questions, content) {
+  if (!content || typeof content !== 'object') return undefined;
+  const answers = questions.map((item, index) => {
+    const value = content[`q${index}`];
+    return [item.question, Array.isArray(value) ? value.join(', ') : value];
+  });
+  return answers.every(
+    ([, answer]) => typeof answer === 'string' && answer.trim() && answer.length <= ANSWER_LIMIT,
+  )
+    ? Object.fromEntries(answers)
+    : undefined;
+}
+
 export async function serveAcp(context, { input = process.stdin, output = process.stdout } = {}) {
   let service;
   let connecting;
@@ -359,6 +420,7 @@ export async function serveAcp(context, { input = process.stdin, output = proces
   const asked = new Map();
   // The account's models as Claude Code last gave them in any session served, for the sessions made after.
   let models = [];
+  let canElicitForm = false;
   let nextId = 1;
   const { pastedDir } = context;
   let cleanedPasted = false;
@@ -546,25 +608,63 @@ export async function serveAcp(context, { input = process.stdin, output = proces
     }
   }
 
-  // Claude waits on a tool or its plan: the client is asked. A question has no ACP form: it is said as text and the
-  // turn ends, and the next prompt is the answer, as a message written in the chat is.
+  // Claude waits on a tool, a question, or its plan: the client is asked. A question is a form where the client fills
+  // one in (ACP's elicitation); elsewhere, or where it cannot be one, it is said as text and the turn ends, and the next
+  // prompt is the answer, as a message written in the chat is.
   async function permission(served, approvalId) {
     const approval = served.follow.pending();
     if (!approval || approval.approvalId !== approvalId) return;
     if (approval.kind === 'question') {
-      served.question = true;
-      notify(served.id, {
-        sessionUpdate: 'agent_message_chunk',
-        content: text(
-          `\n\n${approval.questions
-            .map(
-              (item, index) =>
-                `${index + 1}. ${item.question}${item.options.length ? t('cli:acp.options', { options: item.options.join(' / ') }) : ''}`,
-            )
-            .join('\n')}\n\n${t('cli:acp.replyToAnswer')}`,
-        ),
-      });
-      served.wake?.();
+      const questions = questionsOf(served.follow.tools.get(approval.toolId)?.input);
+      const form = canElicitForm ? questionForm(questions) : undefined;
+      let filled;
+      if (form)
+        try {
+          filled = await ask('elicitation/create', {
+            sessionId: served.id,
+            toolCallId: approval.toolId,
+            mode: 'form',
+            ...form,
+            // Clients that know this extension also offer an answer of the user's own.
+            _meta: { 'cognition.ai/allowOther': true },
+          });
+        } catch {}
+      // Answered meanwhile in a window, or the turn cancelled: nothing is sent.
+      if (
+        form &&
+        (!served.follow.approvals.has(approvalId) || served.cancelledRunId === approval.runId)
+      )
+        return;
+      const answers =
+        filled?.action === 'accept' ? answersOf(questions, filled.content) : undefined;
+      if (!filled || (filled.action === 'accept' && !answers)) {
+        served.question = true;
+        notify(served.id, {
+          sessionUpdate: 'agent_message_chunk',
+          content: text(
+            `\n\n${approval.questions
+              .map(
+                (item, index) =>
+                  `${index + 1}. ${item.question}${item.options.length ? t('cli:acp.options', { options: item.options.join(' / ') }) : ''}`,
+              )
+              .join('\n')}\n\n${t('cli:acp.replyToAnswer')}`,
+          ),
+        });
+        served.wake?.();
+        return;
+      }
+      await (
+        await connected()
+      )
+        .request({
+          type: 'approval.reply',
+          sessionId: served.id,
+          runId: approval.runId,
+          approvalId,
+          allowed: !!answers,
+          ...(answers ? { answers } : {}),
+        })
+        .catch((error) => context.err(t('cli:acp.replyFailed', { reason: error.message })));
       return;
     }
     const plan = approval.kind === 'plan';
@@ -661,17 +761,20 @@ export async function serveAcp(context, { input = process.stdin, output = proces
   }
 
   const methods = {
-    initialize: () => ({
-      protocolVersion: ACP_VERSION,
-      agentCapabilities: {
-        loadSession: true,
-        promptCapabilities: { image: true, audio: false, embeddedContext: true },
-        mcpCapabilities: { http: false, sse: false },
-        sessionCapabilities: { close: {} },
-      },
-      authMethods: [],
-      agentInfo: { name: 'ccdt', title: 'CC Desk Tunnel', version: context.version },
-    }),
+    initialize: (params) => {
+      canElicitForm = Boolean(params?.clientCapabilities?.elicitation?.form);
+      return {
+        protocolVersion: ACP_VERSION,
+        agentCapabilities: {
+          loadSession: true,
+          promptCapabilities: { image: true, audio: false, embeddedContext: true },
+          mcpCapabilities: { http: false, sse: false },
+          sessionCapabilities: { close: {} },
+        },
+        authMethods: [],
+        agentInfo: { name: 'ccdt', title: 'CC Desk Tunnel', version: context.version },
+      };
+    },
     async 'session/new'({ cwd, mcpServers }) {
       ignored(mcpServers);
       const made = await connected();
@@ -792,6 +895,7 @@ export async function serveAcp(context, { input = process.stdin, output = proces
         throw error;
       }
       entry.question = false;
+      entry.cancelledRunId = undefined;
       // The message's events may come before the answer to it: what is followed begins at it from the start. What was
       // learnt of the session's tools and approvals stays.
       const messageId = randomUUID();
@@ -875,10 +979,12 @@ export async function serveAcp(context, { input = process.stdin, output = proces
     if (message.method === 'session/cancel') {
       const entry = sessions.get(message.params?.sessionId);
       const run = entry && service?.sessions.get(entry.id)?.activeRun;
-      if (run)
+      if (run) {
+        entry.cancelledRunId = run.id;
         await service
           .request({ type: 'run.cancel', sessionId: entry.id, runId: run.id })
           .catch(() => {});
+      }
       return;
     }
     const method = methods[message.method];

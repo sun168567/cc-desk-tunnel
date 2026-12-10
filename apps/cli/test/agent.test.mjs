@@ -410,9 +410,22 @@ function acpClient(f, choose, extra = {}) {
   const { context } = f.run();
   // The connections ccdt acp makes, to say to it what the service would.
   const made = [];
+  const serviceRequests = [];
+  const { said, elicit, ...rest } = extra;
   const connect = context.connect;
   context.connect = async () => {
     const service = await connect();
+    // `said` sees what the service says first, and may change it or, returning false, keep it back.
+    if (said) {
+      const emit = service.emit.bind(service);
+      service.emit = (name, message, ...args) =>
+        name === 'message' && said(message) === false ? false : emit(name, message, ...args);
+    }
+    const request = service.request.bind(service);
+    service.request = (message) => {
+      serviceRequests.push(message);
+      return request(message);
+    };
     made.push(service);
     return service;
   };
@@ -427,14 +440,26 @@ function acpClient(f, choose, extra = {}) {
       input.write(
         `${JSON.stringify({ jsonrpc: '2.0', id: message.id, result: { outcome: choose(message.params) } })}\n`,
       );
-    else if (message.id !== undefined && waiting.has(message.id)) {
+    else if (message.method === 'elicitation/create') {
+      Promise.resolve()
+        .then(() => elicit(message.params))
+        .then(
+          (result) =>
+            input.write(`${JSON.stringify({ jsonrpc: '2.0', id: message.id, result })}\n`),
+          (error) =>
+            input.write(
+              `${JSON.stringify({ jsonrpc: '2.0', id: message.id, error: { code: -32603, message: error.message } })}\n`,
+            ),
+        );
+    } else if (message.id !== undefined && waiting.has(message.id)) {
       waiting.get(message.id)(message);
       waiting.delete(message.id);
     }
   });
-  const served = serveAcp({ ...context, ...extra, version: '0.0.0-test' }, { input, output });
+  const served = serveAcp({ ...context, ...rest, version: '0.0.0-test' }, { input, output });
   return {
     messages,
+    serviceRequests,
     made,
     served,
     request: (method, params) =>
@@ -454,6 +479,14 @@ function acpClient(f, choose, extra = {}) {
         .map((message) => message.params.update),
     end: () => input.end(),
   };
+}
+
+async function waitUntil(predicate, timeout = 2000) {
+  const deadline = Date.now() + timeout;
+  while (!predicate()) {
+    if (Date.now() >= deadline) assert.fail(`Condition was not met within ${timeout}ms`);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
 }
 
 test('ccdt acp: a session of this directory, its reply streamed, and a tool put to the client and allowed', async (t) => {
@@ -556,6 +589,180 @@ test('ccdt acp: a loaded session replays the newest page of its history', async 
   client.end();
   loader.end();
   await Promise.all([client.served, loader.served]);
+});
+
+// An ACP client that fills in forms with `elicit`, in a session where the window has Claude ask its questions, or
+// those of `input` in their place.
+async function asking(t, elicit, { input, form = true, ...extra } = {}) {
+  const f = await fixture(t);
+  const client = acpClient(f, () => ({}), {
+    elicit,
+    said: (message) => {
+      if (
+        input &&
+        message.type === 'session.event' &&
+        message.event.payload.type === 'tool.requested'
+      )
+        message.event.payload.input = JSON.stringify(input);
+    },
+    ...extra,
+  });
+  await client.request('initialize', {
+    protocolVersion: 1,
+    clientCapabilities: form ? { elicitation: { form: {} } } : {},
+  });
+  const { result } = await client.request('session/new', { cwd: here, mcpServers: [] });
+  const service = await f.send(result.sessionId, 'question');
+  const replies = () =>
+    client.serviceRequests.filter((message) => message.type === 'approval.reply');
+  const said = () =>
+    client
+      .updates(result.sessionId)
+      .filter((update) => update.sessionUpdate === 'agent_message_chunk')
+      .map((update) => update.content.text)
+      .join('');
+  const forms = () => client.messages.filter((message) => message.method === 'elicitation/create');
+  t.after(async () => {
+    client.end();
+    await client.served;
+  });
+  return { f, client, service, sessionId: result.sessionId, replies, said, forms };
+}
+
+test('ccdt acp: Claude’s questions are a form the client fills in, and the answers go back to Claude', async (t) => {
+  const { said, forms, replies } = await asking(t, () => ({
+    action: 'accept',
+    content: { q0: ['界面', '文档'], q1: '现在' },
+  }));
+  // Claude, simulated, says the answers it got.
+  await waitUntil(() => said().includes('收到回答：界面, 文档；现在'));
+  const [{ params }] = forms();
+  assert.equal(params.mode, 'form');
+  assert.ok(params.toolCallId);
+  assert.equal(params.message, 'Claude 有 2 个问题');
+  assert.equal(params._meta['cognition.ai/allowOther'], true);
+  assert.deepEqual(params.requestedSchema, {
+    type: 'object',
+    properties: {
+      q0: {
+        type: 'array',
+        title: '范围',
+        description: '这次改动要包含哪些部分？',
+        minItems: 1,
+        items: {
+          anyOf: [
+            { const: '界面', title: '界面', description: '页面布局与样式' },
+            { const: '服务端', title: '服务端', description: '协议与服务端逻辑' },
+            { const: '文档', title: '文档', description: '说明与变更记录' },
+          ],
+        },
+      },
+      q1: {
+        type: 'string',
+        title: '时间',
+        description: '什么时候开始？',
+        oneOf: [
+          { const: '现在', title: '现在', description: '立即开始' },
+          { const: '稍后', title: '稍后', description: '先不动，等进一步确认' },
+        ],
+      },
+    },
+    required: ['q0', 'q1'],
+  });
+  assert.deepEqual(replies()[0].answers, {
+    '这次改动要包含哪些部分？': '界面, 文档',
+    '什么时候开始？': '现在',
+  });
+});
+
+test('ccdt acp: one question with no options is asked as itself, for words of the user’s own', async (t) => {
+  const { said, forms } = await asking(
+    t,
+    () => ({ action: 'accept', content: { q0: '下周再说' } }),
+    {
+      input: { questions: [{ question: '还有什么要求？', options: [] }] },
+    },
+  );
+  await waitUntil(() => said().includes('收到回答：下周再说'));
+  assert.equal(forms()[0].params.message, '还有什么要求？');
+  assert.deepEqual(forms()[0].params.requestedSchema.properties, {
+    q0: { type: 'string', title: '问题 1', minLength: 1, maxLength: 4000 },
+  });
+});
+
+test('ccdt acp: a form declined is a question not answered; one that can’t be used falls back to asking in text', async (t) => {
+  const declined = await asking(t, () => ({ action: 'decline' }));
+  await waitUntil(() => declined.said().includes('没有得到回答'));
+  assert.equal(declined.replies()[0].allowed, false);
+
+  const text =
+    '1. 这次改动要包含哪些部分？（界面 / 服务端 / 文档）\n2. 什么时候开始？（现在 / 稍后）';
+  for (const [elicit, options] of [
+    // No form from a client that didn't say it can fill one in.
+    [() => assert.fail('no form'), { form: false }],
+    // Answers that leave a question out, or are longer than the service takes.
+    [() => ({ action: 'accept', content: { q0: ['界面'] } })],
+    [() => ({ action: 'accept', content: { q0: ['界面'], q1: 'x'.repeat(4001) } })],
+    // The client failed to show it.
+    [
+      () => {
+        throw new Error('failed');
+      },
+    ],
+    // Two questions alike, whose answers couldn't be told apart.
+    [
+      () => assert.fail('no form'),
+      { input: { questions: [{ question: '同一个？' }, { question: '同一个？' }] } },
+    ],
+  ]) {
+    const asked = await asking(t, elicit, options);
+    await waitUntil(() => asked.said().includes('直接回复即可回答'));
+    if (!options?.input) assert.ok(asked.said().includes(text));
+    assert.equal(asked.replies().length, 0);
+  }
+});
+
+test('ccdt acp: a form answered meanwhile in a window, or open when the turn is cancelled, sends nothing', async (t) => {
+  let fill;
+  const answered = await asking(t, () => new Promise((resolve) => (fill = resolve)));
+  await waitUntil(() => answered.forms().length);
+  const asked = answered.f.server.store
+    .get(answered.sessionId)
+    .events.findLast((event) => event.payload.type === 'approval.requested');
+  await answered.service.request({
+    type: 'approval.reply',
+    sessionId: answered.sessionId,
+    runId: asked.runId,
+    approvalId: asked.payload.approvalId,
+    allowed: false,
+  });
+  await waitUntil(() => answered.said().includes('没有得到回答'));
+  fill({ action: 'accept', content: { q0: ['界面'], q1: '现在' } });
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.equal(answered.replies().length, 0);
+
+  // Cancelled, and the client gives up its form at once, before the service has said the turn is over: that is not
+  // taken for a form that failed to show, to ask in text instead, and nothing is said.
+  let fail;
+  let cancelling = false;
+  const cancelled = await asking(t, () => new Promise((resolve, reject) => (fail = reject)), {
+    said: (message) =>
+      !(
+        cancelling &&
+        message.type === 'session.event' &&
+        ['approval.resolved', 'run.status'].includes(message.event.payload.type)
+      ),
+  });
+  await waitUntil(() => cancelled.forms().length);
+  cancelling = true;
+  cancelled.client.notify('session/cancel', { sessionId: cancelled.sessionId });
+  await waitUntil(() =>
+    cancelled.client.serviceRequests.some((message) => message.type === 'run.cancel'),
+  );
+  fail(new Error('cancelled'));
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.equal(cancelled.said().includes('直接回复即可回答'), false);
+  assert.equal(cancelled.replies().length, 0);
 });
 
 test('ccdt acp: a new session offers the models Claude Code last gave in any session, with no run of its own', async (t) => {

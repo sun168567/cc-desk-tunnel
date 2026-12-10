@@ -375,6 +375,8 @@
     },
     "options": "（{{options}}）",
     "replyToAnswer": "（直接回复即可回答。）",
+    "question": "问题 {{number}}",
+    "questions": "Claude 有 {{number}} 个问题",
     "plan": {
       "auto": "批准，自动执行",
       "acceptEdits": "批准，自动接受编辑",
