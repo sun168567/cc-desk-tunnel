@@ -245,7 +245,7 @@
     },
     "appearance": {
       "name": "Appearance",
-      "words": "theme dark light work steps reply summary session bar input quota usage first token speed cache"
+      "words": "theme dark light work steps reply summary session bar input queue Enter quota usage first token speed cache"
     },
     "connection": {
       "name": "Connection",
@@ -269,7 +269,7 @@
     },
     "shortcuts": {
       "name": "Shortcuts",
-      "words": "keyboard key combination hotkey back forward sidebar zoom"
+      "words": "keyboard key combination hotkey back forward sidebar zoom queue"
     },
     "context": {
       "name": "Context and cache",
@@ -544,7 +544,10 @@
   "input": {
     "heading": "Input box",
     "quota": "Show quota beside the input box",
-    "quotaDetail": "How much of the 5-hour and weekly quota is used; click it for account and quota"
+    "quotaDetail": "How much of the 5-hour and weekly quota is used; click it for account and quota",
+    "enter": "Enter while Claude works",
+    "enterDetail": "{{key}} or holding the send button: {{other}}",
+    "enterDetailHold": "Holding the send button: {{other}}"
   },
   "signIn": {
     "heading": "Sign-in",
@@ -567,6 +570,7 @@
       "newSession": "New session",
       "settings": "Open settings",
       "find": "Find in conversation",
+      "queueSend": "Send the other way while Claude works",
       "cycleMode": "Switch approval mode",
       "toggleFiles": "Open or close the file panel",
       "zoomIn": "Zoom in",

@@ -69,6 +69,11 @@
     "busy": "End this session’s run or session changes before opening a terminal.",
     "startFailed": "The terminal failed to start. Check the Linux PTY component and the CLI."
   },
+  "queue": {
+    "full": "The queue is full. Remove some items first.",
+    "gone": "This item was already sent or removed.",
+    "compact": "Context compaction must wait for its turn."
+  },
   "session": {
     "manageRunActive": "End the current run before managing the session.",
     "updateFailed": "The native session could not be updated; the proxy’s record is kept. Check the native storage and its permissions.",

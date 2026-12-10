@@ -1056,6 +1056,7 @@ export async function main(argv) {
         continue: { type: 'boolean', short: 'c' },
         session: { type: 'string' },
         bg: { type: 'boolean' },
+        queue: { type: 'boolean' },
         'output-format': { type: 'string' },
         'permission-mode': { type: 'string' },
         model: { type: 'string' },

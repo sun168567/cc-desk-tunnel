@@ -19,6 +19,7 @@ import type {
   AccountQuota,
   ServerMessage,
   Plugin,
+  MessageQueue,
   Project,
   ServiceUpdate,
   Session,
@@ -153,6 +154,7 @@ export type ClientState = {
   sessions: Session[];
   // The projects of all the user's computers, as the service keeps them.
   projects: Project[];
+  queues: Record<string, MessageQueue>;
   events: Record<string, SessionEvent[]>;
   // Output a run is in the middle of, as far as it has arrived. It has no place in the history yet: the
   // event that records it takes its place.
@@ -211,6 +213,7 @@ export class ProxyClient {
     plugins: [],
     sessions: [],
     projects: [],
+    queues: {},
     events: {},
     live: {},
     history: {},
@@ -347,6 +350,7 @@ export class ProxyClient {
       mismatch: false,
       preparing: null,
       sessions: [],
+      queues: {},
       events: {},
       live: {},
       history: {},
@@ -392,6 +396,7 @@ export class ProxyClient {
       plugins: [],
       error: null,
       sessions: [],
+      queues: {},
       events: {},
       live: {},
       history: {},
@@ -525,7 +530,7 @@ export class ProxyClient {
           ? message.event.sessionId
           : message.type === 'session.updated'
             ? message.session.id
-            : message.type === 'session.fragment'
+            : message.type === 'session.fragment' || message.type === 'session.queue'
               ? message.sessionId
               : undefined;
       if (sessionId) {
@@ -680,7 +685,11 @@ export class ProxyClient {
         this.upsert(message.session);
       } else if (message.type === 'session.notice') {
         for (const listener of this.notices) listener(message);
+      } else if (message.type === 'session.queue') {
+        this.update({ queues: { ...this.state.queues, [message.sessionId]: message.queue } });
       } else if (message.type === 'session.deleted') {
+        const queues = { ...this.state.queues };
+        delete queues[message.sessionId];
         this.disk.drop(message.sessionId);
         const events = { ...this.state.events };
         const live = { ...this.state.live };
@@ -695,7 +704,7 @@ export class ProxyClient {
         const sessions = this.state.sessions.filter((session) => session.id !== message.sessionId);
         const selectedId =
           this.state.selectedId === message.sessionId ? null : this.state.selectedId;
-        this.update({ sessions, events, live, history, selectedId });
+        this.update({ sessions, events, live, history, queues, selectedId });
       } else if (message.type === 'session.snapshot') {
         this.flushStream();
         const request = this.pending.get(message.requestId);
@@ -1062,13 +1071,15 @@ export class ProxyClient {
     const events = { ...this.state.events };
     const live = { ...this.state.live };
     const history = { ...this.state.history };
+    const queues = { ...this.state.queues };
     while (this.cacheOrder.length > 4) {
       const evicted = this.cacheOrder.shift()!;
       delete events[evicted];
       delete live[evicted];
       delete history[evicted];
+      delete queues[evicted];
     }
-    this.update({ selectedId: sessionId, events, live, history });
+    this.update({ selectedId: sessionId, events, live, history, queues });
     this.present(sessionId);
   }
   // A session not in memory shows what is kept of it at once; the service is then asked for what came since.

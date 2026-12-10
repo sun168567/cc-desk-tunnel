@@ -1038,6 +1038,22 @@ dialog:has(.release-notes) {
   width: 13px;
   height: 13px;
 }
+.session-queued {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 1px;
+  color: var(--faint);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.session-queued svg {
+  width: 13px;
+  height: 13px;
+}
+.session-queued.paused {
+  color: var(--warn-text);
+}
 .row-action {
   width: 24px;
   height: 26px;
@@ -2735,6 +2751,140 @@ details[open] > summary > .fold-chevron {
 .task-checklist li.in_progress svg {
   color: var(--accent);
 }
+/* The queue is a tray that comes out from behind the top of the message box: a little narrower, its lower edge
+   tucked under the box's rounded corners. */
+.queue-panel {
+  --queue-row: 26px;
+  position: relative;
+  width: calc(100% - 32px);
+  max-width: 788px;
+  margin: 0 auto calc(var(--radius-l) * -1);
+  padding: 4px 10px calc(var(--radius-l) + 4px);
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  border-radius: var(--radius-l) var(--radius-l) 0 0;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 13px;
+}
+/* Shown without the message box, the tray closes on its own. */
+.composer-area > .queue-panel:last-child {
+  margin-bottom: 0;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+  border-radius: var(--radius-l);
+}
+.queue-panel ol {
+  --fade-above: 0px;
+  --fade-below: 0px;
+  max-height: 30dvh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  list-style: none;
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    #000 var(--fade-above),
+    #000 calc(100% - var(--fade-below)),
+    transparent
+  );
+}
+.queue-panel ol.fade-above {
+  --fade-above: 16px;
+}
+.queue-panel ol.fade-below {
+  --fade-below: 16px;
+}
+.queue-hold {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--queue-row);
+  color: var(--muted);
+  font-size: 12px;
+}
+.queue-hold button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+.queue-hold button:disabled {
+  color: var(--faint);
+  cursor: default;
+}
+.queue-panel li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: var(--queue-row);
+}
+.queue-preview {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.queue-grip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: stretch;
+  width: 18px;
+  flex: none;
+  color: var(--faint);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.queue-panel ol.sorting li:not(.dragging) {
+  transition: transform 120ms ease;
+}
+.queue-panel li.dragging {
+  position: relative;
+  z-index: 1;
+  border-radius: var(--radius-s);
+  background: var(--raised);
+  box-shadow:
+    0 0 0 1px var(--line),
+    var(--shadow);
+}
+.queue-panel li.dragging .queue-grip {
+  cursor: grabbing;
+}
+.queue-panel li svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+.queue-panel li .icon-button {
+  width: var(--queue-row);
+  height: var(--queue-row);
+  color: var(--muted);
+}
+.queue-panel .queue-more {
+  display: none;
+}
+@media (pointer: coarse) {
+  .queue-panel {
+    --queue-row: 32px;
+  }
+  .queue-panel .queue-direct {
+    display: none;
+  }
+  .queue-panel .queue-more {
+    display: inline-flex;
+  }
+  .queue-grip {
+    width: 32px;
+  }
+}
 .composer-context {
   display: flex;
   gap: 6px;
@@ -3269,6 +3419,43 @@ div.message-input:not([aria-disabled]) .path-chip:hover .path-chip-remove {
 .send-button {
   background: var(--ink);
   color: var(--ink-text);
+  /* It is held to send the other way; keep touch browsers from selecting or calling out. */
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+/* Fills round the send button while it is held. */
+.send-ring {
+  position: absolute;
+  inset: -4px;
+  width: 42px;
+  height: 42px;
+  transform: rotate(-90deg);
+  pointer-events: none;
+}
+.send-ring > circle {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: send-ring var(--press) linear forwards;
+}
+@keyframes send-ring {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+/* A fingertip covers the button and a ring just round it, so on a touch screen the ring is drawn wide of the finger. */
+@media (pointer: coarse) {
+  .send-ring {
+    inset: -19px;
+    width: 72px;
+    height: 72px;
+  }
+  .send-ring > circle {
+    stroke-width: 1.6;
+  }
 }
 .icon-button.send-button:hover:not(:disabled) {
   background: var(--ink-hover);

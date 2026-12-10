@@ -69,6 +69,8 @@ import SessionBar from './SessionBar.tsx';
 import { deviceName, isHere, thisDevice } from './device.ts';
 import { clientInstallers, updatePolicy } from './client-update-policy.ts';
 import { useClientUpgrade } from './client-upgrade.ts';
+import QueuePanel from './QueuePanel.tsx';
+import { queueHold } from './queue.ts';
 import { useDrafts } from './drafts.ts';
 import { useDrawerSwipe } from './useDrawerSwipe.ts';
 import { useWebNavigation } from './useWebNavigation.ts';
@@ -643,9 +645,7 @@ export function App({
     !connected ||
     busy ||
     !!history?.loading ||
-    (terminalRun
-      ? terminalRun.activity === 'waiting'
-      : !!selected?.activeRun && (!nativeMode || !ownsRun)) ||
+    (terminalRun ? terminalRun.activity === 'waiting' : !!selected?.activeRun && !ownsRun) ||
     refreshing;
   // A terminal at rest is compacted as it would be by typing /compact there; another session, when no run holds it.
   const compactable = terminalRun
@@ -656,6 +656,7 @@ export function App({
   const lastStatus = selected
     ? state.events[selected.id]?.findLast((event) => event.payload.type === 'run.status')?.payload
     : undefined;
+  const queue = selected && state.queues[selected.id];
   const stopped =
     !!selected &&
     !selected.activeRun &&
@@ -1429,37 +1430,46 @@ export function App({
       show(response.sessionId);
     });
   }
-  async function send(text = draft) {
+  async function send(text = draft, queued = false) {
     if (!selected || !text.trim() || inputDisabled) return;
     const sessionId = selected.id;
+    if (!queued && selected.activeRun && !nativeMode)
+      return setError(t('session:queue.noSimulatedNow'));
     setSlashOpen(false);
     await act(async () => {
       await client.request(
-        terminalRun
-          ? { type: 'terminal.send', sessionId, terminalId: terminalRun.id, text }
-          : { type: 'message.send', sessionId, text, scenario },
+        queued
+          ? { type: 'queue.add', itemId: crypto.randomUUID(), sessionId, text, scenario }
+          : terminalRun
+            ? { type: 'terminal.send', sessionId, terminalId: terminalRun.id, text }
+            : { type: 'message.send', sessionId, text, scenario },
       );
       setDraft(sessionId, '');
     });
   }
-  // Takes up the last turn, which was stopped or cut off, without the user writing anything.
+  // Continue the interrupted turn first, so the queue waits for that turn to finish.
   function resume() {
     if (!selected) return;
     const sessionId = selected.id;
     void act(async () => {
-      await client.request({ type: 'run.continue', sessionId });
+      if (stopped) await client.request({ type: 'run.continue', sessionId });
+      if (queue?.paused) await client.request({ type: 'queue.resume', sessionId });
     });
   }
   async function compact() {
-    if (!selected || !compactable) return;
+    // While a chat run goes, compaction waits in the queue for it to end.
+    const queued = !!selected?.activeRun && !terminalRun;
+    if (!selected || (queued ? inputDisabled : !compactable)) return;
     const sessionId = selected.id;
     setSlashOpen(false);
     setDraft(sessionId, '');
     await act(async () => {
       await client.request(
-        terminalRun
-          ? { type: 'terminal.send', sessionId, terminalId: terminalRun.id, text: '/compact' }
-          : { type: 'session.compact', sessionId },
+        queued
+          ? { type: 'queue.add', sessionId, itemId: crypto.randomUUID(), compact: true, scenario }
+          : terminalRun
+            ? { type: 'terminal.send', sessionId, terminalId: terminalRun.id, text: '/compact' }
+            : { type: 'session.compact', sessionId },
       );
     });
   }
@@ -2080,6 +2090,8 @@ export function App({
         !busy &&
         !selected.activeRun &&
         (() => void configure({ permissionMode: nextMode(selected.permissionMode) })),
+      // The composer handles this before Enter or the command menu can take the key.
+      queueSend: false,
       toggleFiles: filesAvailable && toggleFiles,
       zoomIn: window.desktop && (() => window.desktop!.zoom(1)),
       zoomOut: window.desktop && (() => window.desktop!.zoom(-1)),
@@ -2133,6 +2145,32 @@ export function App({
     menu?.kind === 'project' ? projectOf(state.projects, menu.deviceId, menu.path) : undefined;
   const moved =
     menu?.kind === 'move' ? state.sessions.find((item) => item.id === menu.sessionId) : null;
+  const queuePanel = selected && queue && queue.items.length > 0 && (
+    <QueuePanel
+      key={selected.id}
+      queue={queue}
+      hold={queueHold(queue, selected)}
+      resume={resume}
+      disabled={!connected || busy || !!history?.loading || (away && !remote)}
+      request={async (command, withdrawn) => {
+        // As a message sent now from the message box is.
+        if (command.type === 'queue.send' && selected.activeRun && !nativeMode) {
+          setError(t('session:queue.noSimulatedNow'));
+          return false;
+        }
+        let accepted = false;
+        await act(async () => {
+          await client.request({ ...command, sessionId: selected.id });
+          if (withdrawn)
+            setDraft(selected.id, (current) =>
+              current ? [current, withdrawn].join('\n\n') : withdrawn,
+            );
+          accepted = true;
+        });
+        return accepted;
+      }}
+    />
+  );
   const openMenu =
     !menu || (menu.kind === 'session' && !menuSession) || (menu.kind === 'project' && !menuProject)
       ? null
@@ -2624,6 +2662,9 @@ export function App({
                 }}
               />
             )}
+            {selected && away && !remote && queuePanel && (
+              <div className="composer-area">{queuePanel}</div>
+            )}
             {selected && (!away || remote) && (
               <Composer
                 here={
@@ -2660,10 +2701,18 @@ export function App({
                 metrics={metrics}
                 quota={quota}
                 tasks={tasks}
+                queueKey={prefs.shortcuts.enabled ? keyFor(prefs, 'queueSend') : ''}
+                enterQueues={prefs.enterQueues}
+                enqueue={() => void send(draft, true)}
+                queuePanel={queuePanel}
                 send={(text) => {
                   void send(text);
                 }}
-                resume={stopped && !inputDisabled ? resume : undefined}
+                resume={
+                  !selected.activeRun && !inputDisabled && (stopped || queue?.paused)
+                    ? resume
+                    : undefined
+                }
                 compact={() => {
                   void compact();
                 }}

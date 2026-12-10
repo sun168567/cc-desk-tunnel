@@ -62,6 +62,7 @@ import type {
   TerminalActivity,
   TerminalActor,
   Fragment,
+  QueueItem,
   ServerMessage,
   Session,
   TerminalControl,
@@ -83,6 +84,7 @@ import { autoModeRules } from './auto-mode.ts';
 import { ClientReleases } from './client-release.ts';
 import { phrase, type Words } from '@cc-desk-tunnel/i18n';
 import { DomainError, said, wordsOf } from './errors.ts';
+import { MessageQueues } from './message-queue.ts';
 import { HistoryDelivery } from './history-delivery.ts';
 import type { NativeLogin } from './native-account.ts';
 import { IdleCompactions } from './idle-compaction.ts';
@@ -335,6 +337,11 @@ export function createProxyServer(options: ServerOptions) {
       'Native mode requires TLS or explicit reverse proxy mode, and the execution channel.',
     );
   const store = new SessionStore(options.dataDir);
+  // The messages go to the windows that show the session; how many wait, with the session, to every window.
+  const queues = new MessageQueues(store, (sessionId, queue) => {
+    broadcast({ type: 'session.queue', sessionId, queue }, sessionId);
+    broadcast({ type: 'session.updated', session: store.get(sessionId).session });
+  });
   const usage = new UsageLog(store.database);
   usage.attribute((sessionId) => {
     try {
@@ -621,9 +628,9 @@ export function createProxyServer(options: ServerOptions) {
   // A session's commands run on the computer its project directory is on, whichever of the user's computers
   // asks; that computer has to be connected and its execution channel ready. One from before computers were
   // told apart becomes that of the first to use it. Gives the computer's ID.
-  function target(peer: Peer, session: Session) {
+  function target(peer: Peer | undefined, session: Session) {
     if (session.device?.id === serverDevice.id) return serverDevice.id;
-    const device = peer.browser ? undefined : deviceOf(peer);
+    const device = peer && !peer.browser ? deviceOf(peer) : undefined;
     if (!session.device) {
       // Before computers were told apart they were all Windows ones, and so is the session's project path.
       if (!device || platformOf(device) !== 'win32')
@@ -786,7 +793,12 @@ export function createProxyServer(options: ServerOptions) {
     try {
       const { session } = store.get(sessionId);
       if (session.activeRun || !session.device) return;
-      submit(undefined, { type: 'session.compact', requestId: randomUUID(), sessionId }, session);
+      submit(
+        undefined,
+        { type: 'session.compact', requestId: randomUUID(), sessionId },
+        session,
+        'idle',
+      );
       const run = runs.get(sessionId);
       if (run)
         emit(run, {
@@ -920,6 +932,8 @@ export function createProxyServer(options: ServerOptions) {
     run.decide?.(false);
     for (const decide of run.approvals.values()) decide(false);
     run.approvals.clear();
+    if (status === 'completed') advanceQueue(run.sessionId);
+    else queues.pause(run.sessionId);
   }
   // A native run ends through its own adapter, which reports what is known about in-flight tools first.
   function cancel(run: Run, reason: Words) {
@@ -1423,6 +1437,8 @@ export function createProxyServer(options: ServerOptions) {
           terminals.delete(current.sessionId);
           // What the terminal's CLI did not compact before it ended is the service's again.
           if (compactions.settings.enabled) armCompaction(current.sessionId);
+          // What was queued meanwhile waits for the user, who may have ended the terminal to stop.
+          queues.pause(current.sessionId);
         },
       );
       record(
@@ -1452,7 +1468,10 @@ export function createProxyServer(options: ServerOptions) {
         rmSync(current.continued.hooksPath, { force: true });
         rmSync(current.continued.statusPath, { force: true });
       }
-      if (terminals.get(current.sessionId) === current) terminals.delete(current.sessionId);
+      if (terminals.get(current.sessionId) === current) {
+        terminals.delete(current.sessionId);
+        advanceQueue(current.sessionId);
+      }
       throw new DomainError('terminal_failed', phrase('service:terminal.startFailed'));
     }
   }
@@ -1811,17 +1830,52 @@ export function createProxyServer(options: ServerOptions) {
       mutations.delete(command.sessionId);
     }
   }
+  function submitItem(
+    session: Session,
+    item: QueueItem,
+    peer?: Peer,
+    origin: 'queue' | 'user' = 'queue',
+  ) {
+    const request = { sessionId: session.id, requestId: item.id };
+    submit(
+      peer,
+      item.compact
+        ? { type: 'session.compact', ...request }
+        : { type: 'message.send', ...request, text: item.text!, scenario: item.scenario ?? 'chat' },
+      session,
+      origin,
+    );
+  }
+  function queueAvailability(session: Session) {
+    if (terminals.has(session.id)) return 'terminal';
+    // Background tasks keep the run going: a task Claude waits on would have the next message cut in on its work.
+    return session.activeRun ? 'busy' : 'idle';
+  }
+  function advanceQueue(sessionId: string) {
+    if (closing) return;
+    const { session } = store.get(sessionId);
+    if (queueAvailability(session) === 'idle')
+      queues.next(sessionId, (item) => submitItem(session, item));
+  }
   // A message starts a run on the computer the session is on, or joins the native run going there. Compacting
-  // is the native /compact command sent as a message. The service compacts an idle session from no connection
-  // (`peer` absent; see `compactIdle`).
+  // is the native /compact command sent as a message. Only idle compaction is initiated by the service.
   function submit(
     peer: Peer | undefined,
     command: CommandOf<'message.send' | 'session.compact' | 'run.continue'>,
     session: Session,
+    origin: 'user' | 'queue' | 'idle' = 'user',
   ) {
-    if (command.type === 'session.compact' && !options.claude)
+    if (terminals.has(session.id))
+      throw new DomainError('native_busy', phrase('service:session.inCcdt'));
+    if (updates?.installing && command.type !== 'run.continue')
+      throw new DomainError('service_upgrading', phrase('service:update.upgrading'));
+    if (command.type === 'session.compact' && !options.claude && origin !== 'queue')
       throw new DomainError('native_unavailable', phrase('service:simulation.noCompaction'));
-    if (command.type === 'session.compact' && !store.hasNativeContext(command.sessionId))
+    if (
+      command.type === 'session.compact' &&
+      options.claude &&
+      !store.hasNativeContext(command.sessionId)
+    )
       throw new DomainError('native_context_missing', phrase('service:session.compactNoContext'));
     const continued = command.type === 'run.continue';
     if (continued && session.activeRun)
@@ -1858,7 +1912,7 @@ export function createProxyServer(options: ServerOptions) {
     }
     if (options.claude && mutations.size)
       throw new DomainError('native_busy', phrase('service:run.statusReading'));
-    const device = peer ? target(peer, session) : session.device!.id;
+    const device = origin === 'idle' ? session.device!.id : target(peer, session);
     room();
     peer?.subscriptions.add(command.sessionId);
     const run: Run = {
@@ -1866,7 +1920,7 @@ export function createProxyServer(options: ServerOptions) {
       sessionId: command.sessionId,
       device,
       connectionId: peer?.id ?? serverDevice.id,
-      unasked: !peer,
+      unasked: origin === 'idle',
       controller: new AbortController(),
       toolFinished: false,
       approvals: new Map(),
@@ -1895,7 +1949,7 @@ export function createProxyServer(options: ServerOptions) {
         ? native(run)
         : simulate(
             run,
-            { ...command, type: 'message.send', text, scenario },
+            { text, scenario, compact: command.type === 'session.compact' },
             {
               stepMs: options.stepMs ?? 110,
               projectPath: () => store.get(run.sessionId).session.projectPath,
@@ -2308,6 +2362,19 @@ export function createProxyServer(options: ServerOptions) {
       }
     }
     const { session } = store.get(command.sessionId);
+    switch (command.type) {
+      case 'queue.add':
+      case 'queue.remove':
+      case 'queue.move':
+      case 'queue.send':
+      case 'queue.resume': {
+        // A message sent now is the user's, as if typed: it also answers a question Claude waits on.
+        queues.command(command, queueAvailability(session), (item) =>
+          submitItem(session, item, peer, command.type === 'queue.send' ? 'user' : 'queue'),
+        );
+        return session.id;
+      }
+    }
     // Native status reads leave the stored history available, including to other windows.
     const readingHistory =
       command.type === 'session.subscribe' || command.type === 'session.history';
@@ -2353,6 +2420,7 @@ export function createProxyServer(options: ServerOptions) {
             ),
             ...(reset ? { reset: true as const } : {}),
           },
+          { type: 'session.queue', sessionId: session.id, queue: store.queue(session.id) },
         ];
         // The history ends where the run's unfinished output begins.
         {
@@ -2400,11 +2468,6 @@ export function createProxyServer(options: ServerOptions) {
       )
     )
       throw new DomainError('native_busy', phrase('service:session.inCcdt'));
-    if (
-      updates?.installing &&
-      (command.type === 'message.send' || command.type === 'session.compact')
-    )
-      throw new DomainError('service_upgrading', phrase('service:update.upgrading'));
     switch (command.type) {
       case 'session.configure':
         broadcast({

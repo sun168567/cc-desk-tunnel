@@ -24,6 +24,7 @@ import type {
   Effort,
   EventPayload,
   HistoryPage,
+  MessageQueue,
   PermissionMode,
   Project,
   Session,
@@ -84,11 +85,20 @@ is not in it. Once all is well this directory can be deleted.
 // Reading a session's native state when it is opened is not use of it: these do not move it up the list.
 const stateReadings = new Set<EventPayload['type']>(['native.capabilities', 'native.metrics']);
 
+// A session as a list shows it: with how many messages wait in its queue, and whether the queue is paused.
+function queued(session: Session, queue?: MessageQueue): Session {
+  delete session.queued;
+  if (queue?.items.length) session.queued = { count: queue.items.length, paused: queue.paused };
+  return session;
+}
+
 export class SessionStore {
   directory: string;
   database: DatabaseSync;
   // Sessions as last read or written: an event is recorded without reading its session back.
   private known = new Map<string, { record: string; createRequestId: string }>();
+  // Each session's queue as last read or saved, as JSON; every read of a session reads it too.
+  private queues = new Map<string, string>();
 
   constructor(directory: string) {
     this.directory = directory;
@@ -104,6 +114,11 @@ export class SessionStore {
       CREATE TABLE IF NOT EXISTS sessions (
         id TEXT PRIMARY KEY, metadata TEXT NOT NULL, create_request_id TEXT UNIQUE NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS queues (
+        session_id TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE, data TEXT NOT NULL
+      );
+      UPDATE queues SET data = json_set(data, '$.paused', json('true'))
+        WHERE json_array_length(data, '$.items') > 0 AND NOT json_extract(data, '$.paused');
       CREATE TABLE IF NOT EXISTS events (
         session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
         sequence INTEGER NOT NULL, run_id TEXT NOT NULL, data TEXT NOT NULL,
@@ -410,10 +425,19 @@ export class SessionStore {
   }
 
   list(): Session[] {
+    const queues = new Map(
+      this.database
+        .prepare('SELECT session_id, data FROM queues')
+        .all()
+        .map((row) => [String(row.session_id), JSON.parse(String(row.data)) as MessageQueue]),
+    );
     return this.database
       .prepare('SELECT metadata FROM sessions')
       .all()
-      .map((row) => sessionSchema.parse(JSON.parse(String(row.metadata))))
+      .map((row) => {
+        const session = sessionSchema.parse(JSON.parse(String(row.metadata)));
+        return queued(session, queues.get(session.id));
+      })
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   }
 
@@ -437,7 +461,7 @@ export class SessionStore {
     const entry = this.entry(sessionId);
     const store = this;
     return {
-      session: JSON.parse(entry.record) as Session,
+      session: queued(JSON.parse(entry.record) as Session, this.queue(sessionId)),
       createRequestId: entry.createRequestId,
       get events() {
         return store.events(sessionId);
@@ -525,6 +549,26 @@ export class SessionStore {
     return event?.payload.type === 'native.metrics'
       ? { metrics: event.payload, endedAt: Date.parse(event.createdAt) }
       : null;
+  }
+  queue(sessionId: string): MessageQueue {
+    let data = this.queues.get(sessionId);
+    if (data === undefined) {
+      const row = this.database
+        .prepare('SELECT data FROM queues WHERE session_id = ?')
+        .get(sessionId);
+      data = row ? String(row.data) : JSON.stringify({ paused: false, items: [] });
+      this.queues.set(sessionId, data);
+    }
+    return JSON.parse(data);
+  }
+  saveQueue(sessionId: string, queue: MessageQueue) {
+    if (!queue.items.length && !queue.paused)
+      this.database.prepare('DELETE FROM queues WHERE session_id = ?').run(sessionId);
+    else
+      this.database
+        .prepare('INSERT OR REPLACE INTO queues VALUES (?, ?)')
+        .run(sessionId, JSON.stringify(queue));
+    this.queues.set(sessionId, JSON.stringify(queue));
   }
   userMessage(sessionId: string, messageId: string) {
     const row = this.database
@@ -810,6 +854,7 @@ export class SessionStore {
       throw new DomainError('run_active', phrase('service:session.deleteRunActive'));
     this.database.prepare('DELETE FROM sessions WHERE id = ?').run(sessionId);
     this.known.delete(sessionId);
+    this.queues.delete(sessionId);
   }
   configure(
     sessionId: string,
@@ -1125,7 +1170,9 @@ export class SessionStore {
     return session;
   }
   private save(session: Session) {
-    const record = JSON.stringify(session);
+    // What is queued is read from the queue each time, never kept with the session.
+    const { queued: _, ...kept } = session;
+    const record = JSON.stringify(kept);
     this.database.prepare('UPDATE sessions SET metadata = ? WHERE id = ?').run(record, session.id);
     const entry = this.known.get(session.id);
     if (entry) entry.record = record;

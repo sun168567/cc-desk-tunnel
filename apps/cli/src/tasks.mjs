@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { basename } from 'node:path';
 import { tasksOf } from '@cc-desk-tunnel/protocol';
 import { EXIT, Follow, exitOf, findSession, follow, said, subscribe, takenUp } from './agent.mjs';
@@ -62,7 +63,12 @@ export function next(result) {
         t('cli:next.afterReply'),
       ].join('\n');
     case 'background':
-      return t('cli:next.background', { id });
+      return [
+        t('cli:next.background', { id }),
+        result.queued && t('cli:next.queuedAfter', { count: result.queued.count }),
+      ]
+        .filter(Boolean)
+        .join('\n');
     case 'running':
       return t('cli:next.running', { id });
     case 'failed':
@@ -73,6 +79,12 @@ export function next(result) {
       return t('cli:next.cancelled');
     case 'awaiting_terminal':
       return t('cli:next.terminalWaiting', { id });
+    case 'queue_paused':
+      return t('cli:next.queuePaused', { id });
+    case 'withdrawn':
+      return t('cli:next.withdrawn');
+    case 'completed':
+      return result.queued && t('cli:next.queuedAfter', { count: result.queued.count });
     default:
       return undefined;
   }
@@ -127,7 +139,7 @@ async function await_(
   service,
   session,
   since,
-  { format, timeoutMs, past, answered } = {},
+  { format, timeoutMs, past, answered, queued } = {},
 ) {
   const followed = new Follow(session.id, since);
   if (answered) followed.answered.add(answered);
@@ -135,9 +147,11 @@ async function await_(
   const onEvent = format === 'stream-json' ? streamer(context) : undefined;
   for (let wait = 1000; ; wait = Math.min(wait * 2, 15000)) {
     try {
-      const stop = await follow(service, followed, { deadline, past, onEvent });
+      const stop = await follow(service, followed, { deadline, past, onEvent, queued });
       await context.release(service);
-      const result = followed.result(stop);
+      // What still waits in the session's queue, to go as turns of their own.
+      const waiting = service.sessions.get(session.id)?.queued;
+      const result = { ...followed.result(stop), ...(waiting ? { queued: waiting } : {}) };
       if (format === 'stream-json') {
         context.out(JSON.stringify({ type: 'result', ...result }));
         const words = next(result);
@@ -209,9 +223,12 @@ export async function printTask(context, values, prompt) {
     };
   }
   await configure(service, session, values);
-  const terminal = held(service, session);
+  // A queued message waits for the terminal to close, as the service keeps it.
+  const terminal = values.queue ? undefined : held(service, session);
   if (!terminal) service = await context.keep(service, session);
-  const since = await sendTo(service, session, text, terminal);
+  const since = values.queue
+    ? await queue(service, session, text)
+    : await sendTo(service, session, text, terminal);
   if (terminal?.activity === 'idle') await takenUp(service, session.id);
   if (values.bg) {
     // A run on this computer needs its execution channel: another connection of it keeps it from here on.
@@ -227,6 +244,7 @@ export async function printTask(context, values, prompt) {
   return await await_(context, service, session, since, {
     format,
     timeoutMs: timeoutOf(values),
+    queued: values.queue,
   });
 }
 
@@ -248,6 +266,14 @@ async function sendTo(service, session, text, terminal) {
     text,
   });
   return undefined;
+}
+
+// A message put in the session's queue, to go as a turn of its own once those before it are done; at once if
+// nothing runs or waits. Its ID is the one its turn's events follow from.
+async function queue(service, session, text) {
+  const itemId = randomUUID();
+  await service.request({ type: 'queue.add', sessionId: session.id, itemId, text });
+  return itemId;
 }
 
 // The session a command names. `channel`: the command may start or keep a run on this computer, which needs its
@@ -304,6 +330,7 @@ export async function status(context, values, ref) {
         }
       : {}),
     ...(tasks.length ? { tasks } : {}),
+    ...(current.queued ? { queued: current.queued } : {}),
     reply: followed.reply(),
     updated_at: current.updatedAt,
   };
@@ -329,6 +356,10 @@ export async function status(context, values, ref) {
         last?.type === 'tool.requested' &&
           t('cli:status.latest', { tool: last.name, input: clip(last.input, 120) }),
         tasks.length && taskLine(tasks),
+        current.queued &&
+          t(current.queued.paused ? 'cli:status.queuedPaused' : 'cli:status.queued', {
+            count: current.queued.count,
+          }),
         result.reply && t('cli:status.reply', { reply: clip(result.reply, 300) }),
       ]
         .filter(Boolean)
@@ -353,6 +384,7 @@ function taskLine(tasks) {
 export async function tell(context, values, ref, text) {
   if (!text.trim()) throw said(t('cli:task.noTell'));
   let { service, session } = await opened(context, ref, true);
+  if (values.queue) return await tellQueued(context, values, service, session, text.trim());
   const terminal = held(service, session);
   if (terminal) {
     // While Claude works, its CLI takes the message up in the turn under way, as it does what is typed then.
@@ -374,6 +406,31 @@ export async function tell(context, values, ref, text) {
     context.out(JSON.stringify({ session_id: session.id, sent: true, joined: running }));
   context.err(
     `${t(running ? 'cli:task.added' : 'cli:task.told', { id: short(session.id) })}${running || context.carried(session) ? '' : `\n${uncarried()}`}`,
+  );
+  return EXIT.done;
+}
+
+// `ccdt tell --queue`: the message waits in the session's queue for the turns before it, and goes as a turn of its own;
+// at once if nothing runs or waits.
+async function tellQueued(context, values, service, session, text) {
+  const now = !session.activeRun && !session.queued;
+  service = await context.keep(service, session);
+  await queue(service, session, text);
+  // The service tells every window of the queue before it answers.
+  const queued = service.sessions.get(session.id)?.queued;
+  await context.release(service);
+  const id = short(session.id);
+  if (values.json)
+    context.out(
+      JSON.stringify({ session_id: session.id, sent: now, ...(queued ? { queued } : {}) }),
+    );
+  context.err(
+    now
+      ? `${t('cli:task.told', { id })}${context.carried(session) ? '' : `\n${uncarried()}`}`
+      : t(queued?.paused ? 'cli:task.queuedPaused' : 'cli:task.queued', {
+          id,
+          count: queued?.count ?? 1,
+        }),
   );
   return EXIT.done;
 }

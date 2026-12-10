@@ -1,6 +1,7 @@
 import {
   Activity,
   ArrowRight,
+  ArrowUp,
   Bell,
   BellOff,
   Blocks,
@@ -14,19 +15,25 @@ import {
   CircleCheck,
   Code2,
   Copy,
+  CornerDownLeft,
+  Ellipsis,
   Eye,
   FolderOpen,
   Globe,
+  GripVertical,
   Laptop,
   Monitor,
+  Pencil,
   Plus,
   RotateCw,
   Server,
   ShieldAlert,
+  Shrink,
   Smartphone,
   Square,
   SquareTerminal,
   Timer,
+  Trash2,
   X,
 } from 'lucide-react';
 import { useT } from './i18n.ts';
@@ -125,6 +132,45 @@ export default function Figure({
             {'\n'}
             <span className="t-accent">●</span> {t('help:figures.terminal.claude')}
           </pre>
+        </div>
+      );
+    // The queue as it comes out from behind the message box while Claude works, in the tray's own classes.
+    case 'queue':
+      return (
+        <div className="fig fig-queue" aria-hidden="true">
+          <section className="queue-panel">
+            <ol>
+              {[t('help:figures.queue.first'), t('help:figures.queue.second'), null].map((text) => (
+                <li key={text ?? 'compact'}>
+                  <span className="queue-grip">
+                    <GripVertical />
+                  </span>
+                  {text === null && <Shrink />}
+                  <span className="queue-preview">{text ?? t('session:composer.compact')}</span>
+                  {text !== null && (
+                    <>
+                      <span className="icon-button queue-direct">
+                        <CornerDownLeft />
+                      </span>
+                      <span className="icon-button queue-direct">
+                        <Pencil />
+                      </span>
+                    </>
+                  )}
+                  <span className="icon-button queue-direct">
+                    <Trash2 />
+                  </span>
+                  <span className="icon-button queue-more">
+                    <Ellipsis />
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </section>
+          <div className="fig-queue-box">
+            <span>{t('help:figures.queue.draft')}</span>
+            <ArrowUp />
+          </div>
         </div>
       );
     case 'agents':

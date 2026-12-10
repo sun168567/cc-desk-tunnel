@@ -3,7 +3,8 @@
     "background": "Background tasks",
     "running": "Running",
     "question": "Waiting for an answer",
-    "approval": "Waiting for approval"
+    "approval": "Waiting for approval",
+    "queuePaused": "Queue paused"
   },
   "unknownDevice": "Unknown computer",
   "showMore_one": "Show all ({{count}} more)",
@@ -131,6 +132,10 @@
   "mute": "Mute",
   "unmute": "Unmute",
   "muted": "Muted",
+  "queued_one": "{{count}} queued",
+  "queued_other": "{{count}} queued",
+  "queuedPaused_one": "{{count}} queued, paused",
+  "queuedPaused_other": "{{count}} queued, paused",
   "deviceActions": "Computer actions · {{name}}",
   "quietThisDevice": "Don’t notify here",
   "unquietThisDevice": "Notify here again",
