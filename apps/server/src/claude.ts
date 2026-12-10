@@ -129,8 +129,10 @@ export type ClaudeRun = {
   mcpDisplayNames?: Record<string, string>;
   // Device key + computer name included in the system prompt only when device MCPs are injected.
   mcpPrompt?: SessionMcpPrompt;
-  // Called on `system.init` with the sorted names of injected device MCPs that reported `failed`.
+  // Called with the sorted names of injected MCPs that reported `failed`.
   onMcpFailed?: (failed: string[]) => void;
+  // Reconcile changes made before the CLI was ready to update its MCP servers.
+  onMcpReady?: () => void;
   // Told when Claude has finished its turn and the run goes on only for background tasks, and when it resumes.
   waiting: (background: boolean) => void;
   // Told when a turn ends: the figures so far for the user message the turn answered. A turn that a background task
@@ -151,8 +153,7 @@ export type ClaudeRun = {
     refresh?: (asked?: boolean) => Promise<void>;
     stopTask?: (taskId: string) => Promise<void>;
     backgroundTask?: (toolId: string) => Promise<boolean>;
-    // Puts the session computer's local MCP servers in place of those the run has, as the computer now offers
-    // them; nothing is done when they are the same.
+    // Replaces this run's injected MCP servers when the device or session registration changes.
     setMcpServers?: (
       servers: Record<string, McpHttpServerConfig>,
       displayNames: Record<string, string>,
@@ -483,22 +484,28 @@ export async function runClaude(
     run.controls.stopTask = (taskId) => running.stopTask(taskId);
     run.controls.backgroundTask = (toolId) => running.backgroundTasks(toolId);
     let mcpKey = JSON.stringify(run.mcpServers ?? {});
-    run.controls.setMcpServers = async (servers, displayNames) => {
-      const key = JSON.stringify(servers);
-      if (key === mcpKey) return;
-      mcpKey = key;
-      run.mcpServers = servers;
-      run.mcpDisplayNames = displayNames;
-      const { errors } = await running.setMcpServers(servers);
-      if (!run.signal.aborted && run.onMcpFailed)
-        run.onMcpFailed(
-          failedInjectedMcps(
-            Object.keys(errors).map((name) => ({ name, status: 'failed' })),
-            servers,
-            displayNames,
-          ),
-        );
+    let mcpUpdate = Promise.resolve();
+    run.controls.setMcpServers = (servers, displayNames) => {
+      const update = mcpUpdate.then(async () => {
+        const key = JSON.stringify(servers);
+        if (run.signal.aborted || key === mcpKey) return;
+        const { errors } = await running.setMcpServers(servers);
+        mcpKey = key;
+        run.mcpServers = servers;
+        run.mcpDisplayNames = displayNames;
+        if (!run.signal.aborted && run.onMcpFailed)
+          run.onMcpFailed(
+            failedInjectedMcps(
+              Object.keys(errors).map((name) => ({ name, status: 'failed' })),
+              servers,
+              displayNames,
+            ),
+          );
+      });
+      mcpUpdate = update.catch(() => {});
+      return update;
     };
+    run.onMcpReady?.();
     run.controls.refresh = async (asked) => {
       const payload = await nativeMetrics(running, undefined, {
         quota: quotaOf(login, asked),

@@ -30,59 +30,80 @@ export function ccMcpServerName(deviceKey: string, mcpName: string): string {
 }
 
 export type SessionMcpInjection = {
-  deviceKey: string;
+  deviceKey?: string;
   servers: Record<string, McpHttpServerConfig>;
-  // Maps the injected CC server name (`<deviceKey>-<mcpName>`) back to the user's local MCP name for notices.
+  // Maps injected Claude Code names back to local MCP names for notices.
   displayNames: Record<string, string>;
 };
 
+export type SessionMcpRegistration = {
+  registrationId: string;
+  servers: readonly string[];
+};
+type SessionMcpRoute = SessionMcpRegistration & { mcpPort: number };
+
 // Builds the HTTP MCP server definitions injected into a session's Claude Code CLI (SDK `mcpServers` or
-// terminal `--mcp-config`), pointing at the device's fixed loopback `Door.mcpPort`.
+// terminal `--mcp-config`), pointing at the fixed loopback ports of the devices hosting them.
 export function sessionMcpServers(input: {
-  deviceKey: string;
-  mcpPort: number;
+  deviceKey?: string;
+  mcpPort?: number;
   mcps: readonly McpServerSummary[];
+  registration?: SessionMcpRoute;
   projectPath?: string;
 }): SessionMcpInjection {
   const servers: Record<string, McpHttpServerConfig> = {};
   const displayNames: Record<string, string> = {};
-  if (!input.mcpPort || input.mcps.length === 0) {
-    return { deviceKey: input.deviceKey, servers, displayNames };
+  if (input.deviceKey && input.mcpPort) {
+    const headers = input.projectPath
+      ? { [MCP_ROOT_HEADER]: Buffer.from(input.projectPath, 'utf8').toString('base64url') }
+      : undefined;
+    for (const entry of input.mcps) {
+      if (!mcpServerNameSchema.safeParse(entry.name).success) continue;
+      const ccName = ccMcpServerName(input.deviceKey, entry.name);
+      servers[ccName] = {
+        type: 'http',
+        url: `http://127.0.0.1:${input.mcpPort}/mcp/${encodeURIComponent(entry.name)}`,
+        ...(headers ? { headers } : {}),
+      };
+      displayNames[ccName] = entry.name;
+    }
   }
-  const headers = input.projectPath
-    ? { [MCP_ROOT_HEADER]: Buffer.from(input.projectPath, 'utf8').toString('base64url') }
-    : undefined;
-  for (const entry of input.mcps) {
-    if (!mcpServerNameSchema.safeParse(entry.name).success) continue;
-    const ccName = ccMcpServerName(input.deviceKey, entry.name);
-    servers[ccName] = {
-      type: 'http',
-      url: `http://127.0.0.1:${input.mcpPort}/mcp/${encodeURIComponent(entry.name)}`,
-      ...(headers ? { headers } : {}),
-    };
-    displayNames[ccName] = entry.name;
+  const registration = input.registration;
+  if (registration?.mcpPort) {
+    const base = `http://127.0.0.1:${registration.mcpPort}/mcp/session/${encodeURIComponent(registration.registrationId)}`;
+    for (const name of [...registration.servers].sort()) {
+      if (!mcpServerNameSchema.safeParse(name).success) continue;
+      // Leave existing device names stable for saved permissions, even on a computer named `acp`.
+      let ccName = ccMcpServerName('acp', name);
+      for (let number = 2; Object.hasOwn(servers, ccName); number++)
+        ccName = ccMcpServerName(`acp-${number}`, name);
+      servers[ccName] = {
+        type: 'http',
+        url: `${base}/${encodeURIComponent(name)}`,
+      };
+      displayNames[ccName] = name;
+    }
   }
   return { deviceKey: input.deviceKey, servers, displayNames };
 }
 
-// Decides whether a session should receive device-local MCP servers: only for sessions belonging to a
-// connected user device (never server-local sessions) whose door exposes a loopback `mcpPort` and at least
-// one enabled MCP server (regardless of its current upstream state, since the hub connects on demand).
+// Only sessions on a user's computer can use its MCP hub. Its upstreams connect on demand.
 export function resolveSessionMcp(input: {
   deviceId: string;
   serverDeviceId: string;
   door?: { mcpPort: number; mcps(): readonly McpServerSummary[] };
   getDeviceKey: () => string;
+  registration?: SessionMcpRoute;
   projectPath?: string;
 }): SessionMcpInjection | undefined {
   if (input.deviceId === input.serverDeviceId) return undefined;
-  if (!input.door?.mcpPort) return undefined;
-  const mcps = input.door.mcps();
-  if (mcps.length === 0) return undefined;
+  const mcps = input.door?.mcpPort ? input.door.mcps() : [];
+  if (mcps.length === 0 && !input.registration?.servers.length) return undefined;
   const injection = sessionMcpServers({
-    deviceKey: input.getDeviceKey(),
-    mcpPort: input.door.mcpPort,
+    deviceKey: mcps.length ? input.getDeviceKey() : undefined,
+    mcpPort: input.door?.mcpPort,
     mcps,
+    registration: input.registration,
     projectPath: input.projectPath,
   });
   return Object.keys(injection.servers).length ? injection : undefined;

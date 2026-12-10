@@ -770,6 +770,27 @@ test('a connection that never said which computer it is can look but not work', 
   assert.ok(response?.type === 'response' && !response.ok && response.code === 'device_unknown');
 });
 
+test('session.mcp registers editor servers for a device session, not a server session', async (t) => {
+  const f = await fixture(t);
+  const owner = await f.connect();
+  const sessionId = await f.create(owner);
+  const registration = {
+    type: 'session.mcp',
+    sessionId,
+    registrationId: randomUUID(),
+    servers: ['editor'],
+  };
+  const current = await f.connect({ id: randomUUID(), name: 'Editor' });
+  const accepted = await current.request(registration);
+  assert.ok(accepted.type === 'response' && accepted.ok);
+  assert.equal(accepted.sessionId, sessionId);
+  const created = await current.request({ type: 'server.session.create', title: 'Server session' });
+  assert.ok(created.type === 'response' && created.ok && created.sessionId);
+  const denied = await current.request({ ...registration, sessionId: created.sessionId });
+  assert.ok(denied.type === 'response' && !denied.ok);
+  assert.equal(denied.code, 'mcp_server_session');
+});
+
 test('busy sessions, invalid history cursor and stale approval are rejected without effects', async (t) => {
   const f = await fixture(t);
   const client = await f.connect();

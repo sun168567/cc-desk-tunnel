@@ -793,6 +793,10 @@ export class Door {
   mcps(): McpServerSummary[] {
     return this.tunnel?.mcps ?? [];
   }
+  // Whether a carrier is in use, through which ACP session MCP routes reach the local hub.
+  get sessionMcp() {
+    return Boolean(this.tunnel);
+  }
   // Whether a command reaches the device now, rather than waiting for it to come back.
   get ready() {
     return !!this.tunnel?.ssh;

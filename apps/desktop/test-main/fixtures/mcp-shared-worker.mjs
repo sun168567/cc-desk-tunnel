@@ -35,6 +35,7 @@ const lease = acquireMcpHub(base, {
   log: (message) => logs.push(String(message)),
 });
 const { hub } = lease;
+const sessionRegistrations = new Map();
 
 function countTcpListeners() {
   return process
@@ -198,6 +199,21 @@ process.on('message', async (message) => {
     }
     if (op === 'reload') {
       hub.reload();
+      sendEvent({ type: 'reply', id, ok: true, result: {} });
+      return;
+    }
+    if (op === 'openSessionMcp') {
+      const { registrationId, servers, service, cwd } = message;
+      const registration = await hub.openSessionMcp(registrationId, servers, { service, cwd });
+      sessionRegistrations.set(registrationId, registration);
+      sendEvent({ type: 'reply', id, ok: true, result: {} });
+      return;
+    }
+    if (op === 'closeSessionMcp') {
+      const registration = sessionRegistrations.get(message.registrationId);
+      sessionRegistrations.delete(message.registrationId);
+      registration?.close();
+      await registration?.closed;
       sendEvent({ type: 'reply', id, ok: true, result: {} });
       return;
     }

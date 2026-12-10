@@ -13,10 +13,12 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import { WebSocket, WebSocketServer } from 'ws';
-import { TUNNEL_TARGETS } from '@cc-desk-tunnel/protocol';
-import { until } from './fixtures/wait.ts';
+import { PROTOCOL_VERSION, TUNNEL_TARGETS, serverMessageSchema } from '@cc-desk-tunnel/protocol';
+import type { ServerMessage } from '@cc-desk-tunnel/protocol';
+import { take, until } from './fixtures/wait.ts';
 import { createI18n, phrase, wordsText } from '@cc-desk-tunnel/i18n';
-import { readNativeStatus, sdkMcpOptions } from '../src/claude.ts';
+import { readNativeStatus, runClaude, sdkMcpOptions } from '../src/claude.ts';
+import type { ClaudeRun } from '../src/claude.ts';
 import {
   MAX_CC_MCP_NAME,
   MCP_ROOT_HEADER,
@@ -31,6 +33,8 @@ import {
 import { DatabaseSync } from 'node:sqlite';
 import { SessionStore } from '../src/store.ts';
 import { sessionPrompt } from '../src/session-prompt.ts';
+import { createProxyServer } from '../src/server.ts';
+import { NativeInput } from '../src/native-input.ts';
 import { Door, Tunnel } from '../src/tunnel.ts';
 
 function activeListenCount(): number {
@@ -248,6 +252,53 @@ test('failedInjectedMcps and trackMcpFailures deduplicate notices across turns a
     wordsText(en.t, notice),
     "MCP on this session's computer didn't connect: figma and playwright.",
   );
+});
+
+test('session MCPs keep their own routes and coexist with colliding device MCP names', () => {
+  const registration = {
+    registrationId: randomUUID(),
+    mcpPort: 45124,
+    servers: ['demo', 'a'.repeat(48)],
+  };
+  const device = {
+    deviceId: 'device',
+    serverDeviceId: 'server',
+    door: {
+      mcpPort: 45123,
+      mcps: () => [
+        { name: 'demo', transport: 'stdio' as const, state: 'ready' as const },
+        { name: '2-demo', transport: 'http' as const, state: 'idle' as const },
+      ],
+    },
+    getDeviceKey: () => 'acp',
+    projectPath: '/work/project',
+  };
+  const merged = resolveSessionMcp({ ...device, registration });
+  assert.ok(merged);
+  assert.deepEqual(merged.servers['acp-demo'], {
+    type: 'http',
+    url: 'http://127.0.0.1:45123/mcp/demo',
+    headers: { [MCP_ROOT_HEADER]: Buffer.from(device.projectPath).toString('base64url') },
+  });
+  assert.deepEqual(merged.servers['acp-3-demo'], {
+    type: 'http',
+    url: `http://127.0.0.1:45124/mcp/session/${registration.registrationId}/demo`,
+  });
+  assert.equal(merged.displayNames['acp-3-demo'], 'demo');
+  assert.equal(Object.keys(merged.servers).length, 4);
+  assert.equal(resolveSessionMcp({ ...device, deviceId: 'server', registration }), undefined);
+  assert.deepEqual(Object.keys(resolveSessionMcp(device)!.servers), ['acp-demo', 'acp-2-demo']);
+  const sessionOnly = resolveSessionMcp({
+    ...device,
+    door: { mcpPort: 45123, mcps: () => [] },
+    registration,
+  });
+  assert.equal(Object.keys(sessionOnly!.servers).length, 2);
+  const replaced = resolveSessionMcp({
+    ...device,
+    registration: { ...registration, registrationId: randomUUID() },
+  });
+  assert.notEqual(replaced?.servers['acp-3-demo']?.url, merged.servers['acp-3-demo']?.url);
 });
 
 test('end-to-end MCP tunnel: zero-port McpHub -> openCarrier -> Tunnel -> Door.mcpPort survives reconnect', async () => {
@@ -530,19 +581,18 @@ test('end-to-end MCP tunnel: zero-port McpHub -> openCarrier -> Tunnel -> Door.m
   }
 });
 
-// Minimal stream-json Claude CLI double for testing Agent SDK `mcpServers` serialization and
-// verifying that `readNativeStatus` does not inject device MCP servers.
+// Minimal stream-json Claude CLI double that records startup arguments and live MCP updates.
 function writeFakeClaudeCli(dir: string) {
   const cliPath = join(dir, 'fake-claude.mjs');
   const argvLogPath = join(dir, 'argv.jsonl');
+  const mcpLogPath = join(dir, 'mcp.jsonl');
   writeFileSync(
     cliPath,
     `import { appendFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 
-if (process.env.FAKE_CLI_LOG) {
-  appendFileSync(process.env.FAKE_CLI_LOG, JSON.stringify(process.argv.slice(2)) + '\\n');
-}
+const args = process.argv.slice(2);
+appendFileSync(${JSON.stringify(argvLogPath)}, JSON.stringify(args) + '\\n');
 const write = (obj) => process.stdout.write(JSON.stringify(obj) + '\\n');
 
 const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
@@ -568,6 +618,17 @@ rl.on('line', (line) => {
             models: [],
             account: {},
           },
+        },
+      });
+    } else if (msg.request?.subtype === 'mcp_set_servers') {
+      const id = args.find((arg) => arg.startsWith('--session-id='))?.slice('--session-id='.length);
+      appendFileSync(${JSON.stringify(mcpLogPath)}, JSON.stringify({ id, servers: msg.request.servers }) + '\\n');
+      write({
+        type: 'control_response',
+        response: {
+          subtype: 'success',
+          request_id: msg.request_id,
+          response: { added: [], removed: [], errors: {} },
         },
       });
     } else {
@@ -596,8 +657,15 @@ rl.on('close', () => process.exit(0));
       : [];
   return {
     cliPath,
-    environment: { FAKE_CLI_LOG: argvLogPath },
     readInvocations,
+    readMcpUpdates: (): { id: string; servers: Record<string, { url: string }> }[] =>
+      existsSync(mcpLogPath)
+        ? readFileSync(mcpLogPath, 'utf8')
+            .trim()
+            .split('\n')
+            .filter(Boolean)
+            .map((line) => JSON.parse(line))
+        : [],
   };
 }
 
@@ -609,6 +677,219 @@ function parseInjectedMcpConfig(argv: string[]) {
     mcpServers: Record<string, { type: string; url: string; headers?: Record<string, string> }>;
   };
 }
+
+test(
+  'a running session receives MCP replacement and withdrawal, scoped to that session',
+  { skip: process.platform !== 'linux' && 'The native adapter is Linux only' },
+  async (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'mcp-session-run-'));
+    const fake = writeFakeClaudeCli(dir);
+    const token = `test-session-mcp-${randomUUID()}`;
+    const server = createProxyServer({
+      token,
+      dataDir: join(dir, 'data'),
+      reverseProxy: true,
+      tunnel: { probe: async () => {} },
+      claude: { executable: fake.cliPath },
+      graceMs: 0,
+      maxRuns: 4,
+    });
+    let cancelRuns: (() => Promise<void>) | undefined;
+    t.after(async () => {
+      try {
+        await cancelRuns?.();
+      } finally {
+        try {
+          await server.close();
+        } finally {
+          rmSync(dir, { recursive: true, force: true });
+        }
+      }
+    });
+    const url = (await server.listen(0)).replace('http', 'ws') + '/ws';
+    async function connect(deviceId: string, name: string, tunnel = false) {
+      const socket = new WebSocket(url);
+      const messages: ServerMessage[] = [];
+      socket.on('message', (raw) =>
+        messages.push(serverMessageSchema.parse(JSON.parse(raw.toString()))),
+      );
+      await once(socket, 'open');
+      const send = (value: object) => socket.send(JSON.stringify(value));
+      const next = <Type extends ServerMessage['type']>(type: Type) =>
+        take(
+          messages,
+          (message): message is Extract<ServerMessage, { type: Type }> => message.type === type,
+          type,
+        );
+      send({ type: 'auth', token, protocolVersion: PROTOCOL_VERSION, deviceName: name, tunnel });
+      send({ type: 'device', id: deviceId, platform: 'linux' });
+      const ready = await next('ready');
+      if (tunnel) {
+        await next('tunnel.offer');
+        send({
+          type: 'tunnel.credentials',
+          connectionId: ready.connectionId,
+          username: 'test',
+          privateKey: 'unused',
+          hostPublicKey: 'ssh-ed25519 AAAA',
+          shells: ['bash'],
+        });
+        await next('tunnel.ready');
+      }
+      return {
+        socket,
+        send,
+        waitForClaude: (sessionId: string) =>
+          take(
+            messages,
+            (message) =>
+              message.type === 'session.event' &&
+              message.event.sessionId === sessionId &&
+              message.event.payload.type === 'native.capabilities',
+            `Claude initialization for ${sessionId}`,
+          ),
+        async request(command: object) {
+          const requestId = randomUUID();
+          send({ ...command, requestId });
+          const reply = await next('response');
+          assert.equal(reply.requestId, requestId);
+          assert.ok(reply.ok, reply.message);
+          return reply;
+        },
+      };
+    }
+
+    const computer = await connect(randomUUID(), 'Work', true);
+    const sessionIds: string[] = [];
+    cancelRuns = async () => {
+      for (const sessionId of sessionIds) {
+        const run = server.store.get(sessionId).session.activeRun;
+        if (run && computer.socket.readyState === WebSocket.OPEN)
+          await computer.request({ type: 'run.cancel', sessionId, runId: run.id });
+      }
+      await until(
+        () => sessionIds.every((id) => server.store.get(id).session.activeRun === null),
+        'Claude runs to stop',
+      );
+    };
+    computer.send({
+      type: 'mcp.offer',
+      servers: [{ name: 'demo', transport: 'stdio', state: 'idle' }],
+    });
+    const editorId = randomUUID();
+    await connect(editorId, 'Editor', true);
+    const editor = await connect(editorId, 'Editor');
+    const session = async (title: string) => {
+      const made = await computer.request({ type: 'session.create', title, projectPath: dir });
+      assert.ok(made.sessionId);
+      sessionIds.push(made.sessionId);
+      return made.sessionId;
+    };
+    const scoped = await session('Scoped');
+    const other = await session('Other');
+    const first = randomUUID();
+    const offer = (registrationId: string | undefined, servers: string[]) => ({
+      type: 'session.mcp',
+      sessionId: scoped,
+      registrationId,
+      servers,
+    });
+    await editor.request(offer(first, ['demo']));
+    for (const sessionId of sessionIds)
+      await computer.request({ type: 'message.send', sessionId, text: 'Run', scenario: 'chat' });
+
+    await Promise.all(sessionIds.map(computer.waitForClaude));
+    const startup = (id: string) => {
+      const args = fake.readInvocations().find((args) => args.includes(`--session-id=${id}`));
+      assert.ok(args, `Expected Agent SDK argv for ${id}`);
+      const config = parseInjectedMcpConfig(args);
+      assert.ok(config);
+      return config.mcpServers;
+    };
+    const scopedConfig = startup(scoped);
+    assert.deepEqual(Object.keys(scopedConfig).sort(), ['acp-demo', 'work-demo']);
+    assert.match(scopedConfig['acp-demo']!.url, new RegExp(`/mcp/session/${first}/demo$`));
+    assert.equal(scopedConfig['acp-demo']!.headers, undefined);
+    assert.notEqual(
+      new URL(scopedConfig['acp-demo']!.url).port,
+      new URL(scopedConfig['work-demo']!.url).port,
+    );
+    assert.deepEqual(startup(other), { 'work-demo': scopedConfig['work-demo'] });
+
+    const replacement = randomUUID();
+    const current = await connect(editorId, 'Editor');
+    await current.request(offer(replacement, ['demo']));
+    const update = await until(() => fake.readMcpUpdates()[0], 'MCP replacement');
+    assert.equal(update.id, scoped);
+    assert.equal(update.servers['work-demo']?.url, scopedConfig['work-demo']?.url);
+    assert.match(update.servers['acp-demo']!.url, new RegExp(`/mcp/session/${replacement}/demo$`));
+    await editor.request(offer(first, []));
+    const oldClosed = once(editor.socket, 'close');
+    editor.socket.terminate();
+    await oldClosed;
+    assert.equal(fake.readMcpUpdates().length, 1);
+
+    const closed = once(current.socket, 'close');
+    current.socket.terminate();
+    await closed;
+    const withdrawal = await until(() => fake.readMcpUpdates()[1], 'MCP withdrawal');
+    assert.deepEqual(withdrawal, {
+      id: scoped,
+      servers: { 'work-demo': scopedConfig['work-demo'] },
+    });
+    await cancelRuns();
+    assert.deepEqual(fake.readMcpUpdates(), [update, withdrawal]);
+  },
+);
+
+test(
+  'concurrent MCP refreshes send replacement and withdrawal to the SDK in order',
+  { skip: process.platform !== 'linux' && 'The native adapter is Linux only' },
+  async (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'mcp-session-sdk-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const fake = writeFakeClaudeCli(dir);
+    const id = randomUUID();
+    const controller = new AbortController();
+    const controls: ClaudeRun['controls'] = {};
+    const started = runClaude(
+      { executable: fake.cliPath },
+      {
+        sessionId: id,
+        nativeRoot: id,
+        projectPath: dir,
+        permissionMode: 'default',
+        input: new NativeInput(id, () => {}),
+        dataDir: join(dir, 'data'),
+        resume: false,
+        signal: controller.signal,
+        emit: () => {},
+        approve: async () => ({ allowed: false }),
+        waiting: () => {},
+        turnEnded: () => {},
+        controls,
+      },
+    );
+    try {
+      const refresh = await until(() => controls.setMcpServers, 'SDK MCP control');
+      const first = {
+        'acp-demo': { type: 'http' as const, url: 'http://127.0.0.1:1/mcp/session/a/demo' },
+      };
+      const second = {
+        'acp-demo': { ...first['acp-demo'], url: 'http://127.0.0.1:1/mcp/session/b/demo' },
+      };
+      await Promise.all([refresh(first, {}), refresh(second, {}), refresh({}, {})]);
+      assert.deepEqual(fake.readMcpUpdates(), [
+        { id, servers: first },
+        { id, servers: second },
+        { id, servers: {} },
+      ]);
+    } finally {
+      controller.abort();
+      await started;
+    }
+  },
+);
 
 test('sdkMcpOptions passes device MCPs through Agent SDK without strictMcpConfig and readNativeStatus omits them', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'mcp-sdk-options-'));
@@ -646,7 +927,6 @@ test('sdkMcpOptions passes device MCPs through Agent SDK without strictMcpConfig
         cwd: dir,
         pathToClaudeCodeExecutable: fake.cliPath,
         ...sdkMcpOptions(mcpServers),
-        env: { ...process.env, ...fake.environment },
       },
     });
     const drain = (async () => {
@@ -668,7 +948,7 @@ test('sdkMcpOptions passes device MCPs through Agent SDK without strictMcpConfig
   // `readNativeStatus` must never inject device MCP servers.
   const sessionId = randomUUID();
   await readNativeStatus(
-    { executable: fake.cliPath, environment: fake.environment },
+    { executable: fake.cliPath },
     join(dir, 'data'),
     sessionId,
     sessionId,

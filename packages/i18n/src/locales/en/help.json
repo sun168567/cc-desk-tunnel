@@ -881,8 +881,8 @@
     },
     "acp": {
       "title": "In an editor (ACP)",
-      "lead": "Zed, JetBrains, acpx and other tools that speak ACP use the server’s Claude in the editor once ccdt acp is set up as an agent.",
-      "words": "ACP Zed JetBrains acpx editor IDE",
+      "lead": "Zed, JetBrains, T3 Code, acpx and other tools that speak ACP use the server’s Claude in the editor once ccdt acp is set up as an agent.",
+      "words": "ACP Zed JetBrains T3 Code acpx editor IDE MCP session tools",
       "blocks": {
         "code1": {
           "label": "Zed: settings.json",
@@ -894,6 +894,7 @@
         },
         "list1": [
           "Sessions go to the project of the folder the editor has open, and show here too.",
+          "MCP servers (stdio, Streamable HTTP or SSE) that the editor provides are available only in the session it starts or loads. Loading the session again replaces the list. Closing the session or disconnecting the editor removes these servers. Headers and environment variables stay in memory on the computer running ccdt acp. Sessions on the server itself keep using the server’s MCP configuration.",
           "Approvals become the editor’s permission requests; the model, effort and approval mode are picked in the editor.",
           "Claude’s task list goes to the editor as ACP’s plan, and how full the context is as its usage update, shown where the editor supports them.",
           "Images sent from the editor are saved on this computer for Claude to read through the execution channel, and so are the files the editor attaches to a prompt over 16,000 characters (the whole prompt where that is not enough), like pasted screenshots in the desktop client, also for a loaded session on another computer; images returned by tools go back to the editor too.",
