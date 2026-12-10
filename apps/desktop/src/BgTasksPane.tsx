@@ -19,7 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import type { BgServiceSummary, Session } from '@cc-desk-tunnel/protocol';
-import { formatBgDuration, groupBgServices, singleLineCommand, stripAnsi } from './bgTasks.ts';
+import { formatBgDuration, groupBgServices, parseAnsi, singleLineCommand } from './bgTasks.ts';
 import type { BgDeviceGroup, BgServiceTarget } from './bgTasks.ts';
 import type { ConnectedDevice, ProxyClient } from './client.ts';
 import { copyText } from './copy.tsx';
@@ -180,6 +180,10 @@ export function BgTasksPane({
   const activeKey =
     activeGroup && activeService ? serviceKeyOf(activeGroup.deviceId, activeService.name) : null;
   const viewerVisible = Boolean(activeEntry && (!narrow || narrowViewing));
+  const activeLog = activeKey ? logs[activeKey] : undefined;
+  const latestLog = activeLog?.text ?? '';
+  const displayLog = frozen ?? latestLog;
+  const shownLog = useMemo(() => parseAnsi(displayLog), [displayLog]);
 
   // Fetches tail output immediately on selection or state/restart change, and polls while running & page visible.
   useEffect(() => {
@@ -214,11 +218,11 @@ export function BgTasksPane({
         if (cancelled) return;
         const full = reply.command;
         if (full) setCommands((prev) => ({ ...prev, [commandKey]: full }));
-        const cleaned = stripAnsi(reply.content);
+        const content = reply.content;
         setLogs((prev) => {
           const existing = prev[activeKey];
-          if (existing?.loaded && existing.text === cleaned) return prev;
-          return { ...prev, [activeKey]: { text: cleaned, loaded: true } };
+          if (existing?.loaded && existing.text === content) return prev;
+          return { ...prev, [activeKey]: { text: content, loaded: true } };
         });
       } catch {
         // Transient disconnects or rapid removals resolve via devices snapshot; avoid noisy polling banners.
@@ -423,9 +427,6 @@ export function BgTasksPane({
     );
   }
 
-  const activeLog = activeKey ? logs[activeKey] : undefined;
-  const latestLog = activeLog?.text ?? '';
-  const displayLog = frozen ?? latestLog;
   shownLogRef.current = displayLog;
   const hasNewOutput = frozen !== null && frozen !== latestLog;
   const isActing = Boolean(activeKey && actingKey === activeKey);
@@ -603,7 +604,8 @@ export function BgTasksPane({
                 <CodeViewer
                   cacheKey={`bg:${activeKey}:${activeService.startedAt}`}
                   path={`${activeService.name}.log`}
-                  text={displayLog}
+                  text={shownLog.text}
+                  marks={shownLog.marks}
                   wordWrap={wordWrap}
                   findOpen={findOpen}
                   findFocusAt={findFocusAt}
@@ -626,7 +628,7 @@ export function BgTasksPane({
                   {t('files:bg.newOutput')}
                 </button>
               )}
-              {activeLog?.loaded && displayLog.length === 0 && (
+              {activeLog?.loaded && shownLog.text.length === 0 && (
                 <span className="bg-output-empty" aria-hidden="true">
                   {t('files:bg.noOutput')}
                 </span>

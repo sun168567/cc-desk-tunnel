@@ -1815,6 +1815,23 @@ button.file-viewer-crumb:hover {
 .bg-output-body {
   position: relative;
   border-top: 1px solid var(--line-soft);
+  /* The sixteen colours programs give their output in a terminal (parseAnsi in bgTasks.ts). */
+  --ansi-black: light-dark(#000000, #000000);
+  --ansi-red: light-dark(#cd3131, #cd3131);
+  --ansi-green: light-dark(#00bc00, #0dbc79);
+  --ansi-yellow: light-dark(#949800, #e5e510);
+  --ansi-blue: light-dark(#0451a5, #2472c8);
+  --ansi-magenta: light-dark(#bc05bc, #bc3fbc);
+  --ansi-cyan: light-dark(#0598bc, #11a8cd);
+  --ansi-white: light-dark(#555555, #e5e5e5);
+  --ansi-bright-black: light-dark(#666666, #666666);
+  --ansi-bright-red: light-dark(#cd3131, #f14c4c);
+  --ansi-bright-green: light-dark(#14ce14, #23d18b);
+  --ansi-bright-yellow: light-dark(#b5ba00, #f5f543);
+  --ansi-bright-blue: light-dark(#0451a5, #3b8eea);
+  --ansi-bright-magenta: light-dark(#bc05bc, #d670d6);
+  --ansi-bright-cyan: light-dark(#0598bc, #29b8db);
+  --ansi-bright-white: light-dark(#a5a5a5, #e5e5e5);
 }
 .bg-new-output {
   position: absolute;

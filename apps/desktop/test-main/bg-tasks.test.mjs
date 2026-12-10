@@ -5,11 +5,11 @@ import {
   formatBgDuration,
   groupBgServices,
   sessionRunningBgServices,
+  parseAnsi,
   singleLineCommand,
-  stripAnsi,
 } from '../src/bgTasks.ts';
 
-test('bgTasks helpers group by computer with local first, filter session running services, format duration, and strip ANSI', () => {
+test('bgTasks helpers group by computer with local first, filter session running services, format duration, and shorten commands', () => {
   const devices = [
     {
       id: 'dev-b',
@@ -96,11 +96,51 @@ test('bgTasks helpers group by computer with local first, filter session running
   assert.equal(formatBgDuration(say, 'not a date', base), '');
 
   assert.equal(
-    stripAnsi('\x1b[32mVITE v6.0\x1b[0m ready in \x1b[1m120 ms\x1b[22m\n'),
-    'VITE v6.0 ready in 120 ms\n',
-  );
-  assert.equal(
     singleLineCommand('node worker.js\n  --watch\r\n  --port 3000'),
     'node worker.js --watch --port 3000',
   );
+});
+
+test('a service log keeps its terminal colours as marks over plain text', () => {
+  const green = 'color: var(--ansi-green)';
+  // Colours, the 256-colour palette and weight; a window title, a line erase and a character set choice go.
+  assert.deepEqual(
+    parseAnsi(
+      '\x1b]0;vite\x07\x1b[32mVITE v6.0\x1b[0m ready in \x1b[1;38;5;208m120 ms\x1b[22;39m\x1b[K\x1b(B\n',
+    ),
+    {
+      text: 'VITE v6.0 ready in 120 ms\n',
+      marks: [
+        { from: 0, to: 9, style: green },
+        { from: 19, to: 25, style: 'color: rgb(255, 135, 0); font-weight: 600' },
+      ],
+    },
+  );
+  // A line rewritten with carriage returns shows as it last stood, still in the colour set before the rewrites.
+  assert.deepEqual(parseAnsi('\x1b[32mbuild 10%\rbuild 60%\rbuild 100%\x1b[0m\r\ndone\r\n'), {
+    text: 'build 100%\ndone\n',
+    marks: [{ from: 0, to: 10, style: green }],
+  });
+  // Reversed text takes the viewer's colours where the program set none; hidden text keeps its place unseen.
+  assert.deepEqual(parseAnsi('\x1b[7mrev\x1b[27m \x1b[31;7mred\x1b[0m \x1b[8mpw\x1b[28m'), {
+    text: 'rev red pw',
+    marks: [
+      { from: 0, to: 3, style: 'color: var(--surface); background-color: var(--text)' },
+      { from: 4, to: 7, style: 'color: var(--surface); background-color: var(--ansi-red)' },
+      { from: 8, to: 10, style: 'color: transparent' },
+    ],
+  });
+  // True colour in both spellings, bright colours by either code.
+  assert.deepEqual(parseAnsi('\x1b[38;2;1;2;3ma\x1b[38:2::4:5:6mb\x1b[91mc\x1b[38;5;9md'), {
+    text: 'abcd',
+    marks: [
+      { from: 0, to: 1, style: 'color: rgb(1, 2, 3)' },
+      { from: 1, to: 2, style: 'color: rgb(4, 5, 6)' },
+      { from: 2, to: 4, style: 'color: var(--ansi-bright-red)' },
+    ],
+  });
+  assert.deepEqual(parseAnsi('\x1b[1mon\x1b[>4;0m still\r\n'), {
+    text: 'on still\n',
+    marks: [{ from: 0, to: 9, style: 'font-weight: 600' }],
+  });
 });

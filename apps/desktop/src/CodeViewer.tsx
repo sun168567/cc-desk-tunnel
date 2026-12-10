@@ -433,6 +433,32 @@ const targetRangeField = StateField.define<{
   ],
 });
 
+// Colour and weight laid over stretches of the text, such as a log's terminal colours. They are cut from the same
+// source as the text, so a change of text drops the old ones until the new arrive with it.
+export type TextMark = { from: number; to: number; style: string };
+const NO_MARKS: readonly TextMark[] = [];
+const setMarks = StateEffect.define<readonly TextMark[]>();
+const marksField = StateField.define<{ source: readonly TextMark[]; set: DecorationSet }>({
+  create: () => ({ source: NO_MARKS, set: Decoration.none }),
+  update(value, transaction) {
+    let next = transaction.docChanged
+      ? { ...value, set: value.set.map(transaction.changes) }
+      : value;
+    for (const effect of transaction.effects) {
+      if (!effect.is(setMarks)) continue;
+      const length = transaction.state.doc.length;
+      const builder = new RangeSetBuilder<Decoration>();
+      for (const mark of effect.value) {
+        if (mark.to > length) break;
+        builder.add(mark.from, mark.to, Decoration.mark({ attributes: { style: mark.style } }));
+      }
+      next = { source: effect.value, set: builder.finish() };
+    }
+    return next;
+  },
+  provide: (field) => EditorView.decorations.from(field, (value) => value.set),
+});
+
 // Scrolls to the last line, and once more after the editor has measured, for a view that has just been laid out.
 function toEnd(view: EditorView) {
   view.dispatch({ effects: EditorView.scrollIntoView(view.state.doc.length, { y: 'end' }) });
@@ -703,6 +729,7 @@ function buildEditorState(
       syntaxHighlighting(syntaxStyle),
       viewerTheme,
       targetRangeField,
+      marksField,
       phrasesCompartment.of(phrasesFor(t)),
       search({
         top: true,
@@ -774,6 +801,7 @@ export default function CodeViewer({
   cacheKey,
   path,
   text,
+  marks = NO_MARKS,
   wordWrap,
   line,
   endLine,
@@ -788,6 +816,7 @@ export default function CodeViewer({
   cacheKey: string;
   path: string;
   text: string;
+  marks?: readonly TextMark[];
   wordWrap: boolean;
   line?: number;
   endLine?: number;
@@ -1043,6 +1072,13 @@ export default function CodeViewer({
     }
     saveSnapshot(cacheKey, view);
   }, [cacheKey, saveSnapshot, setFollowing, text]);
+
+  // Lays the marks over the text the effect above has just put in place, so they fit the document they are drawn on.
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view || view.state.field(marksField).source === marks) return;
+    view.dispatch({ effects: setMarks.of(marks) });
+  }, [cacheKey, text, marks]);
 
   // Back to the bottom when asked: the selection goes, so following resumes.
   const followSignal = follow?.signal ?? 0;

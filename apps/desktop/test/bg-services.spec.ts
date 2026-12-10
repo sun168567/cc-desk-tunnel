@@ -445,8 +445,8 @@ test('side panel Background Tasks view: grouped list, CodeViewer tail follow, st
         (_, idx) =>
           `[10:${String(Math.floor(idx / 6)).padStart(2, '0')}:${String((idx * 3) % 60).padStart(2, '0')}] compiled module chunk-${idx + 1}.ts`,
       ),
-      '  VITE v6.2.0  ready in 184 ms',
-      '  ➜  Local:   http://127.0.0.1:5173/ (tail-line-80)',
+      '  \x1b[1;32mVITE\x1b[22m v6.2.0\x1b[39m  ready in \x1b[1m184\x1b[22m ms',
+      '  \x1b[32m➜\x1b[39m  Local:   \x1b[36mhttp://127.0.0.1:5173/\x1b[39m (tail-line-80)',
     ].join('\n'),
     'tsc-watch':
       '[10:12:00] Starting compilation in watch mode...\n[10:12:02] Found 0 errors. Watching for file changes.\n',
@@ -743,6 +743,12 @@ test('side panel Background Tasks view: grouped list, CodeViewer tail follow, st
     'npm run dev -- --host 127.0.0.1 --port 5173',
   );
   await expect(panel.locator('.cm-content')).toContainText('tail-line-80');
+  // Terminal colours show as colours; the text itself, which find and copy use, carries no escapes.
+  await expect(panel.locator('.cm-content')).toContainText('VITE v6.2.0  ready in 184 ms');
+  await expect(panel.locator('.cm-content')).not.toContainText('[32m');
+  await expect(
+    panel.locator('.cm-content span[style*="--ansi-green"]', { hasText: 'VITE' }),
+  ).toHaveCSS('font-weight', '600');
 
   // Verify CodeViewer opened scrolled to the bottom of the 80-line log.
   await expect
