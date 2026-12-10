@@ -298,35 +298,47 @@ export async function follow(service, follow, { deadline, past, onEvent, queued 
     if (found && found.state !== past) return found;
     if (queued && !follow.started && session?.queued?.paused) return { state: 'queue_paused' };
   };
-  // Nothing waits in the queue and nothing runs, yet the message never went: it was taken out, as what the service
-  // says from the start, read again, confirms.
-  const gone = async () => {
+  // Nothing waits in the queue and nothing runs, yet the message never went.
+  const gone = () => {
     const session = service.sessions.get(follow.sessionId);
-    if (!queued || follow.started || session?.queued || session?.activeRun) return false;
-    const snapshot = await catchUp(service, follow, (event) => onEvent?.(event.payload, false));
-    if (snapshot?.session) service.sessions.set(snapshot.session.id, snapshot.session);
-    return !follow.started && !snapshot?.session?.queued && !snapshot?.session?.activeRun;
+    return queued && !follow.started && !session?.queued && !session?.activeRun;
   };
   let wake;
+  // The session as the service said it anew, which may come in the same read as the page and is newer than the page's.
+  let updated = false;
+  const read = async (each) => {
+    updated = false;
+    const snapshot = await catchUp(service, follow, each);
+    if (snapshot?.session && !updated) service.sessions.set(snapshot.session.id, snapshot.session);
+  };
   const listen = (message) => {
     if (message.type === 'session.event' && message.event.sessionId === follow.sessionId) {
       if (follow.apply(message.event)) onEvent?.(message.event.payload, false);
       wake?.();
     } else if (message.type === 'session.fragment' && message.sessionId === follow.sessionId)
       onEvent?.(message.payload, true);
-    else if (message.type === 'session.updated' && message.session.id === follow.sessionId)
+    else if (message.type === 'session.updated' && message.session.id === follow.sessionId) {
+      updated = true;
       wake?.();
+    }
   };
   service.on('message', listen);
   try {
-    const snapshot = await catchUp(service, follow, (event, live) => {
+    await read((event, live) => {
       if (live) onEvent?.(event.payload, false);
     });
-    if (snapshot?.session) service.sessions.set(snapshot.session.id, snapshot.session);
+    // Whether what looks gone was read again from the start, where the message may be under way after all.
+    let checked = false;
     for (;;) {
       const found = stop();
       if (found) return found;
-      if (await gone()) return { state: 'withdrawn' };
+      if (gone()) {
+        if (checked) return { state: 'withdrawn' };
+        checked = true;
+        await read((event) => onEvent?.(event.payload, false));
+        continue;
+      }
+      checked = false;
       if (deadline !== undefined && Date.now() >= deadline) return { state: 'running' };
       await new Promise((resolve, reject) => {
         const timer =

@@ -489,6 +489,48 @@ test('events that come while the page of history is read are applied after it, i
   assert.equal(followed.reply(), '好了');
 });
 
+// What the service says of the session anew can come in the same read as the page of history, which was made before it:
+// a queue paused then is not lost under the page's older word, and one emptied while the run ends is read again
+// before the message is taken for withdrawn.
+test('a queued message is followed by the session as last said, not as an older page has it', async () => {
+  const fake = (page, after) =>
+    Object.assign(new EventEmitter(), {
+      ended: false,
+      sessions: new Map([['s', page]]),
+      send(message) {
+        if (message.type !== 'session.subscribe') return;
+        setImmediate(() => {
+          this.emit('message', {
+            type: 'session.snapshot',
+            requestId: message.requestId,
+            session: page,
+            events: [],
+          });
+          // As a connection does on its own, before the waiting part sees it.
+          if (after) {
+            this.sessions.set('s', after);
+            this.emit('message', { type: 'session.updated', session: after });
+            after = undefined;
+          }
+        });
+      },
+    });
+  const running = { id: 'r', status: 'running', connectionId: 'c' };
+  const paused = fake(
+    { id: 's', activeRun: running, queued: { count: 1, paused: false } },
+    { id: 's', activeRun: null, queued: { count: 1, paused: true } },
+  );
+  assert.deepEqual(
+    await follow(paused, new Follow('s', 'mine'), { deadline: Date.now() + 2000, queued: true }),
+    { state: 'queue_paused' },
+  );
+  const taken = fake({ id: 's', activeRun: null });
+  assert.deepEqual(
+    await follow(taken, new Follow('s', 'mine'), { deadline: Date.now() + 2000, queued: true }),
+    { state: 'withdrawn' },
+  );
+});
+
 // An ACP client of ccdt acp over a pair of pipes: what it is sent, and its answers to requests for permission.
 function acpClient(f, choose, extra = {}) {
   const input = new PassThrough();
