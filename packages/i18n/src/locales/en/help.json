@@ -813,6 +813,7 @@
           "title": "While a session is open in a terminal",
           "text": "The client shows which computer the terminal is open on and what it’s doing. A message written here goes to that terminal, as if typed there, except that a leading `!` stays text rather than running a command there; while the terminal is idle you can also compact it from here. While the terminal waits for a choice, has a menu open, or has something typed, it isn’t sent: see to it there. Choose “Continue here” to close that terminal and carry on here; the ccdt there stands by, keeping its computer online, and Enter takes the session back."
         },
+        "localInput": "At an empty Claude Code prompt, type and paste without waiting for the network. Press Enter to send, or Ctrl+J or Alt+Enter for a new line. A leading `/`, menus and approvals still go to Claude Code; scrolling stays in your terminal. Use `ccdt --no-local-input` for one run or `ccdt config ccdt.localInput off` to turn it off. On Windows, keys are passed through.",
         "commands": "Common commands",
         "table1": {
           "head": ["Command", "What it does"],

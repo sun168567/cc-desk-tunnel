@@ -80,8 +80,8 @@ export const hostOf = (url) => {
 
 // `servers` are the services signed in to, by address, each with when it was last connected to (`usedAt`); `current`
 // is the one used when none is named: the one connected to last. `waits` are the seconds each step of connecting may
-// take where they are not the defaults, `language` the one ccdt writes in where it is not the system's (see
-// `ccdt config`).
+// take where they are not the defaults, `language` the one ccdt writes in where it is not the system's, and
+// `localInput` whether to edit at Claude Code's empty prompt (on by default).
 export class Config {
   constructor(paths = directories()) {
     this.paths = paths;
@@ -92,6 +92,7 @@ export class Config {
     this.deviceId = typeof value.deviceId === 'string' ? value.deviceId : undefined;
     this.waits = value.waits && typeof value.waits === 'object' ? value.waits : {};
     this.language = languages.includes(value.language) ? value.language : undefined;
+    this.localInput = typeof value.localInput === 'boolean' ? value.localInput : undefined;
   }
   save() {
     writeJson(this.path, {
@@ -100,6 +101,7 @@ export class Config {
       deviceId: this.deviceId,
       ...(Object.keys(this.waits).length ? { waits: this.waits } : {}),
       ...(this.language ? { language: this.language } : {}),
+      localInput: this.localInput,
     });
   }
   server(url) {

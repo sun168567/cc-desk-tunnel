@@ -679,6 +679,10 @@ const shapes: ArticleShape[] = [
         news: true,
       },
       {
+        kind: 'p',
+        key: 'localInput',
+      },
+      {
         kind: 'heading',
         id: 'commands',
       },

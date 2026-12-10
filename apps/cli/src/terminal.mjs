@@ -1,3 +1,5 @@
+import { localEditor } from './local-input.mjs';
+
 // What a terminal program may have switched on in this terminal and not switched off when the connection ended:
 // a hidden cursor, bracketed paste, focus and mouse reports, the keyboard protocols, the alternate screen.
 export const RESTORE =
@@ -9,7 +11,8 @@ const size = (output) => ({
   rows: Math.min(160, Math.max(5, output.rows || 24)),
 });
 
-// Shows the session's terminal in this one, every key passed on, until it ends (`exited`, with the CLI's exit code),
+// Shows the session's terminal in this one. Text typed at Claude Code's empty prompt is edited here and sent on
+// Enter; outside the local draft keys are passed on. This lasts until it ends (`exited`, with the CLI's exit code),
 // another window takes it (`taken`), this one fell behind on its output (`stalled`) or the connection is lost
 // (`lost`). The service keeps the terminal through the last three, and opening it again draws its current screen.
 // Another connection that took or ended it comes as `by`. `shown.terminalId` is the terminal being shown, for ending
@@ -20,6 +23,7 @@ export async function relay(
   shown = {},
   input = process.stdin,
   output = process.stdout,
+  { localInput = true } = {},
 ) {
   let finish;
   const done = new Promise((resolve) => (finish = resolve));
@@ -27,23 +31,25 @@ export async function relay(
     if (message.sessionId !== sessionId) return;
     if (message.type === 'terminal.opened') shown.terminalId = message.terminalId;
     if (message.terminalId !== shown.terminalId) return;
-    if (message.type === 'terminal.data')
+    if (message.type === 'terminal.data') {
+      // Put back the remote cursor and cells before it draws again, including relative moves and scrolls.
+      editor?.unpaint();
       // Acknowledged once written: the service holds back output the terminal has not taken yet.
       output.write(message.data, () =>
         service.send({
           type: 'terminal.ack',
           sessionId,
-          terminalId: shown.terminalId,
+          terminalId: message.terminalId,
           bytes: message.bytes,
         }),
       );
-    else if (message.type === 'terminal.closed')
+      editor?.data(message.data);
+    } else if (message.type === 'terminal.closed')
       finish({ how: 'exited', code: message.exitCode, ...by(message) });
     else if (message.type === 'terminal.detached') finish({ how: message.reason, ...by(message) });
   };
-  const type = (data) => {
+  const forward = (text) => {
     if (!shown.terminalId) return;
-    const text = String(data);
     for (let offset = 0; offset < text.length; offset += 8192)
       service.send({
         type: 'terminal.input',
@@ -52,14 +58,26 @@ export async function relay(
         data: text.slice(offset, offset + 8192),
       });
   };
-  const resize = () =>
-    shown.terminalId &&
-    service.send({
-      type: 'terminal.resize',
-      sessionId,
-      terminalId: shown.terminalId,
-      ...size(output),
-    });
+  const editor =
+    localInput && input.isTTY && output.isTTY
+      ? localEditor(output, size(output), forward, (text) =>
+          service.request({ type: 'terminal.send', sessionId, terminalId: shown.terminalId, text }),
+        )
+      : undefined;
+  const type = (data) => {
+    if (shown.terminalId) (editor?.read ?? forward)(String(data));
+  };
+  const resize = () => {
+    const resized = size(output);
+    if (shown.terminalId)
+      service.send({
+        type: 'terminal.resize',
+        sessionId,
+        terminalId: shown.terminalId,
+        ...resized,
+      });
+    editor?.resize(resized);
+  };
   const lost = () => finish({ how: 'lost' });
   service.on('message', listen);
   service.on('end', lost);
@@ -83,6 +101,7 @@ export async function relay(
     input.off('data', type);
     input.setRawMode?.(false);
     input.pause();
+    editor?.dispose();
     output.write(RESTORE);
   }
 }

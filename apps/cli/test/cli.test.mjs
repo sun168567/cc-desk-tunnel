@@ -658,8 +658,30 @@ test('ccdt’s settings: its own waits, the service’s and Claude Code’s with
     entries({})
       .filter((entry) => entry.kind !== 'pending')
       .map((entry) => entry.name),
-    ['ccdt.language', 'connection.connect', 'connection.ssh', 'connection.ready'],
+    [
+      'ccdt.language',
+      'connection.connect',
+      'connection.ssh',
+      'connection.ready',
+      'ccdt.localInput',
+    ],
   );
+});
+
+test('ccdt local input can be turned off and restored without connecting', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'ccdt-local-input-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const run = ccdtProcess(t);
+  const ccdt = (args) => run(args, { env: { CCDT_CONFIG_DIR: root } });
+  const name = 'ccdt.localInput';
+  const help = await ccdt(['--no-local-input', '--help']);
+  assert.equal(help.status, 0, help.stderr);
+  assert.match(help.stderr, /--no-local-input/);
+  assert.match((await ccdt(['config', name])).stderr, /默认（开启）/);
+  assert.match((await ccdt(['config', name, 'off'])).stderr, /本地输入：关闭/);
+  assert.equal(new Config({ cli: root }).localInput, false);
+  assert.match((await ccdt(['config', name, 'default'])).stderr, /默认（开启）/);
+  assert.equal(new Config({ cli: root }).localInput, undefined);
 });
 
 test('ccdt offers the shell Claude should prefer on Windows, Git Bash once the computer has it', async () => {

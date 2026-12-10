@@ -495,7 +495,13 @@ async function configure(config, values, [name, ...words]) {
       if (name) throw error;
       say(dim(t('cli:config.localOnly', { reason: failureText(error) })));
     }
-  const list = () => entries({ waits: config.waits, language: config.language, ...remote });
+  const list = () =>
+    entries({
+      waits: config.waits,
+      language: config.language,
+      localInput: config.localInput,
+      ...remote,
+    });
   try {
     if (name) {
       const entry = list().find((item) => item.name === name);
@@ -738,7 +744,14 @@ async function show(config, values, service, session, fresh) {
         if (away && process.stdout.isTTY) process.stdout.write('\x1b]0;ccdt\x07');
         result = away
           ? await standby(service, away, dim(t('cli:standby.keys')))
-          : await relay(service, session.id, shown);
+          : await relay(service, session.id, shown, process.stdin, process.stdout, {
+              // ConPTY input and cursor/reflow behavior haven't been checked for in-place editing.
+              localInput:
+                process.platform !== 'win32' &&
+                process.env.TERM !== 'dumb' &&
+                !values['no-local-input'] &&
+                config.localInput !== false,
+            });
       } catch (error) {
         unwatch?.();
         // The terminal shown before the connection was lost ended meanwhile: the session is someone else's now.
@@ -1072,6 +1085,7 @@ export async function main(argv) {
         'token-stdin': { type: 'boolean' },
         'no-save': { type: 'boolean' },
         'no-verify': { type: 'boolean' },
+        'no-local-input': { type: 'boolean' },
         all: { type: 'boolean' },
         here: { type: 'boolean' },
         check: { type: 'boolean' },
