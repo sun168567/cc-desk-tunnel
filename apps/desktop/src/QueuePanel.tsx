@@ -38,6 +38,8 @@ function rowOffset({ from, target, pitch, dy }: Drag, index: number) {
 
 // On a touch screen a row's actions are in its menu, opened from the row.
 const touch = () => matchMedia('(pointer: coarse)').matches;
+// How long the mouse rests on a row before it opens out to its whole text.
+const EXPAND_DELAY = 500;
 
 export default function QueuePanel({
   queue,
@@ -57,6 +59,8 @@ export default function QueuePanel({
   const [menu, setMenu] = useState<(MenuPosition & { id: string }) | null>(null);
   const [gesture, setGesture] = useState<Drag | null>(null);
   const [pending, setPending] = useState<PendingMove | null>(null);
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const hover = useRef<number>(undefined);
   // Rows hidden past an edge of the box, which then fades out there.
   const [hidden, setHidden] = useState({ above: false, below: false });
   const list = useRef<HTMLOListElement>(null);
@@ -75,7 +79,17 @@ export default function QueuePanel({
     const below = rows.scrollTop + rows.clientHeight < rows.scrollHeight - 1;
     if (above !== hidden.above || below !== hidden.below) setHidden({ above, below });
   }
-  useLayoutEffect(measure, [items.length]);
+  useLayoutEffect(measure, [items.length, expanded]);
+  useEffect(() => () => clearTimeout(hover.current), []);
+  function enter(event: PointerEvent, id: string) {
+    if (event.pointerType !== 'mouse') return;
+    clearTimeout(hover.current);
+    hover.current = window.setTimeout(() => setExpanded(id), EXPAND_DELAY);
+  }
+  function leave() {
+    clearTimeout(hover.current);
+    setExpanded(null);
+  }
   useEffect(() => {
     if (pointerId == null) return;
     const captured = list.current!;
@@ -99,6 +113,7 @@ export default function QueuePanel({
     const rows = list.current!;
     rows.setPointerCapture(event.pointerId);
     setMenu(null);
+    leave();
     setGesture({
       queue,
       id,
@@ -185,8 +200,18 @@ export default function QueuePanel({
         {items.map((item, index) => (
           <li
             key={item.id}
-            className={drag?.from === index ? 'dragging' : undefined}
+            className={
+              drag?.from === index
+                ? 'dragging'
+                : !drag && expanded === item.id
+                  ? 'expanded'
+                  : undefined
+            }
             style={drag ? { transform: `translateY(${rowOffset(drag, index)}px)` } : undefined}
+            onPointerEnter={(event) => {
+              if (!drag) enter(event, item.id);
+            }}
+            onPointerLeave={leave}
             onClick={(event) => {
               if (!disabled && touch()) showMenu(event, item.id);
             }}
@@ -201,7 +226,11 @@ export default function QueuePanel({
             </span>
             {item.compact && <Shrink />}
             <span className="queue-preview">
-              {item.compact ? t('session:composer.compact') : item.text?.split(/\r\n?|\n/, 1)[0]}
+              {item.compact
+                ? t('session:composer.compact')
+                : expanded === item.id && !drag
+                  ? item.text
+                  : item.text?.split(/\r\n?|\n/, 1)[0]}
             </span>
             {!item.compact && (
               <>
