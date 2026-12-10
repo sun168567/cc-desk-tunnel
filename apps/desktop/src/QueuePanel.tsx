@@ -38,7 +38,7 @@ function rowOffset({ from, target, pitch, dy }: Drag, index: number) {
 
 // On a touch screen a row's actions are in its menu, opened from the row.
 const touch = () => matchMedia('(pointer: coarse)').matches;
-// How long the mouse rests on a row before it opens out to its whole text.
+// How long the mouse rests on a row before it opens out to its whole text; a keyboard focus opens it at once.
 const EXPAND_DELAY = 500;
 
 export default function QueuePanel({
@@ -212,6 +212,12 @@ export default function QueuePanel({
               if (!drag) enter(event, item.id);
             }}
             onPointerLeave={leave}
+            onFocus={(event) => {
+              if (!drag && event.target.matches(':focus-visible')) setExpanded(item.id);
+            }}
+            onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget)) leave();
+            }}
             onClick={(event) => {
               if (!disabled && touch()) showMenu(event, item.id);
             }}
