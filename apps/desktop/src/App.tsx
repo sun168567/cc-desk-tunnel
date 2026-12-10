@@ -369,6 +369,15 @@ export function App({
   const reachable = (session: Session) =>
     state.devices.some((device) => device.id === session.device?.id && device.ready);
   const remote = away && reachable(selected);
+  // Whether the user closed the bar for the computer the session is on; the session menu still moves or forks it here.
+  const awayBarClosed = !!selected?.device && prefs.awayBarClosed.includes(selected.device.id);
+  const setAwayBar = (deviceId: string, shown: boolean) =>
+    setPrefs((value) => ({
+      ...value,
+      awayBarClosed: shown
+        ? value.awayBarClosed.filter((id) => id !== deviceId)
+        : [...new Set([...value.awayBarClosed, deviceId])],
+    }));
   // The right side panel: files + background tasks on the desktop, or background tasks alone in browser/mobile.
   const hasFiles = !browser && !!window.desktop?.files;
   const filesAvailable = hasFiles && place.page === 'chat';
@@ -2573,7 +2582,7 @@ export function App({
                 </IconButton>
               </div>
             )}
-            {selected && away && host.localProjects && (
+            {selected && away && host.localProjects && !(remote && awayBarClosed) && (
               <div className="elsewhere-bar" role="status">
                 <Laptop />
                 {remote ? (
@@ -2634,6 +2643,15 @@ export function App({
                 >
                   {t('session:elsewhere.forkHere')}
                 </button>
+                {/* Where the computer is offline the bar stands in for the message box, and stays. */}
+                {remote && selected.device && (
+                  <IconButton
+                    title={t('session:elsewhere.hide')}
+                    onClick={() => setAwayBar(selected.device!.id, false)}
+                  >
+                    <X />
+                  </IconButton>
+                )}
               </div>
             )}
             {browser && selected && away && !remote && (
@@ -2676,6 +2694,14 @@ export function App({
                 syncInstructions={selectedSync ? () => setSyncing(selectedSync) : undefined}
                 session={selected}
                 projectName={projectIn(selected) ? projectName(projectIn(selected)!) : null}
+                elsewhere={
+                  remote && awayBarClosed && selected.device
+                    ? {
+                        name: deviceName(t, selected.device, state.serverDeviceId),
+                        show: () => setAwayBar(selected.device!.id, true),
+                      }
+                    : undefined
+                }
                 chooseProject={
                   controlsDisabled || away
                     ? undefined
