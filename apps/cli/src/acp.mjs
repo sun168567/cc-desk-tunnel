@@ -473,6 +473,7 @@ export async function serveAcp(context, { input = process.stdin, output = proces
     if (!served) return;
     if (message.type === 'session.fragment') {
       const payload = message.payload;
+      if (payload.type === 'text.delta' || payload.type === 'thinking.delta') served.spoke = true;
       if (payload.type === 'text.delta') {
         served.streamed.add(payload.messageId);
         notify(id, {
@@ -518,6 +519,8 @@ export async function serveAcp(context, { input = process.stdin, output = proces
   // none of it streamed, as when it is replayed or arrived while the connection was being made again.
   function translate(served, payload, live) {
     const id = served.id;
+    if (live && ['text.delta', 'thinking.delta', 'tool.requested'].includes(payload.type))
+      served.spoke = true;
     // Claude Code's task list is ACP's plan, given whole each time it changes.
     if (served.tasks.apply(payload))
       notify(id, {
@@ -592,12 +595,22 @@ export async function serveAcp(context, { input = process.stdin, output = proces
       // How full the context is, as measured after a turn: ACP's usage update, which the client shows. A loaded
       // session's replay gives the last measure too.
       case 'native.metrics':
-        if (payload.context)
-          notify(id, {
-            sessionUpdate: 'usage_update',
+        if (payload.usage?.costUsd != null) served.spent = payload.usage.costUsd;
+        if (payload.context) {
+          served.context = {
             used: Math.round(payload.context.usedTokens),
             size: Math.round(payload.context.windowTokens),
-          });
+          };
+          measured(served);
+        }
+        break;
+      // What the prompt cost, which the service counts a moment after the turn ends; the last figures for it are the
+      // current ones.
+      case 'turn.stats':
+        if (payload.messageId && payload.messageId === served.counting) {
+          served.stats = payload;
+          served.counted?.();
+        }
         break;
       case 'run.error':
         notify(id, {
@@ -731,6 +744,16 @@ export async function serveAcp(context, { input = process.stdin, output = proces
       effort: session.effort ?? null,
       // Told to the client: before it has the session's ID, nothing is said of it.
       open: false,
+      // The message whose figures are awaited, and those figures; what the session has cost, as a usage update says.
+      counting: undefined,
+      stats: undefined,
+      spoke: false,
+      // What the CLI last said the session has cost, and what it said before the prompt.
+      spent: undefined,
+      spentBefore: undefined,
+      context: undefined,
+      cost: undefined,
+      measure: undefined,
     };
     sessions.set(session.id, entry);
     return entry;
@@ -816,6 +839,7 @@ export async function serveAcp(context, { input = process.stdin, output = proces
       );
       if (snapshot?.session) chosen(entry, snapshot.session);
       entry.open = true;
+      if (made.adapter === 'claude-code') void costed(entry);
       return { modes: modes(entry.mode), configOptions: options(entry) };
     },
     // The client is done with the session here; it stays on the service, as every session does.
@@ -896,9 +920,13 @@ export async function serveAcp(context, { input = process.stdin, output = proces
       }
       entry.question = false;
       entry.cancelledRunId = undefined;
+      entry.stats = undefined;
+      entry.spoke = false;
+      entry.spentBefore = entry.spent;
       // The message's events may come before the answer to it: what is followed begins at it from the start. What was
       // learnt of the session's tools and approvals stays.
       const messageId = randomUUID();
+      entry.counting = terminal ? undefined : messageId;
       entry.follow = Object.assign(new Follow(sessionId, terminal ? undefined : messageId), {
         tools: entry.follow.tools,
         approvals: entry.follow.approvals,
@@ -915,9 +943,72 @@ export async function serveAcp(context, { input = process.stdin, output = proces
             }
           : { type: 'message.send', sessionId, text: words, requestId: messageId },
       );
-      return { stopReason: await turn(entry) };
+      const stopReason = await turn(entry);
+      const usage = stopReason === 'end_turn' ? await counted(entry) : undefined;
+      entry.counting = undefined;
+      return usage ? { stopReason, usage } : { stopReason };
     },
   };
+
+  // The tokens of a turn that ended, as ACP's prompt response carries them: input apart from the cache read and the
+  // cache written, as the API counts them; the total is all four. The service counts a turn once the CLI has reported
+  // its model requests, a moment after it ends, so the answer waits for that a while. A terminal's turn, one ended on a
+  // question Claude still waits on, one with no model request, or a simulated service, has no figures to wait for. What
+  // the CLI says the session has cost grows with every request it prices: a turn after which it is the same, as after
+  // `/cost`, made none.
+  async function counted(entry) {
+    if (!entry.counting || entry.question || !entry.spoke || service?.adapter !== 'claude-code')
+      return undefined;
+    const madeNone = entry.spentBefore > 0 && entry.spent === entry.spentBefore;
+    if (!entry.stats && !madeNone)
+      await new Promise((resolve) => {
+        const done = () => {
+          clearTimeout(timer);
+          entry.counted = undefined;
+          resolve();
+        };
+        const timer = setTimeout(done, context.statsWaitMs ?? 5000);
+        entry.counted = done;
+      });
+    const stats = entry.stats;
+    if (!stats) return undefined;
+    void costed(entry);
+    const tokens = {
+      inputTokens: Math.round(stats.inputTokens),
+      outputTokens: Math.round(stats.outputTokens),
+      cachedReadTokens: Math.round(stats.cacheReadTokens),
+      cachedWriteTokens: Math.round(stats.cacheCreationTokens),
+    };
+    return {
+      ...tokens,
+      totalTokens: Object.values(tokens).reduce((sum, value) => sum + value, 0),
+    };
+  }
+  // What the session has cost so far, the CLI's estimate at API prices as the service's call log sums it: given with
+  // how full the context is, as ACP's usage update carries both.
+  async function costed(entry) {
+    try {
+      const stats = await service.request({ type: 'session.stats', sessionId: entry.id });
+      entry.cost = Math.round(stats.costUsd * 1e6) / 1e6;
+      if (entry.context) measured(entry);
+    } catch {
+      // The connection went: the next turn tells it.
+    }
+  }
+
+  // How full the context is and what the session has cost, told when either changes: the service measures a turn more
+  // than once.
+  function measured(entry) {
+    const update = {
+      sessionUpdate: 'usage_update',
+      ...entry.context,
+      ...(entry.cost === undefined ? {} : { cost: { amount: entry.cost, currency: 'USD' } }),
+    };
+    const told = JSON.stringify(update);
+    if (told === entry.measure) return;
+    entry.measure = told;
+    notify(entry.id, update);
+  }
 
   // Until the turn ends, Claude waits on a question, or the connection is lost and made again.
   async function turn(entry) {

@@ -1402,6 +1402,174 @@ test('ccdt acp: Claude Code’s task list is the session’s plan, given whole e
   await client.served;
 });
 
+// A service running Claude Code, as ccdt acp sees it: `count` says what the service counts once a prompt's turn ends.
+function counting(f, count, extra = {}) {
+  let client;
+  let sessionId;
+  client = acpClient(f, () => ({ outcome: 'cancelled' }), {
+    ...extra,
+    said: (message) => {
+      const payload = message.event?.payload;
+      if (
+        message.type !== 'session.event' ||
+        message.event.sessionId !== sessionId ||
+        payload?.type !== 'run.status' ||
+        payload.status !== 'completed'
+      )
+        return;
+      const messageId = client.serviceRequests
+        .filter((item) => item.type === 'message.send')
+        .at(-1)?.requestId;
+      // Between the service's own numbers, so that what it says next is not taken for said already.
+      let sequence = message.event.sequence;
+      setTimeout(() => {
+        for (const counted of count(messageId))
+          client.made[0].emit('message', {
+            type: 'session.event',
+            event: { sessionId, sequence: (sequence += 0.01), payload: counted },
+          });
+      }, 50);
+    },
+  });
+  return {
+    client,
+    async open() {
+      await client.request('initialize', { protocolVersion: 1, clientCapabilities: {} });
+      sessionId = (await client.request('session/new', { cwd: here, mcpServers: [] })).result
+        .sessionId;
+      const service = client.made[0];
+      service.adapter = 'claude-code';
+      const request = service.request.bind(service);
+      service.request = (message) =>
+        message.type === 'session.stats'
+          ? Promise.resolve({ type: 'session.stats', sessionId, costUsd: 1.25 })
+          : request(message);
+      return sessionId;
+    },
+  };
+}
+const stats = (messageId, figures) => ({
+  type: 'turn.stats',
+  messageId,
+  requests: 2,
+  inputTokens: 12.4,
+  outputTokens: 340,
+  cacheReadTokens: 20000,
+  cacheCreationTokens: 1500,
+  modelMs: 4200,
+  ttftMs: 800,
+  outputPerSecond: 60,
+  partial: false,
+  ...figures,
+});
+
+test('ccdt acp: the tokens a prompt took come with its answer, and the session’s cost with how full the context is', async (t) => {
+  const f = await fixture(t);
+  const metrics = {
+    type: 'native.metrics',
+    context: {
+      model: 'claude-opus-5-5',
+      usedTokens: 21000,
+      windowTokens: 1_000_000,
+      percentage: 2,
+      measuredAt: new Date().toISOString(),
+      categories: [],
+    },
+    usage: null,
+  };
+  const { client, open } = counting(f, (messageId) => [
+    // The service measures a turn more than once; the same measure is told once.
+    metrics,
+    metrics,
+    // Another message's figures are not this prompt's.
+    stats(randomUUID(), { inputTokens: 1 }),
+    stats(messageId, { partial: true, outputTokens: 100 }),
+    stats(messageId),
+  ]);
+  const sessionId = await open();
+  const replied = await client.request('session/prompt', {
+    sessionId,
+    prompt: [{ type: 'text', text: '看一下' }],
+  });
+  assert.deepEqual(replied.result, {
+    stopReason: 'end_turn',
+    usage: {
+      inputTokens: 12,
+      outputTokens: 340,
+      cachedReadTokens: 20000,
+      cachedWriteTokens: 1500,
+      totalTokens: 21852,
+    },
+  });
+  const usage = () =>
+    client.updates(sessionId).filter((update) => update.sessionUpdate === 'usage_update');
+  await waitUntil(() => usage().some((update) => update.cost));
+  assert.deepEqual(usage(), [
+    { sessionUpdate: 'usage_update', used: 21000, size: 1_000_000 },
+    {
+      sessionUpdate: 'usage_update',
+      used: 21000,
+      size: 1_000_000,
+      cost: { amount: 1.25, currency: 'USD' },
+    },
+  ]);
+  client.end();
+  await client.served;
+});
+
+test('ccdt acp: a prompt whose figures do not come in time is answered without them', async (t) => {
+  const f = await fixture(t);
+  const { client, open } = counting(f, () => [], { statsWaitMs: 200 });
+  const sessionId = await open();
+  const started = Date.now();
+  const replied = await client.request('session/prompt', {
+    sessionId,
+    prompt: [{ type: 'text', text: '看一下' }],
+  });
+  assert.deepEqual(replied.result, { stopReason: 'end_turn' });
+  assert.ok(Date.now() - started >= 200);
+  client.end();
+  await client.served;
+});
+
+test('ccdt acp: a turn after which the session has cost no more, as after /cost, is answered at once', async (t) => {
+  const f = await fixture(t);
+  const spent = {
+    type: 'native.metrics',
+    context: null,
+    usage: {
+      costUsd: 0.5,
+      inputTokens: 100,
+      outputTokens: 20,
+      cacheReadTokens: 0,
+      cacheWriteTokens: 0,
+      measuredAt: new Date().toISOString(),
+    },
+  };
+  // The first prompt costs 0.5 and is counted; the second leaves the cost as it was, and nothing is counted for it.
+  let prompts = 0;
+  const { client, open } = counting(
+    f,
+    (messageId) => (++prompts === 1 ? [spent, stats(messageId)] : [spent]),
+    { statsWaitMs: 4000 },
+  );
+  const sessionId = await open();
+  const first = await client.request('session/prompt', {
+    sessionId,
+    prompt: [{ type: 'text', text: '看一下' }],
+  });
+  assert.ok(first.result.usage);
+  const started = Date.now();
+  const second = await client.request('session/prompt', {
+    sessionId,
+    prompt: [{ type: 'text', text: '/cost' }],
+  });
+  assert.deepEqual(second.result, { stopReason: 'end_turn' });
+  assert.ok(Date.now() - started < 3000);
+  client.end();
+  await client.served;
+});
+
 test('ccdt stop closes the terminal of ccdt a session is open in', async () => {
   const sessionId = randomUUID();
   const terminalId = randomUUID();
