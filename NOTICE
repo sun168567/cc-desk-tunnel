@@ -22,4 +22,10 @@ third-party components, each under its own license:
 - Electron (https://www.electronjs.org), MIT License, with Chromium and its
   dependencies under their respective licenses.
 
+This source includes work adapted from the following software:
+
+- apps/desktop/electron/browser-transport.mjs is adapted from Puppeteer's
+  ExtensionTransport (https://github.com/puppeteer/puppeteer), Copyright 2024
+  Google Inc., Apache License, Version 2.0.
+
 npm dependencies are listed in package-lock.json and keep their own licenses.

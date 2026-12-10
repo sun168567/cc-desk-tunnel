@@ -339,9 +339,11 @@ function remove(base, id) {
     entries.filter((entry) => entry.id !== id),
   );
   rmSync(directory(base, id), { recursive: true, force: true });
-  try {
-    rmSync(partition(base, id), { recursive: true, force: true });
-  } catch {}
+  // The window's storage, and that of its built-in browser (see browser.mjs).
+  for (const name of [id, `browser-${id}`])
+    try {
+      rmSync(partition(base, name), { recursive: true, force: true });
+    } catch {}
 }
 
 // What a start of the program asks for: a connection named to sign in to, at once with `--sign-in`.
@@ -381,7 +383,7 @@ function tidy(base, now = Date.now()) {
   const partitions = path.join(base, 'Partitions');
   const known = new Set(list(base).map((entry) => entry.id));
   for (const name of existsSync(partitions) ? readdirSync(partitions) : [])
-    if (idPattern.test(name) && !known.has(name))
+    if (idPattern.test(name.replace(/^browser-/, '')) && !known.has(name.replace(/^browser-/, '')))
       try {
         rmSync(path.join(partitions, name), { recursive: true, force: true });
       } catch {}

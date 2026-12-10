@@ -1,0 +1,351 @@
+import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { createBrowserAgent, protocolAccess } from '../electron/browser-agent.mjs';
+import { createBrowserHost, siteOf } from '../electron/browser-host.mjs';
+import { importCookies } from '../electron/browser-import.mjs';
+import { createBrowserSites } from '../electron/browser-sites.mjs';
+import { DebuggerTransport } from '../electron/browser-transport.mjs';
+
+// The controls of the built-in browser where they can be held without a browser: what reaches the page's
+// debugger, what the user's choices hold for. browser-guard.spec.ts tries them in the program itself.
+
+test('a command sent without parameters is given an object, which what checks it may fill in', async () => {
+  const wire = new EventEmitter();
+  const sent = [];
+  wire.isAttached = () => true;
+  wire.attach = () => {};
+  wire.detach = () => {};
+  wire.sendCommand = async (method, params) => {
+    sent.push({ method, params });
+    return {};
+  };
+  const transport = new DebuggerTransport(
+    { debugger: wire },
+    {
+      intercept: (method, params) => {
+        if (method === 'Network.getCookies') params.urls = ['https://shop.test/'];
+      },
+    },
+  );
+  transport.onmessage = () => {};
+  transport.send(JSON.stringify({ id: 1, method: 'Network.getCookies' }));
+  await new Promise((done) => setTimeout(done, 20));
+  assert.deepEqual(sent, [
+    { method: 'Network.getCookies', params: { urls: ['https://shop.test/'] } },
+  ]);
+  transport.close();
+});
+
+const tempFile = (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'ccdt-guard-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return join(dir, 'sites.json');
+};
+const noSession = { cookies: { get: async () => [] } };
+
+test('the files of this computer are let to Claude for the call that asked, and never for always', async (t) => {
+  const sites = createBrowserSites({ file: tempFile(t), session: noSession, askTimeoutMs: 60 });
+  t.after(() => sites.dispose());
+  sites.setDefault('allow');
+  assert.equal(sites.policy('file://'), 'ask');
+  for (const answer of ['once', 'always']) {
+    const asked = sites.request('file://');
+    sites.decide(sites.prompts()[0].id, answer);
+    assert.equal(await asked, 'allow', answer);
+    assert.equal(sites.policy('file://'), 'allow', answer);
+    // The call is over.
+    sites.endOnce('file://');
+    assert.equal(sites.policy('file://'), 'ask', answer);
+  }
+  // Nor by the list of sites.
+  sites.set('file://', 'allow');
+  assert.equal(sites.policy('file://'), 'ask');
+  sites.set('file://', 'block');
+  assert.equal(sites.policy('file://'), 'block');
+  // Any other site's "this time" lasts for the run of the program.
+  sites.setDefault('ask');
+  const asked = sites.request('https://shop.test');
+  sites.decide(sites.prompts()[0].id, 'once');
+  await asked;
+  sites.endOnce('file://');
+  assert.equal(sites.policy('https://shop.test'), 'allow');
+});
+
+test('an address is of the site it shows: the source of a page, a file a page made; the browser’s own are no one’s', () => {
+  const cases = [
+    ['view-source:https://bank.test/account', 'https://bank.test'],
+    ['VIEW-SOURCE:http://localhost:8080/', 'http://localhost:8080'],
+    ['blob:https://bank.test/0f0e5d', 'https://bank.test'],
+    ['blob:null/0f0e5d', null],
+    ['filesystem:https://bank.test/temporary/a.txt', 'https://bank.test'],
+    ['wss://bank.test/socket', 'https://bank.test'],
+    ['ws://localhost:3000/', 'http://localhost:3000'],
+    ['about:blank', null],
+    ['about:srcdoc', null],
+    ['data:text/html,<p>hi</p>', null],
+    ['javascript:void(0)', null],
+    ['chrome://gpu', 'chrome:'],
+    ['devtools://devtools/bundled/inspector.html', 'devtools:'],
+    ['file:///C:/notes.txt', 'file://'],
+  ];
+  for (const [url, site] of cases) assert.equal(siteOf(url), site, url);
+});
+
+test('the browser’s own pages are not Claude’s to use, whatever is set for sites', (t) => {
+  const sites = createBrowserSites({ file: tempFile(t), session: noSession });
+  t.after(() => sites.dispose());
+  sites.setDefault('allow');
+  assert.equal(sites.policy('chrome:'), 'block');
+  sites.set('chrome:', 'allow');
+  assert.equal(sites.policy('chrome:'), 'block');
+  assert.equal(sites.policy('https://bank.test'), 'allow');
+  assert.equal(sites.policy(null), 'allow');
+});
+
+// Electron's classes as far as browser-host.mjs uses them: one session, one window whose views are known.
+function fakeElectron() {
+  const session = new EventEmitter();
+  session.setPermissionRequestHandler = () => {};
+  session.setPermissionCheckHandler = () => {};
+  const shown = new Set();
+  const window = {
+    isDestroyed: () => false,
+    isVisible: () => true,
+    isMinimized: () => false,
+    on() {},
+    once() {},
+    contentView: {
+      addChildView: (view) => shown.add(view),
+      removeChildView: (view) => shown.delete(view),
+    },
+  };
+  class WebContentsView {
+    constructor() {
+      const contents = new EventEmitter();
+      Object.assign(contents, {
+        setWindowOpenHandler() {},
+        loadURL: async () => {},
+        isDestroyed: () => false,
+        getTitle: () => '',
+        getURL: () => '',
+        close() {},
+        navigationHistory: { canGoBack: () => false, canGoForward: () => false },
+        // A picture is a moment in coming.
+        capturePage: () =>
+          new Promise((done) =>
+            setTimeout(
+              () =>
+                done({
+                  isEmpty: () => false,
+                  getSize: () => ({ width: 400, height: 300 }),
+                  toJPEG: () => Buffer.from('picture'),
+                }),
+              50,
+            ),
+          ),
+      });
+      this.webContents = contents;
+      this.bounds = { x: 0, y: 0, width: 400, height: 300 };
+    }
+    setBackgroundColor() {}
+    setBounds(bounds) {
+      this.bounds = bounds;
+    }
+    getBounds() {
+      return this.bounds;
+    }
+  }
+  return {
+    session,
+    window,
+    shown,
+    electron: {
+      WebContentsView,
+      BaseWindow: class {},
+      session: { fromPartition: () => session },
+      Menu: {},
+      clipboard: {},
+      shell: {},
+      app: { once() {}, getPath: () => tmpdir() },
+      dialog: {},
+    },
+  };
+}
+const makeHost = (t, fake) => {
+  const dir = mkdtempSync(join(tmpdir(), 'ccdt-host-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return createBrowserHost({
+    electron: fake.electron,
+    getWindow: () => fake.window,
+    partition: 'persist:test',
+    storeFile: join(dir, 'tabs.json'),
+  });
+};
+
+test('a browser made again on the same session leaves nothing of the one before on it', (t) => {
+  const fake = fakeElectron();
+  makeHost(t, fake).dispose();
+  const again = makeHost(t, fake);
+  assert.equal(fake.session.listenerCount('will-download'), 1);
+  again.dispose();
+  assert.equal(fake.session.listenerCount('will-download'), 0);
+});
+
+test('a page stopped on its way while Claude’s session on it fails to begin leaves no rejection unhandled', async (t) => {
+  const contents = new EventEmitter();
+  contents.debugger = Object.assign(new EventEmitter(), {
+    isAttached: () => true,
+    attach() {},
+    detach() {},
+    sendCommand: async () => ({}),
+  });
+  contents.isDestroyed = () => false;
+  const tab = {
+    id: 't1',
+    url: 'https://open.test/',
+    busy: 0,
+    claude: false,
+    ready: Promise.resolve(),
+  };
+  tab.view = { webContents: contents };
+  const tabListeners = new Set();
+  const host = {
+    setDownloadGate() {},
+    setLeftByClaude() {},
+    onTab: (listener) => tabListeners.add(listener),
+    settings: () => ({ agent: true }),
+    find: (id) => (id === tab.id ? tab : null),
+    activeTab: () => tab,
+    tabs: () => [tab],
+    select() {},
+    realize() {},
+    changed() {},
+    contentsOf: () => contents,
+    audience: () => null,
+    hold: () => {
+      tab.busy += 1;
+      return () => (tab.busy -= 1);
+    },
+  };
+  const sites = {
+    subscribe() {},
+    prompts: () => [],
+    policy: (site) => (site === 'https://open.test' ? 'allow' : 'ask'),
+    request: async (site) => (site === 'https://open.test' ? 'allow' : 'pending'),
+    used() {},
+    endOnce() {},
+  };
+  let fail;
+  const agent = createBrowserAgent({
+    host,
+    sites,
+    loadPuppeteer: () => new Promise((_resolve, reject) => (fail = reject)),
+  });
+  t.after(() => agent.dispose());
+  for (const listener of tabListeners) listener({ type: 'realized', tab });
+  const unhandled = [];
+  const note = (error) => unhandled.push(error);
+  process.on('unhandledRejection', note);
+  t.after(() => process.off('unhandledRejection', note));
+  const reading = agent.tools.snapshot({}).catch((error) => error);
+  while (!fail) await new Promise((done) => setTimeout(done, 5));
+  // The page sets out for a site not opened to Claude, while the session is still being made; then that fails.
+  contents.emit('will-navigate', { preventDefault() {} }, 'https://elsewhere.test/', false, true);
+  fail(new Error('the page went away'));
+  assert.match(String(await reading), /the page went away/);
+  await new Promise((done) => setTimeout(done, 50));
+  assert.deepEqual(unhandled, []);
+});
+
+test('the list of sites finds each cookie its sites at once, however many there are', async (t) => {
+  const hosts = Array.from({ length: 2000 }, (_item, index) => `www.site${index}.test`);
+  const cookies = [
+    ...hosts.flatMap((host, index) =>
+      Array.from({ length: 10 }, (_item, count) => ({
+        name: `c${count}`,
+        domain: count % 2 ? `.site${index}.test` : host,
+        httpOnly: count === 0,
+        session: false,
+      })),
+    ),
+    // Of a site not listed, and of a domain above two listed hosts.
+    { name: 'own', domain: 'elsewhere.test', session: true },
+    { name: 'shared', domain: '.shop.test', session: true },
+  ];
+  const sites = createBrowserSites({
+    file: tempFile(t),
+    session: { cookies: { get: async () => cookies } },
+  });
+  t.after(() => sites.dispose());
+  const history = [
+    ...hosts.map((host, at) => ({ url: `https://${host}/`, at })),
+    { url: 'https://a.shop.test/', at: 1 },
+    { url: 'http://b.shop.test:8080/x', at: 1 },
+  ];
+  const started = performance.now();
+  const listed = await sites.list(history);
+  const took = performance.now() - started;
+  const of = (site) => listed.sites.find((entry) => entry.site === site);
+  assert.equal(of('https://www.site7.test').cookies, 10);
+  assert.equal(of('https://www.site7.test').session, true);
+  assert.equal(of('https://elsewhere.test').cookies, 1);
+  assert.equal(of('https://a.shop.test').cookies, 1);
+  assert.equal(of('http://b.shop.test:8080').cookies, 1);
+  assert.equal(of('https://shop.test'), undefined);
+  // Each cookie against each site, as it was, took seconds here.
+  assert.ok(took < 500, `took ${Math.round(took)} ms`);
+});
+
+test('the page let back while its picture is still being taken stays in view', async (t) => {
+  const fake = fakeElectron();
+  const host = makeHost(t, fake);
+  t.after(() => host.dispose());
+  host.setPanel({ visible: true, x: 0, y: 0, width: 400, height: 300 });
+  host.open('https://shop.test/');
+  assert.equal(fake.shown.size, 1);
+  // A menu opens over the page and closes before the picture of the page has come.
+  const freezing = host.freeze(true);
+  await host.freeze(false);
+  await freezing;
+  assert.equal(fake.shown.size, 1);
+});
+
+test('sign-ins brought over for a host of plain http are listed under its http site', async () => {
+  const session = { cookies: { set: async () => {}, flushStore: async () => {} } };
+  const cookie = (domain, more) => ({
+    name: 'sid',
+    value: 's',
+    domain,
+    path: '/',
+    session: true,
+    ...more,
+  });
+  const result = await importCookies(
+    session,
+    [
+      cookie('intranet.test', { secure: false, sourceScheme: 'NonSecure', sourcePort: 80 }),
+      cookie('dev.test', { secure: false, sourceScheme: 'NonSecure', sourcePort: 3000 }),
+      cookie('mixed.test', { secure: false, sourceScheme: 'NonSecure', sourcePort: 80 }),
+      cookie('mixed.test', { secure: true, sourceScheme: 'Secure', sourcePort: 443 }),
+      cookie('unknown.test', { secure: false }),
+    ],
+    ['intranet.test', 'dev.test', 'mixed.test', 'unknown.test'],
+  );
+  assert.deepEqual(
+    result.hosts.map((entry) => entry.site),
+    ['http://intranet.test', 'http://dev.test:3000', 'https://mixed.test', 'https://unknown.test'],
+  );
+});
+
+test('the service workers of the browser are no page’s to list or work', () => {
+  for (const method of [
+    'ServiceWorker.enable',
+    'ServiceWorker.unregister',
+    'ServiceWorker.stopAllWorkers',
+  ])
+    assert.equal(protocolAccess(method), 'full', method);
+});
