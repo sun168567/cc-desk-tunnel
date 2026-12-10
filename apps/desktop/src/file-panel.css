@@ -25,6 +25,10 @@
   background: var(--surface);
   border-left: 1px solid var(--line);
 }
+/* The built-in browser takes the panel's place; the files keep their state behind it. */
+.file-column.web-open > .file-panel {
+  display: none;
+}
 .shell.files-page .file-column {
   border-left: 0;
   border-radius: 14px 0 0 0;
@@ -1966,6 +1970,10 @@ button.file-viewer-crumb:hover {
     grid-template-columns: minmax(0, 1fr);
   }
   .shell.files-over .file-column,
+  /* The built-in browser takes the panel's place; the files keep their state behind it. */
+.file-column.web-open > .file-panel {
+    display: none;
+  }
   .shell.files-page .file-column {
     grid-column: 1;
     justify-self: stretch;

@@ -195,6 +195,211 @@ export type Resources = {
       close: '关闭';
     };
   };
+  browser: {
+    title: '浏览器';
+    toFiles: '回到文件';
+    help: '内置浏览器：说明';
+    address: '搜索或输入网址';
+    tab: {
+      list: '标签页';
+      mine: '你的标签页';
+      new: '新标签页';
+      close: '关闭标签页';
+      claude: 'Claude 正在操作';
+      claudeGroup: 'Claude 的标签页';
+    };
+    nav: {
+      back: '后退';
+      forward: '前进';
+      reload: '刷新';
+      stop: '停止';
+    };
+    access: {
+      title: 'Claude 能否使用这个站点';
+      allow: '允许 Claude 使用';
+      ask: '使用前询问';
+      block: '不让 Claude 使用';
+      short: {
+        allow: '允许';
+        ask: '询问';
+        block: '禁止';
+      };
+    };
+    site: {
+      clear: '清除此站点数据';
+      signedIn: '已登录';
+      cookies_other: '{{count}} 个 Cookie';
+    };
+    menu: {
+      more: '更多';
+      find: '页内查找';
+      zoomIn: '放大';
+      zoomOut: '缩小';
+      zoomReset: '恢复大小';
+      sites: '站点与数据';
+      settings: '浏览器设置';
+      history: '历史记录';
+      copyAddress: '复制网址';
+      external: '用系统浏览器打开';
+    };
+    page: {
+      openLink: '在新标签页打开';
+      copyLink: '复制链接';
+      copyImage: '复制图片';
+      saveImage: '图片另存到下载';
+      search: '搜索选中的文字';
+      back: '后退';
+      forward: '前进';
+      reload: '刷新';
+      pick: '指给 Claude 看';
+    };
+    dialog: {
+      ok: '确定';
+    };
+    leave: {
+      message: '要离开此页面吗？';
+      detail: '你所做的更改可能不会保存。';
+      leave: '离开';
+      stay: '留下';
+    };
+    find: {
+      previous: '上一个';
+      next: '下一个';
+    };
+    pick: {
+      start: '指给 Claude 看';
+      cancel: '取消选取';
+      reference: '[网页元素] {{tag}}「{{label}}」\n页面：{{url}}\n选择器：{{selector}}\n';
+    };
+    takeover: {
+      take: '接管';
+      give: '交还 Claude';
+      mine: '你在操作，Claude 在等';
+    };
+    status: {
+      navigate: 'Claude 正在打开 {{host}}';
+      point: 'Claude 正在移动指针';
+      click: 'Claude 正在点击';
+      type: 'Claude 正在输入';
+      read: 'Claude 正在读页面';
+      look: 'Claude 正在看页面';
+      run: 'Claude 正在操作';
+    };
+    prompt: {
+      ask: 'Claude 想使用';
+      once: '仅这次';
+      always: '始终允许';
+      deny: '这次不允许';
+      download: 'Claude 想下载';
+      upload: 'Claude 想上传';
+      allow: '允许';
+    };
+    handoff: {
+      done: '完成了';
+      cancel: '不做';
+    };
+    error: {
+      title: '打不开这个网页';
+      crashed: '这个网页崩溃了';
+    };
+    start: {
+      try: '试试对 Claude 说';
+      prompt: {
+        read: '用浏览器打开 news.ycombinator.com，告诉我排在最前的五条是什么';
+        test: '用浏览器打开我本地正在开发的页面，把主要功能点一遍，告诉我哪里有问题';
+      };
+    };
+    history: {
+      filter: '筛选历史记录';
+      empty: '没有记录';
+    };
+    downloads: {
+      title: '下载';
+      going: '正在下载';
+      completed: '已完成 · 在文件夹中显示';
+      cancelled: '已取消';
+      interrupted: '已中断';
+    };
+    import: {
+      title: '导入登录状态';
+      from: '从哪个浏览器';
+      none: '这台电脑上没有找到 Chrome';
+      step: {
+        open: '在 {{name}} 里打开';
+        allow: '打开页面上的远程调试开关';
+        connect: '回到这里点“连接”，再到 {{name}} 弹出的询问里点允许';
+      };
+      connect: '连接';
+      waiting: '等你在 {{name}} 里点允许';
+      hint: '只保存你勾选的站点';
+      apply_other: '导入 {{count}} 个站点';
+      failed: {
+        off: '{{name}} 没有运行，或者远程调试还没有打开';
+        refused: '{{name}} 没有允许这次连接';
+        timeout: '没有等到允许';
+      };
+    };
+    sites: {
+      agent: '允许 Claude 使用浏览器';
+      default: '新站点';
+      filter: '筛选站点';
+      empty: '还没有站点';
+      local: '只保存在这台电脑';
+      clearAll: '清除全部数据';
+      clearAllConfirm: '清除全部';
+      imported: '从 {{from}} 导入';
+      usedAt: 'Claude 上次使用';
+    };
+    settings: {
+      scope: '这台电脑上，这个服务端连接的浏览器';
+      agentDetail: '关掉后，浏览器只有你自己用';
+      heading: {
+        general: '常规';
+        data: '数据';
+        downloads: '下载';
+        claude: 'Claude 的权限';
+        advanced: '开发者';
+      };
+      search: '搜索引擎';
+      engine: {
+        bing: '必应';
+        google: 'Google';
+        duckduckgo: 'DuckDuckGo';
+        baidu: '百度';
+      };
+      links: '对话里的网页链接';
+      localLinks: '对话里的本机地址';
+      localLinksDetail: 'localhost 这类正在开发的页面';
+      place: {
+        system: '系统浏览器';
+        inside: '内置浏览器';
+      };
+      pickPicture: '指给 Claude 看时附带截图';
+      pickPictureDetail: '截图让 Claude 看得更准，也更费用量';
+      import: '导入';
+      importDetail: '从 Chrome 按站点带过来';
+      sitesDetail_other: '{{count}} 个站点：各自存了什么、Claude 能否使用';
+      manage: '管理';
+      clear: '清除浏览数据';
+      clearDetail: '历史、站点数据、缓存、HTTP 认证的登录和下载记录';
+      clearConfirm: '清除';
+      downloadDir: '保存位置';
+      change: '更改';
+      downloadAsk: '下载前询问保存位置';
+      newSites: '新站点';
+      newSitesDetail: 'Claude 第一次用到一个网站时';
+      local: '本机地址直接允许';
+      localDetail: 'localhost、127.0.0.1 上的页面不用问';
+      agentDownloads: '下载文件';
+      agentUploads: '上传文件';
+      agentUploadsDetail: '把这台电脑上的文件交给网页';
+      pagePermissions: '网页要摄像头、麦克风、位置、通知';
+      pagePermissionsValue: '一律拒绝';
+      fullProtocol: '完整调试协议';
+      fullProtocolDetail: '让 Claude 的代码读写所有站点的 Cookie、改浏览器的安全开关';
+      risk: '风险升高';
+    };
+  };
   cli: {
     help: {
       main: 'ccdt：在自己的终端里使用 CC Desk Tunnel 服务端上的原版 Claude Code，与图形客户端共用会话。\n\n用法：\n  ccdt                   接着当前目录这个项目最近的会话；没有就新建\n  ccdt -r                从当前项目的会话里选一个打开（加 --all 从全部会话里选）\n  ccdt new [标题]        在当前目录新建会话\n  ccdt sessions [--all]  列出当前项目的会话；--all 列出全部；--json 输出 JSON\n  ccdt online            不开终端，让这台电脑保持在线，Claude 可以在这里执行命令、留后台服务；\n                         断线自动重连，Ctrl+C 结束。无图形界面的服务器上可放到后台运行\n  ccdt forward           端口转发：列出；add <端口> <地址> [名称] 添加，remove 删除，on|off 开关；\n                         添加和打开须在终端里确认\n  ccdt mcp               本机 MCP：list 列出，get 查看，add|add-json 添加，remove 删除，enable|disable 开关；\n                         写法同 claude mcp，修改后即时生效\n  ccdt usage [--here]    订阅额度与调用统计；--here 只统计这台电脑\n  ccdt config            查看和修改设置：在终端里用方向键逐项选择\n  ccdt config 名称 [值]  查看或修改一项，供脚本使用；值写 default 恢复默认\n  ccdt server            已登录的服务端：选一个作为默认连接的，或登录新的\n  ccdt login [wss 地址]  登录服务端；不写地址时从图形客户端保存的里选。--fingerprint 证书指纹，\n                         --token-stdin 从标准输入读凭据，--no-save 不保存\n  ccdt logout            退出一个服务端（登录了几个时先选），其他的不受影响\n  ccdt open <会话 ID>    按 ID 打开（ID 可只写开头几位），供脚本使用\n  ccdt upgrade [--yes]   升级服务端（升级前会问；--yes 不问），再把 ccdt 换成与服务端相同的版本；\n                         有会话正在运行时会说明，可以选择强行升级（--force 不问）\n  ccdt upgrade --check   只检查有没有新版本\n  ccdt --version         版本，须与服务端相同\n\n供程序和其他 agent 使用（写法同 claude -p；详见 ccdt help agents）：\n  ccdt -p "任务"         在当前目录的项目里新建会话、发出任务，这一轮结束后输出 Claude 的回复\n                         -c 接最近的会话，-r <会话> 接指定的会话，--bg 发出后立即返回，\n                         --queue 排进队列，等前面的做完再作为新的一轮发出\n  ccdt status <会话>     在做什么、在等什么、任务清单做到哪\n  ccdt tell <会话> "…"   追加指示：运行中就加进正在进行的这一轮；--queue 改为排队\n  ccdt wait <会话>       等到这一轮结束，或 Claude 等人批准、回答\n  ccdt approve|deny <会话>  批准或拒绝 Claude 等待的请求，再等到它下次停下；ccdt answer <会话> "答案" 回答提问\n  ccdt logs <会话>       最近的对话和工具调用\n  ccdt stop <会话>       停止正在进行的这一轮；会话开在 ccdt 终端里时关闭终端\n  ccdt mute|unmute <会话>  免打扰：各窗口不提醒、插件不推送这个会话；unmute 恢复\n  ccdt acp               作为 ACP（Agent Client Protocol）agent 运行，供 Zed、JetBrains、acpx 等接入\n\n选项：\n  -s                     先选服务端，再做后面的事，如 ccdt -s -r\n  --server <名称>        直接指定服务端：图形客户端里的连接名、主机名或地址，写出能区分的一段即可\n不指定时连接上一次连接的服务端。\n\n用法和本地的 claude 一样：窗口开着它就一直运行，断网会自动接回；退出 Claude Code 或关掉窗口就结束。';
@@ -1958,6 +2163,117 @@ export type Resources = {
             title: '和端口转发的区别';
             text: '接本地 MCP **不需要**配[端口转发](#forwards)，也不依赖端口转发开关，直接在这里添加即可。只有需要让服务器上的其他程序（如 `curl`、数据库客户端）访问本机端口时，才用[端口转发](#forwards)。';
           };
+        };
+      };
+      'built-in-browser': {
+        title: '内置浏览器';
+        lead: '右侧面板里的一个完整浏览器：你自己能用，Claude 也能在里面打开网页、点击、填表。你看着它做，随时接手。';
+        words: '浏览器 网页 内置浏览器 browser 网站 点击 截图 登录 Cookie 导入 Chrome 站点 权限 接管 交还 指针 选取元素 自动化 MCP 本地开发 localhost';
+        blocks: {
+          fig1: 'Claude 操作时：它的标签页单独一组、带机器人标记，正在操作的那个和底栏变成 Claude 的颜色，页面上有它的指针；右下角可以接管。';
+          steps1: readonly [
+            {
+              title: '打开';
+              text: '右侧面板顶部的地球按钮，在文件和浏览器之间切换。标签页、地址栏、页内查找、缩放、下载、历史记录都和平常的浏览器一样。';
+              action: '打开浏览器';
+            },
+            {
+              title: '让 Claude 用';
+              text: '直接说要它看哪个网页、做什么。会话在哪台电脑，用的就是那台电脑上的浏览器；面板没打开它也能做。';
+            },
+            {
+              title: '看着它做';
+              text: '面板打开时能看到它的指针和每一步。要自己来就点“接管”，做完点“交还 Claude”。';
+            },
+          ];
+          prompts1: {
+            title: '试试';
+            items: readonly [
+              {
+                text: '在浏览器里打开 https://example.com ，告诉我页面上写了什么';
+              },
+              {
+                text: '把这个项目跑起来，在浏览器里打开首页，看看有没有报错和排版问题';
+              },
+            ];
+          };
+          together: '和 Claude 一起用';
+          list1: readonly [
+            '**各用各的标签页**：Claude 打开的和你允许它用的标签页单独一组，在右边、带机器人标记；你新开的在左边。你把它的标签页转到没对它开放的网站，这个标签页就回到你这边。Claude 要去新的网址时不覆盖你的页面，在它那组另开一个；你指明某个标签页时才在那里打开。',
+            '**几个会话共用一个浏览器**：登录状态和站点许可对它们都一样。每个会话的 Claude 在 Claude 那组里用自己的标签页，你让它用别的会话的标签页时它才去动。',
+            '**指给 Claude 看**：点地址栏右边的选取按钮，再点页面上的一处，它的位置和截图就写进输入框，接着说要怎么改。',
+            '**接管与交还**：点底栏的“接管”，Claude 停下来等你；做完点“交还 Claude”，它从你留下的页面接着做。',
+            '**请你做一步**：遇到登录、验证码这类该由你来的步骤，Claude 会在页面上方请你做，做完点“完成了”。密码只输进网页，不用发到对话里。',
+            '**面板自己出现**：你正看着的会话里 Claude 开始用浏览器时，面板转到浏览器，每一轮一次；这一轮里你关掉它，它就不再出现。没在看的会话里、或面板关着时 Claude 在用，只在标题栏和面板上的按钮显示一个提示点。Claude 需要你时，面板也会自己打开。',
+          ];
+          sites: '站点与数据';
+          p1: 'Claude 能用哪些网站，由这台电脑决定。地址栏左边的盾牌是当前站点的状态，点开可以改；“⋯”菜单里的“站点与数据”集中列出所有站点。';
+          fig2: '每行一个站点：钥匙表示这里存着登录状态，机器人旁是 Claude 上次使用的时间；三个盾牌依次是允许、询问、禁止；橡皮擦清掉这个站点存在这里的数据。';
+          list2: readonly [
+            '**询问（默认）**：Claude 第一次要用某个网站时，页面上方问你：“仅这次”、“始终允许”，或点 ✕ 这次不允许。',
+            '**本机地址默认允许**：`localhost` 这类正在开发的页面不用问；这台电脑上的文件（`file://`）每次都问。',
+            '**禁止**：Claude 打不开这个站点，也不能从别的页面跳过去；它操作的标签页里，别的页面嵌入的这个站点的框架不加载。它接手标签页之前，你的页面里已经加载的这类框架不出现在它读到的页面里，但它的代码仍够得着。',
+            '**你自己的标签页**：你在没对 Claude 开放的网站上开着的标签页，它只知道有这么一个标签页，看不到标题、地址和内容，也关不掉。Claude 关自己开的标签页；你的标签页只在网站对它开放时才关，而且像你自己关一样：有未保存改动的页面会先问你。',
+            '**总开关**：关掉“允许 Claude 使用浏览器”后，浏览器只有你自己能用。',
+            '**只存在这台电脑**：登录状态、历史和这些选择都不上传服务端；每个服务端连接各有一份，和你平时用的浏览器互不相干。',
+          ];
+          actions1: readonly ['打开站点与数据'];
+          import: '从 Chrome 导入登录状态';
+          steps2: readonly [
+            {
+              title: '打开导入';
+              text: '“站点与数据”右下角的“导入登录状态”。';
+              action: '打开站点与数据';
+            },
+            {
+              title: '在 Chrome 里允许';
+              text: '在 Chrome（144 或更新）的地址栏打开 `chrome://inspect/#remote-debugging`，打开远程调试开关；回到这里点“连接”，再到 Chrome 弹出的询问里点允许。';
+            },
+            {
+              title: '勾选站点';
+              text: '列表按站点列出 Chrome 里的 Cookie，带钥匙的是有登录状态的。勾选要带过来的，点“导入”；没勾选的不会保存。';
+            },
+          ];
+          note1: {
+            title: '带不过来的登录';
+            text: '有些网站把登录绑定在原来的浏览器上，Cookie 换个地方就失效；这类网站在内置浏览器里登录一次即可。客户端不读取 Chrome 的数据文件，也不导入密码。';
+          };
+          settings: '设置';
+          list4: readonly [
+            '**链接在哪打开**：对话里的网页链接和本机地址（`localhost`）可以分别选系统浏览器或内置浏览器。',
+            '**下载**：保存位置、下载前是否询问。Claude 下载文件可设为询问、允许或禁止；询问时页面上方会问你，Claude 下载完会知道文件存在哪。Claude 用过的标签页在它的步骤结束后 20 秒内开始的下载（有的网站先生成文件，几秒后才开始下载）、这段时间里从它打开的新标签页中的下载，都算 Claude 的。它整理出的大结果（比如一份性能跟踪）也存到这里，按同一个设置。',
+            '**上传**：Claude 把这台电脑上的文件交给网页前，同样按询问、允许或禁止处理。',
+            '**本机地址**：`localhost` 默认不用问，可以关掉。',
+            '**清除浏览数据**：历史、站点数据、缓存、在浏览器弹框里给网站输入的用户名密码（HTTP 认证）和下载记录一次清掉；下载的文件本身不删。',
+            '**网页的权限请求**：网页要摄像头、麦克风、位置或通知时一律拒绝。',
+          ];
+          actions2: readonly ['打开浏览器设置'];
+          protocol: '完整调试协议';
+          p3: 'Claude 操作网页用的是浏览器的调试协议。对它获准使用的页面，这套协议是全开的：点击、输入、读页面、截图，看控制台和网络请求，拦截和改写请求，以及把页面模拟成手机尺寸、深色模式、别的浏览器标识、时区、语言或断网。这些只作用于那个页面；模拟开着时，你在面板里看到的也是模拟后的样子。';
+          list5: readonly [
+            '**不开这个开关时做不到的**：读写没对它开放的网站的 Cookie，一次读出所有网站的 Cookie，列出或操作各网站的 Service Worker，清掉别的网站的数据，关掉证书检查这类浏览器级的开关。',
+            '**页面发给别的网站的请求**：Claude 看得到请求本身，看不到带去未开放网站的 Cookie。',
+          ];
+          warn1: {
+            title: '打开后风险升高';
+            text: '打开“完整调试协议”后，Claude 的代码能读写**所有站点**的 Cookie（包括已登录的会话）、改浏览器的安全开关。只在确实需要、并且信任当前任务时打开，用完关掉。';
+          };
+          limits: '这些限制管到哪';
+          p4: '站点、下载、上传和调试协议这几道限制，加在 Claude 的浏览器工具上，用来防它被网页内容带偏或做过头。它们**不是沙箱**：Claude 写的操作代码运行在桌面客户端里，权限和客户端本身一样。真正的关口是会话的[权限模式](#approval)：Claude 每次调用浏览器工具都要过这一关，不放心时用逐次批准的模式。';
+          list6: readonly [
+            '**目前做不到的**：网页用 `prompt()` 弹出的输入框（网页会收到一个错误）。网页弹出的窗口（比如“用某某账号登录”）会开成一个新标签页，和原页面保持联系，登录完自己关掉。',
+            '**PDF**：在浏览器自带的查看器里打开，你照常看。Claude 读不出里面的文字，只能截图看当前这一屏，翻到某一页或往下滚；需要整份文件时它可以把 PDF 下载到这台电脑（按你对下载的设置）。',
+            '**剪贴板**：系统剪贴板是你的，不交给 Claude；它在页面之间搬文字靠读和填。',
+            '**在后台**：窗口最小化、收进托盘或被别的窗口盖住时，Claude 照常操作。这一点在 Windows 上验证过；锁屏和显示器休眠时、以及 macOS 和 Linux 上还没有验证。',
+          ];
+          how: '它怎么接给 Claude';
+          p2: '内置浏览器是这台电脑自带的一个 [MCP](#mcp)，名字是 `browser`，不用配置：桌面客户端连着时，这台电脑上的会话里 Claude 就有这组工具。';
+          list3: readonly [
+            '**要桌面客户端开着**：浏览器在客户端里；只运行 [ccdt online](#always-online) 的电脑没有。',
+            '**审批照常**：Claude 调用浏览器工具时，仍按会话的[权限模式](#approval)审批；站点的允许、询问、禁止是这台电脑另加的一道。',
+            '**同名时内置的优先**：在“MCP（这台电脑）”里另配了叫 `browser` 的服务时，内置浏览器开着它就不接入。',
+            '**如实报告自己**：浏览器默认不把自己装成别的浏览器，个别网站可能因此拒绝在这里登录。调试页面时让 Claude 模拟别的设备，只影响那个页面。',
+          ];
         };
       };
       'always-online': {
@@ -4148,6 +4464,10 @@ export type Resources = {
         name: 'MCP（这台电脑）';
         words: 'MCP 工具 stdio Streamable HTTP SSE 本地 Playwright 浏览器 服务器 ccdt';
       };
+      browser: {
+        name: '内置浏览器';
+        words: '浏览器 网页 搜索引擎 链接 下载 上传 Cookie 登录 导入 Chrome 站点 权限 历史 清除 调试协议 CDP Claude';
+      };
       mcpBrowser: {
         name: '各电脑 MCP';
         words: 'MCP 工具 各台电脑 状态 本地 只读 ccdt';
@@ -4858,6 +5178,153 @@ export type Messages = {
   'account:token.label': Record<string, never>;
   'account:token.copy': Record<string, never>;
   'account:token.close': Record<string, never>;
+  'browser:title': Record<string, never>;
+  'browser:toFiles': Record<string, never>;
+  'browser:help': Record<string, never>;
+  'browser:address': Record<string, never>;
+  'browser:tab.list': Record<string, never>;
+  'browser:tab.mine': Record<string, never>;
+  'browser:tab.new': Record<string, never>;
+  'browser:tab.close': Record<string, never>;
+  'browser:tab.claude': Record<string, never>;
+  'browser:tab.claudeGroup': Record<string, never>;
+  'browser:nav.back': Record<string, never>;
+  'browser:nav.forward': Record<string, never>;
+  'browser:nav.reload': Record<string, never>;
+  'browser:nav.stop': Record<string, never>;
+  'browser:access.title': Record<string, never>;
+  'browser:access.allow': Record<string, never>;
+  'browser:access.ask': Record<string, never>;
+  'browser:access.block': Record<string, never>;
+  'browser:access.short.allow': Record<string, never>;
+  'browser:access.short.ask': Record<string, never>;
+  'browser:access.short.block': Record<string, never>;
+  'browser:site.clear': Record<string, never>;
+  'browser:site.signedIn': Record<string, never>;
+  'browser:site.cookies': { count: number };
+  'browser:menu.more': Record<string, never>;
+  'browser:menu.find': Record<string, never>;
+  'browser:menu.zoomIn': Record<string, never>;
+  'browser:menu.zoomOut': Record<string, never>;
+  'browser:menu.zoomReset': Record<string, never>;
+  'browser:menu.sites': Record<string, never>;
+  'browser:menu.settings': Record<string, never>;
+  'browser:menu.history': Record<string, never>;
+  'browser:menu.copyAddress': Record<string, never>;
+  'browser:menu.external': Record<string, never>;
+  'browser:page.openLink': Record<string, never>;
+  'browser:page.copyLink': Record<string, never>;
+  'browser:page.copyImage': Record<string, never>;
+  'browser:page.saveImage': Record<string, never>;
+  'browser:page.search': Record<string, never>;
+  'browser:page.back': Record<string, never>;
+  'browser:page.forward': Record<string, never>;
+  'browser:page.reload': Record<string, never>;
+  'browser:page.pick': Record<string, never>;
+  'browser:dialog.ok': Record<string, never>;
+  'browser:leave.message': Record<string, never>;
+  'browser:leave.detail': Record<string, never>;
+  'browser:leave.leave': Record<string, never>;
+  'browser:leave.stay': Record<string, never>;
+  'browser:find.previous': Record<string, never>;
+  'browser:find.next': Record<string, never>;
+  'browser:pick.start': Record<string, never>;
+  'browser:pick.cancel': Record<string, never>;
+  'browser:pick.reference': { tag: Value; label: Value; url: Value; selector: Value };
+  'browser:takeover.take': Record<string, never>;
+  'browser:takeover.give': Record<string, never>;
+  'browser:takeover.mine': Record<string, never>;
+  'browser:status.navigate': { host: Value };
+  'browser:status.point': Record<string, never>;
+  'browser:status.click': Record<string, never>;
+  'browser:status.type': Record<string, never>;
+  'browser:status.read': Record<string, never>;
+  'browser:status.look': Record<string, never>;
+  'browser:status.run': Record<string, never>;
+  'browser:prompt.ask': Record<string, never>;
+  'browser:prompt.once': Record<string, never>;
+  'browser:prompt.always': Record<string, never>;
+  'browser:prompt.deny': Record<string, never>;
+  'browser:prompt.download': Record<string, never>;
+  'browser:prompt.upload': Record<string, never>;
+  'browser:prompt.allow': Record<string, never>;
+  'browser:handoff.done': Record<string, never>;
+  'browser:handoff.cancel': Record<string, never>;
+  'browser:error.title': Record<string, never>;
+  'browser:error.crashed': Record<string, never>;
+  'browser:start.try': Record<string, never>;
+  'browser:start.prompt.read': Record<string, never>;
+  'browser:start.prompt.test': Record<string, never>;
+  'browser:history.filter': Record<string, never>;
+  'browser:history.empty': Record<string, never>;
+  'browser:downloads.title': Record<string, never>;
+  'browser:downloads.going': Record<string, never>;
+  'browser:downloads.completed': Record<string, never>;
+  'browser:downloads.cancelled': Record<string, never>;
+  'browser:downloads.interrupted': Record<string, never>;
+  'browser:import.title': Record<string, never>;
+  'browser:import.from': Record<string, never>;
+  'browser:import.none': Record<string, never>;
+  'browser:import.step.open': { name: Value };
+  'browser:import.step.allow': Record<string, never>;
+  'browser:import.step.connect': { name: Value };
+  'browser:import.connect': Record<string, never>;
+  'browser:import.waiting': { name: Value };
+  'browser:import.hint': Record<string, never>;
+  'browser:import.apply': { count: number };
+  'browser:import.failed.off': { name: Value };
+  'browser:import.failed.refused': { name: Value };
+  'browser:import.failed.timeout': Record<string, never>;
+  'browser:sites.agent': Record<string, never>;
+  'browser:sites.default': Record<string, never>;
+  'browser:sites.filter': Record<string, never>;
+  'browser:sites.empty': Record<string, never>;
+  'browser:sites.local': Record<string, never>;
+  'browser:sites.clearAll': Record<string, never>;
+  'browser:sites.clearAllConfirm': Record<string, never>;
+  'browser:sites.imported': { from: Value };
+  'browser:sites.usedAt': Record<string, never>;
+  'browser:settings.scope': Record<string, never>;
+  'browser:settings.agentDetail': Record<string, never>;
+  'browser:settings.heading.general': Record<string, never>;
+  'browser:settings.heading.data': Record<string, never>;
+  'browser:settings.heading.downloads': Record<string, never>;
+  'browser:settings.heading.claude': Record<string, never>;
+  'browser:settings.heading.advanced': Record<string, never>;
+  'browser:settings.search': Record<string, never>;
+  'browser:settings.engine.bing': Record<string, never>;
+  'browser:settings.engine.google': Record<string, never>;
+  'browser:settings.engine.duckduckgo': Record<string, never>;
+  'browser:settings.engine.baidu': Record<string, never>;
+  'browser:settings.links': Record<string, never>;
+  'browser:settings.localLinks': Record<string, never>;
+  'browser:settings.localLinksDetail': Record<string, never>;
+  'browser:settings.place.system': Record<string, never>;
+  'browser:settings.place.inside': Record<string, never>;
+  'browser:settings.pickPicture': Record<string, never>;
+  'browser:settings.pickPictureDetail': Record<string, never>;
+  'browser:settings.import': Record<string, never>;
+  'browser:settings.importDetail': Record<string, never>;
+  'browser:settings.sitesDetail': { count: number };
+  'browser:settings.manage': Record<string, never>;
+  'browser:settings.clear': Record<string, never>;
+  'browser:settings.clearDetail': Record<string, never>;
+  'browser:settings.clearConfirm': Record<string, never>;
+  'browser:settings.downloadDir': Record<string, never>;
+  'browser:settings.change': Record<string, never>;
+  'browser:settings.downloadAsk': Record<string, never>;
+  'browser:settings.newSites': Record<string, never>;
+  'browser:settings.newSitesDetail': Record<string, never>;
+  'browser:settings.local': Record<string, never>;
+  'browser:settings.localDetail': Record<string, never>;
+  'browser:settings.agentDownloads': Record<string, never>;
+  'browser:settings.agentUploads': Record<string, never>;
+  'browser:settings.agentUploadsDetail': Record<string, never>;
+  'browser:settings.pagePermissions': Record<string, never>;
+  'browser:settings.pagePermissionsValue': Record<string, never>;
+  'browser:settings.fullProtocol': Record<string, never>;
+  'browser:settings.fullProtocolDetail': Record<string, never>;
+  'browser:settings.risk': Record<string, never>;
   'cli:help.main': Record<string, never>;
   'cli:help.agents': Record<string, never>;
   'cli:cancelled': Record<string, never>;
@@ -6081,6 +6548,73 @@ export type Messages = {
   'help:articles.mcp.blocks.list1.4': Record<string, never>;
   'help:articles.mcp.blocks.note1.title': Record<string, never>;
   'help:articles.mcp.blocks.note1.text': Record<string, never>;
+  'help:articles.built-in-browser.title': Record<string, never>;
+  'help:articles.built-in-browser.lead': Record<string, never>;
+  'help:articles.built-in-browser.words': Record<string, never>;
+  'help:articles.built-in-browser.blocks.fig1': Record<string, never>;
+  'help:articles.built-in-browser.blocks.steps1.0.title': Record<string, never>;
+  'help:articles.built-in-browser.blocks.steps1.0.text': Record<string, never>;
+  'help:articles.built-in-browser.blocks.steps1.0.action': Record<string, never>;
+  'help:articles.built-in-browser.blocks.steps1.1.title': Record<string, never>;
+  'help:articles.built-in-browser.blocks.steps1.1.text': Record<string, never>;
+  'help:articles.built-in-browser.blocks.steps1.2.title': Record<string, never>;
+  'help:articles.built-in-browser.blocks.steps1.2.text': Record<string, never>;
+  'help:articles.built-in-browser.blocks.prompts1.title': Record<string, never>;
+  'help:articles.built-in-browser.blocks.prompts1.items.0.text': Record<string, never>;
+  'help:articles.built-in-browser.blocks.prompts1.items.1.text': Record<string, never>;
+  'help:articles.built-in-browser.blocks.together': Record<string, never>;
+  'help:articles.built-in-browser.blocks.list1.0': Record<string, never>;
+  'help:articles.built-in-browser.blocks.list1.1': Record<string, never>;
+  'help:articles.built-in-browser.blocks.list1.2': Record<string, never>;
+  'help:articles.built-in-browser.blocks.list1.3': Record<string, never>;
+  'help:articles.built-in-browser.blocks.list1.4': Record<string, never>;
+  'help:articles.built-in-browser.blocks.list1.5': Record<string, never>;
+  'help:articles.built-in-browser.blocks.sites': Record<string, never>;
+  'help:articles.built-in-browser.blocks.p1': Record<string, never>;
+  'help:articles.built-in-browser.blocks.fig2': Record<string, never>;
+  'help:articles.built-in-browser.blocks.list2.0': Record<string, never>;
+  'help:articles.built-in-browser.blocks.list2.1': Record<string, never>;
+  'help:articles.built-in-browser.blocks.list2.2': Record<string, never>;
+  'help:articles.built-in-browser.blocks.list2.3': Record<string, never>;
+  'help:articles.built-in-browser.blocks.list2.4': Record<string, never>;
+  'help:articles.built-in-browser.blocks.list2.5': Record<string, never>;
+  'help:articles.built-in-browser.blocks.actions1.0': Record<string, never>;
+  'help:articles.built-in-browser.blocks.import': Record<string, never>;
+  'help:articles.built-in-browser.blocks.steps2.0.title': Record<string, never>;
+  'help:articles.built-in-browser.blocks.steps2.0.text': Record<string, never>;
+  'help:articles.built-in-browser.blocks.steps2.0.action': Record<string, never>;
+  'help:articles.built-in-browser.blocks.steps2.1.title': Record<string, never>;
+  'help:articles.built-in-browser.blocks.steps2.1.text': Record<string, never>;
+  'help:articles.built-in-browser.blocks.steps2.2.title': Record<string, never>;
+  'help:articles.built-in-browser.blocks.steps2.2.text': Record<string, never>;
+  'help:articles.built-in-browser.blocks.note1.title': Record<string, never>;
+  'help:articles.built-in-browser.blocks.note1.text': Record<string, never>;
+  'help:articles.built-in-browser.blocks.settings': Record<string, never>;
+  'help:articles.built-in-browser.blocks.list4.0': Record<string, never>;
+  'help:articles.built-in-browser.blocks.list4.1': Record<string, never>;
+  'help:articles.built-in-browser.blocks.list4.2': Record<string, never>;
+  'help:articles.built-in-browser.blocks.list4.3': Record<string, never>;
+  'help:articles.built-in-browser.blocks.list4.4': Record<string, never>;
+  'help:articles.built-in-browser.blocks.list4.5': Record<string, never>;
+  'help:articles.built-in-browser.blocks.actions2.0': Record<string, never>;
+  'help:articles.built-in-browser.blocks.protocol': Record<string, never>;
+  'help:articles.built-in-browser.blocks.p3': Record<string, never>;
+  'help:articles.built-in-browser.blocks.list5.0': Record<string, never>;
+  'help:articles.built-in-browser.blocks.list5.1': Record<string, never>;
+  'help:articles.built-in-browser.blocks.warn1.title': Record<string, never>;
+  'help:articles.built-in-browser.blocks.warn1.text': Record<string, never>;
+  'help:articles.built-in-browser.blocks.limits': Record<string, never>;
+  'help:articles.built-in-browser.blocks.p4': Record<string, never>;
+  'help:articles.built-in-browser.blocks.list6.0': Record<string, never>;
+  'help:articles.built-in-browser.blocks.list6.1': Record<string, never>;
+  'help:articles.built-in-browser.blocks.list6.2': Record<string, never>;
+  'help:articles.built-in-browser.blocks.list6.3': Record<string, never>;
+  'help:articles.built-in-browser.blocks.how': Record<string, never>;
+  'help:articles.built-in-browser.blocks.p2': Record<string, never>;
+  'help:articles.built-in-browser.blocks.list3.0': Record<string, never>;
+  'help:articles.built-in-browser.blocks.list3.1': Record<string, never>;
+  'help:articles.built-in-browser.blocks.list3.2': Record<string, never>;
+  'help:articles.built-in-browser.blocks.list3.3': Record<string, never>;
   'help:articles.always-online.title': Record<string, never>;
   'help:articles.always-online.lead': Record<string, never>;
   'help:articles.always-online.words': Record<string, never>;
@@ -7595,6 +8129,8 @@ export type Messages = {
   'settings:section.forwards.words': Record<string, never>;
   'settings:section.mcp.name': Record<string, never>;
   'settings:section.mcp.words': Record<string, never>;
+  'settings:section.browser.name': Record<string, never>;
+  'settings:section.browser.words': Record<string, never>;
   'settings:section.mcpBrowser.name': Record<string, never>;
   'settings:section.mcpBrowser.words': Record<string, never>;
   'settings:section.notifications.name': Record<string, never>;

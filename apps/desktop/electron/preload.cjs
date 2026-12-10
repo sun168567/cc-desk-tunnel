@@ -122,6 +122,23 @@ contextBridge.exposeInMainWorld('desktop', {
       return () => ipcRenderer.removeListener('mcp:failed', listener);
     },
   },
+  // The built-in browser (see browser.mjs): one request by name, its state as it changes, and what a page asks of
+  // the window's own controls (the address bar to take the focus, the find bar to open).
+  browser: {
+    call: (method, ...args) => invoke('browser:call', method, ...args),
+    // How much the window's page is zoomed: the place it keeps for a web page is told in the window's own pixels.
+    zoomFactor: () => webFrame.getZoomFactor(),
+    onState: (callback) => {
+      const listener = (_event, state) => callback(state);
+      ipcRenderer.on('browser:state', listener);
+      return () => ipcRenderer.removeListener('browser:state', listener);
+    },
+    onAsk: (callback) => {
+      const listener = (_event, what, detail) => callback(what, detail);
+      ipcRenderer.on('browser:ask', listener);
+      return () => ipcRenderer.removeListener('browser:ask', listener);
+    },
+  },
   bg: {
     confirmLeave: () => invoke('bg:confirmLeave'),
     onFailed: (callback) => {

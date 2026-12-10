@@ -32,6 +32,10 @@
     "apps/desktop/src/CcdtDialog.tsx": {
       "count": 1,
       "reason": "The anchor of a heading of the README, which is written in Chinese: an address, not text."
+    },
+    "apps/desktop/electron/browser-mcp.mjs": {
+      "count": 1,
+      "reason": "The names users writing Chinese give the built-in browser, in the instructions the model reads, so that their words find it: for the model, not shown to the user."
     }
   }
 }

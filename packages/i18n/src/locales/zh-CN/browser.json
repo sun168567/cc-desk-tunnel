@@ -1,0 +1,205 @@
+{
+  "title": "浏览器",
+  "toFiles": "回到文件",
+  "help": "内置浏览器：说明",
+  "address": "搜索或输入网址",
+  "tab": {
+    "list": "标签页",
+    "mine": "你的标签页",
+    "new": "新标签页",
+    "close": "关闭标签页",
+    "claude": "Claude 正在操作",
+    "claudeGroup": "Claude 的标签页"
+  },
+  "nav": {
+    "back": "后退",
+    "forward": "前进",
+    "reload": "刷新",
+    "stop": "停止"
+  },
+  "access": {
+    "title": "Claude 能否使用这个站点",
+    "allow": "允许 Claude 使用",
+    "ask": "使用前询问",
+    "block": "不让 Claude 使用",
+    "short": {
+      "allow": "允许",
+      "ask": "询问",
+      "block": "禁止"
+    }
+  },
+  "site": {
+    "clear": "清除此站点数据",
+    "signedIn": "已登录",
+    "cookies_other": "{{count}} 个 Cookie"
+  },
+  "menu": {
+    "more": "更多",
+    "find": "页内查找",
+    "zoomIn": "放大",
+    "zoomOut": "缩小",
+    "zoomReset": "恢复大小",
+    "sites": "站点与数据",
+    "settings": "浏览器设置",
+    "history": "历史记录",
+    "copyAddress": "复制网址",
+    "external": "用系统浏览器打开"
+  },
+  "page": {
+    "openLink": "在新标签页打开",
+    "copyLink": "复制链接",
+    "copyImage": "复制图片",
+    "saveImage": "图片另存到下载",
+    "search": "搜索选中的文字",
+    "back": "后退",
+    "forward": "前进",
+    "reload": "刷新",
+    "pick": "指给 Claude 看"
+  },
+  "dialog": {
+    "ok": "确定"
+  },
+  "leave": {
+    "message": "要离开此页面吗？",
+    "detail": "你所做的更改可能不会保存。",
+    "leave": "离开",
+    "stay": "留下"
+  },
+  "find": {
+    "previous": "上一个",
+    "next": "下一个"
+  },
+  "pick": {
+    "start": "指给 Claude 看",
+    "cancel": "取消选取",
+    "reference": "[网页元素] {{tag}}「{{label}}」\n页面：{{url}}\n选择器：{{selector}}\n"
+  },
+  "takeover": {
+    "take": "接管",
+    "give": "交还 Claude",
+    "mine": "你在操作，Claude 在等"
+  },
+  "status": {
+    "navigate": "Claude 正在打开 {{host}}",
+    "point": "Claude 正在移动指针",
+    "click": "Claude 正在点击",
+    "type": "Claude 正在输入",
+    "read": "Claude 正在读页面",
+    "look": "Claude 正在看页面",
+    "run": "Claude 正在操作"
+  },
+  "prompt": {
+    "ask": "Claude 想使用",
+    "once": "仅这次",
+    "always": "始终允许",
+    "deny": "这次不允许",
+    "download": "Claude 想下载",
+    "upload": "Claude 想上传",
+    "allow": "允许"
+  },
+  "handoff": {
+    "done": "完成了",
+    "cancel": "不做"
+  },
+  "error": {
+    "title": "打不开这个网页",
+    "crashed": "这个网页崩溃了"
+  },
+  "start": {
+    "try": "试试对 Claude 说",
+    "prompt": {
+      "read": "用浏览器打开 news.ycombinator.com，告诉我排在最前的五条是什么",
+      "test": "用浏览器打开我本地正在开发的页面，把主要功能点一遍，告诉我哪里有问题"
+    }
+  },
+  "history": {
+    "filter": "筛选历史记录",
+    "empty": "没有记录"
+  },
+  "downloads": {
+    "title": "下载",
+    "going": "正在下载",
+    "completed": "已完成 · 在文件夹中显示",
+    "cancelled": "已取消",
+    "interrupted": "已中断"
+  },
+  "import": {
+    "title": "导入登录状态",
+    "from": "从哪个浏览器",
+    "none": "这台电脑上没有找到 Chrome",
+    "step": {
+      "open": "在 {{name}} 里打开",
+      "allow": "打开页面上的远程调试开关",
+      "connect": "回到这里点“连接”，再到 {{name}} 弹出的询问里点允许"
+    },
+    "connect": "连接",
+    "waiting": "等你在 {{name}} 里点允许",
+    "hint": "只保存你勾选的站点",
+    "apply_other": "导入 {{count}} 个站点",
+    "failed": {
+      "off": "{{name}} 没有运行，或者远程调试还没有打开",
+      "refused": "{{name}} 没有允许这次连接",
+      "timeout": "没有等到允许"
+    }
+  },
+  "sites": {
+    "agent": "允许 Claude 使用浏览器",
+    "default": "新站点",
+    "filter": "筛选站点",
+    "empty": "还没有站点",
+    "local": "只保存在这台电脑",
+    "clearAll": "清除全部数据",
+    "clearAllConfirm": "清除全部",
+    "imported": "从 {{from}} 导入",
+    "usedAt": "Claude 上次使用"
+  },
+  "settings": {
+    "scope": "这台电脑上，这个服务端连接的浏览器",
+    "agentDetail": "关掉后，浏览器只有你自己用",
+    "heading": {
+      "general": "常规",
+      "data": "数据",
+      "downloads": "下载",
+      "claude": "Claude 的权限",
+      "advanced": "开发者"
+    },
+    "search": "搜索引擎",
+    "engine": {
+      "bing": "必应",
+      "google": "Google",
+      "duckduckgo": "DuckDuckGo",
+      "baidu": "百度"
+    },
+    "links": "对话里的网页链接",
+    "localLinks": "对话里的本机地址",
+    "localLinksDetail": "localhost 这类正在开发的页面",
+    "place": {
+      "system": "系统浏览器",
+      "inside": "内置浏览器"
+    },
+    "pickPicture": "指给 Claude 看时附带截图",
+    "pickPictureDetail": "截图让 Claude 看得更准，也更费用量",
+    "import": "导入",
+    "importDetail": "从 Chrome 按站点带过来",
+    "sitesDetail_other": "{{count}} 个站点：各自存了什么、Claude 能否使用",
+    "manage": "管理",
+    "clear": "清除浏览数据",
+    "clearDetail": "历史、站点数据、缓存、HTTP 认证的登录和下载记录",
+    "clearConfirm": "清除",
+    "downloadDir": "保存位置",
+    "change": "更改",
+    "downloadAsk": "下载前询问保存位置",
+    "newSites": "新站点",
+    "newSitesDetail": "Claude 第一次用到一个网站时",
+    "local": "本机地址直接允许",
+    "localDetail": "localhost、127.0.0.1 上的页面不用问",
+    "agentDownloads": "下载文件",
+    "agentUploads": "上传文件",
+    "agentUploadsDetail": "把这台电脑上的文件交给网页",
+    "pagePermissions": "网页要摄像头、麦克风、位置、通知",
+    "pagePermissionsValue": "一律拒绝",
+    "fullProtocol": "完整调试协议",
+    "fullProtocolDetail": "让 Claude 的代码读写所有站点的 Cookie、改浏览器的安全开关",
+    "risk": "风险升高"
+  }
+}

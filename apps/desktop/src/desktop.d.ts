@@ -186,6 +186,13 @@ declare global {
         onChanged: (callback: () => void) => () => void;
         onFailed?: (callback: (failure: { name: string; error?: string }) => void) => () => void;
       };
+      // The built-in browser (see browser.ts): absent in a version of the program without it.
+      browser?: {
+        call: (method: string, ...args: unknown[]) => Promise<unknown>;
+        zoomFactor: () => number;
+        onState: (callback: (state: unknown) => void) => () => void;
+        onAsk: (callback: (what: string, detail?: unknown) => void) => () => void;
+      };
       bg?: {
         confirmLeave?: () => Promise<boolean>;
         onFailed?: (

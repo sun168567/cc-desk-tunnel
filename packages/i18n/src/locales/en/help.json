@@ -718,6 +718,117 @@
         }
       }
     },
+    "built-in-browser": {
+      "title": "Built-in browser",
+      "lead": "A full browser in the side panel: yours to use, and Claude can open pages, click and fill in forms there too. You watch it work and take over whenever you like.",
+      "words": "browser web page site built-in browser click screenshot sign in cookie import Chrome sites access take over hand back pointer pick element automation MCP local development localhost",
+      "blocks": {
+        "fig1": "While Claude works: its tabs are a group of their own with a robot mark, the one it works on and the bar below take Claude’s colour, and its pointer is on the page; take over at the bottom right.",
+        "steps1": [
+          {
+            "title": "Open it",
+            "text": "The globe button at the top of the side panel switches between files and the browser. Tabs, the address bar, find in page, zoom, downloads and history work as in any browser.",
+            "action": "Open the browser"
+          },
+          {
+            "title": "Let Claude use it",
+            "text": "Say which page to look at and what to do. Claude uses the browser of the computer the session is on; the panel need not be open."
+          },
+          {
+            "title": "Watch it work",
+            "text": "With the panel open you see its pointer and every step. To do something yourself choose “Take over”, then “Hand back to Claude”."
+          }
+        ],
+        "prompts1": {
+          "title": "Try it",
+          "items": [
+            {
+              "text": "Open https://example.com in the browser and tell me what the page says"
+            },
+            {
+              "text": "Start this project, open its home page in the browser, and check for errors and layout problems"
+            }
+          ]
+        },
+        "together": "Working with Claude",
+        "list1": [
+          "**Tabs apart**: the tabs Claude opened or you let it use are a group of their own on the right, with a robot mark; tabs you open stay on the left. Take one of its tabs to a site not opened to Claude and it comes back to yours. When Claude goes to a new address it does not replace your page: it opens another tab in its group, unless you name the tab to use.",
+          "**Several conversations, one browser**: sign-ins and site permissions are the same for all of them. Each conversation’s Claude works in tabs of its own within Claude’s group, and touches another conversation’s tab only when you tell it to.",
+          "**Point something out to Claude**: choose the pick button right of the address bar, then click a spot on the page; where it is and a picture of it go into the input box, and you say what to change.",
+          "**Take over and hand back**: choose “Take over” in the bar below and Claude waits for you; “Hand back to Claude” lets it go on from the page as you left it.",
+          "**A step that is yours**: for signing in, a CAPTCHA and the like, Claude asks you above the page; choose “Done” when you have done it. Passwords go into the page only, never into the conversation.",
+          "**The panel comes to you**: when Claude in the conversation you are looking at starts using the browser, the panel turns to it, once a turn; close it and it stays closed for that turn. Work in a conversation you are not looking at, or with the panel closed, shows only as a dot on the buttons in the title bar and the panel. When Claude needs you, the panel opens by itself."
+        ],
+        "sites": "Sites and data",
+        "p1": "This computer decides which sites Claude may use. The shield left of the address shows the current site’s state and changes it; “Sites and data” in the “⋯” menu lists every site.",
+        "fig2": "A row a site: the key means a sign-in is kept here, the time beside the robot is when Claude last used it; the three shields are allow, ask and block; the eraser clears what the site has kept here.",
+        "list2": [
+          "**Ask (the default)**: the first time Claude wants a site, you are asked above the page: “This time”, “Always allow”, or ✕ for not this time.",
+          "**Local addresses are allowed**: pages under development, such as `localhost`, are not asked about; files of this computer (`file://`) are asked about every time.",
+          "**Block**: Claude cannot open the site, nor go to it from another page; in the tabs it works in, frames of the site inside other pages are not loaded. Such a frame already in a page of yours before Claude took up the tab is left out of what Claude reads, though its code could still reach it.",
+          "**Your own tabs**: of a tab you have open on a site not opened to Claude, it knows only that the tab is there: not its title, its address or what it shows, and it cannot close it. Claude closes the tabs it opened; one of yours only when its site is open to Claude, and as you would close it: a page with changes not saved asks you first.",
+          "**The main switch**: with “Let Claude use the browser” off, the browser is yours alone.",
+          "**Kept on this computer only**: sign-ins, history and these choices are not sent to the service; each service connection has its own, apart from the browser you normally use."
+        ],
+        "actions1": ["Open Sites and data"],
+        "import": "Import sign-ins from Chrome",
+        "steps2": [
+          {
+            "title": "Open the import",
+            "text": "“Import sign-ins”, at the bottom right of “Sites and data”.",
+            "action": "Open Sites and data"
+          },
+          {
+            "title": "Allow it in Chrome",
+            "text": "In Chrome (144 or later) open `chrome://inspect/#remote-debugging` and turn remote debugging on; come back and choose “Connect”, then allow it when Chrome asks."
+          },
+          {
+            "title": "Tick the sites",
+            "text": "The list shows Chrome’s cookies by site; a key marks those with a sign-in. Tick the ones to bring over and choose “Import”; the rest are not kept."
+          }
+        ],
+        "note1": {
+          "title": "Sign-ins that do not carry over",
+          "text": "Some sites bind a sign-in to the browser it was made in, and its cookies stop working elsewhere; sign in to those once in the built-in browser. The program does not read Chrome’s data files and does not import passwords."
+        },
+        "settings": "Settings",
+        "list4": [
+          "**Where links open**: web links and local addresses (`localhost`) in conversations each go to the system browser or the built-in one, as you choose.",
+          "**Downloads**: where they are saved, and whether you are asked each time. Files Claude downloads can be set to ask, allow or block; when asked, the question is above the page, and Claude is told where its file went. A download that starts in a tab within 20 seconds of Claude’s step there (some sites make the file first and start the download a few seconds later), or in a tab opened from it in that time, counts as Claude’s. Large results it works out (a performance trace, say) are saved there too, under the same setting.",
+          "**Uploads**: before Claude hands a file of this computer to a page, the same ask, allow or block applies.",
+          "**Local addresses**: `localhost` is not asked about by default; that can be turned off.",
+          "**Clear browsing data**: history, site data, the cache, names and passwords given to sites in the browser’s own box (HTTP authentication) and the list of downloads go at once; the downloaded files stay.",
+          "**What pages ask for**: a page asking for the camera, microphone, location or notifications is always refused."
+        ],
+        "actions2": ["Open the browser’s settings"],
+        "protocol": "Full debugging protocol",
+        "p3": "Claude works pages through the browser’s debugging protocol. For a page it has been let onto, all of it is open: clicking, typing, reading the page, pictures of it, its console and network requests, intercepting and rewriting requests, and showing the page as a phone-sized screen, dark mode, another browser’s user agent, time zone or language, or without a network would. These act on that page only; while an emulation is on, what you see in the panel is the page as emulated.",
+        "list5": [
+          "**Closed without the switch**: reading or writing the cookies of sites not opened to Claude, reading every site’s cookies at once, listing or working the service workers of every site, clearing other sites’ data, and browser-wide switches such as turning certificate checks off.",
+          "**Requests a page sends to other sites**: Claude sees the requests, not the cookies they carry to sites not opened to it."
+        ],
+        "warn1": {
+          "title": "Elevated risk when on",
+          "text": "With “Full debugging protocol” on, Claude’s code can read and write the cookies of **every site** (signed-in sessions included) and change the browser’s security switches. Turn it on only when a task needs it and you trust the task, and off again afterwards."
+        },
+        "limits": "How far these limits go",
+        "p4": "The limits on sites, downloads, uploads and the debugging protocol are set on Claude’s browser tools, against its being led astray by what a page says or doing more than was meant. They are **not a sandbox**: the code Claude writes to work a page runs in the desktop program, with the program’s own rights. The real gate is the session’s [permission mode](#approval): every call Claude makes to the browser’s tools passes it; use a mode that approves each call when in doubt.",
+        "list6": [
+          "**Not there yet**: the input box a page opens with `prompt()` (the page gets an error). A window a page opens (“Sign in with …”, say) becomes a new tab that stays in touch with the page that opened it, and closes itself when the sign-in is done.",
+          "**PDFs**: opened in the browser’s own viewer, for you to read as usual. Claude cannot read their words as text: it sees the part in view in a screenshot, goes to a page of it or scrolls on; when it needs the whole file it can download the PDF to this computer (as your setting for downloads allows).",
+          "**The clipboard**: the system clipboard is yours and is not given to Claude; it moves text between pages by reading and filling in.",
+          "**In the background**: Claude works a page as usual while the window is minimized, put away in the tray or behind another. This was checked on Windows; with the screen locked or the display asleep, and on macOS and Linux, it has not been checked yet."
+        ],
+        "how": "How Claude gets it",
+        "p2": "The built-in browser is an [MCP](#mcp) server this computer comes with, named `browser`, with nothing to set up: while the desktop program is connected, Claude has its tools in the sessions on this computer.",
+        "list3": [
+          "**The desktop program must be running**: the browser is part of it; a computer that only runs [ccdt online](#always-online) has none.",
+          "**Approvals as usual**: Claude’s calls to the browser’s tools are still approved by the session’s [permission mode](#approval); allow, ask and block for sites are one more check, of this computer’s own.",
+          "**The built-in one wins a shared name**: a server named `browser` set up under “MCP (this computer)” is not connected while the built-in browser is on.",
+          "**It says what it is**: by default the browser does not pass itself off as another one; a few sites may refuse a sign-in here because of that. Having Claude emulate another device while debugging a page affects that page only."
+        ]
+      }
+    },
     "always-online": {
       "title": "Keeping a headless machine online",
       "lead": "A NAS, a server, a Raspberry Pi or another machine without a desktop stays online with ccdt online, so Claude can get to it any time.",

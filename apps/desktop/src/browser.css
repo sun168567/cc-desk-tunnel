@@ -1,0 +1,875 @@
+/* The built-in browser in the side panel (BrowserPanel.tsx). The web page itself is not drawn here: it is a view
+   of the main process laid over `.browser-stage`, which keeps its place. */
+:root {
+  /* Claude's own colour in the browser: its pointer on a page, its tab, what it is doing. */
+  --claude: light-dark(#d9652b, #ec8a58);
+  --claude-soft: light-dark(#fdf1ea, #3a2a20);
+}
+.browser-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  font-size: 13px;
+}
+.browser-panel .grow,
+.browser-dialog .grow {
+  flex: 1;
+}
+.browser-panel svg,
+.browser-dialog svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+.browser-panel .button.compact,
+.browser-dialog .button.compact {
+  min-height: 26px;
+  padding: 3px 11px;
+  border-radius: 13px;
+  font-size: 12px;
+  gap: 5px;
+  white-space: nowrap;
+}
+.browser-panel .button.compact svg,
+.browser-dialog .button.compact svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* Tabs, in the panel's top bar. */
+.browser-head {
+  gap: 2px;
+  padding-left: 8px;
+}
+.browser-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+/* The user's tabs and Claude's, each a group that scrolls by itself when it has no room. */
+.browser-tab-group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  /* Room for two tabs at their narrowest. */
+  min-width: 70px;
+  flex: 0 1 auto;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.browser-tab-group:empty {
+  display: none;
+}
+.browser-tab-group.claude {
+  min-width: 100px;
+  padding: 2px;
+  border-radius: calc(var(--radius-s) + 2px);
+  background: var(--claude-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--claude) 35%, transparent);
+}
+.browser-tab-group.claude .browser-tab {
+  height: 24px;
+}
+.browser-tab-divider {
+  width: 1px;
+  height: 18px;
+  flex: none;
+  margin: 0 4px;
+  background: var(--line-strong);
+}
+.browser-tab-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 24px;
+  flex: none;
+  color: var(--claude);
+}
+.browser-tab-mark svg {
+  width: 14px;
+  height: 14px;
+}
+.browser-tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 1 168px;
+  min-width: 34px;
+  height: 28px;
+  padding: 0 4px 0 8px;
+  border-radius: var(--radius-s);
+  color: var(--muted);
+  cursor: pointer;
+  user-select: none;
+}
+.browser-tab:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.browser-tab.active {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow:
+    0 1px 2px light-dark(#1b25331f, #00000066),
+    0 0 0 1px var(--line-soft);
+}
+.browser-tab-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12.5px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.browser-tab-close {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--muted);
+}
+.browser-tab-close svg {
+  width: 12px;
+  height: 12px;
+}
+.browser-tab-close:hover {
+  background: var(--selected);
+  color: var(--text);
+}
+.browser-tab:hover .browser-tab-close,
+.browser-tab.active .browser-tab-close {
+  display: inline-flex;
+}
+.browser-tab.claude .browser-tab-title {
+  color: var(--claude);
+}
+.browser-new-tab {
+  flex: none;
+}
+.browser-head .browser-mode-toggle.active,
+.file-panel-head .browser-mode-toggle.active {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+.file-panel-head .browser-mode-toggle {
+  position: relative;
+}
+/* Claude is at work in the browser while the panel shows something else. */
+.browser-mode-toggle .browser-pulse,
+.titlebar .browser-pulse {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+}
+
+.browser-favicon {
+  width: 16px !important;
+  height: 16px !important;
+  flex: none;
+  border-radius: 4px;
+  object-fit: contain;
+}
+.browser-favicon.letter {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+svg.browser-favicon {
+  color: var(--faint);
+}
+@keyframes browser-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.browser-spinner {
+  width: 14px;
+  height: 14px;
+  margin: 1px;
+  flex: none;
+  border: 2px solid var(--line-strong);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: browser-spin 0.8s linear infinite;
+}
+@keyframes browser-pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--claude) 55%, transparent);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 6px transparent;
+  }
+}
+.browser-pulse {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--claude);
+  animation: browser-pulse 1.4s ease-out infinite;
+}
+
+/* Back, forward, the address, and what else is done to the page. */
+.browser-toolbar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line-soft);
+  background: var(--surface);
+}
+.browser-toolbar .icon-button {
+  width: 28px;
+  height: 28px;
+}
+.browser-toolbar .icon-button.active {
+  background: var(--claude-soft);
+  color: var(--claude);
+}
+.browser-address {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  margin: 0 4px;
+  padding: 0 10px 0 3px;
+  border: 1px solid transparent;
+  border-radius: 15px;
+  background: var(--surface-2);
+}
+.browser-address:focus-within {
+  border-color: var(--focus-line);
+  background: var(--surface);
+}
+.browser-address input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 0 0 6px;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--text);
+  font-size: 13px;
+  text-overflow: ellipsis;
+}
+/* The field's frame shows the focus. */
+.browser-address input:focus-visible,
+.browser-find input:focus-visible,
+.browser-filter input:focus-visible {
+  outline: 0;
+}
+.browser-address input::placeholder {
+  color: var(--faint);
+}
+.browser-site-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+}
+button.browser-site-chip:hover {
+  background: var(--hover);
+}
+.browser-site-chip.plain {
+  color: var(--faint);
+}
+.browser-site-chip.access-allow,
+.browser-access .access-allow[aria-checked='true'] {
+  color: var(--ok);
+}
+.browser-site-chip.access-block,
+.browser-access .access-block[aria-checked='true'] {
+  color: var(--danger);
+}
+.browser-site-chip.access-off {
+  color: var(--faint);
+}
+.browser-suggest {
+  position: absolute;
+  top: calc(100% + 5px);
+  right: 0;
+  left: 0;
+  z-index: 5;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--raised);
+  box-shadow: var(--shadow);
+}
+.browser-suggest li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 9px;
+  border-radius: var(--radius-s);
+  cursor: pointer;
+}
+.browser-suggest li:hover,
+.browser-suggest li.active {
+  background: var(--hover);
+}
+.browser-suggest span,
+.browser-history span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.browser-suggest small,
+.browser-history small {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* A line under the toolbar: the page loading, or Claude at work on it. */
+.browser-progress {
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 2px;
+  overflow: hidden;
+  pointer-events: none;
+}
+@keyframes browser-progress {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(350%);
+  }
+}
+.browser-progress.on::after {
+  content: '';
+  display: block;
+  width: 30%;
+  height: 100%;
+  border-radius: 1px;
+  background: var(--accent);
+  animation: browser-progress 1.1s ease-in-out infinite;
+}
+.by-claude .browser-progress {
+  background: color-mix(in srgb, var(--claude) 70%, transparent);
+}
+.by-claude .browser-progress.on::after {
+  background: var(--claude);
+}
+
+.browser-find {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px 4px 12px;
+  border-bottom: 1px solid var(--line-soft);
+  color: var(--muted);
+}
+.browser-find input,
+.browser-filter input {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  padding: 0 6px;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--text);
+  font-size: 13px;
+}
+.browser-find small {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.browser-find .icon-button {
+  width: 26px;
+  height: 26px;
+}
+
+/* What Claude asks the user: to be let into a site, or to take a step themselves. */
+.browser-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px 7px 12px;
+  border-bottom: 1px solid var(--warn-line);
+  background: var(--warn-soft);
+  color: var(--warn-text);
+}
+.browser-notice.handoff {
+  border-bottom-color: color-mix(in srgb, var(--claude) 30%, transparent);
+  background: var(--claude-soft);
+  color: var(--claude);
+}
+.browser-notice-text {
+  flex: 1;
+  min-width: 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.browser-notice .icon-button {
+  width: 26px;
+  height: 26px;
+}
+
+.browser-stage-frame {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.browser-stage {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--surface);
+}
+.browser-frozen {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top left;
+}
+.browser-message,
+.browser-start {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 100%;
+  padding: 24px;
+  overflow: auto;
+  color: var(--muted);
+  text-align: center;
+}
+.browser-message > svg {
+  width: 28px;
+  height: 28px;
+  color: var(--warn);
+}
+.browser-message b {
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+}
+.browser-message small {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.browser-message .button {
+  margin-top: 6px;
+}
+.browser-start {
+  gap: 22px;
+}
+.browser-start-mark {
+  width: 40px !important;
+  height: 40px !important;
+  color: var(--line-strong);
+  stroke-width: 1.2;
+}
+.browser-top-sites {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 84px);
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  max-width: 380px;
+}
+.browser-top-sites button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 11px 6px 9px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-2);
+  font-size: 12px;
+}
+.browser-top-sites button:hover {
+  background: var(--hover);
+}
+.browser-top-sites .browser-favicon {
+  width: 28px !important;
+  height: 28px !important;
+  border-radius: 7px;
+  font-size: 15px;
+}
+.browser-top-sites span:last-child {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.browser-try {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  max-width: 420px;
+}
+.browser-try small {
+  color: var(--faint);
+  font-size: 12px;
+}
+.browser-try .chip {
+  height: auto;
+  min-height: 30px;
+  padding: 5px 12px;
+  border: 1px solid var(--line);
+  color: var(--text-2);
+  text-align: left;
+  white-space: normal;
+}
+.browser-try .chip:hover {
+  background: var(--hover);
+}
+
+/* Under the page: where a link under the pointer goes, what Claude is doing, and the way to take over. */
+.browser-status {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  flex: none;
+  padding: 0 4px 0 10px;
+  border-top: 1px solid var(--line-soft);
+  background: var(--side);
+  color: var(--muted);
+  font-size: 12px;
+}
+.browser-status.active {
+  color: var(--claude);
+}
+.browser-status.mine {
+  color: var(--text-2);
+}
+.browser-status-text {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.browser-status-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 45%;
+  height: 22px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 11px;
+  background: var(--claude-soft);
+  color: var(--claude);
+  font-size: 12px;
+}
+.browser-status-link span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.browser-status-link .browser-favicon {
+  width: 13px !important;
+  height: 13px !important;
+  font-size: 8px;
+}
+.browser-status .button.compact {
+  min-height: 22px;
+  padding: 1px 10px;
+}
+.browser-status small {
+  font-variant-numeric: tabular-nums;
+}
+
+/* The dialogs: sites and data, history. */
+dialog:has(.browser-dialog) {
+  width: min(620px, calc(100vw - 32px));
+}
+.browser-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 13px;
+}
+.browser-sites-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+}
+.browser-master,
+.browser-default {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+.browser-master {
+  flex: 1;
+  min-width: 220px;
+  font-weight: 500;
+}
+.browser-master span {
+  flex: 1;
+}
+.browser-default {
+  color: var(--muted);
+}
+.browser-filter {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 10px;
+  border-radius: 15px;
+  background: var(--surface-2);
+  color: var(--faint);
+}
+.browser-site-list,
+.browser-history {
+  max-height: min(46vh, 420px);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.browser-site-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 3px 2px 3px 6px;
+  border-radius: var(--radius-s);
+}
+.browser-site-list li:hover {
+  background: var(--surface-2);
+}
+.browser-site-list li.empty,
+.browser-history li.muted {
+  justify-content: center;
+  padding: 26px 0;
+}
+.browser-site-list.off .browser-access {
+  opacity: 0.45;
+}
+.browser-site-host {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.browser-site-badge {
+  display: inline-flex;
+  color: var(--faint);
+}
+.browser-site-badge svg {
+  width: 13px;
+  height: 13px;
+}
+.browser-site-used {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--faint);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.browser-site-used svg {
+  width: 12px;
+  height: 12px;
+}
+.browser-site-list .icon-button {
+  width: 28px;
+  height: 28px;
+}
+.browser-access {
+  display: inline-flex;
+  flex: none;
+  gap: 1px;
+  padding: 2px;
+  border-radius: var(--radius-s);
+  background: var(--surface-2);
+}
+.browser-site-list li:hover .browser-access {
+  background: var(--hover);
+}
+.browser-access button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--faint);
+}
+.browser-access button:hover:not(:disabled) {
+  color: var(--text);
+}
+.browser-access button[aria-checked='true'] {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 2px light-dark(#1b25331f, #00000066);
+}
+.browser-sites-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 2px;
+}
+.browser-sites-foot .muted {
+  font-size: 12px;
+}
+/* In the settings: a switch that opens more to Claude than the rest. */
+.browser-risk {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 2px;
+  color: var(--warn, #b4690e);
+  font-weight: 600;
+}
+.browser-risk svg {
+  width: 14px;
+  height: 14px;
+}
+.browser-notice-text small {
+  color: var(--muted);
+}
+.browser-import {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.browser-import .segmented {
+  align-self: flex-start;
+}
+.browser-import-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+.browser-import-steps li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  counter-increment: step;
+}
+.browser-import-steps li::before {
+  content: counter(step);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.browser-import-steps code {
+  padding: 2px 8px;
+  border-radius: var(--radius-s);
+  background: var(--surface-2);
+  font-size: 12px;
+  user-select: all;
+}
+.browser-import-steps .icon-button {
+  width: 26px;
+  height: 26px;
+}
+.browser-import-list input[type='checkbox'] {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  margin: 0 2px;
+  padding: 0;
+  accent-color: var(--accent);
+}
+.browser-import-list label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  cursor: pointer;
+}
+.browser-import-back {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+.browser-import-back:hover {
+  color: var(--text);
+}
+.browser-import-back svg {
+  width: 14px;
+  height: 14px;
+}
+.browser-history button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+  text-align: left;
+}
+.browser-history button:hover {
+  background: var(--hover);
+}

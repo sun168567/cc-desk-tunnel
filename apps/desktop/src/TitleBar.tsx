@@ -37,6 +37,8 @@ export default function TitleBar({
     hint?: string;
     bgOnly?: boolean;
     runningCount?: number;
+    // Claude is at work in the built-in browser, which the panel shows.
+    webBusy?: boolean;
   };
 }) {
   const t = useT();
@@ -93,6 +95,7 @@ export default function TitleBar({
           onClick={files.toggle}
         >
           {files.bgOnly ? <SquareTerminal /> : <PanelRight />}
+          {!files.open && files.webBusy && <span className="browser-pulse" aria-hidden="true" />}
           {!files.open && (files.runningCount ?? 0) > 0 && (
             <span className="panel-count-badge" aria-hidden="true">
               {files.runningCount! > 9 ? '9+' : files.runningCount}

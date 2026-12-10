@@ -22,6 +22,7 @@ import type { ClaudeRun } from '../src/claude.ts';
 import {
   MAX_CC_MCP_NAME,
   MCP_ROOT_HEADER,
+  MCP_SESSION_HEADER,
   ccMcpServerName,
   failedInjectedMcps,
   removeTerminalMcpConfig,
@@ -169,6 +170,7 @@ test('sessionMcpServers, resolveSessionMcp, and terminal .mcp.json handle device
     door: doors.get('dev-1'),
     getDeviceKey: () => 'work',
     projectPath: 'C:\\Users\\me\\proj',
+    sessionId: '5f0c2a8e-7d1b-4c3a-9e6f-0a1b2c3d4e5f',
   });
   assert.ok(deviceResult);
   assert.deepEqual(Object.keys(deviceResult.servers).sort(), ['work-figma', 'work-playwright']);
@@ -180,6 +182,14 @@ test('sessionMcpServers, resolveSessionMcp, and terminal .mcp.json handle device
   const encodedRoot = deviceResult.servers['work-playwright']!.headers?.[MCP_ROOT_HEADER];
   assert.ok(encodedRoot);
   assert.equal(Buffer.from(encodedRoot, 'base64url').toString('utf8'), 'C:\\Users\\me\\proj');
+  // Which conversation each request comes from, for the computer's MCP servers (its built-in browser).
+  for (const server of Object.values(deviceResult.servers))
+    assert.equal(server.headers?.[MCP_SESSION_HEADER], '5f0c2a8e-7d1b-4c3a-9e6f-0a1b2c3d4e5f');
+  assert.equal(
+    sessionMcpServers({ deviceKey: 'work', mcpPort: 45123, mcps: doors.get('dev-2')!.mcps() })
+      .servers['work-other-only']!.headers,
+    undefined,
+  );
   assert.equal(deviceResult.displayNames['work-playwright'], 'playwright');
   assert.equal('strictMcpConfig' in deviceResult.servers['work-playwright']!, false);
   assert.equal(
@@ -814,7 +824,14 @@ test(
       new URL(scopedConfig['acp-demo']!.url).port,
       new URL(scopedConfig['work-demo']!.url).port,
     );
-    assert.deepEqual(startup(other), { 'work-demo': scopedConfig['work-demo'] });
+    // The computer's servers are the same for both, each request naming its own session.
+    assert.equal(scopedConfig['work-demo']!.headers?.[MCP_SESSION_HEADER], scoped);
+    assert.deepEqual(startup(other), {
+      'work-demo': {
+        ...scopedConfig['work-demo'],
+        headers: { ...scopedConfig['work-demo']!.headers, [MCP_SESSION_HEADER]: other },
+      },
+    });
 
     const replacement = randomUUID();
     const current = await connect(editorId, 'Editor');

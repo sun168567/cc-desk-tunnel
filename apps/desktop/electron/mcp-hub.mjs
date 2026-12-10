@@ -138,7 +138,7 @@ async function readNodeBody(req, maxBytes) {
 // Bridges Node `IncomingMessage`/`ServerResponse` to a Web-standard `fetch(Request) => Response`
 // handler without pulling `@modelcontextprotocol/node` or `hono`. Supports JSON responses, SSE
 // streaming with immediate header flush, backpressure, and client disconnect cancellation.
-async function serveWithFetch(req, res, fetchFn) {
+export async function serveWithFetch(req, res, fetchFn) {
   const controller = new AbortController();
   const abort = () => {
     if (!controller.signal.aborted) controller.abort();

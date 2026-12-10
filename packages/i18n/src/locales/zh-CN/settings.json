@@ -257,6 +257,10 @@
       "name": "MCP（这台电脑）",
       "words": "MCP 工具 stdio Streamable HTTP SSE 本地 Playwright 浏览器 服务器 ccdt"
     },
+    "browser": {
+      "name": "内置浏览器",
+      "words": "浏览器 网页 搜索引擎 链接 下载 上传 Cookie 登录 导入 Chrome 站点 权限 历史 清除 调试协议 CDP Claude"
+    },
     "mcpBrowser": {
       "name": "各电脑 MCP",
       "words": "MCP 工具 各台电脑 状态 本地 只读 ccdt"

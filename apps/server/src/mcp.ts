@@ -9,6 +9,9 @@ import type { McpServerSummary } from '@cc-desk-tunnel/protocol';
 // name at most 60 characters leaves at least 61 characters for the tool name (`5 + 60 + 2 = 67`).
 export const MAX_CC_MCP_NAME = 60;
 export const MCP_ROOT_HEADER = 'X-CCDT-Root';
+// The conversation a request comes from: the session's id, as the clients know it. The built-in browser of a
+// computer keeps each conversation's tabs apart by it.
+export const MCP_SESSION_HEADER = 'X-CCDT-Session';
 
 const DEVICE_KEY_PATTERN = /^[a-z0-9][a-z0-9-]{0,15}$/;
 
@@ -50,20 +53,24 @@ export function sessionMcpServers(input: {
   mcps: readonly McpServerSummary[];
   registration?: SessionMcpRoute;
   projectPath?: string;
+  sessionId?: string;
 }): SessionMcpInjection {
   const servers: Record<string, McpHttpServerConfig> = {};
   const displayNames: Record<string, string> = {};
   if (input.deviceKey && input.mcpPort) {
-    const headers = input.projectPath
-      ? { [MCP_ROOT_HEADER]: Buffer.from(input.projectPath, 'utf8').toString('base64url') }
-      : undefined;
+    const headers = {
+      ...(input.projectPath
+        ? { [MCP_ROOT_HEADER]: Buffer.from(input.projectPath, 'utf8').toString('base64url') }
+        : {}),
+      ...(input.sessionId ? { [MCP_SESSION_HEADER]: input.sessionId } : {}),
+    };
     for (const entry of input.mcps) {
       if (!mcpServerNameSchema.safeParse(entry.name).success) continue;
       const ccName = ccMcpServerName(input.deviceKey, entry.name);
       servers[ccName] = {
         type: 'http',
         url: `http://127.0.0.1:${input.mcpPort}/mcp/${encodeURIComponent(entry.name)}`,
-        ...(headers ? { headers } : {}),
+        ...(Object.keys(headers).length ? { headers } : {}),
       };
       displayNames[ccName] = entry.name;
     }
@@ -95,6 +102,7 @@ export function resolveSessionMcp(input: {
   getDeviceKey: () => string;
   registration?: SessionMcpRoute;
   projectPath?: string;
+  sessionId?: string;
 }): SessionMcpInjection | undefined {
   if (input.deviceId === input.serverDeviceId) return undefined;
   const mcps = input.door?.mcpPort ? input.door.mcps() : [];
@@ -105,6 +113,7 @@ export function resolveSessionMcp(input: {
     mcps,
     registration: input.registration,
     projectPath: input.projectPath,
+    sessionId: input.sessionId,
   });
   return Object.keys(injection.servers).length ? injection : undefined;
 }

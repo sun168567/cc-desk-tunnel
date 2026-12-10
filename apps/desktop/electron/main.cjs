@@ -104,6 +104,11 @@ if (exporting !== undefined) app.setPath('userData', connections.directory(base,
 // helper draws nothing.
 if (helper || !app.requestSingleInstanceLock())
   app.commandLine.appendSwitch('disable-gpu-shader-disk-cache');
+// On Windows Chromium stops drawing a window that other windows cover whole. A page Claude works on out of view
+// is drawn on an unseen window of its own (browser-host.mjs), which the user's other programs lie over most of
+// the time: with no frames drawn, a click on it waits for ever. Covered windows keep drawing instead.
+if (process.platform === 'win32' && !helper)
+  app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 if (leaving)
   void (
     requested.id === null ? Promise.resolve() : connections.tell(base, requested.id, 'quit')
@@ -392,6 +397,9 @@ handle('external:open', async (event, target) => {
 handle('link:open', async (_event, target) => {
   const url = new URL(String(target));
   if (!['http:', 'https:', 'mailto:'].includes(url.protocol)) throw new Error('Unexpected link');
+  // A web address opens in the built-in browser where the user has chosen that (browser.mjs).
+  if (url.protocol !== 'mailto:' && browserMaking && (await browserMaking).openLink(url.href))
+    return;
   await shell.openExternal(url.href);
 });
 // The installed editors, the one chosen last from a link's menu first. Asking the system blocks (on Linux it runs
@@ -660,6 +668,73 @@ handle('mcp:open', async (_event, url, name, open) =>
   (await mcpIpc()).setOpen(String(url), name, open),
 );
 handle('mcp:remove', async (_event, name) => (await mcpIpc()).remove(name));
+// The built-in browser of this connection's window (see browser.mjs): its pages are this computer's, with a
+// storage of their own beside the window's, and Claude reaches them as the MCP server `browser` in front of the
+// hub. Made when the window first asks for it or the connection is made.
+let browserMaking = null;
+function ensureBrowser() {
+  const id = connectionId;
+  if (!id) throw new Error(t('desktop:error.notSignedIn'));
+  browserMaking ??= import(pathToFileURL(path.join(__dirname, 'proxy-bridge.mjs')).href).then(
+    ({ createBrowser }) => {
+      const made = createBrowser({
+        electron: require('electron'),
+        getWindow: () => mainWindow,
+        partition: `persist:browser-${id}`,
+        directory: path.join(connections.directory(base, id), 'browser'),
+        device: hostname(),
+        version: app.getVersion(),
+        log,
+        words: t,
+        // Run from the source tree, the UI tests wait less for the questions nobody answers.
+        ...(!app.isPackaged && Number(process.env.CC_DESK_TUNNEL_BROWSER_ASK_WAIT_MS) > 0
+          ? { askWaitMs: Number(process.env.CC_DESK_TUNNEL_BROWSER_ASK_WAIT_MS) }
+          : {}),
+      });
+      const tell = (...args) => {
+        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(...args);
+      };
+      made.onState((state) => tell('browser:state', state));
+      made.host.onAsk((what, detail) => {
+        // Asked from a web page, which has the keyboard: the window's own page takes it for its field.
+        if (what === 'address' || what === 'find') mainWindow?.webContents.focus();
+        tell('browser:ask', what, detail);
+      });
+      return made;
+    },
+  );
+  return browserMaking;
+}
+// Run from the source tree, the program lets its UI tests reach the browser's MCP server in this process: the
+// simulation service they sign in to has no execution channel for Claude's requests to come by.
+if (!app.isPackaged)
+  // `session`: the conversation the call comes from, as the service says it; without it, the one shared scope.
+  globalThis.browserMcpForTests = async (body, session) => {
+    const offered = (await ensureBrowser()).offered();
+    if (!offered)
+      return JSON.stringify({ error: 'The built-in browser is not offered to Claude.' });
+    const response = await offered.fetch(
+      new Request('http://mcp.local/mcp/browser', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          accept: 'application/json, text/event-stream',
+          ...(session ? { 'x-ccdt-session': session } : {}),
+        },
+        body,
+      }),
+    );
+    return response.text();
+  };
+async function closeBrowser() {
+  const making = browserMaking;
+  browserMaking = null;
+  await (await making?.catch(() => null))?.dispose();
+}
+handle('browser:call', async (event, method, ...args) => {
+  if (event.sender !== mainWindow?.webContents) throw new Error('Untrusted renderer');
+  return (await ensureBrowser()).call(String(method), args);
+});
 handle('proxy:connect', async (event, config) => {
   if (!config || typeof config.url !== 'string' || typeof config.fingerprint !== 'string')
     throw new Error('Invalid proxy configuration');
@@ -681,6 +756,8 @@ handle('proxy:connect', async (event, config) => {
       : path.join(__dirname, '../vendor'));
   const openssh = process.env.PROXY_OPENSSH_DIR ?? path.join(vendor, 'openssh');
   const id = connectionId;
+  // A connection made by the sign-in window alone (a probe) has no window of its own, and so no browser.
+  const browser = id && mainWindow ? await ensureBrowser() : null;
   const powershell = app.isPackaged ? path.join(vendor, 'pwsh/pwsh.exe') : 'pwsh.exe';
   const scriptDirectory = app.isPackaged
     ? path.join(process.resourcesPath, 'app.asar.unpacked/electron')
@@ -732,7 +809,7 @@ handle('proxy:connect', async (event, config) => {
               () => {},
             );
           }
-          return mcpLease.hub;
+          return browser ? browser.front(mcpLease.hub) : mcpLease.hub;
         },
       },
       // Background services owned by this desktop process across transient network drops and server restarts.
@@ -964,6 +1041,8 @@ handle('launcher:start', async (event, form) => {
   mainWindow = window;
   window.on('closed', () => {
     if (mainWindow === window) mainWindow = null;
+    // Its pages go with the window, the unseen windows Claude's pages are drawn on among them.
+    void closeBrowser();
   });
   window.webContents.on('render-process-gone', () => {
     if (!entered && mainWindow === window)
