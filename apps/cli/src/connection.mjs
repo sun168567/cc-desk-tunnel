@@ -56,6 +56,7 @@ export class Service extends EventEmitter {
     log = () => {},
   }) {
     const service = new Service();
+    service.url = new URL(url).href;
     service.tunnel = tunnel;
     service.bridge = await openProxyBridge(
       { url, fingerprint, waits, tunnel },
@@ -122,6 +123,7 @@ export class Service extends EventEmitter {
           for (const session of message.sessions) this.sessions.set(session.id, session);
           this.projects = message.projects;
           this.connectionId = message.connectionId;
+          this.serverDeviceId = message.serverDeviceId;
           this.version = message.version;
           this.update = message.update;
           this.identity = message.identity;

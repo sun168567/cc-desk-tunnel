@@ -1,7 +1,7 @@
 import './zh.mjs';
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
-import { EventEmitter } from 'node:events';
+import { randomUUID, X509Certificate } from 'node:crypto';
+import { EventEmitter, once } from 'node:events';
 import {
   existsSync,
   mkdirSync,
@@ -13,15 +13,18 @@ import {
   utimesSync,
   writeFileSync,
 } from 'node:fs';
+import { createServer as createHttpsServer } from 'node:https';
 import { tmpdir } from 'node:os';
 import { createInterface } from 'node:readline';
 import { PassThrough } from 'node:stream';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { MESSAGE_LIMIT } from '@cc-desk-tunnel/protocol';
+import { MESSAGE_LIMIT, PROTOCOL_VERSION } from '@cc-desk-tunnel/protocol';
+import { WebSocketServer } from 'ws';
 import { pieces } from '../../desktop/src/attachments.ts';
 import { createProxyServer } from '../../server/src/server.ts';
+import { defaultCertificate } from '../../server/test/fixtures/web-certificates.ts';
 import { PASTED_LIMIT, promptText, serveAcp } from '../src/acp.mjs';
 import { EXIT, Follow, findSession, follow } from '../src/agent.mjs';
 import { Service } from '../src/connection.mjs';
@@ -532,15 +535,15 @@ test('a queued message is followed by the session as last said, not as an older 
 });
 
 // An ACP client of ccdt acp over a pair of pipes: what it is sent, and its answers to requests for permission.
-function acpClient(f, choose, extra = {}) {
+function acpClient(f, choose, { connect: suppliedConnect, ...extra } = {}) {
   const input = new PassThrough();
   const output = new PassThrough();
-  const { context } = f.run();
+  const context = f?.run().context ?? {};
   // The connections ccdt acp makes, to say to it what the service would.
   const made = [];
   const serviceRequests = [];
   const { said, elicit, ...rest } = extra;
-  const connect = context.connect;
+  const connect = suppliedConnect ?? context.connect;
   context.connect = async () => {
     const service = await connect();
     // `said` sees what the service says first, and may change it or, returning false, keep it back.
@@ -584,7 +587,10 @@ function acpClient(f, choose, extra = {}) {
       waiting.delete(message.id);
     }
   });
-  const served = serveAcp({ ...context, ...rest, version: '0.0.0-test' }, { input, output });
+  const served = serveAcp(
+    { err: () => {}, ...context, ...rest, version: '0.0.0-test' },
+    { input, output },
+  );
   return {
     messages,
     serviceRequests,
@@ -891,6 +897,134 @@ test('ccdt acp: a form answered meanwhile in a window, or open when the turn is 
   await new Promise((resolve) => setTimeout(resolve, 30));
   assert.equal(cancelled.said().includes('直接回复即可回答'), false);
   assert.equal(cancelled.replies().length, 0);
+});
+
+test('ccdt acp: editor MCP servers are registered locally per session, replaced on load, and removed on close and EOF', async (t) => {
+  const commands = [];
+  const errors = [];
+  const registrations = [];
+  const service = Object.assign(new EventEmitter(), {
+    protocolVersion: PROTOCOL_VERSION,
+    deviceId: randomUUID(),
+    serverDeviceId: randomUUID(),
+    sessions: new Map(),
+    async request(command) {
+      if (command.type === 'session.create') {
+        const id = randomUUID();
+        this.sessions.set(id, { id, device: { id: this.deviceId }, projectPath: here });
+        return { sessionId: id };
+      }
+      if (command.type === 'session.mcp') commands.push(command);
+      else assert.equal(command.type, 'session.status');
+      return { ok: true };
+    },
+    send({ type, sessionId, requestId }) {
+      assert.equal(type, 'session.subscribe');
+      this.emit('message', {
+        type: 'session.snapshot',
+        requestId,
+        session: this.sessions.get(sessionId),
+        events: [],
+      });
+    },
+    async close() {
+      this.ended = true;
+      this.emit('end');
+    },
+  });
+  const client = acpClient(null, () => ({ outcome: 'cancelled' }), {
+    connect: async () => service,
+    keep: async (made) => made,
+    reach: async (made) => made,
+    err: (error) => errors.push(error),
+    async openSessionMcp(registrationId, configs) {
+      const registered = { registrationId, configs, closed: false };
+      registrations.push(registered);
+      return {
+        async close() {
+          registered.closed = true;
+        },
+      };
+    },
+  });
+  t.after(() => client.end());
+
+  const initialized = await client.request('initialize', { protocolVersion: 1 });
+  assert.deepEqual(initialized.result.agentCapabilities.mcpCapabilities, { http: true, sse: true });
+
+  const bearer = randomUUID();
+  const env = randomUUID();
+  const query = randomUUID();
+  const url = `http://127.0.0.1:3773/mcp?token=${query}`;
+  const httpServer = {
+    name: 'orchestrator',
+    type: 'http',
+    url,
+    headers: [{ name: 'Authorization', value: `Bearer ${bearer}` }],
+  };
+  const stdioServer = {
+    name: 'worker',
+    command: process.execPath,
+    args: ['tool.mjs'],
+    env: [{ name: 'TOOL_TOKEN', value: env }],
+  };
+  const sseServer = { ...httpServer, name: 'legacy', type: 'sse' };
+  const first = await client.request('session/new', {
+    cwd: here,
+    mcpServers: [httpServer, stdioServer, sseServer],
+  });
+  assert.equal(first.error, undefined);
+  const firstId = first.result.sessionId;
+  const second = await client.request('session/new', { cwd: here, mcpServers: [httpServer] });
+  assert.equal(second.error, undefined);
+  const secondId = second.result.sessionId;
+
+  assert.deepEqual(commands, [
+    {
+      type: 'session.mcp',
+      sessionId: firstId,
+      registrationId: registrations[0].registrationId,
+      servers: ['orchestrator', 'worker', 'legacy'],
+    },
+    {
+      type: 'session.mcp',
+      sessionId: secondId,
+      registrationId: registrations[1].registrationId,
+      servers: ['orchestrator'],
+    },
+  ]);
+  assert.notEqual(registrations[0].registrationId, registrations[1].registrationId);
+  const localConfig = JSON.stringify(registrations[0].configs);
+  for (const secret of [bearer, env, query]) assert.ok(localConfig.includes(secret));
+
+  // The editor's MCPs still come from this computer when the loaded session belongs to another one.
+  service.sessions.get(firstId).device = { id: randomUUID(), name: 'Laptop' };
+  const loaded = await client.request('session/load', {
+    sessionId: firstId,
+    cwd: here,
+    mcpServers: [stdioServer],
+  });
+  assert.equal(loaded.error, undefined);
+  assert.equal(commands.at(-1).sessionId, firstId);
+  assert.deepEqual(commands.at(-1).servers, ['worker']);
+  assert.equal(registrations[0].closed, true);
+  assert.equal(registrations[1].closed, false);
+  assert.equal(registrations[2].closed, false);
+
+  assert.deepEqual((await client.request('session/close', { sessionId: firstId })).result, {});
+  assert.equal(registrations[1].closed, false);
+  assert.equal(registrations[2].closed, true);
+  assert.equal(commands.at(-1).sessionId, firstId);
+  assert.deepEqual(commands.at(-1).servers, []);
+  client.end();
+  assert.equal(await client.served, 0);
+  assert.equal(registrations[1].closed, true);
+  assert.equal(service.ended, true);
+  assert.deepEqual(errors, []);
+  for (const secret of [bearer, env, query]) {
+    assert.equal(JSON.stringify(commands).includes(secret), false);
+    assert.equal(JSON.stringify(client.messages).includes(secret), false);
+  }
 });
 
 test('ccdt acp: a new session offers the models Claude Code last gave in any session, with no run of its own', async (t) => {

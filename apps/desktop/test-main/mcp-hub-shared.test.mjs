@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { fork, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import http2 from 'node:http2';
@@ -197,6 +197,9 @@ async function spawnWorker(t, base, { eager = true, pollTimeoutMs, borrowerGrace
     reload: () => request({ op: 'reload' }),
     call: (server, tool, args, service) => request({ op: 'call', server, tool, args, service }),
     rawHttp: (path, method = 'GET', service) => request({ op: 'rawHttp', path, method, service }),
+    openSessionMcp: (registrationId, servers, service, cwd) =>
+      request({ op: 'openSessionMcp', registrationId, servers, service, cwd }),
+    closeSessionMcp: (registrationId) => request({ op: 'closeSessionMcp', registrationId }),
     release: () => request({ op: 'release' }),
     killHard: async () => {
       killPidBestEffort(child.pid);
@@ -935,4 +938,71 @@ test('a borrower forwards each service only to the servers open to it', async (t
   await borrower.reload();
   await waitUntil(async () => (await borrower.state(two)).hasEnabledFor === false, 'closed to two');
   assert.equal((await borrower.rawHttp('/mcp/everyone', 'POST', two)).status, 404);
+});
+
+test('shared session MCP registrations are removed on explicit close and on borrower crash', async (t) => {
+  const base = makeDir(t);
+  const service = 'wss://service.invalid/';
+  const secret = 'session-env-secret';
+  const servers = [
+    {
+      name: 'editor',
+      type: 'stdio',
+      command: process.execPath,
+      args: [fixtureServerPath],
+      env: { TEST_SECRET: secret },
+    },
+  ];
+  const holder = await spawnWorker(t, base, { eager: false });
+  await waitUntil(async () => (await holder.state()).role === 'holder', 'holder');
+  const borrower = await spawnWorker(t, base, { eager: false });
+  const oldId = randomUUID();
+  const id = randomUUID();
+  const route = `session/${id}/editor`;
+  await borrower.openSessionMcp(oldId, servers, service, base);
+  await borrower.openSessionMcp(id, servers, service, base);
+  await borrower.closeSessionMcp(oldId);
+  await waitUntil(async () => {
+    const response = await holder.rawHttp(`/mcp/session/${oldId}/editor`, 'POST', service);
+    return response.status === 404;
+  }, 'explicit close to revoke old route');
+
+  const result = await borrower.call(route, 'count', {}, service);
+  assert.equal(JSON.parse(result.content[0].text).count, 1);
+  assert.equal((await borrower.rawHttp(`/mcp/${route}`)).status, 404);
+  assert.equal((await borrower.rawHttp(`/_ccdt/hub/session-mcp`, 'POST', service)).status, 401);
+  for (const worker of [holder, borrower]) {
+    const state = await worker.state(service);
+    assert.deepEqual(state.offer, []);
+    assert.deepEqual(state.statuses, []);
+    assert.doesNotMatch(JSON.stringify(state), /session-env-secret/);
+  }
+  assert.equal(existsSync(join(base, 'mcp.json')), false);
+
+  await borrower.killHard();
+  await waitUntil(async () => {
+    const response = await holder.rawHttp(`/mcp/${route}`, 'POST', service);
+    return response.status === 404;
+  }, 'crashed borrower to lose its route');
+});
+
+test('a live borrower restores session MCP registrations after the holder exits', async (t) => {
+  const base = makeDir(t);
+  const holder = await spawnWorker(t, base, { eager: false });
+  await waitUntil(async () => (await holder.state()).role === 'holder', 'holder');
+  const borrower = await spawnWorker(t, base, { eager: false });
+  const service = 'wss://service.invalid/';
+  const id = randomUUID();
+  await borrower.openSessionMcp(
+    id,
+    [{ name: 'editor', type: 'stdio', command: process.execPath, args: [fixtureServerPath] }],
+    service,
+    base,
+  );
+  await holder.release();
+  await waitUntil(async () => (await borrower.state()).role === 'holder', 'borrower takeover');
+  const result = await borrower.call(`session/${id}/editor`, 'count', {}, service);
+  assert.equal(JSON.parse(result.content[0].text).count, 1);
+  await borrower.closeSessionMcp(id);
+  assert.equal((await borrower.rawHttp(`/mcp/session/${id}/editor`, 'GET', service)).status, 404);
 });

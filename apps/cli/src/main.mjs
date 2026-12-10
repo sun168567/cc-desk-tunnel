@@ -1221,10 +1221,16 @@ export async function main(argv) {
     }
     if (command === 'acp') {
       const context = agentContext(config, values);
+      let mcpLease;
+      context.openSessionMcp = (id, servers, { service, cwd, signal }) => {
+        mcpLease ??= acquireMcpHub(config.paths.desktop, { eager: false, log });
+        return mcpLease.hub.openSessionMcp(id, servers, { service: service.url, cwd, signal });
+      };
       try {
         return await serveAcp(context);
       } finally {
         await context.done();
+        await mcpLease?.release();
       }
     }
     if (AGENT_COMMANDS[command]) return await agentCommand(config, values, command, rest);

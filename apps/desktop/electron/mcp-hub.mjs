@@ -5,9 +5,12 @@ import { Duplex } from 'node:stream';
 import { pathToFileURL } from 'node:url';
 import { Server, createMcpHandler } from '@modelcontextprotocol/server';
 import {
+  MAX_MCP_SERVERS,
   isMcpOpenTo,
   isValidMcpName,
+  mcpServiceKey,
   readMcpConfig,
+  resolveMcpServer,
   sanitizeMcpError,
   watchMcpConfig,
 } from './mcp-config.mjs';
@@ -31,6 +34,9 @@ const DEFAULT_READY_TIMEOUT_MS = 5_000;
 const DEFAULT_REQUEST_TIMEOUT_MS = 600_000;
 const DEFAULT_KEEPALIVE_MS = 15_000;
 const ROUTE_PATTERN = /^\/mcp\/([A-Za-z0-9][A-Za-z0-9_-]{0,47})\/?$/;
+const SESSION_REGISTRATION_ID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
+const SESSION_ROUTE_PATTERN = /^\/mcp\/session\/([^/]+)\/([A-Za-z0-9][A-Za-z0-9_-]{0,47})\/?$/;
+const UPSTREAM_UNAVAILABLE = 'MCP upstream unavailable';
 
 const singletons = new Map();
 
@@ -309,6 +315,7 @@ export class McpHub {
 
   #allConfigs = {};
   #entries = new Map();
+  #sessionRegistrations = new Map();
   #listeners = new Set();
   #streams = new Set();
   #closing = new Set();
@@ -419,6 +426,54 @@ export class McpHub {
     });
   }
 
+  openSessionMcp(registrationId, servers, { service, cwd, signal } = {}) {
+    signal?.throwIfAborted();
+    if (
+      this.#closed ||
+      typeof registrationId !== 'string' ||
+      !SESSION_REGISTRATION_ID.test(registrationId) ||
+      this.#sessionRegistrations.has(registrationId) ||
+      typeof service !== 'string' ||
+      !service.trim() ||
+      !Array.isArray(servers) ||
+      servers.length === 0 ||
+      servers.length > MAX_MCP_SERVERS
+    ) {
+      throw new Error('Invalid session MCP registration');
+    }
+    const configs = new Map();
+    for (const raw of servers) {
+      if (!isValidMcpName(raw?.name) || configs.has(raw.name))
+        throw new Error('Invalid session MCP registration');
+      const { name, type, command, args, env, url, headers } = raw;
+      if (!['stdio', 'http', 'sse'].includes(type))
+        throw new Error('Invalid session MCP registration');
+      try {
+        const config =
+          type === 'stdio' ? { type, command, args, env, cwd } : { type, url, headers };
+        configs.set(name, resolveMcpServer(config, this.#env, { expand: false }));
+      } catch {
+        throw new Error('Invalid session MCP registration');
+      }
+    }
+    const entries = new Map();
+    for (const [name, config] of configs) {
+      entries.set(name, this.#createEntry(name, config, true));
+    }
+    const { promise: closed, resolve } = Promise.withResolvers();
+    const close = () => {
+      if (this.#sessionRegistrations.get(registrationId) !== registration) return;
+      this.#sessionRegistrations.delete(registrationId);
+      signal?.removeEventListener('abort', close);
+      for (const entry of entries.values()) this.#closeEntry(entry);
+      resolve();
+    };
+    const registration = { service: mcpServiceKey(service), entries, close, closed };
+    this.#sessionRegistrations.set(registrationId, registration);
+    signal?.addEventListener('abort', close, { once: true });
+    return { close, closed };
+  }
+
   subscribe(listener) {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);
@@ -465,17 +520,7 @@ export class McpHub {
         this.#trackClose(oldUpstream.close());
         if (this.#eager) void existing.upstream.start().catch(() => {});
       } else {
-        const entry = {
-          name,
-          signature,
-          rawConfig: config,
-          roots: new Map(),
-          notifyOnReady: false,
-          upstream: undefined,
-          handler: undefined,
-        };
-        entry.handler = this.#createHandler(entry);
-        entry.upstream = this.#createUpstream(name, config, entry);
+        const entry = this.#createEntry(name, config);
         this.#entries.set(name, entry);
         if (this.#eager) void entry.upstream.start().catch(() => {});
       }
@@ -485,8 +530,7 @@ export class McpHub {
       if (activeNames.has(name)) continue;
       changed = true;
       this.#entries.delete(name);
-      this.#trackClose(entry.handler.close());
-      this.#trackClose(entry.upstream.close());
+      this.#closeEntry(entry);
     }
 
     if (changed) this.#emitChange();
@@ -508,12 +552,10 @@ export class McpHub {
     this.#streams.clear();
     this.#httpServer.close();
 
+    for (const registration of this.#sessionRegistrations.values()) registration.close();
     const entries = [...this.#entries.values()];
     this.#entries.clear();
-    for (const entry of entries) {
-      this.#trackClose(entry.handler.close());
-      this.#trackClose(entry.upstream.close());
-    }
+    for (const entry of entries) this.#closeEntry(entry);
     await Promise.allSettled([...this.#closing]);
     this.#listeners.clear();
   }
@@ -522,6 +564,11 @@ export class McpHub {
     const tracked = Promise.resolve(promise).catch(() => {});
     this.#closing.add(tracked);
     tracked.finally(() => this.#closing.delete(tracked));
+  }
+
+  #closeEntry(entry) {
+    this.#trackClose(entry.handler.close());
+    this.#trackClose(entry.upstream.close());
   }
 
   #emitChange() {
@@ -580,11 +627,28 @@ export class McpHub {
     return [...entry.roots.values()].map(({ uri, name }) => ({ uri, name }));
   }
 
+  #createEntry(name, config, session = false) {
+    const entry = {
+      name,
+      signature: session ? undefined : configSignature(config),
+      rawConfig: config,
+      session,
+      roots: new Map(),
+      notifyOnReady: false,
+      upstream: undefined,
+      handler: undefined,
+    };
+    entry.handler = this.#createHandler(entry);
+    entry.upstream = this.#createUpstream(name, config, entry);
+    return entry;
+  }
+
   #createUpstream(name, config, entry) {
     const upstream = new McpUpstream(name, config, {
       ...this.#upstreamOptions,
       env: this.#env,
-      autoReconnect: this.#eager,
+      expandTemplates: !entry.session,
+      autoReconnect: entry.session || this.#eager,
       getRoots: () => this.#getRoots(entry),
       onStateChange: (summary) => {
         if (entry.upstream !== upstream) return;
@@ -595,7 +659,7 @@ export class McpHub {
           if (caps.resources) entry.handler.notify.resourcesChanged();
           if (caps.prompts) entry.handler.notify.promptsChanged();
         }
-        this.#emitChange();
+        if (!entry.session) this.#emitChange();
       },
       onNotification: (notification) => {
         if (entry.upstream !== upstream) return;
@@ -631,10 +695,6 @@ export class McpHub {
         server.fallbackRequestHandler = async (request, ctx) => {
           const current = entry.upstream;
           if (!current) throw new Error(`MCP server ${entry.name} is unavailable`);
-          await current.ensureReady({
-            timeoutMs: this.#readyTimeoutMs,
-            signal: ctx.mcpReq.signal,
-          });
           const progressToken = ctx.mcpReq._meta?.progressToken;
           const params = sanitizeForwardedParams(request.params);
           const options = {
@@ -657,9 +717,18 @@ export class McpHub {
               );
             };
           }
-          const result = await current.request(request.method, params, options);
-          await notifyChain;
-          return result;
+          try {
+            await current.ensureReady({
+              timeoutMs: this.#readyTimeoutMs,
+              signal: ctx.mcpReq.signal,
+            });
+            const result = await current.request(request.method, params, options);
+            await notifyChain;
+            return result;
+          } catch (error) {
+            if (entry.session) throw new Error(UPSTREAM_UNAVAILABLE);
+            throw error;
+          }
         };
         return server;
       },
@@ -685,14 +754,25 @@ export class McpHub {
       return;
     }
 
-    const match = ROUTE_PATTERN.exec(pathname);
-    const name = match?.[1];
+    const sessionRoute = SESSION_ROUTE_PATTERN.exec(pathname);
+    const name = sessionRoute?.[2] ?? ROUTE_PATTERN.exec(pathname)?.[1];
     if (!name || !isValidMcpName(name)) {
       jsonRpcError(res, 404, -32000, 'MCP server not found');
       return;
     }
-    const entry = this.#entries.get(name);
-    if (!entry || !isMcpOpenTo(entry.rawConfig, req.socket?.[MCP_SERVICE])) {
+    const service = req.socket?.[MCP_SERVICE];
+    const lookup = () => {
+      if (sessionRoute) {
+        const registration = this.#sessionRegistrations.get(sessionRoute[1]);
+        return registration?.service === mcpServiceKey(service)
+          ? registration.entries.get(name)
+          : undefined;
+      }
+      const entry = this.#entries.get(name);
+      return isMcpOpenTo(entry?.rawConfig, service) ? entry : undefined;
+    };
+    const entry = lookup();
+    if (!entry) {
       jsonRpcError(res, 404, -32000, `MCP server not found: ${name}`);
       return;
     }
@@ -707,12 +787,12 @@ export class McpHub {
           signal: webReq.signal,
         });
       } catch (error) {
-        const message = sanitizeMcpError(error, entry.rawConfig);
+        const message = entry.session ? undefined : sanitizeMcpError(error, entry.rawConfig);
         return new Response(
           JSON.stringify({
             jsonrpc: '2.0',
             id: null,
-            error: { code: -32000, message: message || 'MCP upstream unavailable' },
+            error: { code: -32000, message: message || UPSTREAM_UNAVAILABLE },
           }),
           {
             status: 503,
@@ -720,7 +800,7 @@ export class McpHub {
           },
         );
       }
-      if (this.#closed || this.#entries.get(name) !== entry) {
+      if (this.#closed || lookup() !== entry) {
         return new Response(
           JSON.stringify({
             jsonrpc: '2.0',

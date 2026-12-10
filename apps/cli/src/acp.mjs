@@ -5,6 +5,7 @@ import { basename, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { MESSAGE_LIMIT, TaskList, terminalStatuses, toolPictures } from '@cc-desk-tunnel/protocol';
+import { AcpMcps } from './acp-mcp.mjs';
 import { Follow, catchUp, findSession, questionsOf } from './agent.mjs';
 import { t } from './i18n.mjs';
 
@@ -417,6 +418,7 @@ export async function serveAcp(context, { input = process.stdin, output = proces
   let connecting;
   // The ACP sessions served, by the service's session ID which is their ID too.
   const sessions = new Map();
+  const mcps = new AcpMcps(context);
   const asked = new Map();
   // The account's models as Claude Code last gave them in any session served, for the sessions made after.
   let models = [];
@@ -446,6 +448,7 @@ export async function serveAcp(context, { input = process.stdin, output = proces
         if (service === made) service = undefined;
       });
       service = made;
+      await mcps.sync(made);
       return made;
     })().finally(() => (connecting = undefined));
     const made = await connecting;
@@ -458,10 +461,11 @@ export async function serveAcp(context, { input = process.stdin, output = proces
   async function reached(made) {
     return adopted(made, await context.reach(made));
   }
-  function adopted(made, after) {
+  async function adopted(made, after) {
     if (after !== made) {
       after.on('message', route);
       service = after;
+      await mcps.sync(after);
     }
     return after;
   }
@@ -469,6 +473,13 @@ export async function serveAcp(context, { input = process.stdin, output = proces
   // What the service says of a session, passed on as ACP updates.
   function route(message) {
     const id = message.sessionId ?? message.event?.sessionId ?? message.session?.id;
+    if (
+      message.type === 'session.deleted' ||
+      (message.type === 'session.updated' && message.session.device?.id === service?.serverDeviceId)
+    ) {
+      if (message.type === 'session.deleted') sessions.delete(id);
+      void mcps.close(id).catch(() => {});
+    }
     const served = id && sessions.get(id);
     if (!served) return;
     if (message.type === 'session.fragment') {
@@ -758,10 +769,6 @@ export async function serveAcp(context, { input = process.stdin, output = proces
     sessions.set(session.id, entry);
     return entry;
   }
-  const ignored = (servers) => {
-    if (servers?.length)
-      context.err(t('cli:acp.mcpIgnored', { names: servers.map((server) => server.name) }));
-  };
 
   // A choice made in the client, kept by the service for the session's next turns as a window's is. `answered`: the
   // client gets the options back in the answer to its request, not in an update besides.
@@ -791,7 +798,7 @@ export async function serveAcp(context, { input = process.stdin, output = proces
         agentCapabilities: {
           loadSession: true,
           promptCapabilities: { image: true, audio: false, embeddedContext: true },
-          mcpCapabilities: { http: false, sse: false },
+          mcpCapabilities: { http: true, sse: true },
           sessionCapabilities: { close: {} },
         },
         authMethods: [],
@@ -799,15 +806,16 @@ export async function serveAcp(context, { input = process.stdin, output = proces
       };
     },
     async 'session/new'({ cwd, mcpServers }) {
-      ignored(mcpServers);
-      const made = await connected();
+      let made = await connected();
       const response = await made.request({
         type: 'session.create',
         title: (basename(cwd) || cwd).slice(0, 120),
         projectPath: cwd,
       });
       const session = made.sessions.get(response.sessionId) ?? { id: response.sessionId };
-      await kept(made, session);
+      made = await kept(made, session);
+      if (mcpServers !== undefined && (!Array.isArray(mcpServers) || mcpServers.length))
+        await mcps.replace(made, session, mcpServers, cwd);
       const entry = serve(session);
       // The models are what Claude Code says it offers. A new session holds them as Claude Code last gave them in
       // any session; failing that they are read once, for the first session, as the desktop client reads them. A run
@@ -829,22 +837,25 @@ export async function serveAcp(context, { input = process.stdin, output = proces
       };
     },
     // The newest page of its history is replayed; what is earlier stays in the windows.
-    async 'session/load'({ sessionId, mcpServers }) {
-      ignored(mcpServers);
-      const made = await connected();
+    async 'session/load'({ sessionId, mcpServers = [], cwd }) {
+      let made = await connected();
       const session = findSession([...made.sessions.values()], sessionId);
+      if (mcpServers?.length && mcps.supports(made, session)) made = await reached(made);
       const entry = serve(session);
       const snapshot = await catchUp(made, entry.follow, (event, live) =>
         translate(entry, event.payload, live),
       );
       if (snapshot?.session) chosen(entry, snapshot.session);
+      if (sessions.get(session.id) === entry)
+        await mcps.replace(made, session, mcpServers, cwd ?? context.here);
       entry.open = true;
       if (made.adapter === 'claude-code') void costed(entry);
       return { modes: modes(entry.mode), configOptions: options(entry) };
     },
     // The client is done with the session here; it stays on the service, as every session does.
-    'session/close'({ sessionId }) {
+    async 'session/close'({ sessionId }) {
       sessions.delete(sessionId);
+      await mcps.close(sessionId);
       return {};
     },
     async 'session/set_mode'({ sessionId, modeId }) {
@@ -1111,6 +1122,6 @@ export async function serveAcp(context, { input = process.stdin, output = proces
     void handle(message);
   }
   for (const waiting of asked.values()) waiting.reject(new Error(t('cli:acp.inputEnded')));
-  await service?.close().catch(() => {});
+  await Promise.all([mcps.end(), service?.close().catch(() => {})]);
   return 0;
 }

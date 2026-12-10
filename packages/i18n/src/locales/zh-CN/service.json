@@ -81,6 +81,7 @@
     "updating": "会话正在更新，请稍后重试。",
     "inCcdt": "这个会话开在 ccdt 终端里：先接过来或关闭终端，再做这项操作。",
     "notFound": "会话不存在。",
+    "mcpServerSession": "编辑器无法给服务端本机会话接入 MCP 服务。",
     "deleteRunActive": "请先停止运行再删除会话。",
     "modeRunActive": "请先结束当前运行再修改审批模式。",
     "projectRunActive": "请先结束当前运行再更换项目。",

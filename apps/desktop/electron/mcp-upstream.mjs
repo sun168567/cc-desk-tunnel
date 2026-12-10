@@ -495,6 +495,7 @@ export class McpUpstream {
   #name;
   #rawConfig;
   #env;
+  #expandTemplates;
   #getRoots;
   #onStateChange;
   #onNotification;
@@ -533,6 +534,7 @@ export class McpUpstream {
     rawConfig,
     {
       env = process.env,
+      expandTemplates = true,
       getRoots = () => [],
       onStateChange = () => {},
       onNotification = () => {},
@@ -548,6 +550,7 @@ export class McpUpstream {
     this.#name = name;
     this.#rawConfig = rawConfig;
     this.#env = env;
+    this.#expandTemplates = expandTemplates;
     this.#getRoots = getRoots;
     this.#onStateChange = onStateChange;
     this.#onNotification = onNotification;
@@ -918,7 +921,7 @@ export class McpUpstream {
     let client;
     let stderrEnded = Promise.resolve();
     try {
-      resolved = resolveMcpServer(this.#rawConfig, this.#env);
+      resolved = resolveMcpServer(this.#rawConfig, this.#env, { expand: this.#expandTemplates });
       this.#resolvedConfig = resolved;
 
       if (resolved.type === 'stdio') {

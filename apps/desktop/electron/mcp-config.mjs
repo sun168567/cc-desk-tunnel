@@ -305,13 +305,14 @@ export function expandTemplate(text, env = process.env) {
 }
 
 // Resolves all template placeholders in a validated server entry against `env` for runtime use.
-export function resolveMcpServer(server, env = process.env) {
+export function resolveMcpServer(server, env = process.env, { expand = true } = {}) {
   const checked = normalizeMcpServer(server);
   if (checked.error) throw checked.error;
   const normalized = checked.server;
+  const resolveTemplate = (value) => (expand ? expandTemplate(value, env) : value);
 
   if (normalized.type === 'stdio') {
-    const command = expandTemplate(normalized.command, env).trim();
+    const command = resolveTemplate(normalized.command).trim();
     if (!command || /[\0\r\n]/.test(command)) {
       throw configError('INVALID_CONFIG', 'Resolved stdio command is empty or invalid', {
         reason: 'command',
@@ -319,12 +320,12 @@ export function resolveMcpServer(server, env = process.env) {
     }
     const resolved = { ...normalized, command };
     if (normalized.args) {
-      resolved.args = normalized.args.map((arg) => expandTemplate(arg, env));
+      resolved.args = normalized.args.map(resolveTemplate);
     }
     if (normalized.env) {
       const expandedEnv = {};
       for (const [key, val] of Object.entries(normalized.env)) {
-        const next = expandTemplate(val, env);
+        const next = resolveTemplate(val);
         if (next.includes('\0')) {
           throw configError('INVALID_CONFIG', `Resolved env value for ${key} contains NUL`, {
             reason: 'env',
@@ -335,7 +336,7 @@ export function resolveMcpServer(server, env = process.env) {
       resolved.env = expandedEnv;
     }
     if (normalized.cwd) {
-      const cwd = expandTemplate(normalized.cwd, env).trim();
+      const cwd = resolveTemplate(normalized.cwd).trim();
       if (/[\0\r\n]/.test(cwd)) {
         throw configError('INVALID_CONFIG', 'Resolved cwd is invalid');
       }
@@ -345,7 +346,7 @@ export function resolveMcpServer(server, env = process.env) {
     return resolved;
   }
 
-  const url = expandTemplate(normalized.url, env).trim();
+  const url = resolveTemplate(normalized.url).trim();
   if (!isValidResolvedHttpUrl(url)) {
     throw configError('INVALID_CONFIG', 'Resolved http MCP URL is not a valid http(s) URL', {
       reason: 'url',
@@ -355,7 +356,7 @@ export function resolveMcpServer(server, env = process.env) {
   if (normalized.headers) {
     const expandedHeaders = {};
     for (const [key, val] of Object.entries(normalized.headers)) {
-      const next = expandTemplate(val, env);
+      const next = resolveTemplate(val);
       if (/[\0\r\n]/.test(next)) {
         throw configError('INVALID_CONFIG', `Resolved header value for ${key} is invalid`, {
           reason: 'header',

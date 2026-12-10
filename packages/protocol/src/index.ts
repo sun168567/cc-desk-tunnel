@@ -756,10 +756,34 @@ export const serviceIdentitySchema = z
 export type ServiceIdentity = z.infer<typeof serviceIdentitySchema>;
 // The request ID a frame carries, also one that is no valid command: what it asked is answered as failed by it.
 export const requestIdOf = (value: unknown) => z.object(request).safeParse(value).data?.requestId;
+export const MAX_MCP_SERVERS = 32;
+export const mcpServerNameSchema = z
+  .string()
+  .regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,47}$/)
+  .refine((name) => !name.includes('__'), 'MCP server name cannot contain consecutive underscores');
+// Each registration identifies a local hub route. An empty list replaces the batch, or withdraws only the
+// connection's matching registration when an ID is supplied.
+export const sessionMcpSchema = z
+  .object({
+    type: z.literal('session.mcp'),
+    ...request,
+    sessionId: id,
+    registrationId: id.optional(),
+    servers: z
+      .array(mcpServerNameSchema)
+      .max(MAX_MCP_SERVERS)
+      .refine((names) => new Set(names).size === names.length, 'Duplicate MCP server names'),
+  })
+  .strict()
+  .refine(({ registrationId, servers }) => registrationId || servers.length === 0, {
+    path: ['registrationId'],
+    message: 'MCP registration ID is required',
+  });
 export const commandSchema = z.discriminatedUnion('type', [
   ...webCommandSchemas,
   ...pluginCommandSchemas,
   ...bgCommandSchemas,
+  sessionMcpSchema,
   z
     .object({
       type: z.literal('server.session.create'),
@@ -1249,12 +1273,7 @@ export type ForwardRequest = z.infer<typeof forwardRequestSchema>;
 
 // Local MCP servers on a computer, reached through the built-in `TUNNEL_TARGETS.mcp` stream rather than user port
 // forwards. Only wire-safe summaries leave the computer (no commands, URLs, headers, or env values).
-export const MAX_MCP_SERVERS = 32;
 export const MAX_MCP_ERROR_LENGTH = 300;
-export const mcpServerNameSchema = z
-  .string()
-  .regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,47}$/)
-  .refine((name) => !name.includes('__'), 'MCP server name cannot contain consecutive underscores');
 // Server-computed Claude Code MCP server name (`<deviceKey>-<name>`, truncated to <= 60 chars with a
 // stable hash suffix on the server). Sent downward in `devices[].mcps`; never accepted on `mcp.offer`.
 export const ccMcpNameSchema = z

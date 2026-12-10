@@ -591,7 +591,9 @@ export type Resources = {
       reject: '拒绝';
       replyFailed: '回复审批失败：{{reason}}';
       noSession: '没有这个会话：{{id}}';
-      mcpIgnored: 'ccdt acp 暂不连接客户端传来的 MCP 服务（{{names, series}}）。';
+      mcpUnavailable: '当前连接无法接入客户端为这个会话提供的 MCP 服务。';
+      mcpInvalid: '客户端提供的 MCP 服务配置无效。';
+      mcpFailed: '无法为这个会话接入客户端提供的 MCP 服务。';
       noOption: '没有这个选项：{{id}}';
       noValue: '{{option}}没有这个值：{{value}}';
       noText: '提示里没有内容。';
@@ -2112,8 +2114,8 @@ export type Resources = {
       };
       acp: {
         title: '在编辑器里用（ACP）';
-        lead: 'Zed、JetBrains、acpx 等支持 ACP 的工具，把 ccdt acp 配成 agent，就能在编辑器里用服务端上的 Claude。';
-        words: 'ACP Zed JetBrains acpx 编辑器 IDE';
+        lead: 'Zed、JetBrains、T3 Code、acpx 等支持 ACP 的工具，把 ccdt acp 配成 agent，就能在编辑器里用服务端上的 Claude。';
+        words: 'ACP Zed JetBrains T3 Code acpx 编辑器 IDE MCP 会话工具';
         blocks: {
           code1: {
             label: 'Zed：settings.json';
@@ -2125,6 +2127,7 @@ export type Resources = {
           };
           list1: readonly [
             '会话建在编辑器打开的文件夹对应的项目里，这里同样看得到。',
+            '编辑器提供的 MCP 服务（stdio、Streamable HTTP 或 SSE）仅供新建或载入的会话使用；编辑器连着期间，其他窗口里的同一会话也能用。再次载入时更新清单，关闭会话或断开编辑器连接时撤销。请求头和环境变量只保存在运行 ccdt acp 的电脑内存中。服务端本机的会话不接入这些服务，只用服务端自己的 MCP 配置。',
             '审批变成编辑器里的权限请求；模型、推理强度和审批模式在编辑器里直接选。',
             'Claude 的任务清单作为 ACP 的计划（plan）交给编辑器；上下文用了多少、会话累计的估算费用作为用量更新（usage_update），每轮用了多少 token 随这一轮的回复一起交给编辑器。编辑器支持就会显示。',
             '编辑器里发的图片保存在这台电脑上，提示超过 16,000 字时，编辑器附带的文件内容（放不下时整段提示）也一样，由 Claude 经执行通道读取，与图形客户端粘贴截图相同，载入的会话在别的电脑上也能读到；工具返回的图片也会交给编辑器。',
@@ -3181,6 +3184,7 @@ export type Resources = {
       updating: '会话正在更新，请稍后重试。';
       inCcdt: '这个会话开在 ccdt 终端里：先接过来或关闭终端，再做这项操作。';
       notFound: '会话不存在。';
+      mcpServerSession: '编辑器无法给服务端本机会话接入 MCP 服务。';
       deleteRunActive: '请先停止运行再删除会话。';
       modeRunActive: '请先结束当前运行再修改审批模式。';
       projectRunActive: '请先结束当前运行再更换项目。';
@@ -5170,7 +5174,9 @@ export type Messages = {
   'cli:acp.reject': Record<string, never>;
   'cli:acp.replyFailed': { reason: Value };
   'cli:acp.noSession': { id: Value };
-  'cli:acp.mcpIgnored': { names: ListValue };
+  'cli:acp.mcpUnavailable': Record<string, never>;
+  'cli:acp.mcpInvalid': Record<string, never>;
+  'cli:acp.mcpFailed': Record<string, never>;
   'cli:acp.noOption': { id: Value };
   'cli:acp.noValue': { option: Value; value: Value };
   'cli:acp.noText': Record<string, never>;
@@ -6172,6 +6178,7 @@ export type Messages = {
   'help:articles.acp.blocks.list1.3': Record<string, never>;
   'help:articles.acp.blocks.list1.4': Record<string, never>;
   'help:articles.acp.blocks.list1.5': Record<string, never>;
+  'help:articles.acp.blocks.list1.6': Record<string, never>;
   'help:articles.acp.blocks.note1.title': Record<string, never>;
   'help:articles.acp.blocks.note1.text': Record<string, never>;
   'help:articles.quota.title': Record<string, never>;
@@ -6884,6 +6891,7 @@ export type Messages = {
   'service:session.updating': Record<string, never>;
   'service:session.inCcdt': Record<string, never>;
   'service:session.notFound': Record<string, never>;
+  'service:session.mcpServerSession': Record<string, never>;
   'service:session.deleteRunActive': Record<string, never>;
   'service:session.modeRunActive': Record<string, never>;
   'service:session.projectRunActive': Record<string, never>;
