@@ -14,6 +14,7 @@ import type {
   Command,
   Device,
   IdleCompaction,
+  ServiceIdentity,
   ClaudeVersions,
   NativeCapabilities,
   AccountQuota,
@@ -49,6 +50,7 @@ type DataMessage = Extract<
       | 'session.stats'
       | 'settings.state'
       | 'compaction.state'
+      | 'identity.state'
       | 'claude.versions'
       | 'instructions.state'
       | 'web.settings.state'
@@ -67,6 +69,7 @@ type Replies = {
   'settings.update': 'settings.state';
   'compaction.get': 'compaction.state';
   'compaction.update': 'compaction.state';
+  'identity.update': 'identity.state';
   'claude.versions.get': 'claude.versions';
   'claude.versions.install': 'claude.versions';
   'claude.versions.remove': 'claude.versions';
@@ -184,6 +187,9 @@ export type ClientState = {
   setupToken: SetupTokenResult | null;
   // The service's idle compaction setting, as it last said; every window is told when it changes.
   compaction: IdleCompaction | null;
+  // What the user named the service by, as it last said, to tell it from their others; every window is told when
+  // it changes.
+  identity: ServiceIdentity | null;
   // The service's Claude Code versions, as it last said; installing goes on in the background and every window
   // follows it.
   claudeVersions: ClaudeVersions | null;
@@ -231,6 +237,7 @@ export class ProxyClient {
     account: null,
     setupToken: null,
     compaction: null,
+    identity: null,
     claudeVersions: null,
     progress: {},
     forwardStates: null,
@@ -359,6 +366,7 @@ export class ProxyClient {
       quota: null,
       account: null,
       compaction: null,
+      identity: null,
       claudeVersions: null,
     });
     this.open();
@@ -570,6 +578,7 @@ export class ProxyClient {
           update: message.update ?? null,
           model: message.model ?? null,
           quota: message.quota ?? null,
+          identity: message.identity ?? null,
         });
         if (message.historyId) {
           this.disk.use(message.historyId);
@@ -643,6 +652,10 @@ export class ProxyClient {
         message.type === 'bg.log'
       ) {
         if (this.pending.has(message.requestId)) this.results.set(message.requestId, message);
+      } else if (message.type === 'identity.state') {
+        if (message.requestId && this.pending.has(message.requestId))
+          this.results.set(message.requestId, message);
+        this.update({ identity: message.identity });
       } else if (message.type === 'compaction.state') {
         if (message.requestId && this.pending.has(message.requestId))
           this.results.set(message.requestId, message);

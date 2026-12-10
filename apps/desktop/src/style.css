@@ -5472,3 +5472,146 @@ dialog:has(.ccdt-dialog) {
     text-align: left;
   }
 }
+
+/* A service's identity (see identity.tsx): each colour as a strong shade for marks and the strip, and a pale one
+   behind an emoji. */
+.identity-violet {
+  --identity: light-dark(#7c5cff, #9a84ff);
+  --identity-soft: light-dark(#efeaff, #2c2550);
+}
+.identity-blue {
+  --identity: light-dark(#2f6fde, #5a92f2);
+  --identity-soft: light-dark(#e5eefc, #1c2c48);
+}
+.identity-cyan {
+  --identity: light-dark(#0e9fbd, #3cbfd9);
+  --identity-soft: light-dark(#def4f8, #14343c);
+}
+.identity-green {
+  --identity: light-dark(#1f9d6b, #3cc48d);
+  --identity-soft: light-dark(#e3f6ee, #173a2d);
+}
+.identity-lime {
+  --identity: light-dark(#6f9a12, #9cc63a);
+  --identity-soft: light-dark(#eef6dc, #2a3514);
+}
+.identity-yellow {
+  --identity: light-dark(#c98a00, #e8b23a);
+  --identity-soft: light-dark(#fbf1d9, #3a2f12);
+}
+.identity-orange {
+  --identity: light-dark(#e07a1f, #f09a4a);
+  --identity-soft: light-dark(#fdeedd, #3d2a17);
+}
+.identity-red {
+  --identity: light-dark(#d9485f, #f0707f);
+  --identity-soft: light-dark(#fbe5e8, #40202a);
+}
+.identity-pink {
+  --identity: light-dark(#c04fc2, #dc7cdd);
+  --identity-soft: light-dark(#f8e6f8, #3a1f3b);
+}
+.identity-gray {
+  --identity: light-dark(#6b7280, #9aa1ad);
+  --identity-soft: light-dark(#eceef1, #2a2d33);
+}
+.identity-none {
+  --identity: light-dark(#8a93a3, #5d6470);
+  --identity-soft: var(--hover);
+}
+.identity-mark {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: var(--identity);
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+.identity-mark.pictured {
+  background: var(--identity-soft);
+  font-size: 13px;
+}
+.rail .rail-identity {
+  margin-bottom: 4px;
+}
+.rail .rail-identity:hover {
+  background: transparent;
+}
+.rail-identity .identity-mark {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  font-size: 13px;
+  transition: box-shadow 0.12s;
+}
+.rail-identity .identity-mark.pictured {
+  font-size: 18px;
+}
+.rail-identity:hover .identity-mark,
+.rail-identity[aria-expanded='true'] .identity-mark {
+  box-shadow:
+    0 0 0 2px var(--chrome),
+    0 0 0 3.5px var(--identity);
+}
+.identity-strip {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 40;
+  height: 3px;
+  background: var(--identity);
+  pointer-events: none;
+}
+.identity-colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.identity-colors button {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--identity);
+  cursor: pointer;
+}
+.identity-colors button[aria-checked='true'] {
+  box-shadow:
+    0 0 0 2px var(--surface),
+    0 0 0 4px var(--identity);
+}
+.identity-mark-input {
+  width: 72px;
+  text-align: center;
+}
+.identity-preview {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+}
+.identity-preview .identity-mark {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  font-size: 13px;
+}
+.identity-preview .identity-mark.pictured {
+  font-size: 18px;
+}
+.identity-preview .muted {
+  margin-left: auto;
+  font-size: 12px;
+}
+.settings-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}

@@ -127,6 +127,35 @@ function fakes() {
   return { service, sent, requests, input, output, shown: () => shown };
 }
 
+test('a named service’s terminal is titled with its name, and the CLI’s titles keep it in front', async () => {
+  const f = fakes();
+  f.output.isTTY = true;
+  const ended = relay(f.service, 's', {}, f.input, f.output, { name: 'M2-开发' });
+  await new Promise((resolve) => setImmediate(resolve));
+  f.service.emit('message', { type: 'terminal.opened', sessionId: 's', terminalId: 't' });
+  f.service.emit('message', {
+    type: 'terminal.data',
+    sessionId: 's',
+    terminalId: 't',
+    data: '\x1b]0;✳ 修复\x07画面',
+    bytes: 18,
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  f.service.emit('message', {
+    type: 'terminal.closed',
+    sessionId: 's',
+    terminalId: 't',
+    exitCode: 0,
+  });
+  await ended;
+  assert.equal(f.shown(), `\x1b]0;M2-开发\x07\x1b]0;M2-开发 · ✳ 修复\x07画面${RESTORE}`);
+  // The service is told what was written, whatever the title made of it.
+  assert.deepEqual(
+    f.sent.filter((message) => message.type === 'terminal.ack'),
+    [{ type: 'terminal.ack', sessionId: 's', terminalId: 't', bytes: 18 }],
+  );
+});
+
 test('the terminal is shown as it is: output acknowledged once written, keys and size passed on', async () => {
   const f = fakes();
   const sessionId = 's';

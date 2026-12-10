@@ -1414,13 +1414,13 @@
     "background": {
       "title": "Background and notifications",
       "lead": "Closing the window doesn’t disconnect; you’re told when a task is done or needs you, on your phone too if you like.",
-      "words": "tray background notification disconnect reconnect sleep several servers window push phone mute silence computer quiet",
+      "words": "tray background notification disconnect reconnect sleep several servers window push phone mute silence computer quiet service identity name colour icon tell apart switch",
       "blocks": {
         "list1": [
           "**Closing the window only sends it to the tray**: the connection and tasks go on; right-click the tray icon and choose “Quit” to disconnect. While connected, the computer doesn’t go to sleep on its own.",
           "**Notifications**: while the window is not in front, you’re told of tasks done or failed, approvals waiting and questions from Claude; each kind can be turned off on its own. The session you’re looking at isn’t notified again.",
           "**A dropped network needs nothing from you**: the client reconnects by itself, and tasks go on on the server. A task stops only after the computer has been offline for 5 minutes; when back, click “Continue”.",
-          "**Several servers**: one window each, with their own credentials, drafts and scheduled tasks."
+          "**Several servers**: one window each, with their own credentials, drafts and scheduled tasks. In Settings › Service identity, give a server a name, a colour and an icon: its window gets a strip of that colour along the top and the icon at the top of the left bar, and the tabs of its ccdt terminals carry the name. Click the icon to go to another server’s window, or sign in to a new one."
         ],
         "actions1": ["Notification settings", "Plugin settings"],
         "push": "Push to your phone",

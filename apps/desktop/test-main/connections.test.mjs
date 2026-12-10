@@ -67,6 +67,35 @@ test('a connection is made for a service, and goes by its name or else its addre
   assert.equal(connections.owner(base, 'wss://example.com/team-c/ws'), null);
 });
 
+test('a connection keeps what its service calls itself, and goes by that name where the user gave none', (context) => {
+  const base = profile(context);
+  const id = signedIn(base, 'wss://example.com/ws');
+  assert.equal(connections.labelOf(base, { id, name: '' }), 'example.com/ws');
+  connections.saveIdentity(base, id, { name: 'M2-开发', color: 'green', mark: '🌿' });
+  assert.deepEqual(connections.identityOf(base, id), {
+    name: 'M2-开发',
+    color: 'green',
+    mark: '🌿',
+  });
+  assert.equal(connections.labelOf(base, { id, name: '' }), 'M2-开发');
+  assert.deepEqual(connections.accounts(base)[0].identity, {
+    name: 'M2-开发',
+    color: 'green',
+    mark: '🌿',
+  });
+  // The user's own name for it comes first.
+  connections.rename(base, id, '公司');
+  assert.equal(connections.labelOf(base, connections.list(base)[0]), '公司');
+  // What another version wrote that this one cannot read is no identity.
+  writeFileSync(
+    join(connections.directory(base, id), 'identity.json'),
+    '{"name":"x","color":"teal"}',
+  );
+  assert.equal(connections.identityOf(base, id), undefined);
+  connections.saveIdentity(base, id, null);
+  assert.equal(existsSync(join(connections.directory(base, id), 'identity.json')), false);
+});
+
 test('the services signed in to, the latest first, and the one that signs in by itself', (context) => {
   const base = profile(context);
   const main = signedIn(base, 'wss://main/ws', { usedAt: 1 });

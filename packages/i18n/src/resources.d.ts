@@ -2630,13 +2630,13 @@ export type Resources = {
       background: {
         title: '后台、通知与断线';
         lead: '关掉窗口不会断开；任务完成或要你处理时会通知你，也能推送到手机。';
-        words: '托盘 后台 通知 断线 重连 睡眠 多个服务端 窗口 推送 手机 免打扰 静音 电脑 不提醒';
+        words: '托盘 后台 通知 断线 重连 睡眠 多个服务端 窗口 推送 手机 免打扰 静音 电脑 不提醒 服务端标识 名称 颜色 图标 区分 切换';
         blocks: {
           list1: readonly [
             '**关窗口只是收到托盘**：连接和任务照常进行，托盘图标右键“退出”才断开。连接期间电脑不会自动睡眠。',
             '**通知**：窗口不在前台时，完成、失败、等待审批、Claude 提问都会通知，每一类可以单独关掉。正在看的会话不重复提醒。',
             '**断网不用管**：客户端自己重连，任务在服务端继续。电脑离线超过 5 分钟任务才停下，回来点“继续”。',
-            '**多个服务端**：每个服务端一个窗口，凭据、草稿和定时任务各自保存。',
+            '**多个服务端**：每个服务端一个窗口，凭据、草稿和定时任务各自保存。在“设置 › 服务端标识”给服务端起名、选颜色和图标，它的窗口顶上就有一条这个颜色，左栏最上面显示它的图标，ccdt 终端的标签页标题也带上名字；点这个图标，可以切到其他服务端的窗口，或登录新的服务端。',
           ];
           actions1: readonly ['通知设置', '插件设置'];
           push: '推送到手机';
@@ -2965,6 +2965,14 @@ export type Resources = {
     deviceQuiet: '这里不提醒“{{name}}”的会话，点击恢复';
     quietDevice: '这里不提醒“{{name}}”的会话';
     unquietDevice: '恢复提醒“{{name}}”的会话';
+    identity: {
+      button: '服务端：{{name}}';
+      menu: '连接';
+      current: '当前';
+      open: '已打开';
+      newLogin: '登录其他服务端…';
+      edit: '服务端标识…';
+    };
   };
   schedules: {
     file: {
@@ -4188,6 +4196,10 @@ export type Resources = {
         name: '订阅用量';
         words: '订阅 用量 额度 周期统计 重置 自动读取额度';
       };
+      identity: {
+        name: '服务端标识';
+        words: '名称 颜色 图标 头像 标识 区分 多个服务端 多开 容器 窗口 标题 ccdt 终端 标签页';
+      };
     };
     scope: {
       browser: '只保存在这个浏览器里，只影响在这里打开的页面。';
@@ -4648,6 +4660,29 @@ export type Resources = {
       badge: '图标右上角显示角标';
       badgeText: '角标内容';
       badgeHint: '最多 3 个字符';
+    };
+    identity: {
+      intro: '同时用着几个服务端时，用名称、颜色和图标区分它们：窗口左上角、顶部色条、窗口标题和 ccdt 终端的标签页都会显示。';
+      name: '名称';
+      namePlaceholder: '如：M2-开发';
+      color: '颜色';
+      colors: {
+        violet: '紫';
+        blue: '蓝';
+        cyan: '青';
+        green: '绿';
+        lime: '黄绿';
+        yellow: '黄';
+        orange: '橙';
+        red: '红';
+        pink: '粉';
+        gray: '灰';
+      };
+      mark: '图标';
+      markDetail: '一两个字或一个表情；不填用名称的第一个字';
+      previewWhere: '窗口左上角';
+      save: '保存';
+      clear: '清除标识';
     };
   };
 };
@@ -6680,6 +6715,12 @@ export type Messages = {
   'nav:deviceQuiet': { name: Value };
   'nav:quietDevice': { name: Value };
   'nav:unquietDevice': { name: Value };
+  'nav:identity.button': { name: Value };
+  'nav:identity.menu': Record<string, never>;
+  'nav:identity.current': Record<string, never>;
+  'nav:identity.open': Record<string, never>;
+  'nav:identity.newLogin': Record<string, never>;
+  'nav:identity.edit': Record<string, never>;
   'schedules:file.key': Record<string, never>;
   'schedules:file.guide.intro': Record<string, never>;
   'schedules:file.guide.reload': Record<string, never>;
@@ -7572,6 +7613,8 @@ export type Messages = {
   'settings:section.about.words': Record<string, never>;
   'settings:section.usage.name': Record<string, never>;
   'settings:section.usage.words': Record<string, never>;
+  'settings:section.identity.name': Record<string, never>;
+  'settings:section.identity.words': Record<string, never>;
   'settings:scope.browser': Record<string, never>;
   'settings:scope.local': Record<string, never>;
   'settings:scope.everyDevice': Record<string, never>;
@@ -7940,4 +7983,23 @@ export type Messages = {
   'settings:install.badge': Record<string, never>;
   'settings:install.badgeText': Record<string, never>;
   'settings:install.badgeHint': Record<string, never>;
+  'settings:identity.intro': Record<string, never>;
+  'settings:identity.name': Record<string, never>;
+  'settings:identity.namePlaceholder': Record<string, never>;
+  'settings:identity.color': Record<string, never>;
+  'settings:identity.colors.violet': Record<string, never>;
+  'settings:identity.colors.blue': Record<string, never>;
+  'settings:identity.colors.cyan': Record<string, never>;
+  'settings:identity.colors.green': Record<string, never>;
+  'settings:identity.colors.lime': Record<string, never>;
+  'settings:identity.colors.yellow': Record<string, never>;
+  'settings:identity.colors.orange': Record<string, never>;
+  'settings:identity.colors.red': Record<string, never>;
+  'settings:identity.colors.pink': Record<string, never>;
+  'settings:identity.colors.gray': Record<string, never>;
+  'settings:identity.mark': Record<string, never>;
+  'settings:identity.markDetail': Record<string, never>;
+  'settings:identity.previewWhere': Record<string, never>;
+  'settings:identity.save': Record<string, never>;
+  'settings:identity.clear': Record<string, never>;
 };

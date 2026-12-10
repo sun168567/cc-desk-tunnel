@@ -203,6 +203,25 @@ test('Electron: a sign-in window signs in to a service in its own process, one w
     // Two services: each window names its own.
     await expect(second2.locator('.connection-name')).toHaveText(shown(elsewhere));
     await expect(page.locator('.connection-name')).toHaveText(shown(serverUrl));
+    // Each window shows its connection at the top of the left bar, which lists them both: the other is open.
+    const mark = page.locator('.rail-identity');
+    await expect(mark).toHaveAccessibleName(`服务端：${shown(serverUrl)}`);
+    await mark.click();
+    const listed = (label: string) =>
+      page
+        .getByRole('menuitem')
+        .filter({ hasText: label })
+        .filter({ hasText: /^(?!.*当前)/ });
+    await expect(listed(shown(elsewhere))).toContainText('已打开');
+    // Named on the service, a window without a name of the user's goes by it, its title too.
+    await page.getByRole('menuitem', { name: '服务端标识…' }).click();
+    await page.getByRole('textbox', { name: '名称' }).fill('M2-开发');
+    await page.getByRole('button', { name: '保存', exact: true }).click();
+    await expect(page.locator('.identity-strip.identity-violet')).toBeVisible();
+    await expect.poll(() => titles(first)).toEqual(['CC Desk Tunnel · M2-开发']);
+    await page.getByRole('button', { name: '清除标识', exact: true }).click();
+    await expect.poll(() => titles(first)).toEqual([`CC Desk Tunnel · ${shown(serverUrl)}`]);
+    await page.getByRole('button', { name: '会话', exact: true }).click();
 
     // What runs here is told with its folder. Another connection's session in that folder, or above it, is
     // warned of over the conversation.

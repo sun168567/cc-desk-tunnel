@@ -308,6 +308,10 @@
     "usage": {
       "name": "订阅用量",
       "words": "订阅 用量 额度 周期统计 重置 自动读取额度"
+    },
+    "identity": {
+      "name": "服务端标识",
+      "words": "名称 颜色 图标 头像 标识 区分 多个服务端 多开 容器 窗口 标题 ccdt 终端 标签页"
     }
   },
   "scope": {
@@ -769,5 +773,28 @@
     "badge": "图标右上角显示角标",
     "badgeText": "角标内容",
     "badgeHint": "最多 3 个字符"
+  },
+  "identity": {
+    "intro": "同时用着几个服务端时，用名称、颜色和图标区分它们：窗口左上角、顶部色条、窗口标题和 ccdt 终端的标签页都会显示。",
+    "name": "名称",
+    "namePlaceholder": "如：M2-开发",
+    "color": "颜色",
+    "colors": {
+      "violet": "紫",
+      "blue": "蓝",
+      "cyan": "青",
+      "green": "绿",
+      "lime": "黄绿",
+      "yellow": "黄",
+      "orange": "橙",
+      "red": "红",
+      "pink": "粉",
+      "gray": "灰"
+    },
+    "mark": "图标",
+    "markDetail": "一两个字或一个表情；不填用名称的第一个字",
+    "previewWhere": "窗口左上角",
+    "save": "保存",
+    "clear": "清除标识"
   }
 }
