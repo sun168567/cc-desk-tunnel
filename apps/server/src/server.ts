@@ -969,6 +969,7 @@ export function createProxyServer(options: ServerOptions) {
           ? { ...registered, mcpPort: registrar.mcpPort }
           : undefined,
       projectPath,
+      sessionId,
     });
   }
   async function native(run: Run) {
