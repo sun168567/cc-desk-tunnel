@@ -16,3 +16,5 @@ node apps/cli/bin/ccdt.mjs -r         # 从这个项目的会话里选一个
 程序和其他 agent 用 `ccdt -p` 与跟进命令（`tasks.mjs`）或 `ccdt acp`（`acp.mjs`）把任务交给服务端上的 Claude；两者共用 `agent.mjs`：经服务端自己的对话发消息，从会话事件里跟到 Claude 停下等人或这一轮结束。用法见 [docs/cli.md](../../docs/cli.md#供程序和其他-agent-使用)。
 
 `acp-mcp.mjs` 为 ACP 会话在本机共享 MCP hub 登记编辑器提供的服务，通过控制连接只上报该会话的服务名与路由标识。
+
+`acp.mjs` 为 T3 Code 等编辑器提供会话列表、加载、续接、分叉和标题更新。`acp-commands.mjs` 转换 Claude Code 的斜杠命令及 skills，`acp-tools.mjs` 转换工具、映射可确认的本机文件位置并回传 Bash 输出。T3 Code 通过工作区自己的 Git 检查点显示逐轮改动。

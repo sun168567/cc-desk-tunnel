@@ -1098,7 +1098,11 @@ test('a new session offers the models Claude Code last gave in any session, with
     commands: [],
     account: {},
   };
-  f.server.store.append(first, randomUUID(), capabilities);
+  f.server.store.append(first, randomUUID(), {
+    ...capabilities,
+    commands: ['project-skill'],
+    commandDetails: [{ name: 'project-skill', description: '', argumentHint: '' }],
+  });
   const second = await f.create(client);
   assert.deepEqual(read(second), [capabilities]);
   const { session } = f.server.store.get(second);

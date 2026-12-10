@@ -535,14 +535,14 @@ test('a queued message is followed by the session as last said, not as an older 
 });
 
 // An ACP client of ccdt acp over a pair of pipes: what it is sent, and its answers to requests for permission.
-function acpClient(f, choose, { connect: suppliedConnect, ...extra } = {}) {
+function acpClient(f, choose, { connect: suppliedConnect, elicit, ...extra } = {}) {
   const input = new PassThrough();
   const output = new PassThrough();
   const context = f?.run().context ?? {};
   // The connections ccdt acp makes, to say to it what the service would.
   const made = [];
   const serviceRequests = [];
-  const { said, elicit, ...rest } = extra;
+  const { said, ...rest } = extra;
   const connect = suppliedConnect ?? context.connect;
   context.connect = async () => {
     const service = await connect();
@@ -622,6 +622,272 @@ async function waitUntil(predicate, timeout = 2000) {
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
 }
+
+test('ACP pipes: discover local sessions, resume without replay, and fork at the head', async () => {
+  const device = { id: 'here' };
+  const updatedAt = '2026-09-01T00:00:00.000Z';
+  const source = { id: 'source', title: 'Project', projectPath: here, updatedAt, device };
+  const sessions = new Map([
+    [source.id, source],
+    ['away', { ...source, id: 'away', device: { id: 'away' } }],
+    ['other', { ...source, id: 'other', projectPath: join(here, 'other') }],
+  ]);
+  for (let index = 0; index < 100; index++) {
+    const id = `older-${index}`;
+    sessions.set(id, { ...source, id, updatedAt: '2026-08-01T00:00:00.000Z' });
+  }
+  const requests = [];
+  const service = Object.assign(new EventEmitter(), {
+    deviceId: device.id,
+    sessions,
+    async request(command) {
+      requests.push(command);
+      if (command.type === 'session.fork') {
+        const copy = {
+          ...source,
+          id: 'copy',
+          projectPath: command.projectPath,
+          title: command.title,
+        };
+        sessions.set(copy.id, copy);
+        return { sessionId: copy.id };
+      }
+    },
+    send({ sessionId, requestId }) {
+      service.emit('message', {
+        type: 'session.snapshot',
+        requestId,
+        session: sessions.get(sessionId),
+        events: [
+          { sessionId, sequence: 1, payload: { type: 'message.user', text: 'Earlier prompt' } },
+        ],
+      });
+    },
+    async close() {},
+  });
+  const client = acpClient(null, () => assert.fail('unexpected permission'), {
+    here,
+    connect: async () => service,
+    keep: async (made) => made,
+  });
+  const init = await client.request('initialize', { protocolVersion: 1 });
+  assert.deepEqual(init.result.agentCapabilities.sessionCapabilities, {
+    close: {},
+    list: {},
+    resume: {},
+    fork: {},
+  });
+  const page = (await client.request('session/list', { cwd: here })).result;
+  assert.deepEqual(page.sessions[0], {
+    sessionId: source.id,
+    cwd: here,
+    title: source.title,
+    updatedAt,
+  });
+  assert.equal(page.sessions.length, 100);
+  const last = (await client.request('session/list', { cwd: here, cursor: page.nextCursor }))
+    .result;
+  assert.equal(last.sessions.length, 1);
+  assert.equal(last.nextCursor, undefined);
+  assert.equal((await client.request('session/list', { cursor: 'bad' })).error.code, -32602);
+
+  await client.request('session/resume', { sessionId: source.id, cwd: here, mcpServers: [] });
+  assert.deepEqual(client.updates(source.id), [
+    { sessionUpdate: 'session_info_update', title: source.title, updatedAt },
+  ]);
+  await client.request('session/load', { sessionId: source.id, cwd: here, mcpServers: [] });
+  assert.ok(
+    client.updates(source.id).some((update) => update.sessionUpdate === 'user_message_chunk'),
+  );
+  service.emit('message', { type: 'session.updated', session: { ...source, title: 'Renamed' } });
+  assert.equal(client.updates(source.id).at(-1).title, 'Renamed');
+
+  const cwd = join(here, 'fork');
+  const forked = await client.request('session/fork', {
+    sessionId: source.id,
+    cwd,
+    mcpServers: [],
+  });
+  assert.equal(forked.result.sessionId, 'copy');
+  assert.equal(requests.find((command) => command.type === 'session.fork').projectPath, cwd);
+  assert.deepEqual(
+    client.updates('copy').map((update) => update.sessionUpdate),
+    ['session_info_update'],
+  );
+  client.end();
+  assert.equal(await client.served, 0);
+});
+
+test('ACP pipes: project commands follow session setup and slash prompts keep their arguments', async () => {
+  const session = { id: 's', title: 'Project', projectPath: here };
+  const requests = [];
+  let sequence = 1;
+  const emit = (payload) =>
+    service.emit('message', {
+      type: 'session.event',
+      event: { sessionId: session.id, runId: 'r', sequence: ++sequence, payload },
+    });
+  const earlier = { type: 'native.capabilities', commands: ['another-project'], models: [] };
+  const capabilities = {
+    type: 'native.capabilities',
+    commands: ['project:review'],
+    models: [],
+    commandDetails: [
+      { name: 'project:review', description: 'Review files', argumentHint: '[path]' },
+    ],
+  };
+  const service = Object.assign(new EventEmitter(), {
+    sessions: new Map([[session.id, session]]),
+    send({ requestId }) {
+      service.emit('message', {
+        type: 'session.snapshot',
+        requestId,
+        session,
+        events: [{ sessionId: session.id, sequence: 1, payload: earlier }],
+      });
+    },
+    async request(command) {
+      requests.push(command);
+      if (command.type === 'session.create') return { sessionId: session.id };
+      if (command.type === 'session.status') emit(capabilities);
+      if (command.type === 'message.send') {
+        emit({ type: 'message.user', messageId: command.requestId, text: command.text });
+        emit({ type: 'run.status', status: 'completed' });
+      }
+    },
+    async close() {},
+  });
+  const client = acpClient(null, () => assert.fail('unexpected permission'), {
+    here,
+    connect: async () => service,
+    keep: async (made) => made,
+  });
+  await client.request('initialize', { protocolVersion: 1 });
+  const created = await client.request('session/new', { cwd: here });
+  assert.equal(created.result.sessionId, session.id);
+  const catalogs = () =>
+    client
+      .updates(session.id)
+      .filter((update) => update.sessionUpdate === 'available_commands_update');
+  assert.deepEqual(catalogs()[0].availableCommands, [
+    {
+      name: 'project:review',
+      description: 'Review files',
+      input: { type: 'text', hint: '[path]' },
+    },
+  ]);
+  assert.ok(
+    client.messages.findIndex((message) => message.id === created.id) <
+      client.messages.findIndex((message) => message.params?.update === catalogs()[0]),
+  );
+  emit(capabilities);
+  const result = await client.request('session/prompt', {
+    sessionId: session.id,
+    prompt: [{ type: 'text', text: '/project:review src/index.js' }],
+  });
+  assert.equal(result.result.stopReason, 'end_turn');
+  assert.equal(catalogs().length, 1);
+  assert.equal(requests.at(-1).text, '/project:review src/index.js');
+  client.end();
+  assert.equal(await client.served, 0);
+});
+
+test('ACP pipes: shell approvals and results, and cumulative usage', async () => {
+  const session = {
+    id: 'session',
+    title: 'Project',
+    projectPath: '/work/agent',
+    device: { id: 'here', name: 'Local', platform: 'darwin' },
+  };
+  const replies = [];
+  let sequence = 0;
+  const emit = (payload) =>
+    service.emit('message', {
+      type: 'session.event',
+      event: { sessionId: session.id, runId: 'run', sequence: ++sequence, payload },
+    });
+  const service = Object.assign(new EventEmitter(), {
+    deviceId: session.device.id,
+    sessions: new Map([[session.id, session]]),
+    send({ requestId }) {
+      service.emit('message', { type: 'session.snapshot', requestId, session, events: [] });
+    },
+    async request(command) {
+      if (command.type === 'message.send') {
+        emit({ type: 'message.user', messageId: command.requestId, text: command.text });
+        emit({
+          type: 'tool.requested',
+          toolId: 'shell',
+          name: 'Bash',
+          input: JSON.stringify({ command: "ssh device 'cat /work/agent/readme.md'" }),
+        });
+        emit({ type: 'approval.requested', toolId: 'shell', approvalId: 'shell' });
+      }
+      if (command.type !== 'approval.reply') return;
+      replies.push(command);
+      emit({
+        type: 'tool.result',
+        toolId: 'shell',
+        status: 'completed',
+        output: 'hello',
+        exitCode: 0,
+      });
+      emit({
+        type: 'native.metrics',
+        context: { usedTokens: 24, windowTokens: 100 },
+        usage: { costUsd: 0.01 },
+      });
+      emit({ type: 'run.status', status: 'completed' });
+    },
+    async close() {},
+  });
+  const client = acpClient(
+    null,
+    ({ toolCall, options }) => {
+      assert.equal(toolCall.kind, 'execute');
+      assert.deepEqual(
+        options.map((option) => option.kind),
+        ['allow_once', 'reject_once'],
+      );
+      return { outcome: 'selected', optionId: 'allow' };
+    },
+    {
+      here,
+      connect: async () => service,
+      keep: async (made) => made,
+    },
+  );
+  await client.request('initialize', { protocolVersion: 1, clientCapabilities: {} });
+  await client.request('session/resume', { sessionId: session.id, cwd: here });
+  const turn = await client.request('session/prompt', {
+    sessionId: session.id,
+    prompt: [{ type: 'text', text: 'Begin' }],
+  });
+  assert.equal(turn.result.stopReason, 'end_turn');
+  assert.equal(replies[0].allowed, true);
+  const updates = client.updates(session.id);
+  const call = updates.find(
+    (update) => update.toolCallId === 'shell' && update.sessionUpdate === 'tool_call',
+  );
+  assert.equal(call.kind, 'read');
+  assert.deepEqual(call.locations, [{ path: '/work/agent/readme.md' }]);
+  const result = updates.find(
+    (update) => update.toolCallId === 'shell' && update.status === 'completed',
+  );
+  assert.deepEqual(result.rawOutput, { output: 'hello', exitCode: 0 });
+  assert.deepEqual(result.content, [{ type: 'content', content: { type: 'text', text: 'hello' } }]);
+  assert.deepEqual(
+    updates.find((update) => update.sessionUpdate === 'usage_update'),
+    {
+      sessionUpdate: 'usage_update',
+      used: 24,
+      size: 100,
+      cost: { amount: 0.01, currency: 'USD' },
+    },
+  );
+  client.end();
+  assert.equal(await client.served, 0);
+});
 
 test('ccdt acp: a session of this directory, its reply streamed, and a tool put to the client and allowed', async (t) => {
   const f = await fixture(t);
@@ -1159,6 +1425,16 @@ test('ccdt acp: the models Claude Code offers are chosen in the client, with how
   await until(() => options()?.[0].currentValue === 'default');
   client.end();
   await client.served;
+});
+
+test('an oversized slash command fails instead of being sent as an ordinary prompt', () => {
+  assert.throws(
+    () =>
+      promptText([{ type: 'text', text: '/project:review ' + 'x'.repeat(MESSAGE_LIMIT) }], {
+        saveText: () => assert.fail('the command should not be replaced by a file link'),
+      }),
+    { code: -32602 },
+  );
 });
 
 test('a prompt is the text of its blocks: files referred to by address, embedded ones with their text, pictures as quoted paths', () => {

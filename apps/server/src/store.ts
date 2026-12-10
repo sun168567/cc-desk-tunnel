@@ -1059,6 +1059,13 @@ export class SessionStore {
     if (shell) said.shell = shell;
     this.save(session);
   }
+  // Claude Code dispatches slash commands from the first word of the prompt. Keep any pending
+  // change to the session's project or device for the next regular message.
+  nativePrompt(sessionId: string, server: string, text: string) {
+    const prompt = text.trimStart();
+    if (/^\/[\p{L}\p{N}_][\p{L}\p{M}\p{N}_.:-]*(?=\s|$)/u.test(prompt)) return prompt;
+    return this.notice(sessionId, server) + text;
+  }
   // The text that tells Claude what its system prompt no longer has right, to go in front of the user's next
   // message: a project directory or a computer other than the one it knows, from the prompt or from an earlier
   // notice, or other shells, or another one the user prefers. It is given out once. `server` is the device ID of

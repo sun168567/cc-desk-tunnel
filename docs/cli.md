@@ -236,7 +236,9 @@ ccdt -p "…" --permission-mode acceptEdits --model sonnet --effort high
 
 ### ACP
 
-`ccdt acp` 让 `ccdt` 作为 [Agent Client Protocol](https://agentclientprotocol.com) 的 agent 运行，经标准输入输出通信。会说 ACP 的编辑器和 agent 工具（Zed、JetBrains、[acpx](https://github.com/openclaw/acpx) 等）把它配成 agent 命令，就能像使用本地 agent 一样使用服务端上的 Claude：会话在启动目录对应的项目里新建，也可以加载已有会话（回放最近一页记录）；回复和工具调用逐条显示；审批作为权限请求交给客户端；发送的图片（PNG、JPEG、GIF、WebP，单张不超过 20 MB）保存在这台电脑 `ccdt` 配置目录下的 `pasted/` 中（7 天后自动清理），以加引号的路径写入消息由 Claude 经执行通道读取；提示超过一条消息的 16,000 字时，编辑器附带的文件内容也各存一份、只在消息里写路径，你自己写的话照常留在消息里，只有这部分本身就超长时才整段存成文件（每份不超过 20 MB），与图形客户端粘贴截图一致（会话在另一台电脑上时，路径后注明这台电脑的名字，Claude 到这台电脑上读），工具结果里包含的图片也会以 ACP 图片块回传给客户端；每轮结束后的上下文用量以 ACP 的 `usage_update` 交给客户端（载入会话时给出最近一次的）。模型、推理强度和审批模式作为会话选项（ACP 的 session config options）给出，客户端显示成选择器：模型列表就是图形客户端里的那份，取自 Claude Code，这个 `ccdt acp` 进程里第一次新建会话时读一次（要几秒）；选的模型和强度存在会话上，和在窗口里选的一样，在窗口里改了也会同步到客户端。只认会话模式的旧客户端照常能切换审批模式。
+`ccdt acp` 经标准输入输出运行。T3 Code、Zed、JetBrains、acpx 等编辑器和工具可以把它配成 agent 命令。回复和工具调用逐条显示，审批通过权限请求交给客户端。模型、推理强度和审批模式在客户端的会话选项里选择，图形客户端的修改也会同步。缺少当前会话的命令列表时，`ccdt` 会向 Claude Code 读取，可能需要几秒。会话有上下文计量时，`usage_update` 会带上窗口用量及可用的累计费用估算。协议和客户端文档见 [Agent Client Protocol](https://agentclientprotocol.com) 和 [acpx](https://github.com/openclaw/acpx)。
+
+图片（PNG、JPEG、GIF、WebP，单张不超过 20 MB）保存在 `ccdt` 配置目录的 `pasted/` 中，7 天后自动清理。Claude 经执行通道读取消息里的图片路径，工具返回的图片也会交给编辑器。提示超过 16,000 字时，编辑器附带的文件内容会分别保存，消息里保留路径。普通提示处理后仍超长时，会将整段提示保存到文件（每份不超过 20 MB）。会话在另一台电脑上时，路径后会注明文件所在电脑的名字。
 
 ```json
 // acpx：项目目录里的 .acpxrc.json，之后 acpx ccdt "任务"、acpx ccdt exec "任务"
@@ -251,6 +253,12 @@ Windows 上 acpx 只接受可执行文件，写 `ccdt` 自带的 node 和脚本�
 ```
 
 编辑器新建或载入会话时，可以提供 MCP 服务（stdio、Streamable HTTP 或 SSE），仅供该会话中的 Claude 使用。每次载入会话时，编辑器给出的清单会替换原先的清单。关闭会话或断开编辑器连接时，这批服务随之撤销。请求头与环境变量只保存在运行 `ccdt acp` 的电脑内存中。服务端本机会话沿用服务端的 MCP 配置。
+
+T3 Code 可以在 ACP Registry 的本地代理设置中把可执行文件设为 `ccdt`，参数设为 `acp`。使用的服务端与同机运行 `ccdt` 时相同。会话列表按本机及编辑器打开的目录筛选。加载回放最近一页记录，续接直接继续会话，分叉从最新状态创建独立会话。续接和分叉也可各自提供会话 MCP 清单。
+
+编辑器的命令菜单会显示 Claude Code 在当前会话提供的斜杠命令和 skills。直接输入 `/命令 参数` 也会送到 Claude Code，命令和参数须放在一条消息内。刚移动的会话会在下一条普通消息里向 Claude 说明项目或设备变更。
+
+工具调用带有操作类型、标题和可确认的本机文件位置，Bash 回传输出与已知退出码。常见 SSH 读写命令可以直接定位到本机文件。T3 Code 用 Git 检查点显示每轮对同一工作树的修改，包括同步 SSH 写入。
 
 与 ACP 的差别：Claude 提问时，客户端支持表单（ACP 的 elicitation）就用表单问，一个问题一栏，单选、多选或自己填写，答完这一轮接着进行；不支持表单的客户端，问题作为回复文字显示、这一轮结束，下一条消息就是回答；ACP 不能往进行中的一轮追加内容，要纠偏就取消后重发（图形客户端照常可以插话）。
 
