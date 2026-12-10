@@ -375,6 +375,8 @@
     },
     "options": " ({{options}})",
     "replyToAnswer": "(Reply to answer.)",
+    "question": "Question {{number}}",
+    "questions": "Claude has {{number}} questions",
     "plan": {
       "auto": "Approve, run automatically",
       "acceptEdits": "Approve, accept edits",

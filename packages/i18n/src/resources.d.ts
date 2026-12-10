@@ -565,6 +565,8 @@ export type Resources = {
       };
       options: '（{{options}}）';
       replyToAnswer: '（直接回复即可回答。）';
+      question: '问题 {{number}}';
+      questions: 'Claude 有 {{number}} 个问题';
       plan: {
         auto: '批准，自动执行';
         acceptEdits: '批准，自动接受编辑';
@@ -2102,7 +2104,7 @@ export type Resources = {
             '审批变成编辑器里的权限请求；模型、推理强度和审批模式在编辑器里直接选。',
             'Claude 的任务清单作为 ACP 的计划（plan）交给编辑器，上下文用了多少作为用量更新（usage_update）交给编辑器，编辑器支持就会显示。',
             '编辑器里发的图片保存在这台电脑上，提示超过 16,000 字时，编辑器附带的文件内容（放不下时整段提示）也一样，由 Claude 经执行通道读取，与图形客户端粘贴截图相同，载入的会话在别的电脑上也能读到；工具返回的图片也会交给编辑器。',
-            'ACP 没有“提问”：Claude 的问题作为回复显示，下一条消息就是回答。',
+            'Claude 提问时，编辑器支持表单（ACP 的 elicitation）就弹出表单来答；不支持的，问题作为回复显示，下一条消息就是回答。',
             '不能往进行中的一轮追加内容，要纠偏就取消后重发。',
           ];
           note1: {
@@ -5003,6 +5005,8 @@ export type Messages = {
   'cli:acp.level.max': Record<string, never>;
   'cli:acp.options': { options: Value };
   'cli:acp.replyToAnswer': Record<string, never>;
+  'cli:acp.question': { number: Value };
+  'cli:acp.questions': { number: Value };
   'cli:acp.plan.auto': Record<string, never>;
   'cli:acp.plan.acceptEdits': Record<string, never>;
   'cli:acp.plan.default': Record<string, never>;

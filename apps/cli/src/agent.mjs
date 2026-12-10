@@ -103,16 +103,33 @@ const parse = (text) => {
     return undefined;
   }
 };
+// The questions of an AskUserQuestion call as Claude wrote them: each with its short header, whether several choices
+// may be made, and the options with what each means.
+export function questionsOf(input) {
+  const questions = parse(input)?.questions;
+  return (Array.isArray(questions) ? questions : []).map((item) => ({
+    question: typeof item?.question === 'string' ? item.question : '',
+    header: typeof item?.header === 'string' ? item.header : '',
+    multiSelect: !!item?.multiSelect,
+    options: (Array.isArray(item?.options) ? item.options : [])
+      .filter((option) => typeof option?.label === 'string')
+      .map((option) => ({
+        label: option.label,
+        description: typeof option.description === 'string' ? option.description : '',
+      })),
+  }));
+}
+
 // What Claude asks to be allowed, as a program can read it.
 function described(approval, tools) {
   const tool = tools.get(approval.toolId) ?? { name: '', input: '' };
   if (tool.name === QUESTION)
     return {
       kind: 'question',
-      questions: (parse(tool.input)?.questions ?? []).map((item) => ({
-        question: item.question,
-        options: (item.options ?? []).map((option) => option.label),
-        multiSelect: !!item.multiSelect,
+      questions: questionsOf(tool.input).map(({ question, options, multiSelect }) => ({
+        question,
+        options: options.map((option) => option.label),
+        multiSelect,
       })),
     };
   if (tool.name === PLAN) return { kind: 'plan', plan: parse(tool.input)?.plan ?? tool.input };
