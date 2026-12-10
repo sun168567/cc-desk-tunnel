@@ -161,6 +161,8 @@ type Peer = {
   // It puts the forwards Claude asks for to its user (`forward.request`); and how the forwards it offered stood
   // last, and when it heard (`forward.state`).
   forwardConsent?: boolean;
+  // It is the desktop client's: its channel carries the computer's commands while it is there.
+  desktop?: boolean;
   forwardStates?: {
     states: { id: string; port: number; state: 'open' | 'taken' | 'failed' }[];
     at: number;
@@ -3404,7 +3406,15 @@ export function createProxyServer(options: ServerOptions) {
     markBgDeviceOnline(device);
     return seat;
   }
-  // The device's commands go through this connection's tunnel from now on: the newest that is ready.
+  // The channel that carries a computer's commands: its desktop client's while one is there, for some of the
+  // computer's MCP servers (the built-in browser) are served by the desktop process alone and ccdt leaves the
+  // commands to it; otherwise the newest that is ready. `ccdt online` keeps a channel of its own for the background
+  // services it holds, and a reconnect may bring it back after the desktop's: it does not take the commands over.
+  function carrierOf(seat: Seat) {
+    const ready = [...seat.peers].filter((other) => other.tunnel?.ssh && peers.has(other));
+    return (ready.findLast((other) => other.desktop) ?? ready.at(-1))?.tunnel;
+  }
+  // A connection whose channel is ready: it carries the computer's commands from now on if it is the one to.
   async function adopt(peer: Peer) {
     if (!peer.device || !peer.tunnel?.ssh) return;
     const seat = seats.get(peer.device.id);
@@ -3412,7 +3422,7 @@ export function createProxyServer(options: ServerOptions) {
     await seat.opening;
     const hadSessionMcp = seat.door.sessionMcp;
     if (peers.has(peer) && seat.peers.has(peer)) {
-      seat.door.use(peer.tunnel);
+      seat.door.use(carrierOf(seat));
       if (peer.tunnel.bg.length) settleBgWaiters(seat.device, seatBg(seat));
     }
     announce();
@@ -3463,7 +3473,7 @@ export function createProxyServer(options: ServerOptions) {
     if (seat?.peers.delete(peer)) {
       if (peer.tunnel && seat.door?.uses(peer.tunnel)) {
         const hadSessionMcp = seat.door.sessionMcp;
-        seat.door.use([...seat.peers].findLast((other) => other.tunnel?.ssh)?.tunnel);
+        seat.door.use(carrierOf(seat));
         if (hadSessionMcp !== seat.door.sessionMcp) refreshRunMcps(seat.device);
       }
       if (!seat.peers.size) {
@@ -3647,6 +3657,7 @@ export function createProxyServer(options: ServerOptions) {
             ...(identity.data.platform ? { platform: identity.data.platform } : {}),
           };
           peer.forwardConsent = identity.data.forwardConsent === true;
+          peer.desktop = identity.data.desktop === true;
           // With the line written when it closes, this tells which computer a connection was and how long it held.
           if (!closing)
             console.log(

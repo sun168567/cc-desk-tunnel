@@ -393,13 +393,15 @@ export async function openProxyBridge(
           token = String(message.token);
         }
         // The system this computer runs is said here, not by the page. Windows is what none means.
-        // So is whether it puts the forwards Claude requests to its user: the desktop client's window does.
+        // So is whether it puts the forwards Claude requests to its user, and whether it is the desktop client.
         if (message.type === 'device') {
           if (typeof message.id === 'string' && message.id) ownDeviceId = message.id;
           delete message.platform;
           delete message.forwardConsent;
+          delete message.desktop;
           if (process.platform !== 'win32') message.platform = process.platform;
           if (binaries.forwardConsent) message.forwardConsent = true;
+          if (binaries.desktop) message.desktop = true;
         }
         if (verified && remote.readyState === WebSocket.OPEN) remote.send(JSON.stringify(message));
         else queue.push(JSON.stringify(message));
