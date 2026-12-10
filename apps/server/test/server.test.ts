@@ -1777,6 +1777,36 @@ test('stopping pauses queued messages until explicitly resumed', async (t) => {
   assert.deepEqual(store.queue(sessionId), { paused: false, items: [] });
 });
 
+test('every window is told how many messages wait in a session’s queue and whether it is paused', async (t) => {
+  const { sessionId, send, connect, store, runId } = await queueAtQuestion(t);
+  // A window that does not show the session: it gets the count with the session, never the messages.
+  const other = await connect();
+  const told = (queued: object | undefined) =>
+    other.wait(
+      (message) =>
+        message.type === 'session.updated' &&
+        message.session.id === sessionId &&
+        JSON.stringify(message.session.queued) === JSON.stringify(queued),
+    );
+  await send({ type: 'queue.add', itemId: randomUUID(), text: 'later' });
+  await send({ type: 'queue.add', itemId: randomUUID(), text: 'later still' });
+  await told({ count: 2, paused: false });
+  await send({ type: 'run.cancel', runId });
+  await told({ count: 2, paused: true });
+  assert.equal(
+    other.messages.some((message) => message.type === 'session.queue'),
+    false,
+  );
+  // The sessions a window is given as it connects have it too.
+  assert.deepEqual(store.list().find((session) => session.id === sessionId)?.queued, {
+    count: 2,
+    paused: true,
+  });
+  await send({ type: 'queue.resume' });
+  await told({ count: 1, paused: false });
+  await told(undefined);
+});
+
 test('withdrawing a message that already went out reports it gone', async (t) => {
   const f = await fixture(t);
   const client = await f.connect();

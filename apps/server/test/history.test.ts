@@ -353,3 +353,24 @@ test('reading the native state of a session leaves its time of last use alone', 
   reopened.close();
   assert.equal(restored, used);
 });
+
+test('a queue kept over a restart comes back paused; what waits is read with the session, never stored in it', (t) => {
+  const { made, session } = fixture(t);
+  const item = (text: string) => ({ id: randomUUID(), text, scenario: 'chat' as const });
+  made.store.saveQueue(session.id, { paused: false, items: [item('一'), item('二')] });
+  assert.deepEqual(made.store.get(session.id).session.queued, { count: 2, paused: false });
+  // A change made to the session keeps the count out of what is saved.
+  made.store.rename(session.id, '改名');
+  const saved = made.store.database
+    .prepare('SELECT metadata FROM sessions WHERE id = ?')
+    .get(session.id) as { metadata: string };
+  assert.equal('queued' in JSON.parse(saved.metadata), false);
+  made.store.close();
+  made.store = new SessionStore(made.directory);
+  assert.deepEqual(made.store.list().find((each) => each.id === session.id)?.queued, {
+    count: 2,
+    paused: true,
+  });
+  made.store.saveQueue(session.id, { paused: false, items: [] });
+  assert.equal(made.store.get(session.id).session.queued, undefined);
+});

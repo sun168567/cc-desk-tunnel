@@ -589,6 +589,11 @@ export const sessionSchema = z.object({
   effort: effortSchema.nullable().default(null),
   // The user asked not to be told of the session: no window notifies of it, and no plugin hears of its runs.
   muted: z.boolean().optional(),
+  // How many messages wait in the session's queue, and whether it is paused: what a list of sessions shows of it.
+  // The service works it out from the queue; the messages themselves come in `session.queue`.
+  queued: z
+    .object({ count: z.number().int().positive().max(QUEUE_ITEM_LIMIT), paused: z.boolean() })
+    .optional(),
   // The directory on the service that Claude Code works in, under its native/ folder: the one of the session's
   // project, which all sessions of the project share. A fork keeps it from the session it was forked from.
   // Sessions from before projects had one leave it out and work in a directory named after themselves.

@@ -332,9 +332,11 @@ export function createProxyServer(options: ServerOptions) {
       'Native mode requires TLS or explicit reverse proxy mode, and the execution channel.',
     );
   const store = new SessionStore(options.dataDir);
-  const queues = new MessageQueues(store, (sessionId, queue) =>
-    broadcast({ type: 'session.queue', sessionId, queue }, sessionId),
-  );
+  // The messages go to the windows that show the session; how many wait, with the session, to every window.
+  const queues = new MessageQueues(store, (sessionId, queue) => {
+    broadcast({ type: 'session.queue', sessionId, queue }, sessionId);
+    broadcast({ type: 'session.updated', session: store.get(sessionId).session });
+  });
   const usage = new UsageLog(store.database);
   usage.attribute((sessionId) => {
     try {
