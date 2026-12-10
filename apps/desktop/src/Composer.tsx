@@ -3,6 +3,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import {
   ArrowUp,
   Folder,
+  Laptop,
   GitBranch,
   Play,
   Plus,
@@ -71,6 +72,7 @@ export default function Composer({
   session,
   projectName,
   chooseProject,
+  elsewhere,
   draft,
   setDraft,
   native,
@@ -116,6 +118,8 @@ export default function Composer({
   projectName: string | null;
   // Opens the list of projects the session can be moved to; absent while it cannot be moved.
   chooseProject?: (position: MenuPosition) => void;
+  // The other computer the session is on, named where the bar that says so was closed; pressed, it comes back.
+  elsewhere?: { name: string; show: () => void };
   draft: string;
   setDraft: (text: string) => void;
   native: boolean;
@@ -371,6 +375,17 @@ export default function Composer({
         </div>
       )}
       <div className="composer-context">
+        {elsewhere && (
+          <button
+            type="button"
+            className="chip quiet"
+            title={t('session:elsewhere.show')}
+            onClick={elsewhere.show}
+          >
+            <Laptop />
+            <span>{elsewhere.name}</span>
+          </button>
+        )}
         <button
           type="button"
           className="chip quiet"

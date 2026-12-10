@@ -4167,6 +4167,19 @@ button.quota-period:hover {
 .elsewhere-bar code {
   overflow-wrap: anywhere;
 }
+/* Closing a notice is a quiet, round mark beside its round buttons. */
+.elsewhere-bar > .icon-button {
+  width: 26px;
+  height: 26px;
+  margin-left: auto;
+  margin-right: -4px;
+  border-radius: 50%;
+  color: var(--faint);
+}
+.elsewhere-bar > .icon-button svg {
+  width: 15px;
+  height: 15px;
+}
 dialog {
   border: 1px solid var(--line);
   border-radius: var(--radius-s);

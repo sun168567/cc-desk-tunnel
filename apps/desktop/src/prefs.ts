@@ -29,6 +29,9 @@ export type Prefs = {
   // the computer's id, a line break and the folder's pathKey(), and the sessions with no project by the
   // computer's id and a line break.
   collapsedElsewhere: string[];
+  // The other computers, by id, whose sessions open without the bar that says commands run there: the message box
+  // names the computer instead, and brings the bar back.
+  awayBarClosed: string[];
   notify: { enabled: boolean; sound: boolean; quietDevices: string[] } & Record<
     NotifyKind,
     boolean
@@ -82,6 +85,7 @@ const defaults: Prefs = {
   collapsedProjects: [],
   elsewhereOpen: false,
   collapsedElsewhere: [],
+  awayBarClosed: [],
   notify: {
     enabled: true,
     sound: true,
@@ -129,6 +133,7 @@ export function readPrefs(saved: any = shared('prefs') ?? stored()): Prefs {
       collapsedProjects: strings(saved.collapsedProjects),
       elsewhereOpen: saved.elsewhereOpen === true,
       collapsedElsewhere: strings(saved.collapsedElsewhere),
+      awayBarClosed: strings(saved.awayBarClosed),
       notify: {
         ...defaults.notify,
         ...savedNotify,

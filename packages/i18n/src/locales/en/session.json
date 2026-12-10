@@ -481,7 +481,9 @@
     "offline": "This session is on the device “{{device}}”, in the project folder <code>{{path}}</code>. That computer is offline, so it can only be read here; once it is online it can be worked on directly.",
     "notConnected": "The device “{{device}}” isn’t connected; the session can only be read for now.",
     "takeOver": "Continue on this computer…",
-    "forkHere": "Fork to this computer…"
+    "forkHere": "Fork to this computer…",
+    "hide": "Close the notice (the session menu’s “Move to project…” and “Fork” do the same)",
+    "show": "The computer the session is on, where commands run; click to show the notice"
   },
   "files": {
     "offline": "The computer this path is on is offline, so the file panel can’t open it.",

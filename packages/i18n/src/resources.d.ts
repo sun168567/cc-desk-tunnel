@@ -1691,6 +1691,7 @@ export type Resources = {
         blocks: {
           list1: readonly [
             '**接入**：在另一台电脑上装图形客户端，登录同一个服务端。没有图形界面的机器用 [ccdt online](#always-online)。',
+            '**那台在线时**：会话照常操作，命令在那台执行。输入框上方的提示可以关掉，关掉后那里显示那台电脑的名字，点它提示回来；接到本机、分叉也在会话的右键菜单里。',
             '**那台离线时**：会话只能查看，可以接到本机继续，或分叉到本机。',
           ];
           list2: readonly [
@@ -3823,6 +3824,8 @@ export type Resources = {
       notConnected: '设备“{{device}}”未连接，当前只能查看会话。';
       takeOver: '在本机继续…';
       forkHere: '分叉到本机…';
+      hide: '关闭提示（会话右键菜单的“移到项目…”“分叉”同样可用）';
+      show: '会话所在的电脑，命令在那里执行；点击显示提示';
     };
     files: {
       offline: '这个路径所在的电脑现在不在线，文件面板打不开它。';
@@ -5903,6 +5906,7 @@ export type Messages = {
   'help:articles.devices.words': Record<string, never>;
   'help:articles.devices.blocks.list1.0': Record<string, never>;
   'help:articles.devices.blocks.list1.1': Record<string, never>;
+  'help:articles.devices.blocks.list1.2': Record<string, never>;
   'help:articles.devices.blocks.list2.0': Record<string, never>;
   'help:articles.devices.blocks.list2.1': Record<string, never>;
   'help:articles.devices.blocks.no-project': Record<string, never>;
@@ -7336,6 +7340,8 @@ export type Messages = {
   'session:elsewhere.notConnected': { device: Value };
   'session:elsewhere.takeOver': Record<string, never>;
   'session:elsewhere.forkHere': Record<string, never>;
+  'session:elsewhere.hide': Record<string, never>;
+  'session:elsewhere.show': Record<string, never>;
   'session:files.offline': Record<string, never>;
   'session:files.foundOn': Record<string, never>;
   'session:files.title': Record<string, never>;

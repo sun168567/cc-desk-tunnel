@@ -60,7 +60,22 @@ test('another computer works on a session while its own is connected; both see t
   await expect(allow(other)).not.toBeVisible();
   await settled(other);
   await settled(page);
-  // With its computer gone, the session can only be read again.
+  // The bar closes for that computer, which the message box names instead, and comes back from there; closed, it
+  // stays so after a reload.
+  await bar.getByRole('button', { name: /关闭提示/ }).click();
+  await expect(bar).toHaveCount(0);
+  const named = other.getByTitle(/会话所在的电脑/);
+  await expect(named).toBeVisible();
+  await other.reload();
+  await login(other);
+  await other.locator('.session-row').filter({ hasText: title }).click();
+  await expect(other.locator('.composer')).toBeVisible();
+  await expect(bar).toHaveCount(0);
+  await named.click();
+  await expect(bar).toContainText('作用于那台电脑');
+  await expect(named).toHaveCount(0);
+  await bar.getByRole('button', { name: /关闭提示/ }).click();
+  // With its computer gone, the session can only be read again: the bar stands in for the message box, closed or not.
   await page.close();
   await expect(other.locator('.device-state.online')).toHaveCount(0);
   await expect(other.locator('.composer')).toHaveCount(0);

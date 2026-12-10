@@ -451,6 +451,7 @@
       "blocks": {
         "list1": [
           "**Joining**: install the desktop client on the other computer and sign in to the same server. A machine without a desktop uses [ccdt online](#always-online).",
+          "**When it is online**: work in its sessions as usual; commands run on that computer. The notice above the message box can be closed: the computer’s name then shows there, and brings it back. Moving to this computer and forking are in the session’s menu too.",
           "**When it is offline**: its sessions can only be read; you can carry one on here, or fork it to this computer."
         ],
         "list2": [
