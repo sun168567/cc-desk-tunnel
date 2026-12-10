@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { once } from 'node:events';
 import { createServer as createHttpServer } from 'node:http';
 import { connect as connectTcp } from 'node:net';
@@ -1775,6 +1775,35 @@ test('stopping pauses queued messages until explicitly resumed', async (t) => {
   assert.ok(sent);
   await completed(client, sent.runId);
   assert.deepEqual(store.queue(sessionId), { paused: false, items: [] });
+});
+
+test('the service’s identity is kept with its data and told to every window, and can be taken away', async (t) => {
+  const f = await fixture(t);
+  const one = await f.connect();
+  const two = await f.connect();
+  const told = (client: Client, identity: unknown) =>
+    client.wait(
+      (message) =>
+        message.type === 'identity.state' &&
+        JSON.stringify(message.identity) === JSON.stringify(identity),
+    );
+  const identity = { name: 'M2-开发', color: 'green', mark: '🌿' };
+  one.send({ type: 'identity.update', requestId: randomUUID(), identity });
+  await told(two, identity);
+  assert.deepEqual(JSON.parse(readFileSync(join(f.directory, 'identity.json'), 'utf8')), identity);
+  const late = new Client(f.url);
+  f.clients.push(late);
+  const ready = await late.open();
+  assert.deepEqual(ready.type === 'ready' && ready.identity, identity);
+  // A mark of more than two letters is refused, and nothing changes.
+  const refused = await one.request({
+    type: 'identity.update',
+    identity: { ...identity, mark: 'ABC' },
+  });
+  assert.ok(refused.type === 'response' && !refused.ok);
+  one.send({ type: 'identity.update', requestId: randomUUID(), identity: null });
+  await told(late, null);
+  assert.equal(existsSync(join(f.directory, 'identity.json')), false);
 });
 
 test('every window is told how many messages wait in a session’s queue and whether it is paused', async (t) => {

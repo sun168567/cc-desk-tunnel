@@ -718,6 +718,42 @@ export const claudeVersionsSchema = z.object({
 });
 export type ClaudeVersions = z.infer<typeof claudeVersionsSchema>;
 const request = { requestId: id };
+
+// What tells this service from the user's others, where windows and terminals of several stand side by side: a
+// name, a colour of a fixed few, which each client draws in its own shades, and a mark of a letter or two or an
+// emoji. Kept by the service, so every computer, browser and ccdt shows the same.
+export const IDENTITY_COLORS = [
+  'violet',
+  'blue',
+  'cyan',
+  'green',
+  'lime',
+  'yellow',
+  'orange',
+  'red',
+  'pink',
+  'gray',
+] as const;
+export type IdentityColor = (typeof IDENTITY_COLORS)[number];
+export const serviceIdentitySchema = z
+  .object({
+    name: z
+      .string()
+      .regex(/^[^\u0000-\u001f\u007f-\u009f]*$/)
+      .trim()
+      .min(1)
+      .max(40),
+    color: z.enum(IDENTITY_COLORS),
+    mark: z
+      .string()
+      .regex(/^[^\s\u0000-\u001f\u007f-\u009f]*$/)
+      .min(1)
+      .max(16)
+      .refine((value) => Array.from(new Intl.Segmenter().segment(value)).length <= 2)
+      .optional(),
+  })
+  .strict();
+export type ServiceIdentity = z.infer<typeof serviceIdentitySchema>;
 // The request ID a frame carries, also one that is no valid command: what it asked is answered as failed by it.
 export const requestIdOf = (value: unknown) => z.object(request).safeParse(value).data?.requestId;
 export const commandSchema = z.discriminatedUnion('type', [
@@ -785,6 +821,14 @@ export const commandSchema = z.discriminatedUnion('type', [
       type: z.literal('settings.update'),
       ...request,
       values: nativeSettingsSchema.partial().strict(),
+    })
+    .strict(),
+  // Sets the service's identity, or with null takes it away.
+  z
+    .object({
+      type: z.literal('identity.update'),
+      ...request,
+      identity: serviceIdentitySchema.nullable(),
     })
     .strict(),
   z.object({ type: z.literal('compaction.get'), ...request }).strict(),
@@ -1321,6 +1365,8 @@ export const serverMessageSchema = z.discriminatedUnion('type', [
       .optional(),
     // The plan quota the service holds; every change to it follows as `quota`.
     quota: accountQuotaSchema.optional(),
+    // What the user named the service by, if anything; every change to it follows as `identity.state`.
+    identity: serviceIdentitySchema.optional(),
   }),
   z.object({
     type: z.literal('response'),
@@ -1353,6 +1399,12 @@ export const serverMessageSchema = z.discriminatedUnion('type', [
   // One-time result for the connection that generated it; never part of broadcast account state or history.
   z.object({ type: z.literal('account.token.created'), ...setupTokenResultSchema.shape }),
   z.object({ type: z.literal('settings.state'), requestId: id, values: nativeSettingsSchema }),
+  // Sent to every connection when it changes; the one that asked finds its request ID.
+  z.object({
+    type: z.literal('identity.state'),
+    requestId: id.optional(),
+    identity: serviceIdentitySchema.nullable(),
+  }),
   // Sent to every connection when it changes; the one that asked finds its request ID.
   z.object({
     type: z.literal('compaction.state'),

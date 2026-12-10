@@ -88,6 +88,7 @@ import { MessageQueues } from './message-queue.ts';
 import { HistoryDelivery } from './history-delivery.ts';
 import type { NativeLogin } from './native-account.ts';
 import { IdleCompactions } from './idle-compaction.ts';
+import { readIdentity, writeIdentity } from './identity.ts';
 import { CLI_MEMORY, memoryFree, memoryTotal } from './memory.ts';
 import { NativeInput } from './native-input.ts';
 import { statusLineQuota } from './native-controls.ts';
@@ -395,6 +396,7 @@ export function createProxyServer(options: ServerOptions) {
     (sessionId, kind) => broadcast({ type: 'session.notice', sessionId, kind }),
   );
   const compactions = new IdleCompactions(store.directory, compactIdle);
+  let identity = readIdentity(store.directory);
   armCompactions();
   const graceMs = options.graceMs ?? (options.claude ? 300_000 : 0);
   let login: Login | undefined;
@@ -2140,6 +2142,14 @@ export function createProxyServer(options: ServerOptions) {
           values: compactions.settings,
         });
         return undefined;
+      case 'identity.update':
+        identity = writeIdentity(store.directory, command.identity);
+        broadcast({
+          type: 'identity.state',
+          requestId: command.requestId,
+          identity: identity ?? null,
+        });
+        return undefined;
       case 'compaction.update': {
         const values = compactions.update(command.values);
         armCompactions();
@@ -2536,6 +2546,7 @@ export function createProxyServer(options: ServerOptions) {
         historyId: store.historyId,
         serverDeviceId: serverDevice.id,
         quota: quotas.current(),
+        identity,
         browser: {
           sessionId: peer.browser,
           serverDeviceId: serverDevice.id,
@@ -2595,6 +2606,7 @@ export function createProxyServer(options: ServerOptions) {
       historyId: store.historyId,
       serverDeviceId: serverDevice.id,
       quota: quotas.current(),
+      identity,
       ...(files?.state && auth.data.tunnel && options.tunnel ? { files: files.state } : {}),
     });
     send(peer, devices());
