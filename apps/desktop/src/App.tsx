@@ -84,6 +84,10 @@ import { BgTasksSidePanel } from './BgTasksPane.tsx';
 import { countRunningBgServices, sessionRunningBgServices, singleLineCommand } from './bgTasks.ts';
 import type { BgServiceTarget, SessionBgEntry } from './bgTasks.ts';
 import FilePanel from './FilePanel.tsx';
+import BrowserPanel from './BrowserPanel.tsx';
+import { browserCalls, browserState, useBrowser } from './browser.ts';
+import type { BrowserPick } from './browser.ts';
+import { quote } from './attachments.ts';
 import { filePlaces, nativeLabels, serverFolders, sessionFolder, sftpPath } from './files.ts';
 import type { FilePlace } from './files.ts';
 import type { ConnectionForm } from './LoginPage.tsx';
@@ -395,6 +399,15 @@ export function App({
   const [webBgOpen, setWebBgOpen] = useState(false);
   const [bgViewOpen, setBgViewOpen] = useState(false);
   const [bgRequest, setBgRequest] = useState<(BgServiceTarget & { at: number }) | null>(null);
+  // The built-in browser takes the panel's place while it is looked at (BrowserPanel.tsx, which reads the
+  // browser's state itself). Of that state the window around it reads only what it uses: the whole is pushed many
+  // times a second while Claude works or a file comes down, and is not a reason to draw the conversation again.
+  const web = useBrowser((state) => !!state);
+  const webBusy = useBrowser((state) => !!state?.agent.busy);
+  const [webViewOpen, setWebViewOpen] = useState(false);
+  const [webOpening, setWebOpening] = useState<'sites' | null>(null);
+  const webOpened = useCallback(() => setWebOpening(null), []);
+  const webShown = hasFiles && web && webViewOpen;
   const sidePanelOpen = sidePanelAvailable && (hasFiles ? prefs.filePanel.open : webBgOpen);
   const [filesPage, setFilesPage] = useState(false);
   const [filesWidth, setFilesWidth] = useState<number | null>(null);
@@ -414,6 +427,8 @@ export function App({
   const toggleFiles = () => {
     setFilesPage(false);
     if (hasFiles) {
+      // Opened while Claude is at work in the browser, the panel shows that.
+      if (!prefs.filePanel.open && webBusy) setWebViewOpen(true);
       setPrefs((current) => ({
         ...current,
         filePanel: { ...current.filePanel, open: !current.filePanel.open },
@@ -445,6 +460,25 @@ export function App({
     [client, hasFiles],
   );
   const runningBgCount = useMemo(() => countRunningBgServices(state.devices), [state.devices]);
+  // The browser brought into view in the side panel, without the keyboard leaving where it is.
+  const showWeb = useCallback(() => {
+    setWebViewOpen(true);
+    setPrefs((current) =>
+      current.filePanel.open
+        ? current
+        : { ...current, filePanel: { ...current.filePanel, open: true } },
+    );
+  }, []);
+  // What Claude asks of the user in the browser (to be let into a site, to take a step) is put before them.
+  const webAsks = useBrowser((state) =>
+    state
+      ? `${state.agent.prompts.map((prompt) => prompt.id).join(',')}/${state.agent.handoff?.id ?? ''}`
+      : '/',
+  );
+  useEffect(() => {
+    if (webAsks === '/' || !hasFiles) return;
+    showWeb();
+  }, [webAsks, hasFiles, showWeb]);
   const selectedRunningBg = useMemo(
     () => sessionRunningBgServices(state.devices, selected?.id),
     [state.devices, selected?.id],
@@ -638,6 +672,38 @@ export function App({
     [selected?.id, recorded, unfinished],
   );
   const history = selected ? state.history[selected.id] : undefined;
+  // Claude of the session in view setting to work in the built-in browser brings it into view, once a turn: put
+  // away during the turn, it stays away. A call of the session's turn that has not ended, at a moment this
+  // window's browser is at work, is taken for a call of this computer's browser. Calls already there when the
+  // session came into view (or its history arrived) are not a start; another session's events are not here at
+  // all, and the dot on the panel's button says it is at work.
+  const webCalls = useMemo(() => browserCalls(events), [events]);
+  const historyHere = !!selected && !history?.loading;
+  const webSeen = useRef({
+    session: '',
+    here: false,
+    calls: new Set<string>(),
+    turns: new Set<string>(),
+  });
+  useEffect(() => {
+    const seen = webSeen.current;
+    const session = selected?.id ?? '';
+    if (seen.session !== session || !historyHere || !seen.here) {
+      seen.session = session;
+      seen.here = historyHere;
+      seen.calls = new Set(webCalls.map((call) => call.tool));
+      for (const call of webCalls) if (call.running) seen.turns.add(call.run);
+      return;
+    }
+    const started = webCalls.find(
+      (call) => call.running && call.run === selected?.activeRun?.id && !seen.calls.has(call.tool),
+    );
+    if (!started || !webBusy || !hasFiles) return;
+    seen.calls.add(started.tool);
+    if (seen.turns.has(started.run)) return;
+    seen.turns.add(started.run);
+    showWeb();
+  }, [selected?.id, selected?.activeRun?.id, historyHere, webCalls, webBusy, hasFiles, showWeb]);
   const nativeSession = latest(events, 'native.session');
   // Each turn's report is a reason to ask for the session's figures again.
   const turnReports = useMemo(
@@ -671,6 +737,35 @@ export function App({
     ? connected && !busy && terminalRun.activity === 'idle'
     : canCompact && !controlsDisabled;
   const draft = selected ? (drafts[selected.id] ?? '') : '';
+  // An element of a web page the user pointed at in the built-in browser: it joins the message being written,
+  // named so that Claude finds it again, with a picture of it when one could be taken.
+  const pickForClaude = async (pick: BrowserPick) => {
+    if (!selected) return;
+    const before = drafts[selected.id] ?? '';
+    let picture = '';
+    if (pick.picture && browserState()?.settings.pickPicture !== false)
+      try {
+        const bytes = Uint8Array.from(atob(pick.picture.split(',')[1] ?? ''), (letter) =>
+          letter.charCodeAt(0),
+        );
+        const here = state.devices.find((device) => device.id === state.device?.id) ?? state.device;
+        const away = here && selected.device && selected.device.id !== here.id;
+        const file = await window.desktop!.saveImage('image/png', bytes);
+        picture = `${quote(file)}${away ? t('session:composer.fileOn', { name: here.name }) : ''}\n`;
+      } catch {
+        // The words alone go.
+      }
+    const reference = t('browser:pick.reference', {
+      tag: pick.role || pick.tag,
+      label: pick.label,
+      url: pick.url,
+      selector: pick.selector,
+    });
+    setDraft(
+      selected.id,
+      `${before.trimEnd()}${before.trim() ? '\n\n' : ''}${reference}${picture}`,
+    );
+  };
   // The last turn of the session did not reach its end: it can be taken up again from the message box.
   const lastStatus = selected
     ? state.events[selected.id]?.findLast((event) => event.payload.type === 'run.status')?.payload
@@ -1135,6 +1230,21 @@ export function App({
     setHelpOpener(showHelp);
     return () => setHelpOpener(null);
   });
+  // A page opened in the browser from elsewhere (a link of the conversation, the history in the settings): the
+  // side panel turns to it.
+  useEffect(() =>
+    window.desktop?.browser?.onAsk((what) => {
+      if (what !== 'show') return;
+      open('chat');
+      setBgViewOpen(false);
+      setWebViewOpen(true);
+      setPrefs((current) =>
+        current.filePanel.open
+          ? current
+          : { ...current, filePanel: { ...current.filePanel, open: true } },
+      );
+    }),
+  );
   // What an article's button stands for: a setting, or something the window does.
   const runHelp = (target: Target) => {
     if ('article' in target) return showHelp(target.article);
@@ -1148,6 +1258,12 @@ export function App({
       if (!prefs.filePanel.open) toggleFiles();
     } else if (target.doing === 'bg') {
       openBgService();
+    } else if (target.doing === 'browser' || target.doing === 'browserSites') {
+      if (!web) return;
+      setBgViewOpen(false);
+      setWebViewOpen(true);
+      setWebOpening(target.doing === 'browserSites' ? 'sites' : null);
+      if (!prefs.filePanel.open) toggleFiles();
     } else if (target.doing === 'syncInstructions' && selectedSync) setSyncing(selectedSync);
     else if (target.doing === 'exportSession' && selected) setExporting(selected);
   };
@@ -2362,6 +2478,7 @@ export function App({
                 hint: filesAvailable ? hint('toggleFiles') : undefined,
                 bgOnly: !filesAvailable,
                 runningCount: runningBgCount,
+                webBusy: hasFiles && webBusy,
               }
             : undefined
         }
@@ -2854,8 +2971,14 @@ export function App({
           </main>
           {sidePanelOpen && (
             <aside
-              className="file-column"
-              aria-label={t(!hasFiles || bgViewOpen ? 'files:bg.title' : 'session:files.title')}
+              className={`file-column ${webShown ? 'web-open' : ''}`}
+              aria-label={t(
+                webShown
+                  ? 'browser:title'
+                  : !hasFiles || bgViewOpen
+                    ? 'files:bg.title'
+                    : 'session:files.title',
+              )}
             >
               {!filesPage && (
                 <div
@@ -2891,6 +3014,7 @@ export function App({
                     runningCount: runningBgCount,
                     request: bgRequest,
                   }}
+                  web={web ? { open: () => setWebViewOpen(true), busy: webBusy } : undefined}
                 />
               ) : (
                 <BgTasksSidePanel
@@ -2904,6 +3028,26 @@ export function App({
                   setPage={setFilesPage}
                   close={toggleFiles}
                   request={bgRequest}
+                />
+              )}
+              {webShown && (
+                <BrowserPanel
+                  layout={filesPage ? 'page' : filesShownWidth < 620 ? 'narrow' : 'wide'}
+                  setPage={setFilesPage}
+                  close={toggleFiles}
+                  toFiles={() => setWebViewOpen(false)}
+                  bg={{
+                    open: () => {
+                      setWebViewOpen(false);
+                      setBgViewOpen(true);
+                    },
+                    runningCount: runningBgCount,
+                  }}
+                  onPick={pickForClaude}
+                  opening={webOpening}
+                  opened={webOpened}
+                  openSettings={() => open('settings', 'browser')}
+                  suggest={selected ? (text) => setDraft(selected.id, text) : undefined}
                 />
               )}
             </aside>

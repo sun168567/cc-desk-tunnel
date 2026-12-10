@@ -1,5 +1,6 @@
 import {
   Activity,
+  ArrowLeft,
   ArrowRight,
   ArrowUp,
   Bell,
@@ -17,25 +18,34 @@ import {
   Copy,
   CornerDownLeft,
   Ellipsis,
+  Eraser,
   Eye,
   FolderOpen,
   Globe,
   GripVertical,
+  Import,
+  KeyRound,
   Laptop,
   Monitor,
+  MousePointer2,
   Pencil,
   Plus,
   RotateCw,
   Server,
   ShieldAlert,
+  ShieldBan,
+  ShieldCheck,
+  ShieldQuestion,
   Shrink,
   Smartphone,
   Square,
+  SquareDashedMousePointer,
   SquareTerminal,
   Timer,
   Trash2,
   X,
 } from 'lucide-react';
+import Favicon from './BrowserFavicon.tsx';
 import { useT } from './i18n.ts';
 import type { Figure as Name } from './help-content.ts';
 import { modes } from './PermissionMenu.tsx';
@@ -563,6 +573,113 @@ export default function Figure({
               </pre>
             </div>
           </div>
+        </div>
+      );
+    // The browser in the side panel while Claude works in it: the user's tab and Claude's group apart, the site's
+    // shield, its pointer on the page, and the bar the user takes over from.
+    case 'browser':
+      return (
+        <div className="fig fig-browser" aria-hidden="true">
+          <div className="fig-browser-tabs">
+            <span className="fig-browser-tab mine">docs</span>
+            <Plus />
+            <i className="fig-browser-divider" />
+            <span className="fig-browser-group">
+              <Bot />
+              <span className="fig-browser-tab">
+                <i className="fig-browser-dot" />
+                shop-web
+                <X />
+              </span>
+            </span>
+            <span className="grow" />
+            <Globe className="fig-browser-on" />
+          </div>
+          <div className="fig-browser-bar">
+            <ArrowLeft />
+            <ArrowRight />
+            <RotateCw />
+            <span className="fig-browser-address">
+              <ShieldCheck />
+              localhost:5173
+            </span>
+            <SquareDashedMousePointer />
+            <Ellipsis />
+          </div>
+          <div className="fig-browser-page">
+            <i className="fig-browser-line wide" />
+            <i className="fig-browser-line" />
+            <span className="fig-browser-button">
+              <i />
+              <span className="fig-browser-pointer">
+                <MousePointer2 />
+                <b>Claude</b>
+              </span>
+            </span>
+          </div>
+          <div className="fig-browser-status">
+            <i className="fig-browser-dot" />
+            <span>{t('browser:status.click')}</span>
+            <span className="grow" />
+            <span className="button compact">{t('browser:takeover.take')}</span>
+          </div>
+        </div>
+      );
+    // The list of sites: what each has kept here, whether Claude may use it, and the way to take it back.
+    case 'browser-sites':
+      return (
+        <div className="fig fig-browser-sites" aria-hidden="true">
+          <ul className="browser-site-list">
+            {(
+              [
+                ['localhost:5173', 'allow', true, false, 3],
+                ['example.com', 'ask', true, true, 0],
+                ['example.org', 'block', false, false, 0],
+              ] as const
+            ).map(([host, access, signedIn, imported, minutes]) => (
+              <li key={host}>
+                <Favicon tab={{ url: `https://${host}` }} />
+                <span className="browser-site-host">{host}</span>
+                {signedIn && (
+                  <span className="browser-site-badge">
+                    <KeyRound />
+                  </span>
+                )}
+                {imported && (
+                  <span className="browser-site-badge">
+                    <Import />
+                  </span>
+                )}
+                <span className="grow" />
+                {minutes > 0 && (
+                  <small className="browser-site-used">
+                    <Bot />
+                    {t('common:ago.minutes', { n: minutes })}
+                  </small>
+                )}
+                <span className="browser-access">
+                  {(['allow', 'ask', 'block'] as const).map((item) => (
+                    <button
+                      type="button"
+                      key={item}
+                      tabIndex={-1}
+                      aria-checked={item === access}
+                      className={`access-${item}`}
+                    >
+                      {item === 'allow' ? (
+                        <ShieldCheck />
+                      ) : item === 'ask' ? (
+                        <ShieldQuestion />
+                      ) : (
+                        <ShieldBan />
+                      )}
+                    </button>
+                  ))}
+                </span>
+                <Eraser className="fig-browser-eraser" />
+              </li>
+            ))}
+          </ul>
         </div>
       );
     case 'notify':

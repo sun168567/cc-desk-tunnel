@@ -1820,3 +1820,165 @@
   border-color: var(--accent);
   color: var(--accent-strong);
 }
+
+/* The built-in browser, as its panel looks while Claude works in it. */
+.fig-browser {
+  display: flex;
+  flex-direction: column;
+  max-width: 460px;
+  margin-inline: auto;
+  padding: 0;
+  overflow: hidden;
+  background: var(--surface);
+}
+.fig-browser-tabs,
+.fig-browser-bar,
+.fig-browser-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 12px;
+  color: var(--muted);
+}
+.fig-browser-tabs {
+  background: var(--surface-2);
+}
+.fig-browser-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px 4px 10px;
+  border-radius: var(--radius-s);
+  background: var(--surface);
+  color: var(--claude);
+  font-weight: 600;
+}
+.fig-browser-tab svg {
+  width: 12px;
+  height: 12px;
+  color: var(--faint);
+}
+.fig-browser-tab.mine {
+  background: none;
+  color: var(--muted);
+  font-weight: 400;
+}
+.fig-browser-divider {
+  width: 1px;
+  height: 16px;
+  background: var(--line-strong);
+}
+/* Claude's tabs, a group of their own. */
+.fig-browser-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 2px 2px 6px;
+  border-radius: calc(var(--radius-s) + 2px);
+  background: var(--claude-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--claude) 35%, transparent);
+  color: var(--claude);
+}
+.fig-browser-group > svg {
+  width: 14px;
+  height: 14px;
+}
+.fig-browser-dot {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--claude);
+  animation: fig-pulse 1.6s ease-in-out infinite;
+}
+.fig-browser-on {
+  color: var(--accent);
+}
+.fig-browser-address {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 4px 10px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  color: var(--text);
+}
+.fig-browser-address svg {
+  color: var(--ok);
+}
+.fig-browser-page {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 18px 18px 26px;
+  border-block: 1px solid var(--line);
+}
+.fig-browser-line {
+  width: 46%;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--line);
+}
+.fig-browser-line.wide {
+  width: 72%;
+  height: 11px;
+  background: var(--line-strong);
+}
+.fig-browser-button {
+  position: relative;
+  align-self: flex-start;
+  margin-top: 4px;
+}
+.fig-browser-button > i {
+  display: block;
+  width: 96px;
+  height: 26px;
+  border-radius: 13px;
+  background: var(--claude-soft);
+  outline: 2px solid var(--claude);
+  outline-offset: 2px;
+}
+.fig-browser-pointer {
+  position: absolute;
+  top: 12px;
+  left: 62px;
+  display: inline-flex;
+  align-items: flex-start;
+  color: var(--claude);
+}
+.fig-browser-pointer svg {
+  fill: var(--claude);
+}
+.fig-browser-pointer b {
+  margin: 12px 0 0 -2px;
+  padding: 1px 7px;
+  border-radius: 9px;
+  background: var(--claude);
+  color: #fff;
+  font-size: 11px;
+}
+.fig-browser-status {
+  font-size: 12px;
+}
+.fig-browser-status .button {
+  pointer-events: none;
+}
+.fig-browser-sites {
+  max-width: 520px;
+  margin-inline: auto;
+  padding: 8px;
+  background: var(--surface);
+}
+.fig-browser .grow,
+.fig-browser-sites .grow {
+  flex: 1;
+}
+.fig-browser-sites .browser-access button {
+  pointer-events: none;
+}
+.fig-browser-eraser {
+  margin: 0 6px;
+  color: var(--muted);
+}

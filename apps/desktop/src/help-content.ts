@@ -10,6 +10,7 @@ import {
   Download,
   FolderTree,
   Gauge,
+  Globe,
   Hourglass,
   Laptop,
   Lock,
@@ -58,6 +59,8 @@ export type Doing =
   | 'schedules'
   | 'files'
   | 'bg'
+  | 'browser'
+  | 'browserSites'
   | 'chat'
   | 'syncInstructions'
   | 'exportSession';
@@ -104,6 +107,8 @@ export type Figure =
   | 'mcp'
   | 'bg-services'
   | 'bg-panel'
+  | 'browser'
+  | 'browser-sites'
   | 'queue';
 export type Article = {
   id: string;
@@ -585,6 +590,42 @@ const shapes: ArticleShape[] = [
       { kind: 'callout', key: 'note1', tone: 'note' },
     ],
     related: ['forwards', 'devices', 'always-online', 'ccdt'],
+  },
+  {
+    id: 'built-in-browser',
+    group: 'devices',
+    icon: Globe,
+    since: '0.3.29',
+    desktop: true,
+    blocks: [
+      { kind: 'figure', name: 'browser', key: 'fig1' },
+      { kind: 'steps', key: 'steps1', targets: [{ doing: 'browser' }, null, null] },
+      { kind: 'prompts', key: 'prompts1' },
+      { kind: 'heading', id: 'together' },
+      { kind: 'list', key: 'list1' },
+      { kind: 'heading', id: 'sites' },
+      { kind: 'p', key: 'p1' },
+      { kind: 'figure', name: 'browser-sites', key: 'fig2' },
+      { kind: 'list', key: 'list2' },
+      { kind: 'actions', key: 'actions1', targets: [{ doing: 'browserSites' }] },
+      { kind: 'heading', id: 'import' },
+      { kind: 'steps', key: 'steps2', targets: [{ doing: 'browserSites' }, null, null] },
+      { kind: 'callout', key: 'note1', tone: 'note' },
+      { kind: 'heading', id: 'settings' },
+      { kind: 'list', key: 'list4' },
+      { kind: 'actions', key: 'actions2', targets: [{ settings: 'browser' }] },
+      { kind: 'heading', id: 'protocol' },
+      { kind: 'p', key: 'p3' },
+      { kind: 'list', key: 'list5' },
+      { kind: 'callout', key: 'warn1', tone: 'warn' },
+      { kind: 'heading', id: 'limits' },
+      { kind: 'p', key: 'p4' },
+      { kind: 'list', key: 'list6' },
+      { kind: 'heading', id: 'how' },
+      { kind: 'p', key: 'p2' },
+      { kind: 'list', key: 'list3' },
+    ],
+    related: ['mcp', 'approval', 'files', 'safety'],
   },
   {
     id: 'always-online',

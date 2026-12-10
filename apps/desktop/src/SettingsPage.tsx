@@ -4,6 +4,7 @@ import { platformOf } from '@cc-desk-tunnel/protocol';
 import type { Plugin } from '@cc-desk-tunnel/protocol';
 import { languageChoices, languageNames } from '@cc-desk-tunnel/i18n';
 import {
+  AppWindow,
   ArrowLeft,
   Bell,
   Blocks,
@@ -49,6 +50,8 @@ import type { Account } from './shared.ts';
 import ShellSettings from './ShellSettings.tsx';
 import ForwardSettings from './ForwardSettings.tsx';
 import McpSettings, { DeviceMcpSettings } from './McpSettings.tsx';
+import BrowserSettings from './BrowserSettings.tsx';
+import { hasBrowser } from './browser.ts';
 import ShortcutSettings from './ShortcutSettings.tsx';
 import { keyFor, show } from './shortcuts.ts';
 import HelpLink from './HelpLink.tsx';
@@ -61,6 +64,7 @@ export type Section =
   | 'connection'
   | 'forwards'
   | 'mcp'
+  | 'browser'
   | 'notifications'
   | 'shortcuts'
   | 'identity'
@@ -83,6 +87,7 @@ export const sections: { id: Section; group: Group; icon: typeof Bell }[] = [
   { id: 'connection', group: 'local', icon: Cable },
   { id: 'forwards', group: 'local', icon: Waypoints },
   { id: 'mcp', group: 'local', icon: Blocks },
+  { id: 'browser', group: 'local', icon: AppWindow },
   { id: 'notifications', group: 'local', icon: Bell },
   { id: 'shortcuts', group: 'local', icon: Keyboard },
   { id: 'identity', group: 'server', icon: Tag },
@@ -108,6 +113,7 @@ const pageHelp: Partial<Record<Section, string>> = {
   connection: 'execution#waits',
   forwards: 'forwards',
   mcp: 'mcp',
+  browser: 'built-in-browser',
   notifications: 'background',
   shortcuts: 'conversation',
   context: 'context',
@@ -1209,6 +1215,7 @@ export default function SettingsPage({
         (item.id !== 'connection' || window.desktop) &&
         (item.id !== 'forwards' || (!!window.desktop?.forwards && native && !back)) &&
         (item.id !== 'mcp' || ((!!window.desktop?.mcp || !!browser) && native && !back)) &&
+        (item.id !== 'browser' || (hasBrowser() && !back)) &&
         (item.id !== 'install' ||
           (browser && /Android.*Mobile|iPhone|iPod/i.test(navigator.userAgent))) &&
         (!browser || !['context', 'claude', 'instructions'].includes(item.id)) &&
@@ -1343,6 +1350,8 @@ export default function SettingsPage({
                 <McpSettings client={client} url={form.url} />
               </Page>
             )
+          ) : section === 'browser' ? (
+            <BrowserSettings />
           ) : section === 'notifications' ? (
             <Notices client={client} plugins={plugins} browser={browser} server={!back} go={go} />
           ) : section === 'shortcuts' ? (

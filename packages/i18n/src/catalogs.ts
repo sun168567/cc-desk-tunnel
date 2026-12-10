@@ -2,6 +2,7 @@
 // in each language's folder and a line for each here.
 import zhCommon from './locales/zh-CN/common.json' with { type: 'json' };
 import zhAccount from './locales/zh-CN/account.json' with { type: 'json' };
+import zhBrowser from './locales/zh-CN/browser.json' with { type: 'json' };
 import zhCli from './locales/zh-CN/cli.json' with { type: 'json' };
 import zhConnection from './locales/zh-CN/connection.json' with { type: 'json' };
 import zhDesktop from './locales/zh-CN/desktop.json' with { type: 'json' };
@@ -14,6 +15,7 @@ import zhSession from './locales/zh-CN/session.json' with { type: 'json' };
 import zhSettings from './locales/zh-CN/settings.json' with { type: 'json' };
 import enCommon from './locales/en/common.json' with { type: 'json' };
 import enAccount from './locales/en/account.json' with { type: 'json' };
+import enBrowser from './locales/en/browser.json' with { type: 'json' };
 import enCli from './locales/en/cli.json' with { type: 'json' };
 import enConnection from './locales/en/connection.json' with { type: 'json' };
 import enDesktop from './locales/en/desktop.json' with { type: 'json' };
@@ -27,6 +29,7 @@ import enSettings from './locales/en/settings.json' with { type: 'json' };
 
 // common: words used all over the window
 // account: the Claude account, its quota and usage, the call log and the run stats
+// browser: the built-in browser: its panel, its sites and data, and its pages' own menu
 // cli: ccdt, the terminal client: its commands, help, prompts and the agent and ACP modes
 // connection: connecting and signing in, requests and their failures
 // desktop: the desktop program outside its page: menus, tray, dialogs, and what the main process and the connection bridge say
@@ -40,6 +43,7 @@ import enSettings from './locales/en/settings.json' with { type: 'json' };
 export const namespaces = [
   'common',
   'account',
+  'browser',
   'cli',
   'connection',
   'desktop',
@@ -55,6 +59,7 @@ export const catalogs = {
   'zh-CN': {
     common: zhCommon,
     account: zhAccount,
+    browser: zhBrowser,
     cli: zhCli,
     connection: zhConnection,
     desktop: zhDesktop,
@@ -69,6 +74,7 @@ export const catalogs = {
   en: {
     common: enCommon,
     account: enAccount,
+    browser: enBrowser,
     cli: enCli,
     connection: enConnection,
     desktop: enDesktop,

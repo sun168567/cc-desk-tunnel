@@ -259,6 +259,10 @@
       "name": "MCP (this computer)",
       "words": "MCP tools stdio Streamable HTTP SSE local Playwright browser server ccdt"
     },
+    "browser": {
+      "name": "Built-in browser",
+      "words": "browser web page search engine links downloads uploads cookie sign in import Chrome sites access history clear debugging protocol CDP Claude"
+    },
     "mcpBrowser": {
       "name": "Computer MCPs",
       "words": "MCP tools computers status local read-only ccdt"

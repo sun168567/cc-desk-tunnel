@@ -1,0 +1,208 @@
+{
+  "title": "Browser",
+  "toFiles": "Back to files",
+  "help": "Built-in browser: help",
+  "address": "Search or enter an address",
+  "tab": {
+    "list": "Tabs",
+    "mine": "Your tabs",
+    "new": "New tab",
+    "close": "Close tab",
+    "claude": "Claude is working here",
+    "claudeGroup": "Claude's tabs"
+  },
+  "nav": {
+    "back": "Back",
+    "forward": "Forward",
+    "reload": "Reload",
+    "stop": "Stop"
+  },
+  "access": {
+    "title": "Whether Claude may use this site",
+    "allow": "Let Claude use it",
+    "ask": "Ask before use",
+    "block": "Keep Claude out",
+    "short": {
+      "allow": "Allow",
+      "ask": "Ask",
+      "block": "Block"
+    }
+  },
+  "site": {
+    "clear": "Clear this site's data",
+    "signedIn": "Signed in",
+    "cookies_one": "{{count}} cookie",
+    "cookies_other": "{{count}} cookies"
+  },
+  "menu": {
+    "more": "More",
+    "find": "Find in page",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "zoomReset": "Actual size",
+    "sites": "Sites and data",
+    "settings": "Browser settings",
+    "history": "History",
+    "copyAddress": "Copy address",
+    "external": "Open in the system browser"
+  },
+  "page": {
+    "openLink": "Open in new tab",
+    "copyLink": "Copy link",
+    "copyImage": "Copy image",
+    "saveImage": "Save image to Downloads",
+    "search": "Search for the selection",
+    "back": "Back",
+    "forward": "Forward",
+    "reload": "Reload",
+    "pick": "Point it out to Claude"
+  },
+  "dialog": {
+    "ok": "OK"
+  },
+  "leave": {
+    "message": "Leave this page?",
+    "detail": "Changes you made may not be saved.",
+    "leave": "Leave",
+    "stay": "Stay"
+  },
+  "find": {
+    "previous": "Previous",
+    "next": "Next"
+  },
+  "pick": {
+    "start": "Point it out to Claude",
+    "cancel": "Stop picking",
+    "reference": "[Page element] {{tag}} \"{{label}}\"\nPage: {{url}}\nSelector: {{selector}}\n"
+  },
+  "takeover": {
+    "take": "Take over",
+    "give": "Hand back to Claude",
+    "mine": "You are in control; Claude is waiting"
+  },
+  "status": {
+    "navigate": "Claude is opening {{host}}",
+    "point": "Claude is moving its pointer",
+    "click": "Claude is clicking",
+    "type": "Claude is typing",
+    "read": "Claude is reading the page",
+    "look": "Claude is looking at the page",
+    "run": "Claude is working"
+  },
+  "prompt": {
+    "ask": "Claude wants to use",
+    "once": "This time",
+    "always": "Always allow",
+    "deny": "Not this time",
+    "download": "Claude wants to download",
+    "upload": "Claude wants to upload",
+    "allow": "Allow"
+  },
+  "handoff": {
+    "done": "Done",
+    "cancel": "Not now"
+  },
+  "error": {
+    "title": "This page cannot be opened",
+    "crashed": "This page crashed"
+  },
+  "start": {
+    "try": "Try asking Claude",
+    "prompt": {
+      "read": "Open news.ycombinator.com in the browser and tell me the top five stories",
+      "test": "Open the page I am developing locally in the browser, try its main features and tell me what is broken"
+    }
+  },
+  "history": {
+    "filter": "Filter history",
+    "empty": "Nothing here"
+  },
+  "downloads": {
+    "title": "Downloads",
+    "going": "Downloading",
+    "completed": "Done · show in folder",
+    "cancelled": "Cancelled",
+    "interrupted": "Interrupted"
+  },
+  "import": {
+    "title": "Import sign-ins",
+    "from": "From which browser",
+    "none": "Chrome was not found on this computer",
+    "step": {
+      "open": "In {{name}}, open",
+      "allow": "Turn on remote debugging on that page",
+      "connect": "Come back and choose Connect, then allow it when {{name}} asks"
+    },
+    "connect": "Connect",
+    "waiting": "Waiting for you to allow it in {{name}}",
+    "hint": "Only the sites you tick are kept",
+    "apply_one": "Import {{count}} site",
+    "apply_other": "Import {{count}} sites",
+    "failed": {
+      "off": "{{name}} is not running, or its remote debugging is off",
+      "refused": "{{name}} did not allow the connection",
+      "timeout": "No answer came in time"
+    }
+  },
+  "sites": {
+    "agent": "Let Claude use the browser",
+    "default": "New sites",
+    "filter": "Filter sites",
+    "empty": "No sites yet",
+    "local": "Kept on this computer only",
+    "clearAll": "Clear all data",
+    "clearAllConfirm": "Clear all",
+    "imported": "Imported from {{from}}",
+    "usedAt": "Last used by Claude"
+  },
+  "settings": {
+    "scope": "The browser of this service connection, on this computer",
+    "agentDetail": "When off, the browser is yours alone",
+    "heading": {
+      "general": "General",
+      "data": "Data",
+      "downloads": "Downloads",
+      "claude": "What Claude may do",
+      "advanced": "Developer"
+    },
+    "search": "Search engine",
+    "engine": {
+      "bing": "Bing",
+      "google": "Google",
+      "duckduckgo": "DuckDuckGo",
+      "baidu": "Baidu"
+    },
+    "links": "Web links in conversations",
+    "localLinks": "Local addresses in conversations",
+    "localLinksDetail": "Pages under development, such as localhost",
+    "place": {
+      "system": "System browser",
+      "inside": "Built-in browser"
+    },
+    "pickPicture": "Attach a picture when pointing something out to Claude",
+    "pickPictureDetail": "A picture lets Claude see better, and uses more of your plan",
+    "import": "Import",
+    "importDetail": "Brought over from Chrome, site by site",
+    "sitesDetail_one": "{{count}} site: what it keeps here, and whether Claude may use it",
+    "sitesDetail_other": "{{count}} sites: what each keeps here, and whether Claude may use it",
+    "manage": "Manage",
+    "clear": "Clear browsing data",
+    "clearDetail": "History, site data, the cache, HTTP authentication sign-ins and the list of downloads",
+    "clearConfirm": "Clear",
+    "downloadDir": "Location",
+    "change": "Change",
+    "downloadAsk": "Ask where to save each download",
+    "newSites": "New sites",
+    "newSitesDetail": "The first time Claude wants to use a site",
+    "local": "Allow local addresses",
+    "localDetail": "Pages on localhost and 127.0.0.1 are not asked about",
+    "agentDownloads": "Downloading files",
+    "agentUploads": "Uploading files",
+    "agentUploadsDetail": "Handing files of this computer to a page",
+    "pagePermissions": "Pages asking for the camera, microphone, location or notifications",
+    "pagePermissionsValue": "Always refused",
+    "fullProtocol": "Full debugging protocol",
+    "fullProtocolDetail": "Lets Claude’s code read and write every site’s cookies and change the browser’s security switches",
+    "risk": "Elevated risk"
+  }
+}

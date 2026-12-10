@@ -189,6 +189,8 @@ export function Modal({
 }
 
 export type MenuItem = {
+  // Tells the item from the others where two may read the same (two files of one name); the label otherwise.
+  id?: string;
   label: string;
   icon?: ReactNode;
   // A line under the label saying what the choice does.
@@ -266,7 +268,7 @@ export function Menu({
     >
       {heading && <p className="menu-heading">{heading}</p>}
       {items.map((item, _index, all) => (
-        <Fragment key={item.label}>
+        <Fragment key={item.id ?? item.label}>
           {item.separated && <hr />}
           <button
             type="button"
