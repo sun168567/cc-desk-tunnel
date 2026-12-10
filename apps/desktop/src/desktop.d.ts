@@ -36,6 +36,10 @@ declare global {
       forgetAccount: (id: string) => Promise<import('./shared.ts').Account[]>;
       // A sign-in page in a window of its own, as starting the program again opens.
       newLoginWindow: () => Promise<void>;
+      // What the window's service calls itself, kept with the connection for the other windows and the title.
+      setIdentity?: (
+        identity: import('@cc-desk-tunnel/protocol').ServiceIdentity | null,
+      ) => Promise<void>;
       chooseProject: () => Promise<string | null>;
       asOnDisk: (path: string) => Promise<string>;
       // Whether each folder is on this computer, in the order given.

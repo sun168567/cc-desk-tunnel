@@ -310,6 +310,10 @@
     "usage": {
       "name": "Plan usage",
       "words": "subscription usage quota period stats reset auto read quota"
+    },
+    "identity": {
+      "name": "Service identity",
+      "words": "name colour color icon avatar mark tell apart several services containers window title ccdt terminal tab"
     }
   },
   "scope": {
@@ -774,5 +778,28 @@
     "badge": "Show a badge at the icon’s top right",
     "badgeText": "Badge text",
     "badgeHint": "Up to 3 characters"
+  },
+  "identity": {
+    "intro": "With several services in use at once, a name, colour and icon tell them apart: at the top left of the window, in a strip along its top, in its title and in the tab of a ccdt terminal.",
+    "name": "Name",
+    "namePlaceholder": "e.g. M2-dev",
+    "color": "Colour",
+    "colors": {
+      "violet": "Violet",
+      "blue": "Blue",
+      "cyan": "Cyan",
+      "green": "Green",
+      "lime": "Lime",
+      "yellow": "Yellow",
+      "orange": "Orange",
+      "red": "Red",
+      "pink": "Pink",
+      "gray": "Grey"
+    },
+    "mark": "Icon",
+    "markDetail": "One or two letters or an emoji; empty takes the name’s first letter",
+    "previewWhere": "Top left of the window",
+    "save": "Save",
+    "clear": "Remove identity"
   }
 }

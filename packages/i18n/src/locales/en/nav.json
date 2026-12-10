@@ -141,5 +141,13 @@
   "unquietThisDevice": "Notify here again",
   "deviceQuiet": "Not notifying for “{{name}}” here; click to resume",
   "quietDevice": "Don’t notify for “{{name}}” here",
-  "unquietDevice": "Notify for “{{name}}” here"
+  "unquietDevice": "Notify for “{{name}}” here",
+  "identity": {
+    "button": "Service: {{name}}",
+    "menu": "Connections",
+    "current": "Current",
+    "open": "Open",
+    "newLogin": "Sign in to another service…",
+    "edit": "Service identity…"
+  }
 }

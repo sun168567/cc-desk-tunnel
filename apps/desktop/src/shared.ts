@@ -4,7 +4,13 @@ import { useSyncExternalStore } from 'react';
 // profile (see electron/connections.cjs); these values live outside the profiles, and a change made in one
 // window reaches the others within seconds. A browser has one window and shares nothing.
 // `label`: the name the user gave, or else the service's address; empty for a window that has not signed in yet.
-export type Connection = { id: string; name: string; label: string };
+// `identity`: what its service last called itself (see `serviceIdentitySchema`), as its window last saw it.
+export type Connection = {
+  id: string;
+  name: string;
+  label: string;
+  identity?: import('@cc-desk-tunnel/protocol').ServiceIdentity;
+};
 // A connection that has signed in somewhere: `saved` when its token is remembered, `open` when its window runs.
 // `url` is empty for a connection an earlier version made that kept no address.
 export type Account = Connection & {

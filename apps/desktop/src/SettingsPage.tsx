@@ -11,6 +11,7 @@ import {
   FileText,
   Globe,
   Hourglass,
+  Tag,
   Info,
   Keyboard,
   LogOut,
@@ -40,6 +41,7 @@ import { GithubMark, openProject, project } from './project.tsx';
 import { selfUpdating, updatePolicy } from './client-update-policy.ts';
 import GlobalInstructions from './GlobalInstructions.tsx';
 import IdleCompactionSettings from './IdleCompactionSettings.tsx';
+import IdentitySettings from './IdentitySettings.tsx';
 import PluginSettings, { pluginEventName } from './PluginSettings.tsx';
 import SettingsPanel from './SettingsPanel.tsx';
 import { useShared } from './shared.ts';
@@ -61,6 +63,7 @@ export type Section =
   | 'mcp'
   | 'notifications'
   | 'shortcuts'
+  | 'identity'
   | 'context'
   | 'shell'
   | 'web'
@@ -82,6 +85,7 @@ export const sections: { id: Section; group: Group; icon: typeof Bell }[] = [
   { id: 'mcp', group: 'local', icon: Blocks },
   { id: 'notifications', group: 'local', icon: Bell },
   { id: 'shortcuts', group: 'local', icon: Keyboard },
+  { id: 'identity', group: 'server', icon: Tag },
   { id: 'context', group: 'server', icon: Hourglass },
   { id: 'shell', group: 'server', icon: SquareTerminal },
   { id: 'web', group: 'server', icon: Globe },
@@ -1294,6 +1298,10 @@ export default function SettingsPage({
                 intro={t('settings:simulation.instructions')}
               />
             )
+          ) : section === 'identity' ? (
+            <Page title={sectionName(t, 'identity')} intro={t('settings:scope.everyDevice')}>
+              <IdentitySettings client={client} />
+            </Page>
           ) : section === 'context' ? (
             <Page title={sectionName(t, 'context')} intro={t('settings:scope.everyDevice')}>
               <IdleCompactionSettings client={client} />

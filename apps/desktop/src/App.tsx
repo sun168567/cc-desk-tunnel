@@ -33,6 +33,7 @@ import {
   ScrollText,
   Settings,
   SquareTerminal,
+  Tag,
   Trash2,
   Unplug,
   UserRound,
@@ -90,6 +91,8 @@ import type { SignInReport } from './Launcher.tsx';
 import { exportSession } from './exportSession.ts';
 import ExportDialog from './ExportDialog.tsx';
 import { useShared } from './shared.ts';
+import type { Account } from './shared.ts';
+import { IdentityMark } from './identity.tsx';
 import { useNotifications } from './notifications.ts';
 import SyncDialog from './SyncDialog.tsx';
 import { sidesOf } from './instructionsSync.ts';
@@ -144,6 +147,7 @@ type OpenMenu = MenuPosition &
     | { kind: 'move'; sessionId: string }
     | { kind: 'bgSession'; entries: readonly SessionBgEntry[] }
     | { kind: 'settings' }
+    | { kind: 'identity'; accounts: Account[] }
     | { kind: 'update' }
     | { kind: 'bar'; label: string }
   );
@@ -320,6 +324,12 @@ export function App({
   const connected = state.status === 'connected';
   const selfSigned = !!browser && (state.browser?.selfSigned ?? browser.selfSigned);
   const othersBusy = useShared('busy');
+  const connectionList = useShared('connections');
+  // The service's identity goes with the connection, for the other windows' lists and this window's title.
+  useEffect(() => {
+    if (state.status === 'connected')
+      void window.desktop?.setIdentity?.(state.identity).catch(() => {});
+  }, [state.identity, state.status]);
   const selected = state.sessions.find((session) => session.id === state.selectedId);
   // What is listed and managed here is what is on this computer. Sessions on the user's other computers are
   // shown apart: they can be read, worked on from here while their computer is connected, and taken over or
@@ -2171,6 +2181,72 @@ export function App({
       }}
     />
   );
+  // The service this window is connected to, at the top of the rail (see Rail.tsx), and the connections it lists:
+  // another's window is brought forward, or opened with its remembered sign-in.
+  const thisConnection = connectionList.find(
+    (entry) => entry.id === window.desktop?.boot?.connection,
+  );
+  const railIdentity =
+    state.identity || connectionList.filter((entry) => entry.label).length > 1
+      ? {
+          identity: state.identity,
+          label: thisConnection?.label ?? '',
+          open: (position: MenuPosition) => {
+            void (window.desktop?.accounts() ?? Promise.resolve([]))
+              .catch(() => [])
+              .then((accounts) => setMenu({ kind: 'identity', ...position, accounts }));
+          },
+        }
+      : undefined;
+  const identityMenu = (accounts: Account[]): MenuItem[] => [
+    ...(window.desktop
+      ? accounts.map((account) => ({
+          label: account.label || t('settings:connections.unsaved'),
+          icon: (
+            <IdentityMark
+              identity={account.current ? state.identity : account.identity}
+              label={account.label}
+            />
+          ),
+          hint: account.current
+            ? t('nav:identity.current')
+            : account.open
+              ? t('nav:identity.open')
+              : undefined,
+          run: () => {
+            if (!account.current)
+              void window
+                .desktop!.openAccount(account.id)
+                .catch((failure: Error) => setError(failure.message));
+          },
+        }))
+      : state.identity
+        ? [
+            {
+              label: state.identity.name,
+              icon: <IdentityMark identity={state.identity} />,
+              hint: t('nav:identity.current'),
+              run: () => {},
+            },
+          ]
+        : []),
+    ...(window.desktop
+      ? [
+          {
+            label: t('nav:identity.newLogin'),
+            icon: <Plus />,
+            separated: accounts.length > 0,
+            run: () => void window.desktop!.newLoginWindow(),
+          },
+        ]
+      : []),
+    {
+      label: t('nav:identity.edit'),
+      icon: <Tag />,
+      separated: !window.desktop && !!state.identity,
+      run: () => open('settings', 'identity'),
+    },
+  ];
   const openMenu =
     !menu || (menu.kind === 'session' && !menuSession) || (menu.kind === 'project' && !menuProject)
       ? null
@@ -2209,14 +2285,16 @@ export function App({
                         }),
                     })),
                   }
-                : menu.kind === 'settings'
-                  ? { label: t('nav:page.settings'), items: settingsMenu }
-                  : menu.kind === 'update'
-                    ? { label: t('nav:page.update'), items: updates }
-                    : {
-                        label: menu.label,
-                        items: barMenus.find((item) => item.label === menu.label)?.items ?? [],
-                      };
+                : menu.kind === 'identity'
+                  ? { label: t('nav:identity.menu'), items: identityMenu(menu.accounts) }
+                  : menu.kind === 'settings'
+                    ? { label: t('nav:page.settings'), items: settingsMenu }
+                    : menu.kind === 'update'
+                      ? { label: t('nav:page.update'), items: updates }
+                      : {
+                          label: menu.label,
+                          items: barMenus.find((item) => item.label === menu.label)?.items ?? [],
+                        };
   const quotaFooter =
     inBrowser && nativeMode ? (
       <QuotaSummary
@@ -2236,6 +2314,9 @@ export function App({
       {...drawerSwipe}
     >
       {selfSigned && <CertificateWarning />}
+      {state.identity && (
+        <div className={`identity-strip identity-${state.identity.color}`} aria-hidden="true" />
+      )}
       <TitleBar
         title={
           place.page === 'chat'
@@ -2286,6 +2367,7 @@ export function App({
         schedules={host.schedules}
         update={host.serviceManagement ? pendingUpdate : null}
         openUpdate={(position) => setMenu({ kind: 'update', ...position })}
+        identity={railIdentity}
         openSettings={(position) =>
           narrow()
             ? visit({ ...place, page: 'settings', settingsIndex: true })

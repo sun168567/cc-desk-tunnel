@@ -1160,7 +1160,11 @@ function startProcess(flags = [], start = null) {
 const sharedKeys = ['prefs'];
 const snapshot = (key) =>
   key === 'connections'
-    ? connections.list(base).map((entry) => ({ ...entry, label: connections.labelOf(base, entry) }))
+    ? connections.list(base).map((entry) => ({
+        ...entry,
+        label: connections.labelOf(base, entry),
+        identity: connections.identityOf(base, entry.id),
+      }))
     : key === 'busy'
       ? connections.busy(base, connectionId)
       : connections.readShared(base, key);
@@ -1325,6 +1329,13 @@ handle('accounts:forget', (_event, id) => {
   return listed();
 });
 handle('login:window', () => launch(null));
+// What the window's service calls itself, kept with the connection for the other windows, the window's title and
+// the tray (see `identityOf` in connections.cjs).
+handle('identity:set', (_event, identity) => {
+  if (!connectionId) return;
+  connections.saveIdentity(base, connectionId, identity ?? null);
+  takeShared();
+});
 handle('app:quit', () => void confirmAndQuit());
 let refreshTray = () => {};
 handle('window:settings', () => {

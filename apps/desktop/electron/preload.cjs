@@ -29,6 +29,7 @@ contextBridge.exposeInMainWorld('desktop', {
   renameAccount: (id, name) => invoke('accounts:rename', id, name),
   forgetAccount: (id) => invoke('accounts:forget', id),
   newLoginWindow: () => invoke('login:window'),
+  setIdentity: (identity) => invoke('identity:set', identity),
   chooseProject: () => invoke('project:choose'),
   asOnDisk: (path) => invoke('project:spelling', path),
   foldersExist: (folders) => invoke('folders:exist', folders),
