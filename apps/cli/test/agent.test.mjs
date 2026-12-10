@@ -273,6 +273,92 @@ test('a turn is stopped, a wait gives up at its timeout, and logs tell what happ
   assert.equal(f.server.store.get(id).session.muted, undefined);
 });
 
+test('with --queue a message waits for the turns before it and goes as its own; one paused or taken out does not go', async (t) => {
+  const f = await fixture(t);
+  const a = f.run();
+  await printTask(a.context, { 'output-format': 'json' }, '准备');
+  const id = a.json().session_id;
+  const queue = () => f.server.store.queue(id);
+  const until = async (done) => {
+    while (!done()) await new Promise((resolve) => setTimeout(resolve, 10));
+  };
+  // A turn that waits on an approval, begun once the one before has ended: a stop pauses the queue before its turn is over.
+  const asking = async () => {
+    await until(() => !f.server.store.get(id).session.activeRun);
+    await f.send(id, 'tool');
+    await until(() => f.server.store.get(id).session.activeRun?.status === 'awaiting_approval');
+  };
+  const texts = () =>
+    f.server.store
+      .get(id)
+      .events.filter((event) => event.payload.type === 'message.user')
+      .map((event) => event.payload.text);
+  // A session at rest takes it at once.
+  const now = f.run();
+  assert.equal(await tell(now.context, { queue: true, json: true }, id, '空闲时排'), EXIT.done);
+  assert.deepEqual(now.json(), { session_id: id, sent: true });
+  await wait(f.run().context, {}, id);
+  // While Claude waits on an approval, it waits in line; status says how many do.
+  await asking();
+  const told = f.run();
+  assert.equal(await tell(told.context, { queue: true, json: true }, id, '排第一'), EXIT.done);
+  assert.deepEqual(told.json(), {
+    session_id: id,
+    sent: false,
+    queued: { count: 1, paused: false },
+  });
+  assert.match(told.err[0], /已排进队列，排在第 1 条/);
+  const seen = f.run();
+  await status(seen.context, { json: true }, id);
+  assert.deepEqual(seen.json().queued, { count: 1, paused: false });
+  // -p --queue waits for the turn of its own message, after the approved one and the first in line.
+  const second = f.run();
+  const waited = printTask(
+    second.context,
+    { session: id, queue: true, 'output-format': 'json' },
+    '排第二',
+  );
+  await until(() => queue().items.length === 2);
+  await approve(f.run().context, { bg: true }, id);
+  assert.equal(await waited, EXIT.done);
+  assert.equal(second.json().state, 'completed');
+  assert.equal(second.json().queued, undefined);
+  assert.deepEqual(texts().slice(-3), ['开始', '排第一', '排第二']);
+  // A stop pauses the queue: the wait for a message still in it ends there.
+  await asking();
+  const paused = f.run();
+  const pausing = printTask(
+    paused.context,
+    { session: id, queue: true, 'output-format': 'json' },
+    '停了不发',
+  );
+  await until(() => queue().items.length === 1);
+  await stop(f.run().context, {}, id);
+  assert.equal(await pausing, EXIT.cancelled);
+  assert.equal(paused.json().state, 'queue_paused');
+  assert.deepEqual(paused.json().queued, { count: 1, paused: true });
+  assert.match(next(paused.json()), /队列已暂停/);
+  const shown = f.run();
+  await status(shown.context, {}, id);
+  assert.match(shown.out[0], /排队：1 条，已暂停/);
+  const service = await f.connect();
+  await service.request({ type: 'queue.remove', sessionId: id, itemId: queue().items[0].id });
+  // One taken out of the queue never goes: the wait says so once nothing else could send it.
+  await asking();
+  const taken = f.run();
+  const withdrawing = printTask(
+    taken.context,
+    { session: id, queue: true, 'output-format': 'json' },
+    '撤回',
+  );
+  await until(() => queue().items.length === 1);
+  await service.request({ type: 'queue.remove', sessionId: id, itemId: queue().items[0].id });
+  await stop(f.run().context, {}, id);
+  assert.equal(await withdrawing, EXIT.cancelled);
+  assert.equal(taken.json().state, 'withdrawn');
+  assert.equal(texts().includes('撤回'), false);
+});
+
 test('stream-json says text and reasoning as they arrive, not again when recorded whole', () => {
   const out = [];
   const say = streamer({ out: (line) => out.push(JSON.parse(line)) });

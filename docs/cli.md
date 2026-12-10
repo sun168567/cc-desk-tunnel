@@ -208,7 +208,8 @@ ccdt mcp remove playwright                                         # 删除（�
 ccdt -p "修复登录页的报错"                      # 当前目录的项目里新建会话，这一轮结束后输出 Claude 的回复
 ccdt -p -c "再补上测试"                          # 接这个项目最近的会话；-r <会话 ID> 接指定会话
 ccdt -p "整理文档" --bg                          # 发出后立即返回会话 ID
-ccdt -p "…" --output-format json                # 一个 JSON：{"session_id","state","result","is_error","approval"?}
+ccdt -p -r <会话> "再跑一遍测试" --queue          # 排进队列：前面的这一轮做完后作为新的一轮发出，等的是它那一轮
+ccdt -p "…" --output-format json                # 一个 JSON：{"session_id","state","result","is_error","approval"?,"queued"?}
 ccdt -p "…" --permission-mode acceptEdits --model sonnet --effort high
 ```
 
@@ -218,7 +219,7 @@ ccdt -p "…" --permission-mode acceptEdits --model sonnet --effort high
 | --- | --- |
 | `ccdt status <会话>` | 在做什么、在等什么、任务清单做到哪 |
 | `ccdt wait <会话> [--timeout 秒]` | 等到这一轮结束，或 Claude 等人批准、回答，或 ccdt 终端在等确认 |
-| `ccdt tell <会话> "补充"` | 追加指示：Claude 正在做时加进这一轮，用来中途纠偏；会话开在 ccdt 终端里时发进那个终端 |
+| `ccdt tell <会话> "补充"` | 追加指示：Claude 正在做时加进这一轮，用来中途纠偏；会话开在 ccdt 终端里时发进那个终端。加 `--queue` 改为排队 |
 | `ccdt approve <会话>` · `ccdt deny <会话> ["意见"]` | 批准或拒绝 Claude 等待的请求，再等到它下次停下；计划被拒时，意见是让它怎么改 |
 | `ccdt answer <会话> "答案1" ["答案2" …]` | 按顺序回答 Claude 的提问，多选用逗号隔开，再等到它下次停下 |
 | `ccdt logs <会话> [--last N]` | 最近的对话和工具调用 |
@@ -228,6 +229,7 @@ ccdt -p "…" --permission-mode acceptEdits --model sonnet --effort high
 
 - **审批交给调用方**：Claude 请求批准或提问时，`ccdt -p` 和 `ccdt wait` 停下来（退出码 2），把要批准什么、为什么一并输出，由调用方用 `approve`、`deny`、`answer` 处理。这三个命令回复后像 `ccdt -p` 一样接着等到 Claude 再停下，输出和退出码相同，等待期间提供这台电脑的执行通道；加 `--bg` 只回复不等。图形客户端里同时也能处理，谁先回答算谁的。不想被问，派发时带 `--permission-mode`。
 - **会话开在 ccdt 终端里**：`tell`、`-p -r` 和 `ccdt acp` 像在终端里输入一样把话发进去（经服务端的“发到终端”，和图形客户端一样；开头的 `!` 当普通文字，不会让 Claude Code 当作 shell 命令执行）；Claude 正在做时，Claude Code 把它加进这一轮，和在终端里输入的一样，`tell` 的 JSON 里 `joined` 为 `true`。`wait` 和 `-p` 等到 Claude 说完这一轮，输出它最后的话；终端在等确认时状态是 `awaiting_terminal`（退出码 2），要在终端里处理。发给空闲的终端时，`tell` 和 `-p` 等 Claude Code 开始处理才往下走，紧接着的 `wait` 等的就是这一轮。
+- **排队**：`tell` 和 `-p` 加 `--queue`，消息进会话的队列（和图形客户端里排队的是同一个），等正在进行的这一轮和排在前面的都做完，再作为新的一轮发出；会话空闲、队列为空时立即发出。`-p --queue` 等的是它自己那一轮。停止、出错或服务重启后队列暂停，这条还没发时 `-p` 返回 `queue_paused`，在图形客户端点“继续”接着发；被撤回或删除时返回 `withdrawn`，两者退出码都是 4。结果和 `status --json` 里的 `queued`（`{"count","paused"}`）是会话队列里还排着的；`wait` 返回 `completed` 时队列里还有的，会紧接着开新的一轮。
 - **长任务**：调用方把 `ccdt -p` 放进自己的后台任务里运行，结束时它的工具就会通知它；或者用 `--bg` 发出，之后 `ccdt wait`。Claude 这一轮结束、只剩它启动的后台任务时，状态是 `background`：后台任务结束后 Claude 会自动接着做，`ccdt wait` 可以等到那时。
 - **执行通道**：任务在会话所在的电脑上执行，新建的会话就是运行 `ccdt` 的这台。`ccdt -p`、`wait`、`tell` 等待期间自己提供这台电脑的执行通道；用 `--bg` 发出后就退出的，要有图形客户端或 `ccdt online` 开着，否则服务端只等 5 分钟。
 - **多个服务端**：从服务端发到这台电脑的命令里，`ccdt` 默认连接那个服务端，且不改写用户的当前服务端；`--server` 仍可指定其他服务端。没有登录来源服务端时会直接报错，不做回退连接，须用 `--server` 指定。

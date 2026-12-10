@@ -281,17 +281,31 @@ export const exitOf = (state) =>
     awaiting_terminal: EXIT.needsYou,
     failed: EXIT.failed,
     cancelled: EXIT.cancelled,
+    queue_paused: EXIT.cancelled,
+    withdrawn: EXIT.cancelled,
     running: EXIT.running,
   })[state] ?? EXIT.error;
 
 // Follows a session's run until it stops for someone or ends, or `timeoutMs` passes. `follow` carries what was learnt
 // over a lost connection: the caller signs in again and calls this once more with it. `past` is a stop already known,
 // such as background tasks running when the wait began, which is waited past to the next one. `onEvent` sees every
-// event and fragment as it arrives, for output that streams.
-export async function follow(service, follow, { deadline, past, onEvent } = {}) {
+// event and fragment as it arrives, for output that streams. `queued`: the message followed was put in the session's
+// queue, and may wait there behind a pause or be taken out of it before it goes.
+export async function follow(service, follow, { deadline, past, onEvent, queued } = {}) {
   const stop = () => {
-    const found = follow.stopped(service.sessions.get(follow.sessionId)?.activeRun ?? null);
-    return found && found.state !== past ? found : undefined;
+    const session = service.sessions.get(follow.sessionId);
+    const found = follow.stopped(session?.activeRun ?? null);
+    if (found && found.state !== past) return found;
+    if (queued && !follow.started && session?.queued?.paused) return { state: 'queue_paused' };
+  };
+  // Nothing waits in the queue and nothing runs, yet the message never went: it was taken out, as what the service
+  // says from the start, read again, confirms.
+  const gone = async () => {
+    const session = service.sessions.get(follow.sessionId);
+    if (!queued || follow.started || session?.queued || session?.activeRun) return false;
+    const snapshot = await catchUp(service, follow, (event) => onEvent?.(event.payload, false));
+    if (snapshot?.session) service.sessions.set(snapshot.session.id, snapshot.session);
+    return !follow.started && !snapshot?.session?.queued && !snapshot?.session?.activeRun;
   };
   let wake;
   const listen = (message) => {
@@ -312,6 +326,7 @@ export async function follow(service, follow, { deadline, past, onEvent } = {}) 
     for (;;) {
       const found = stop();
       if (found) return found;
+      if (await gone()) return { state: 'withdrawn' };
       if (deadline !== undefined && Date.now() >= deadline) return { state: 'running' };
       await new Promise((resolve, reject) => {
         const timer =
