@@ -1,3 +1,5 @@
+import { titler } from './identity.mjs';
+
 // What a terminal program may have switched on in this terminal and not switched off when the connection ended:
 // a hidden cursor, bracketed paste, focus and mouse reports, the keyboard protocols, the alternate screen.
 export const RESTORE =
@@ -14,13 +16,17 @@ const size = (output) => ({
 // (`lost`). The service keeps the terminal through the last three, and opening it again draws its current screen.
 // Another connection that took or ended it comes as `by`. `shown.terminalId` is the terminal being shown, for ending
 // it when the window closes; while it is set, opening shows that terminal again or fails, and opens no other.
+// `name`: the service's, put in front of the title the CLI sets, to tell several services' terminals apart.
 export async function relay(
   service,
   sessionId,
   shown = {},
   input = process.stdin,
   output = process.stdout,
+  { name } = {},
 ) {
+  const title = name ? titler(name) : (text) => text;
+  if (name && output.isTTY) output.write(`\x1b]0;${name}\x07`);
   let finish;
   const done = new Promise((resolve) => (finish = resolve));
   const listen = (message) => {
@@ -29,7 +35,7 @@ export async function relay(
     if (message.terminalId !== shown.terminalId) return;
     if (message.type === 'terminal.data')
       // Acknowledged once written: the service holds back output the terminal has not taken yet.
-      output.write(message.data, () =>
+      output.write(title(message.data), () =>
         service.send({
           type: 'terminal.ack',
           sessionId,

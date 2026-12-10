@@ -12,6 +12,7 @@ import { choices, entries, parse, readRemote, save, shown } from './settings.mjs
 import { discard, protect, revealLater } from './secret.mjs';
 import { bundled, components, desktop, releasePage, version } from './runtime.mjs';
 import { relay, standby } from './terminal.mjs';
+import { badge } from './identity.mjs';
 import { offeredFor, watchForwards } from '../../desktop/electron/forward-rules.mjs';
 import { acquireMcpHub } from '../../desktop/electron/mcp-hub.mjs';
 import { BgServiceManager } from '../../desktop/electron/bg-manager.mjs';
@@ -681,6 +682,8 @@ async function show(config, values, service, session, fresh) {
   process.once('SIGHUP', close);
   process.once('SIGTERM', close);
   for (const stream of [process.stdin, process.stdout]) stream.on('error', close);
+  // A title of ccdt's own, with the service's name in front where it has one.
+  const named = (title) => (service.identity ? `${service.identity.name} · ${title}` : title);
   const introduce = (fresh) => {
     const project = projectOf(service.projects, session.device?.id, session.projectPath);
     // A plain session's folder is no project, as the desktop client tells it.
@@ -688,7 +691,7 @@ async function show(config, values, service, session, fresh) {
       ? `${dim(t('cli:open.folder'))} ${session.projectPath}`
       : `${dim(t('cli:open.project'))} ${project.name ? `${project.name} ${dim(session.projectPath)}` : session.projectPath}`;
     say(
-      `${place}  ${dim(t('cli:open.session'))} ${session.title}${fresh ? dim(t('cli:open.new')) : ''}`,
+      `${service.identity ? `${badge(service.identity, process.stderr.isTTY)}  ` : ''}${place}  ${dim(t('cli:open.session'))} ${session.title}${fresh ? dim(t('cli:open.new')) : ''}`,
     );
   };
   introduce(fresh);
@@ -735,10 +738,12 @@ async function show(config, values, service, session, fresh) {
           }
         unwatch = service.tunnel ? undefined : shared(service);
         // Standing by, the window is ccdt's again, no longer named as Claude Code named it.
-        if (away && process.stdout.isTTY) process.stdout.write('\x1b]0;ccdt\x07');
+        if (away && process.stdout.isTTY) process.stdout.write(`\x1b]0;${named('ccdt')}\x07`);
         result = away
           ? await standby(service, away, dim(t('cli:standby.keys')))
-          : await relay(service, session.id, shown);
+          : await relay(service, session.id, shown, process.stdin, process.stdout, {
+              name: service.identity?.name,
+            });
       } catch (error) {
         unwatch?.();
         // The terminal shown before the connection was lost ended meanwhile: the session is someone else's now.
@@ -809,7 +814,7 @@ async function show(config, values, service, session, fresh) {
   async function reconnect(words) {
     const handover = service.handover;
     if (!handover) {
-      process.stdout.write(`\x1b]0;${t('cli:open.reconnectingTitle')}\x07`);
+      process.stdout.write(`\x1b]0;${named(t('cli:open.reconnectingTitle'))}\x07`);
       say(dim(`\r\n${words}`));
     }
     for (let wait = handover ? 0 : 1000; ; wait = Math.min(Math.max(wait * 2, 1000), 15000)) {

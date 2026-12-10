@@ -124,6 +124,7 @@ export class Service extends EventEmitter {
           this.connectionId = message.connectionId;
           this.version = message.version;
           this.update = message.update;
+          this.identity = message.identity;
           resolve();
         } else if (message.type === 'connection.error') {
           this.error = message;
@@ -135,6 +136,7 @@ export class Service extends EventEmitter {
           );
         } else if (message.type === 'session.updated')
           this.sessions.set(message.session.id, message.session);
+        else if (message.type === 'identity.state') this.identity = message.identity ?? undefined;
         else if (message.type === 'session.deleted') this.sessions.delete(message.sessionId);
         else if (message.type === 'devices') this.devices = message.devices;
         else if (message.type === 'projects') this.projects = message.projects;
