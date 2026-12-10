@@ -285,7 +285,11 @@
     "noSimulatedNow": "The offline simulation can't take a message into a running turn",
     "sendHint": "Enter: {{first}}\n{{key}} or hold: {{second}}",
     "holdHint": "Hold: {{second}}",
-    "compactAfter": "Compact after this turn"
+    "compactAfter": "Compact after this turn",
+    "paused": "Paused",
+    "resume": "Continue",
+    "waitBackground": "Sends once background tasks finish",
+    "waitTerminal": "Open in a terminal; pauses when it closes"
   },
   "composer": {
     "fileOn": " (on the computer “{{name}}”)",

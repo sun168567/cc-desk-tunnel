@@ -3,7 +3,8 @@
     "background": "后台任务",
     "running": "运行中",
     "question": "等待回答",
-    "approval": "等待审批"
+    "approval": "等待审批",
+    "queuePaused": "队列已暂停"
   },
   "unknownDevice": "未知设备",
   "showMore_other": "展开显示（还有 {{count}} 个）",
@@ -129,6 +130,8 @@
   "mute": "免打扰",
   "unmute": "取消免打扰",
   "muted": "已设免打扰",
+  "queued_other": "排着 {{count}} 条",
+  "queuedPaused_other": "排着 {{count}} 条，已暂停",
   "deviceActions": "电脑操作 · {{name}}",
   "quietThisDevice": "这里不提醒",
   "unquietThisDevice": "恢复这里提醒",

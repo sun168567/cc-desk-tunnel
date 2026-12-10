@@ -70,6 +70,7 @@ import { deviceName, isHere, thisDevice } from './device.ts';
 import { clientInstallers, updatePolicy } from './client-update-policy.ts';
 import { useClientUpgrade } from './client-upgrade.ts';
 import QueuePanel from './QueuePanel.tsx';
+import { queueHold } from './queue.ts';
 import { useDrafts } from './drafts.ts';
 import { useDrawerSwipe } from './useDrawerSwipe.ts';
 import { useWebNavigation } from './useWebNavigation.ts';
@@ -2148,8 +2149,15 @@ export function App({
     <QueuePanel
       key={selected.id}
       queue={queue}
+      hold={queueHold(queue, selected)}
+      resume={resume}
       disabled={!connected || busy || !!history?.loading || (away && !remote)}
       request={async (command, withdrawn) => {
+        // As a message sent now from the message box is.
+        if (command.type === 'queue.send' && selected.activeRun && !nativeMode) {
+          setError(t('session:queue.noSimulatedNow'));
+          return false;
+        }
         let accepted = false;
         await act(async () => {
           await client.request({ ...command, sessionId: selected.id });

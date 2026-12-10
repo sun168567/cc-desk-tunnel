@@ -274,7 +274,11 @@
     "noSimulatedNow": "离线模拟不能在运行中插话",
     "sendHint": "Enter：{{first}}\n{{key}} 或长按：{{second}}",
     "holdHint": "长按：{{second}}",
-    "compactAfter": "这一轮结束后压缩"
+    "compactAfter": "这一轮结束后压缩",
+    "paused": "已暂停",
+    "resume": "继续",
+    "waitBackground": "等后台任务做完再发",
+    "waitTerminal": "会话开在终端里，关闭后暂停"
   },
   "composer": {
     "fileOn": "（在电脑“{{name}}”上）",

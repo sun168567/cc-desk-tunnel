@@ -41,10 +41,15 @@ const touch = () => matchMedia('(pointer: coarse)').matches;
 
 export default function QueuePanel({
   queue,
+  hold,
+  resume,
   disabled,
   request,
 }: {
   queue: MessageQueue;
+  // Why nothing is sent yet, where it is not plain to see; a paused queue goes on with `resume`.
+  hold?: 'paused' | 'terminal' | 'background';
+  resume: () => void;
   disabled: boolean;
   request: (command: PanelCommand, withdrawn?: string) => Promise<boolean>;
 }) {
@@ -146,6 +151,24 @@ export default function QueuePanel({
   const selected = menu && items.find((item) => item.id === menu.id);
   return (
     <section className="queue-panel" aria-label={t('session:queue.label')}>
+      {hold && (
+        <div className="queue-hold">
+          <span>
+            {t(
+              hold === 'paused'
+                ? 'session:queue.paused'
+                : hold === 'terminal'
+                  ? 'session:queue.waitTerminal'
+                  : 'session:queue.waitBackground',
+            )}
+          </span>
+          {hold === 'paused' && (
+            <button type="button" className="link-button" disabled={disabled} onClick={resume}>
+              {t('session:queue.resume')}
+            </button>
+          )}
+        </div>
+      )}
       <ol
         className={
           [drag && 'sorting', hidden.above && 'fade-above', hidden.below && 'fade-below']

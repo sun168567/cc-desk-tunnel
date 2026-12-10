@@ -1539,7 +1539,7 @@ export type Resources = {
           };
           queue: '排队发送';
           queueActions: readonly ['打开外观设置', '打开快捷键设置'];
-          queueUsage: '运行中按 [[queueSend]] 或长按发送键排队（设置的“外观”里可以改成 Enter 排队），每轮发一条，压缩上下文也可排队。排着的消息显示在输入框上方。按住左侧拖动柄排序，也可立即插话、撤回修改或删除。停止或出错后队列暂停，点输入框右下角的「继续」接着发。会话开在 `ccdt` 终端里时，排着的消息等终端关掉后暂停，同样点「继续」接着发。';
+          queueUsage: '插话加进正在进行的这一轮；排队则等这一轮做完，再作为新的一轮发出。运行中按 [[queueSend]] 或长按发送键排队（设置的“外观”里可以改成 Enter 排队），每轮发一条，压缩上下文也可排队。排着的消息显示在输入框上方。按住左侧拖动柄排序，也可立即插话、撤回修改或删除。停止、出错或服务重启后队列暂停，点队列上方的「继续」接着发，会话列表里也标着。还在等后台任务做完时，队列上方会写明。会话开在 `ccdt` 终端里时，排着的消息等终端关掉后暂停，同样点「继续」接着发。';
           tasks: '任务清单';
           p2: '较长的工作，Claude 会先列出步骤，做完一步勾一步。没做完时清单显示在输入框上方，点标题可以折叠；`ccdt status` 和 ACP 编辑器里也看得到进度。较新的模型本来不列清单，本服务替它打开了；不需要时在 CLI 设置里关掉“任务清单”。';
           prompts1: {
@@ -2800,6 +2800,7 @@ export type Resources = {
       running: '运行中';
       question: '等待回答';
       approval: '等待审批';
+      queuePaused: '队列已暂停';
     };
     unknownDevice: '未知设备';
     showMore_other: '展开显示（还有 {{count}} 个）';
@@ -2925,6 +2926,8 @@ export type Resources = {
     mute: '免打扰';
     unmute: '取消免打扰';
     muted: '已设免打扰';
+    queued_other: '排着 {{count}} 条';
+    queuedPaused_other: '排着 {{count}} 条，已暂停';
     deviceActions: '电脑操作 · {{name}}';
     quietThisDevice: '这里不提醒';
     unquietThisDevice: '恢复这里提醒';
@@ -3585,6 +3588,10 @@ export type Resources = {
       sendHint: 'Enter：{{first}}\n{{key}} 或长按：{{second}}';
       holdHint: '长按：{{second}}';
       compactAfter: '这一轮结束后压缩';
+      paused: '已暂停';
+      resume: '继续';
+      waitBackground: '等后台任务做完再发';
+      waitTerminal: '会话开在终端里，关闭后暂停';
     };
     composer: {
       fileOn: '（在电脑“{{name}}”上）';
@@ -6457,6 +6464,7 @@ export type Messages = {
   'nav:activity.running': Record<string, never>;
   'nav:activity.question': Record<string, never>;
   'nav:activity.approval': Record<string, never>;
+  'nav:activity.queuePaused': Record<string, never>;
   'nav:unknownDevice': Record<string, never>;
   'nav:showMore': { count: number };
   'nav:unpin': Record<string, never>;
@@ -6565,6 +6573,8 @@ export type Messages = {
   'nav:mute': Record<string, never>;
   'nav:unmute': Record<string, never>;
   'nav:muted': Record<string, never>;
+  'nav:queued': { count: number };
+  'nav:queuedPaused': { count: number };
   'nav:deviceActions': { name: Value };
   'nav:quietThisDevice': Record<string, never>;
   'nav:unquietThisDevice': Record<string, never>;
@@ -7072,6 +7082,10 @@ export type Messages = {
   'session:queue.sendHint': { first: Value; key: Value; second: Value };
   'session:queue.holdHint': { second: Value };
   'session:queue.compactAfter': Record<string, never>;
+  'session:queue.paused': Record<string, never>;
+  'session:queue.resume': Record<string, never>;
+  'session:queue.waitBackground': Record<string, never>;
+  'session:queue.waitTerminal': Record<string, never>;
   'session:composer.fileOn': { name: Value };
   'session:composer.message': Record<string, never>;
   'session:composer.remove': Record<string, never>;

@@ -45,3 +45,35 @@ test('Enter queues instead while Claude works when the setting says so', async (
     'queued by enter',
   );
 });
+
+test('a stopped turn pauses the queue: the tray and the session list say so, and the tray goes on whatever the draft', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await login(page);
+  const title = await createSession(page, '暂停');
+  await send(page, 'first turn', 'tool');
+  await expect(page.getByRole('button', { name: '允许', exact: true })).toBeVisible();
+  await page.getByLabel('模拟场景').selectOption('chat');
+  const input = page.getByRole('textbox', { name: '消息' });
+  await input.fill('after the stop');
+  await input.press('Alt+Enter');
+  const queue = page.getByRole('region', { name: '排队消息' });
+  // The offline simulation takes no message into a running turn, from the tray either.
+  await queue.getByRole('listitem').hover();
+  await queue.getByTitle('立即插话').click();
+  await expect(page.getByText('离线模拟不能在运行中插话')).toBeVisible();
+  await expect(queue.getByRole('listitem')).toHaveText('after the stop');
+  await page.getByRole('button', { name: '停止运行', exact: true }).click();
+  await expect(queue.getByText('已暂停')).toBeVisible();
+  const row = page.locator('.session-row', { hasText: title });
+  await expect(row.getByRole('img', { name: '排着 1 条，已暂停' })).toBeVisible();
+  await expect(row.locator('small')).toHaveText('队列已暂停');
+  // A draft hides the message box's own Continue; the tray's still goes on.
+  await input.fill('a draft kept');
+  await queue.getByRole('button', { name: '继续', exact: true }).click();
+  await expect(page.locator('.message.user').filter({ hasText: 'after the stop' })).toBeVisible();
+  await expect(queue).toHaveCount(0);
+  await expect(row.getByRole('img')).toHaveCount(0);
+  await expect(input).toHaveValue('a draft kept');
+});

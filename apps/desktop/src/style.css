@@ -1038,6 +1038,22 @@ dialog:has(.release-notes) {
   width: 13px;
   height: 13px;
 }
+.session-queued {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 1px;
+  color: var(--faint);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.session-queued svg {
+  width: 13px;
+  height: 13px;
+}
+.session-queued.paused {
+  color: var(--warn-text);
+}
 .row-action {
   width: 24px;
   height: 26px;
@@ -2781,6 +2797,26 @@ details[open] > summary > .fold-chevron {
 }
 .queue-panel ol.fade-below {
   --fade-below: 16px;
+}
+.queue-hold {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--queue-row);
+  color: var(--muted);
+  font-size: 12px;
+}
+.queue-hold button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+.queue-hold button:disabled {
+  color: var(--faint);
+  cursor: default;
 }
 .queue-panel li {
   display: flex;
