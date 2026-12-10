@@ -996,10 +996,24 @@
             ]
           ]
         },
-        "actions1": ["Open CLI settings"]
+        "actions1": ["Open CLI settings"],
+        "version": "Using another version of Claude Code",
+        "p2": "The Claude Code bundled with the service is tested with each release and used by default. To try features or models of a newer version first, install a custom version at the top of [CLI settings](settings:claude) (services deployed with Docker):",
+        "list1": [
+          "**Install**: the newest version on npm in one click, or a version you type. There is one custom version; a new one replaces it.",
+          "**Choose**: “Conversations use” is for sessions in the client and the browser, “Terminals use” for terminals opened with `ccdt`, each on its own. Sessions started afterwards use it; running ones are not affected. A session can switch versions and carry on: both read and write the same history.",
+          "**Go back**: switch back to the bundled version, or uninstall the custom one, at any time; the bundled version always stays.",
+          "**In a terminal**: `ccdt config claude.custom latest` installs the newest (or give a version number), `none` uninstalls; `ccdt config claude.chat custom` and `claude.terminal` choose.",
+          "**Kept**: it is installed in the service’s data directory, takes about 800 MB, and stays through restarts and upgrades of the service. A version replaced or uninstalled is cleared when the service next starts. Claude Code’s own auto-update stays off: the version changes only when you install one."
+        ],
+        "note1": {
+          "title": "A custom version is not tested with this service",
+          "text": "When Claude Code changes how it records conversations, its hooks or how it is controlled, messages may show wrongly or approvals fail. If something goes wrong, switch back to the bundled version first. Signing in and out always uses the bundled version."
+        }
       },
       "news": {
-        "tip2": "The interface comes in English too, following the system"
+        "tip2": "The interface comes in English too, following the system",
+        "p2": "Install a custom version of Claude Code, chosen separately for conversations and terminals"
       }
     },
     "context": {

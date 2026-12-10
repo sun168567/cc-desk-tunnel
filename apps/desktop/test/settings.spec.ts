@@ -2,37 +2,39 @@ import { test, expect } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { PROTOCOL_VERSION } from '@cc-desk-tunnel/protocol';
-import type { NativeSettings } from '@cc-desk-tunnel/protocol';
+import type { ClaudeVersions, NativeSettings } from '@cc-desk-tunnel/protocol';
+
+const cliValues = (): NativeSettings => ({
+  autoCompactEnabled: null,
+  autoCompactWindow: 250_000,
+  alwaysThinkingEnabled: null,
+  showThinkingSummaries: null,
+  fastMode: false,
+  autoContinueAtUsageLimit: null,
+  switchModelsOnFlag: null,
+  autoMemoryEnabled: null,
+  fileCheckpointingEnabled: null,
+  promptCacheTtl: null,
+  language: null,
+  precomputeCompactionEnabled: null,
+  autoDreamEnabled: null,
+  subagentPromptCacheTtl: null,
+  fallbackModel: null,
+  askUserQuestionTimeout: null,
+  bashOutputMaxChars: 45_000,
+  attribution: null,
+  includeGitInstructions: null,
+  enableArtifact: null,
+  toolSearch: null,
+  todoTools: null,
+  denyInsteadOfPrompting: null,
+  blockWritesOutsideWorkingDirectories: null,
+});
 
 test('Claude Code settings load from the service and save each change at once', async ({
   page,
 }) => {
-  const values: NativeSettings = {
-    autoCompactEnabled: null,
-    autoCompactWindow: 250_000,
-    alwaysThinkingEnabled: null,
-    showThinkingSummaries: null,
-    fastMode: false,
-    autoContinueAtUsageLimit: null,
-    switchModelsOnFlag: null,
-    autoMemoryEnabled: null,
-    fileCheckpointingEnabled: null,
-    promptCacheTtl: null,
-    language: null,
-    precomputeCompactionEnabled: null,
-    autoDreamEnabled: null,
-    subagentPromptCacheTtl: null,
-    fallbackModel: null,
-    askUserQuestionTimeout: null,
-    bashOutputMaxChars: 45_000,
-    attribution: null,
-    includeGitInstructions: null,
-    enableArtifact: null,
-    toolSearch: null,
-    todoTools: null,
-    denyInsteadOfPrompting: null,
-    blockWritesOutsideWorkingDirectories: null,
-  };
+  const values = cliValues();
   const updates: unknown[] = [];
   await page.routeWebSocket('ws://127.0.0.1:18889/ws', (route) => {
     const send = (value: unknown) => route.send(JSON.stringify(value));
@@ -118,6 +120,116 @@ test('Claude Code settings load from the service and save each change at once', 
     ]);
   await expect(panel.getByLabel('自动压缩窗口', { exact: true })).toHaveValue('1000000');
   await page.screenshot({ path: resolve('.local/screenshots/settings.png') });
+});
+
+test('a custom Claude Code is installed beside the bundled one and chosen for conversations or terminals', async ({
+  page,
+}) => {
+  let versions: ClaudeVersions = {
+    available: true,
+    bundled: '2.1.321',
+    uses: { chat: 'bundled', terminal: 'bundled' },
+    state: 'idle',
+  };
+  const commands: unknown[] = [];
+  await page.routeWebSocket('ws://127.0.0.1:18889/ws', (route) => {
+    const send = (value: unknown) => route.send(JSON.stringify(value));
+    const state = (requestId?: string) =>
+      send({ type: 'claude.versions', ...(requestId && { requestId }), ...versions });
+    route.onMessage((raw) => {
+      const message = JSON.parse(String(raw));
+      if (message.type === 'device') return;
+      if (message.type === 'auth') {
+        send({
+          type: 'ready',
+          protocolVersion: PROTOCOL_VERSION,
+          serverDeviceId: '00000000-0000-4000-8000-000000000001',
+          version: '0.0.1',
+          connectionId: randomUUID(),
+          adapter: 'claude-code',
+          projects: [],
+          sessions: [],
+        });
+        return;
+      }
+      if (message.type.startsWith('settings.'))
+        send({ type: 'settings.state', requestId: message.requestId, values: cliValues() });
+      if (message.type.startsWith('claude.versions.')) {
+        const { requestId: _id, ...command } = message;
+        commands.push(command);
+        if (message.type === 'claude.versions.get' && message.check)
+          versions = { ...versions, latest: '2.1.337' };
+        if (message.type === 'claude.versions.use')
+          versions = { ...versions, uses: { ...versions.uses, ...message.uses } };
+        if (message.type === 'claude.versions.remove') {
+          const { custom: _custom, ...rest } = versions;
+          versions = { ...rest, uses: { chat: 'bundled', terminal: 'bundled' } };
+        }
+        if (message.type === 'claude.versions.install') {
+          const target = message.version === 'latest' ? versions.latest! : message.version;
+          versions = { ...versions, state: 'installing', target };
+          setTimeout(() => {
+            const { target: _target, ...rest } = versions;
+            versions = { ...rest, state: 'idle', custom: target };
+            state();
+          }, 400);
+        }
+        state(message.requestId);
+      }
+      send({ type: 'response', requestId: message.requestId, ok: true });
+    });
+  });
+  await page.goto('/');
+  await page.getByLabel('服务地址', { exact: true }).fill('ws://127.0.0.1:18889/ws');
+  await page
+    .getByLabel('服务凭据', { exact: true })
+    .fill('test-only-settings-token-with-enough-length');
+  await page.getByRole('button', { name: '连接', exact: true }).click();
+  await page.getByRole('button', { name: '设置与账号', exact: true }).click();
+  await page.getByRole('menuitem', { name: '设置', exact: true }).click();
+  await page
+    .getByRole('navigation', { name: '设置分类' })
+    .getByRole('button', { name: 'CLI 设置', exact: true })
+    .click();
+  const panel = page.getByRole('region', { name: 'CLI 设置' });
+  await expect(panel.getByText('npm 上的最新版本是 2.1.337')).toBeVisible();
+  await expect(panel.getByText('2.1.321', { exact: true })).toBeVisible();
+  await expect(panel.getByText('未安装', { exact: true })).toBeVisible();
+  // Nothing to choose until there is a custom version.
+  await expect(panel.getByLabel('对话使用', { exact: true })).toBeDisabled();
+  await panel.getByRole('button', { name: '安装 2.1.337', exact: true }).click();
+  await expect(panel.getByRole('status')).toHaveText('正在安装 2.1.337，需要几分钟');
+  await expect(panel.getByText('安装中', { exact: true })).toBeVisible();
+  await expect(panel.getByRole('button', { name: '已是最新', exact: true })).toBeDisabled();
+  await expect(panel.getByRole('status')).toHaveCount(0);
+  await expect(panel.getByText('已安装 2.1.337', { exact: true })).toBeVisible();
+  await expect(panel.getByPlaceholder('如 2.1.337')).toBeVisible();
+  await panel.getByLabel('对话使用', { exact: true }).selectOption('custom');
+  await expect(panel.getByLabel('对话使用', { exact: true })).toHaveValue('custom');
+  await expect(panel.getByLabel('终端使用', { exact: true })).toHaveValue('bundled');
+  await page.screenshot({ path: resolve('.local/screenshots/claude-versions.png') });
+  // A version typed in, which replaces the custom one.
+  const typed = panel.getByLabel('安装指定版本', { exact: true });
+  await typed.fill('2.1.33');
+  await expect(panel.getByRole('button', { name: '安装', exact: true })).toBeEnabled();
+  await typed.fill('latest');
+  await expect(panel.getByRole('button', { name: '安装', exact: true })).toBeDisabled();
+  await typed.fill('2.1.332');
+  await typed.press('Enter');
+  await expect(panel.getByText('已安装 2.1.332', { exact: true })).toBeVisible();
+  await expect(typed).toHaveValue('');
+  await panel.getByRole('button', { name: '卸载', exact: true }).click();
+  await expect(panel.getByText('未安装', { exact: true })).toBeVisible();
+  await expect(panel.getByLabel('对话使用', { exact: true })).toHaveValue('bundled');
+  await expect(panel.getByLabel('对话使用', { exact: true })).toBeDisabled();
+  // Opening the page looks up the newest version (twice under React's strict mode of the dev server).
+  expect(commands[0]).toEqual({ type: 'claude.versions.get', check: true });
+  expect(commands.filter((command) => !String(Object(command).type).endsWith('.get'))).toEqual([
+    { type: 'claude.versions.install', version: 'latest' },
+    { type: 'claude.versions.use', uses: { chat: 'custom' } },
+    { type: 'claude.versions.install', version: '2.1.332' },
+    { type: 'claude.versions.remove' },
+  ]);
 });
 
 test('the settings of this computer open from the login page without a connection', async ({

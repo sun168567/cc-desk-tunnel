@@ -132,6 +132,16 @@
     "terminalCommandOutput": "在终端里执行了 {{command}}：{{output}}",
     "mcpFailed": "会话所在电脑的 MCP 没连上：{{names, series}}。"
   },
+  "claudeVersions": {
+    "simulation": "模拟服务不运行 Claude Code。",
+    "unavailable": "这种安装方式只能使用自带的 Claude Code。",
+    "busy": "正在安装或查询 Claude Code，完成后再试。",
+    "noCustom": "还没有安装自定义版本的 Claude Code。",
+    "checkFailed": "没能查到 Claude Code 的最新版本：{{reason}}",
+    "unknownLatest": "npm 没有给出最新版本号：{{found}}",
+    "installFailed": "Claude Code {{version}} 没有装上：{{reason}}",
+    "wrongVersion": "装好的程序报告版本是 {{found}}，不是 {{version}}。"
+  },
   "update": {
     "untracked": "此服务未启用版本跟踪。",
     "upgrading": "服务端正在升级，重启完成后再发送。",

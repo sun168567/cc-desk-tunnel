@@ -5,6 +5,7 @@ import { cliSettingGroups } from './setting-fields.ts';
 import type { CliField, CliKey, CliValue } from './setting-fields.ts';
 import type { ProxyClient } from './client.ts';
 import { Page, SettingText } from './ui.tsx';
+import ClaudeVersionSettings from './ClaudeVersionSettings.tsx';
 
 // Edits the official CLI's user settings on the cloud host. Each change is saved at once; "默认" removes the
 // key so the CLI's own default applies.
@@ -95,6 +96,7 @@ export default function SettingsPanel({ client }: { client: ProxyClient }) {
   }
   return (
     <Page title={t('settings:section.claude.name')} intro={t('settings:cli.intro')}>
+      <ClaudeVersionSettings client={client} />
       {failure && (
         <p className="error-text" role="alert">
           {failure}

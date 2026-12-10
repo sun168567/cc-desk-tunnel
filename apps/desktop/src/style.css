@@ -5130,6 +5130,29 @@ dialog:has(.ccdt-dialog) {
   font-weight: 500;
   line-height: 1.5;
 }
+/* Whether a custom Claude Code is installed, beside its row in the CLI settings. */
+.claude-version-state {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.claude-version-state.installed {
+  border-color: transparent;
+  background: var(--ok-soft);
+  color: var(--ok-text);
+}
+.claude-version-state.installing {
+  border-color: transparent;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
 .mcp-target {
   overflow-wrap: anywhere;
   font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;

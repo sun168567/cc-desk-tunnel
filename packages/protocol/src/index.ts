@@ -664,6 +664,26 @@ export const serviceUpdateSchema = z.object({
   checkedAt: z.number().int().nonnegative().optional(),
 });
 export type ServiceUpdate = z.infer<typeof serviceUpdateSchema>;
+// Which Claude Code a kind of session starts: the one this release came with, or the custom one the user installed
+// beside it. Conversations go through the Agent SDK; terminals run the CLI's own interface (ccdt).
+export const claudeUseSchema = z.enum(['bundled', 'custom']);
+export type ClaudeUse = z.infer<typeof claudeUseSchema>;
+export const claudeUsesSchema = z.object({ chat: claudeUseSchema, terminal: claudeUseSchema });
+export type ClaudeUses = z.infer<typeof claudeUsesSchema>;
+// The Claude Code versions of the service. `available` is whether this installation can hold a custom version;
+// `latest` is the newest one published, once looked up; `installing` names the version in `target`, `failed` says
+// why in `detail`.
+export const claudeVersionsSchema = z.object({
+  available: z.boolean(),
+  bundled: versionSchema.optional(),
+  custom: versionSchema.optional(),
+  latest: versionSchema.optional(),
+  uses: claudeUsesSchema,
+  state: z.enum(['idle', 'checking', 'installing', 'failed']),
+  target: versionSchema.optional(),
+  detail: wordsSchema.optional(),
+});
+export type ClaudeVersions = z.infer<typeof claudeVersionsSchema>;
 const request = { requestId: id };
 // The request ID a frame carries, also one that is no valid command: what it asked is answered as failed by it.
 export const requestIdOf = (value: unknown) => z.object(request).safeParse(value).data?.requestId;
@@ -761,6 +781,30 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('usage.summary'), ...request, deviceId: id.optional() }).strict(),
   z.object({ type: z.literal('session.stats'), ...request, sessionId: id }).strict(),
   z.object({ type: z.literal('service.update.check'), ...request }).strict(),
+  // With `check`, the newest published version is looked up as well.
+  z
+    .object({
+      type: z.literal('claude.versions.get'),
+      ...request,
+      check: z.literal(true).optional(),
+    })
+    .strict(),
+  // Installs a version as the custom one, in place of the custom one there is; sessions running take no notice.
+  z
+    .object({
+      type: z.literal('claude.versions.install'),
+      ...request,
+      version: z.union([versionSchema, z.literal('latest')]),
+    })
+    .strict(),
+  z.object({ type: z.literal('claude.versions.remove'), ...request }).strict(),
+  z
+    .object({
+      type: z.literal('claude.versions.use'),
+      ...request,
+      uses: claudeUsesSchema.partial().strict(),
+    })
+    .strict(),
   z
     .object({
       type: z.literal('service.update.install'),
@@ -1250,6 +1294,12 @@ export const serverMessageSchema = z.discriminatedUnion('type', [
     type: z.literal('compaction.state'),
     requestId: id.optional(),
     values: idleCompactionSchema,
+  }),
+  // Sent to every connection when it changes, an installation's progress too; the one that asked finds its request ID.
+  z.object({
+    type: z.literal('claude.versions'),
+    requestId: id.optional(),
+    ...claudeVersionsSchema.shape,
   }),
   z.object({
     type: z.literal('instructions.state'),

@@ -139,6 +139,16 @@
     "terminalCommandOutput": "Ran {{command}} in the terminal: {{output}}",
     "mcpFailed": "MCP on this session's computer didn't connect: {{names, series}}."
   },
+  "claudeVersions": {
+    "simulation": "The simulation service runs no Claude Code.",
+    "unavailable": "This installation runs only the Claude Code it came with.",
+    "busy": "Claude Code is being installed or looked up. Try again when that is done.",
+    "noCustom": "No custom version of Claude Code is installed.",
+    "checkFailed": "Couldn't look up the newest Claude Code: {{reason}}",
+    "unknownLatest": "npm named no version as the newest: {{found}}",
+    "installFailed": "Claude Code {{version}} wasn't installed: {{reason}}",
+    "wrongVersion": "The installed program says it is {{found}}, not {{version}}."
+  },
   "update": {
     "untracked": "This service does not track versions.",
     "upgrading": "The server is upgrading. Send again once it has restarted.",

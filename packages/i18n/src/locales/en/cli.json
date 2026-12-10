@@ -226,6 +226,13 @@
     "language": {
       "title": "ccdt language",
       "detail": "The language ccdt writes in; following the system, the one LANG and the like set"
+    },
+    "claude": {
+      "group": "Version",
+      "detail": "Bundled {{bundled}}, newest on npm {{latest}}. A version number or latest installs, none uninstalls",
+      "words": "{{title}}: a version number (such as 2.1.337), latest or none",
+      "installing": "Installing, this takes a few minutes…",
+      "notDone": "Still installing; check later with ccdt config"
     }
   },
   "sessions": {
