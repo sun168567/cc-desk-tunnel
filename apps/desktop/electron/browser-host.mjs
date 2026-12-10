@@ -75,7 +75,8 @@ export function siteOf(url) {
       case 'javascript:':
         return null;
       // The browser's own pages (chrome:, devtools:, an extension's): named by their scheme, a site of no one's
-      // that is not Claude's to use (browser-sites.mjs).
+      // that is not Claude's to use (browser-sites.mjs). So is vbscript:, which Chromium does not run.
+      case 'vbscript:':
       default:
         return parsed.protocol;
     }

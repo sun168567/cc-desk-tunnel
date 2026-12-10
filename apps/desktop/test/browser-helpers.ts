@@ -21,6 +21,14 @@ export type Site = {
   close: () => Promise<void>;
 };
 
+// A value written into a script as a literal, a page's <script> included: JSON, with <, > and / and the two
+// characters JavaScript takes for line ends written as escapes.
+export const literal = (value: unknown) =>
+  JSON.stringify(value).replace(
+    /[<>/\u2028\u2029]/g,
+    (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`,
+  );
+
 const page = (name: string, body: string, head = '') =>
   `<!doctype html><html lang="en"><meta charset="utf-8"><title>Site ${name}</title>${head}<body>${body}</body></html>`;
 
@@ -86,7 +94,7 @@ export async function startSite(name: string, host = '127.0.0.1'): Promise<Site>
         return html(
           page(
             name,
-            `<h1>Leaving ${name}</h1><script>setTimeout(() => { location.href = ${JSON.stringify(to)} }, 200)</script>`,
+            `<h1>Leaving ${name}</h1><script>setTimeout(() => { location.href = ${literal(to)} }, 200)</script>`,
           ),
         );
       case '/embed':

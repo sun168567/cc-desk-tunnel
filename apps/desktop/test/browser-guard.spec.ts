@@ -4,7 +4,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { expectRefused, returned, startBrowser, startSite } from './browser-helpers.ts';
+import { expectRefused, literal, returned, startBrowser, startSite } from './browser-helpers.ts';
 import type { Browser, Site } from './browser-helpers.ts';
 
 // What the built-in browser's settings promise the user about Claude, tried from Claude's side by the ways
@@ -116,27 +116,27 @@ test('a blocked site is not reached from a page of an open one', async () => {
   const home = `${open.origin}/?to=${encodeURIComponent(away)}`;
   expect((await browser.claude('open', { url: home })).text).toContain('Home of Open');
   const attempts: [string, string][] = [
-    ['the goto helper', `await goto(${JSON.stringify(away)});`],
-    ['Puppeteer’s page.goto', `await page.goto(${JSON.stringify(away)});`],
+    ['the goto helper', `await goto(${literal(away)});`],
+    ['Puppeteer’s page.goto', `await page.goto(${literal(away)});`],
     ['a link clicked', `await click('#away'); await sleep(400);`],
     [
       'the page’s own script',
-      `await page.evaluate((url) => { location.href = url; }, ${JSON.stringify(away)}); await sleep(400);`,
+      `await page.evaluate((url) => { location.href = url; }, ${literal(away)}); await sleep(400);`,
     ],
     [
       'a form sent there',
-      `await page.evaluate((url) => { const form = document.createElement('form'); form.action = url; document.body.append(form); form.submit(); }, ${JSON.stringify(away)}); await sleep(400);`,
+      `await page.evaluate((url) => { const form = document.createElement('form'); form.action = url; document.body.append(form); form.submit(); }, ${literal(away)}); await sleep(400);`,
     ],
     [
       'the protocol’s navigate',
-      `const session = await page.createCDPSession(); await session.send('Page.navigate', { url: ${JSON.stringify(away)} });`,
+      `const session = await page.createCDPSession(); await session.send('Page.navigate', { url: ${literal(away)} });`,
     ],
     [
       'a load with the page’s sign-in',
-      `const session = await page.createCDPSession(); return await session.send('Network.loadNetworkResource', { url: ${JSON.stringify(`${closed.origin}/whoami`)}, options: { disableCache: true, includeCredentials: true } });`,
+      `const session = await page.createCDPSession(); return await session.send('Network.loadNetworkResource', { url: ${literal(`${closed.origin}/whoami`)}, options: { disableCache: true, includeCredentials: true } });`,
     ],
     // The page's source is the page's site.
-    ['the page’s source', `await page.goto(${JSON.stringify(`view-source:${away}`)});`],
+    ['the page’s source', `await page.goto(${literal(`view-source:${away}`)});`],
   ];
   for (const [name, code] of attempts) {
     const result = await browser.run(code);

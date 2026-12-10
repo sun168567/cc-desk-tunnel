@@ -154,7 +154,7 @@ test('what the page logs that is not words reads as what it is: with the step, i
     'save failed: {"code":403,"msg":"denied","detail":{"field":"email","rules":["required"]}}';
   expect(clicked.text).toMatch(
     new RegExp(
-      `While this ran, the page reported:\\n\\[error\\] ${object.replace(/[[\]{}]/g, '\\$&')} \\(/objects:\\d+\\)`,
+      `While this ran, the page reported:\\n\\[error\\] ${object.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')} \\(/objects:\\d+\\)`,
     ),
   );
   const said = (await browser.claude('console')).text;
