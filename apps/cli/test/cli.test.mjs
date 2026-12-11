@@ -687,7 +687,13 @@ test('ccdt’s settings: its own waits, the service’s and Claude Code’s with
     entries({})
       .filter((entry) => entry.kind !== 'pending')
       .map((entry) => entry.name),
-    ['ccdt.language', 'connection.connect', 'connection.ssh', 'connection.ready'],
+    [
+      'ccdt.language',
+      'connection.connect',
+      'connection.ssh',
+      'connection.ready',
+      'ccdt.composeBar',
+    ],
   );
 });
 
