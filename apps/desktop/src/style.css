@@ -3768,6 +3768,95 @@ button.quota-period:hover {
 .sync-dialog .dialog-actions {
   justify-self: stretch;
 }
+/* A project's memory, and the projects that share it (MemoryDialog.tsx). */
+.memory-dialog {
+  gap: 12px;
+}
+.memory-dialog p {
+  margin: 0;
+}
+.memory-remote code {
+  overflow-wrap: anywhere;
+}
+.memory-members {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.memory-members li {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--surface-2);
+}
+.memory-members li > svg {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+}
+.memory-member {
+  display: grid;
+  min-width: 0;
+}
+.memory-member small {
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.memory-reason {
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+  border-color: transparent;
+}
+.memory-full {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--warn-line);
+  border-radius: var(--radius-s);
+  background: var(--warn-soft);
+  color: var(--warn-text);
+  font-size: 13px;
+}
+.memory-prompt {
+  padding: 8px 10px;
+  border-radius: var(--radius-xs);
+  background: var(--surface);
+  color: var(--text);
+}
+.memory-prompt-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.memory-link {
+  display: grid;
+  gap: 8px;
+  margin-top: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line-soft);
+}
+.memory-choice {
+  display: grid;
+  gap: 6px;
+}
+.memory-choice select {
+  width: 100%;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--surface);
+  color: inherit;
+}
+.memory-link .dialog-actions {
+  margin-top: 0;
+}
 .usage-tiles {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));

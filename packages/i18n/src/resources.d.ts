@@ -1641,6 +1641,10 @@ export type Resources = {
         channel: '加密通道';
         held: '客户端直接持有，退出时一并结束';
       };
+      'shared-memory': {
+        title: '「app」的记忆';
+        shared: '和下面 2 个项目共用一份记忆';
+      };
     };
     articles: {
       'how-it-works': {
@@ -2723,7 +2727,7 @@ export type Resources = {
       memory: {
         title: '记忆与说明';
         lead: 'Claude 的每个会话都从空白开始，靠说明文件和自动记忆知道你的习惯。它们放在哪里，决定了 Claude 记得什么。';
-        words: '记忆 memory 自动记忆 CLAUDE.md AGENTS.md 全局说明 说明文件 记住 忘掉 回复语言 中文 署名 git 提交 PR';
+        words: '记忆 memory 自动记忆 CLAUDE.md AGENTS.md 全局说明 说明文件 记住 忘掉 回复语言 中文 署名 git 提交 PR 共用记忆 同一项目 多台电脑 仓库 关联 记忆组';
         blocks: {
           table1: {
             head: readonly ['', '在哪里，谁会读'];
@@ -2755,13 +2759,36 @@ export type Resources = {
           auto: '自动记忆';
           list1: readonly [
             'Claude 在工作中记下你纠正过的做法、偏好和项目情况，下次会话开头读入。',
-            '**按项目分开**：同一台电脑上同一个项目文件夹的会话共用一份；普通会话各有各的。聊过的会话移到别的项目，仍用原来项目的记忆。',
+            '**按项目分开**：同一台电脑上同一个项目文件夹的会话共用一份；普通会话各有各的。同一个项目在几台电脑上可以共用一份，见[下面](#memory#shared)。聊过的会话移到别的项目，仍用原来项目的记忆，新项目与别的项目共用记忆时改用共用的。',
             '想让它记住什么，直接说“记住：……”；记错了，说“把关于……的记忆删掉”。',
             '“后台整理记忆”在空闲时归并、整理已有的记忆。关掉“自动记忆”，Claude 既不读也不写这些笔记。',
           ];
           note1: {
             title: '改了说明什么时候生效';
             text: '说明在会话开头读一次。中途改了，正在进行的会话读不到，压缩或新建会话后才用上。';
+          };
+          shared: '同一个项目在几台电脑上共用一份记忆';
+          p2: '同一个项目在公司和家里的电脑上各有一个文件夹，原本各记各的。现在服务端把它们认成同一个项目，让它们的会话读写同一份记忆。';
+          list3: readonly [
+            '**自动认出**：Git 仓库的 `origin` 地址相同的项目（不论在哪台电脑、是不是工作树），自动共用一份。没有远端地址的不会自动共用。',
+            '**手动关联**：在侧栏的项目菜单里选“记忆…”，把它关联到另一个项目的记忆，离线电脑上的项目也能选；在那里也能取消关联，取消后它用一份自己的记忆（此刻共用记忆的副本），以后不再按地址自动共用。',
+            '**单个会话**：会话菜单里“使用其他项目的记忆…”，让这个会话（比如一个普通会话）用某个项目的记忆。',
+            '加入共用时，原来的记忆会并进去：文件按名合并，同名的保留较新的，另一份改名留着；原来那份不删。从下一次运行起生效。',
+            '共用记忆里写的路径、装了什么工具，可能只对某一台电脑成立：Claude 会先在当前电脑上核实再用。',
+            '索引 `MEMORY.md` 超过 200 行或 25 KB 时，会话开头读不全，“记忆…”里会提示，可以让 Claude 整理。',
+          ];
+          actions2: readonly ['查看当前会话所在项目的记忆'];
+          prompts1: {
+            title: '在共用记忆的项目会话里这样说';
+            items: readonly [
+              {
+                text: '记住：这个项目在每台电脑上都用 npm run build 构建';
+              },
+              {
+                text: '请整理这个项目的自动记忆：索引 MEMORY.md 太长，会话开头读不全。合并重复和过时的条目，细节移进主题文件，让索引每条一行、写得简短，总共不超过 150 行。';
+                note: '索引太长时用';
+              },
+            ];
           };
           habits: '回复语言与 Git 习惯';
           list2: readonly [
@@ -2773,6 +2800,7 @@ export type Resources = {
         };
         news: {
           p0: '把项目的说明与技能同步到服务端';
+          p2: '同一个项目在几台电脑上共用一份记忆';
         };
       };
       execution: {
@@ -3145,6 +3173,7 @@ export type Resources = {
     unable: {
       sync: '先选中你电脑上某个项目里的会话；只在桌面客户端里能用';
       session: '先选中一个会话';
+      project: '先选中某个项目里的会话';
     };
   };
   nav: {
@@ -3223,6 +3252,7 @@ export type Resources = {
         question: '提问';
         schedule: '定时任务';
         connection: '连接';
+        memory: '记忆';
       };
       title: '通知';
       unread_other: '通知（{{count}} 条未读）';
@@ -3242,6 +3272,9 @@ export type Resources = {
       scheduleNotSent: '定时任务未发出';
       scheduleOutcome: '{{name}}：{{text}}';
       mute: '此会话免打扰';
+      memoryShared: '「{{name}}」开始和别的项目共用记忆';
+      memorySharedBody: '和 {{projects}} 是同一仓库地址，自动共用一份记忆。点这里查看或取消。';
+      memorySharedSeparator: '、';
     };
     bar: {
       account: '账号 · {{name}}';
@@ -4016,7 +4049,7 @@ export type Resources = {
       openFolder: '打开文件夹';
       remove: '移除项目';
       otherFolder: '其他文件夹…';
-      moveHint: '下一条消息会告诉 Claude 换了项目或电脑；聊过的会话仍沿用原项目的记忆';
+      moveHint: '下一条消息会告诉 Claude 换了项目或电脑；聊过的会话仍沿用原项目的记忆，新项目与别的项目共用记忆时改用共用的';
       changeFolderTitle: '更改项目文件夹';
       change: '更改';
     };
@@ -4210,6 +4243,42 @@ export type Resources = {
       copying: '正在同步…';
       done_other: '已同步 {{count}} 个文件，下一条消息起生效。';
       separator: '、';
+    };
+    memory: {
+      menu: '记忆…';
+      menuShared: '共用';
+      menuFull: '需整理';
+      title: '「{{name}}」的记忆';
+      remote: '仓库地址：<code>{{remote}}</code>';
+      noRemote: '还没有这个文件夹的 Git 远端地址：它不是 Git 仓库，或者它所在的电脑还没有连上来报过。';
+      alone: '单独的记忆：这个项目的会话只用自己的一份。';
+      aloneUnlinked: '你取消过它的关联，同一仓库地址的项目不会再自动和它共用。';
+      shared_other: '和下面 {{count}} 个项目共用一份记忆，在哪个项目里记下的，别的项目的会话都知道：';
+      member: '{{computer}} · {{name}}';
+      reason: {
+        remote: '同一仓库地址';
+        manual: '手动关联';
+      };
+      linkLabel: '关联到另一个项目的记忆';
+      linkPlaceholder: '选择项目…';
+      link: '关联';
+      linkHint: '关联后这个项目原有的记忆并进去，原来那份不删；从下一次运行起生效。离线电脑上的项目也能选。';
+      unlink: '取消关联';
+      unlinkHint: '取消后这个项目改用自己的一份记忆，内容是此刻共用记忆的副本；以后不会再按仓库地址自动共用。';
+      full: {
+        title: '记忆索引太长了';
+        text: '共用记忆的索引 MEMORY.md 超过了 200 行或 25 KB，新会话开头只读得到前面一部分。可以让 Claude 整理：';
+        prompt: '请整理这个项目的自动记忆：索引 MEMORY.md 太长，会话开头读不全。合并重复和过时的条目，细节移进主题文件，让索引每条一行、写得简短，总共不超过 150 行。';
+        try: '新会话里试试';
+      };
+      session: {
+        menu: '使用其他项目的记忆…';
+        title: '这个会话用哪份记忆';
+        label: '记忆';
+        own: '所在项目自己的记忆（默认）';
+        plain: '会话自己的记忆（默认）';
+        hint: '选了别的项目，这个会话读写的就是那个项目的记忆，从下一次运行起生效。';
+      };
     };
   };
   settings: {
@@ -4650,6 +4719,10 @@ export type Resources = {
       connection: {
         title: '连接中断';
         detail: '与服务的连接意外断开';
+      };
+      memory: {
+        title: '记忆开始共用';
+        detail: '这台电脑的项目因仓库地址相同，开始和别的项目共用记忆；每个项目只在通知列表里说一次';
       };
       heading: '通知';
       intro: '窗口不在前台时，用系统通知提醒需要你知道的事，点通知回到对应会话；插件还能推送到手机。正在看的会话两边都不提醒。';
@@ -6293,6 +6366,8 @@ export type Messages = {
   'help:figures.bg.session': Record<string, never>;
   'help:figures.bg.channel': Record<string, never>;
   'help:figures.bg.held': Record<string, never>;
+  'help:figures.shared-memory.title': Record<string, never>;
+  'help:figures.shared-memory.shared': Record<string, never>;
   'help:articles.how-it-works.title': Record<string, never>;
   'help:articles.how-it-works.lead': Record<string, never>;
   'help:articles.how-it-works.words': Record<string, never>;
@@ -6919,6 +6994,19 @@ export type Messages = {
   'help:articles.memory.blocks.list1.3': Record<string, never>;
   'help:articles.memory.blocks.note1.title': Record<string, never>;
   'help:articles.memory.blocks.note1.text': Record<string, never>;
+  'help:articles.memory.blocks.shared': Record<string, never>;
+  'help:articles.memory.blocks.p2': Record<string, never>;
+  'help:articles.memory.blocks.list3.0': Record<string, never>;
+  'help:articles.memory.blocks.list3.1': Record<string, never>;
+  'help:articles.memory.blocks.list3.2': Record<string, never>;
+  'help:articles.memory.blocks.list3.3': Record<string, never>;
+  'help:articles.memory.blocks.list3.4': Record<string, never>;
+  'help:articles.memory.blocks.list3.5': Record<string, never>;
+  'help:articles.memory.blocks.actions2.0': Record<string, never>;
+  'help:articles.memory.blocks.prompts1.title': Record<string, never>;
+  'help:articles.memory.blocks.prompts1.items.0.text': Record<string, never>;
+  'help:articles.memory.blocks.prompts1.items.1.text': Record<string, never>;
+  'help:articles.memory.blocks.prompts1.items.1.note': Record<string, never>;
   'help:articles.memory.blocks.habits': Record<string, never>;
   'help:articles.memory.blocks.list2.0': Record<string, never>;
   'help:articles.memory.blocks.list2.1': Record<string, never>;
@@ -6926,6 +7014,7 @@ export type Messages = {
   'help:articles.memory.blocks.actions1.0': Record<string, never>;
   'help:articles.memory.blocks.actions1.1': Record<string, never>;
   'help:articles.memory.news.p0': Record<string, never>;
+  'help:articles.memory.news.p2': Record<string, never>;
   'help:articles.execution.title': Record<string, never>;
   'help:articles.execution.lead': Record<string, never>;
   'help:articles.execution.words': Record<string, never>;
@@ -7145,6 +7234,7 @@ export type Messages = {
   'help:model.changelog': Record<string, never>;
   'help:unable.sync': Record<string, never>;
   'help:unable.session': Record<string, never>;
+  'help:unable.project': Record<string, never>;
   'nav:activity.background': Record<string, never>;
   'nav:activity.running': Record<string, never>;
   'nav:activity.question': Record<string, never>;
@@ -7210,6 +7300,7 @@ export type Messages = {
   'nav:notice.kind.question': Record<string, never>;
   'nav:notice.kind.schedule': Record<string, never>;
   'nav:notice.kind.connection': Record<string, never>;
+  'nav:notice.kind.memory': Record<string, never>;
   'nav:notice.title': Record<string, never>;
   'nav:notice.unread': { count: number };
   'nav:notice.clear': Record<string, never>;
@@ -7228,6 +7319,9 @@ export type Messages = {
   'nav:notice.scheduleNotSent': Record<string, never>;
   'nav:notice.scheduleOutcome': { name: Value; text: Value };
   'nav:notice.mute': Record<string, never>;
+  'nav:notice.memoryShared': { name: Value };
+  'nav:notice.memorySharedBody': { projects: Value };
+  'nav:notice.memorySharedSeparator': Record<string, never>;
   'nav:bar.account': { name: Value };
   'nav:bar.signIn': Record<string, never>;
   'nav:bar.accountQuota': Record<string, never>;
@@ -7976,6 +8070,34 @@ export type Messages = {
   'session:sync.copying': Record<string, never>;
   'session:sync.done': { count: number };
   'session:sync.separator': Record<string, never>;
+  'session:memory.menu': Record<string, never>;
+  'session:memory.menuShared': Record<string, never>;
+  'session:memory.menuFull': Record<string, never>;
+  'session:memory.title': { name: Value };
+  'session:memory.remote': { remote: Value };
+  'session:memory.noRemote': Record<string, never>;
+  'session:memory.alone': Record<string, never>;
+  'session:memory.aloneUnlinked': Record<string, never>;
+  'session:memory.shared': { count: number };
+  'session:memory.member': { computer: Value; name: Value };
+  'session:memory.reason.remote': Record<string, never>;
+  'session:memory.reason.manual': Record<string, never>;
+  'session:memory.linkLabel': Record<string, never>;
+  'session:memory.linkPlaceholder': Record<string, never>;
+  'session:memory.link': Record<string, never>;
+  'session:memory.linkHint': Record<string, never>;
+  'session:memory.unlink': Record<string, never>;
+  'session:memory.unlinkHint': Record<string, never>;
+  'session:memory.full.title': Record<string, never>;
+  'session:memory.full.text': Record<string, never>;
+  'session:memory.full.prompt': Record<string, never>;
+  'session:memory.full.try': Record<string, never>;
+  'session:memory.session.menu': Record<string, never>;
+  'session:memory.session.title': Record<string, never>;
+  'session:memory.session.label': Record<string, never>;
+  'session:memory.session.own': Record<string, never>;
+  'session:memory.session.plain': Record<string, never>;
+  'session:memory.session.hint': Record<string, never>;
   'settings:wait.connect.title': Record<string, never>;
   'settings:wait.connect.detail': Record<string, never>;
   'settings:wait.ssh.title': Record<string, never>;
@@ -8261,6 +8383,8 @@ export type Messages = {
   'settings:notify.schedule.detail': Record<string, never>;
   'settings:notify.connection.title': Record<string, never>;
   'settings:notify.connection.detail': Record<string, never>;
+  'settings:notify.memory.title': Record<string, never>;
+  'settings:notify.memory.detail': Record<string, never>;
   'settings:notify.heading': Record<string, never>;
   'settings:notify.intro': Record<string, never>;
   'settings:notify.enabled': Record<string, never>;

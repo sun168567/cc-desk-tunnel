@@ -51,6 +51,7 @@ import type { Figure as Name } from './help-content.ts';
 import { modes } from './PermissionMenu.tsx';
 import { modeDetail, modeName } from './modes.ts';
 import TaskChecklist from './TaskChecklist.tsx';
+import { MemoryMembers } from './MemoryDialog.tsx';
 
 // Pictures for the help, drawn with the window's own colours and shapes so that they look like what the user will
 // meet: the computers around the service, an approval card, the mode menu, a terminal. Names are the user's own
@@ -304,6 +305,32 @@ export default function Figure({
             </div>
           )}
           <p className="fig-side-tip">{t('help:figures.devices.tip')}</p>
+        </div>
+      );
+    // The project's "Memory…" dialog, its list as the dialog draws it.
+    case 'shared-memory':
+      return (
+        <div className="fig fig-export" aria-hidden="true">
+          <p className="fig-dialog-title">{t('help:figures.shared-memory.title')}</p>
+          <p className="fig-label">{t('help:figures.shared-memory.shared')}</p>
+          <MemoryMembers
+            members={[
+              {
+                computer: other,
+                server: false,
+                name: 'app',
+                path: '/home/me/app',
+                reason: 'remote',
+              },
+              {
+                computer: here,
+                server: false,
+                name: 'app-fix',
+                path: 'D:\\work\\app-fix',
+                reason: 'manual',
+              },
+            ]}
+          />
         </div>
       );
     case 'sync':

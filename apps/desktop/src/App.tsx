@@ -14,6 +14,7 @@ import { wordsText } from '@cc-desk-tunnel/i18n';
 import {
   Bell,
   BellOff,
+  Brain,
   CircleHelp,
   Download,
   FileDown,
@@ -99,6 +100,8 @@ import type { Account } from './shared.ts';
 import { IdentityMark } from './identity.tsx';
 import { useNotifications } from './notifications.ts';
 import SyncDialog from './SyncDialog.tsx';
+import { ProjectMemoryDialog, SessionMemoryDialog, memoryMembers } from './MemoryDialog.tsx';
+import { readTold, saveTold, sharedByRemote, toldKey } from './shared-memory.ts';
 import { sidesOf } from './instructionsSync.ts';
 import { isInside, isNewer, pathKey, projectName } from './paths.ts';
 import { getPrefs, setPrefs, setQuietDevice, toggled, usePrefs } from './prefs.ts';
@@ -323,6 +326,11 @@ export function App({
   const [renameSession, setRenameSession] = useState<Session | null>(null);
   const [renameProject, setRenameProject] = useState<Project | null>(null);
   const [repointProject, setRepointProject] = useState<string | null>(null);
+  // The project whose memory is shown, and the session whose memory is chosen (MemoryDialog.tsx).
+  const [memoryProject, setMemoryProject] = useState<{ deviceId: string; path: string } | null>(
+    null,
+  );
+  const [memorySession, setMemorySession] = useState<string | null>(null);
 
   const nativeMode = state.adapter === 'claude-code';
   const connected = state.status === 'connected';
@@ -1266,6 +1274,11 @@ export function App({
       if (!prefs.filePanel.open) toggleFiles();
     } else if (target.doing === 'syncInstructions' && selectedSync) setSyncing(selectedSync);
     else if (target.doing === 'exportSession' && selected) setExporting(selected);
+    else if (target.doing === 'projectMemory' && selected && projectIn(selected))
+      setMemoryProject({
+        deviceId: projectIn(selected)!.device.id,
+        path: projectIn(selected)!.path,
+      });
   };
   // They act on the session selected, which must allow them.
   const helpUnable = (target: Target) =>
@@ -1275,10 +1288,33 @@ export function App({
         ? t('help:unable.sync')
         : target.doing === 'exportSession' && !selected
           ? t('help:unable.session')
-          : undefined;
+          : target.doing === 'projectMemory' && !(selected && projectIn(selected))
+            ? t('help:unable.project')
+            : undefined;
   // A new session with words put in its input box, for the user to change and send.
   async function startWith(text: string) {
     const made = await newSession();
+    if (made) setDraft(made, text);
+  }
+  // A new session with a project's memory and the words to tidy it in its input box: in the project when it is on
+  // this computer, otherwise a plain session that uses the project's memory.
+  async function tidyMemory(entry: Project, text: string) {
+    let made: string | undefined;
+    if (entry.device.id === state.device?.id)
+      await act(async () => {
+        made = await createSession(entry.path);
+      });
+    else {
+      made = await newSession();
+      if (made)
+        await act(async () => {
+          await client.request({
+            type: 'session.memory',
+            sessionId: made!,
+            project: { deviceId: entry.device.id, path: entry.path },
+          });
+        });
+    }
     if (made) setDraft(made, text);
   }
   const open = (page: Page, section: Section = place.section) => {
@@ -1474,6 +1510,37 @@ export function App({
       }),
     [client, notifications.push, t],
   );
+  // A project of this computer that its remote has the service put with others in one memory: told once, with
+  // whom (see shared-memory.ts).
+  useEffect(() => {
+    let seen: readonly Project[] | null = null;
+    const look = () => {
+      const { status, projects, device, serverDeviceId } = client.state;
+      if (status !== 'connected' || projects === seen) return;
+      seen = projects;
+      const news = sharedByRemote(projects, device?.id, readTold());
+      if (!news.length) return;
+      saveTold(news.map(({ project }) => toldKey(project)));
+      for (const { project, others } of news)
+        notifications.push({
+          kind: 'memory',
+          title: t('nav:notice.memoryShared', { name: projectName(project) }),
+          body: t('nav:notice.memorySharedBody', {
+            projects: others
+              .map((other) =>
+                t('session:memory.member', {
+                  computer: deviceName(t, other.device, serverDeviceId),
+                  name: projectName(other),
+                }),
+              )
+              .join(t('nav:notice.memorySharedSeparator')),
+          }),
+          memory: { deviceId: project.device.id, path: project.path },
+        });
+    };
+    look();
+    return client.subscribe(look);
+  }, [client, notifications.push, t]);
   const schedules = useSchedules(
     async (task, due) => {
       const { status, sessions, selectedId } = client.state;
@@ -1729,6 +1796,21 @@ export function App({
                 if (menu) setMenu({ ...menu, kind: 'move', sessionId: session.id });
               },
             },
+            {
+              label: t('session:memory.session.menu'),
+              icon: <Brain />,
+              hint: session.memory
+                ? projectName(
+                    projectOf(state.projects, session.memory.device, session.memory.path) ??
+                      session.memory,
+                  )
+                : undefined,
+              disabled: !connected,
+              run: () => {
+                setError(null);
+                setMemorySession(session.id);
+              },
+            },
           ]
         : []),
       ...(nativeMode && host.terminalClient
@@ -1839,6 +1921,20 @@ export function App({
       ...syncItem(
         syncable({ device: entry.device, path, root: entry.root, name: projectName(entry) }),
       ),
+      {
+        label: t('session:memory.menu'),
+        icon: <Brain />,
+        hint: entry.memory?.overfull
+          ? t('session:memory.menuFull')
+          : memoryMembers(t, entry, state.projects, state.serverDeviceId).length
+            ? t('session:memory.menuShared')
+            : undefined,
+        disabled: !connected,
+        run: () => {
+          setError(null);
+          setMemoryProject({ deviceId: entry.device.id, path });
+        },
+      },
       {
         label: t('session:project.rename'),
         icon: <Pencil />,
@@ -2278,6 +2374,12 @@ export function App({
     menu?.kind === 'session' ? state.sessions.find((item) => item.id === menu.sessionId) : null;
   const menuProject =
     menu?.kind === 'project' ? projectOf(state.projects, menu.deviceId, menu.path) : undefined;
+  const shownMemory = memoryProject
+    ? projectOf(state.projects, memoryProject.deviceId, memoryProject.path)
+    : undefined;
+  const choosingMemory = memorySession
+    ? state.sessions.find((item) => item.id === memorySession)
+    : undefined;
   const moved =
     menu?.kind === 'move' ? state.sessions.find((item) => item.id === menu.sessionId) : null;
   const queuePanel = selected && queue && queue.items.length > 0 && (
@@ -2597,6 +2699,7 @@ export function App({
               if (place.page !== 'chat') open('chat');
               openBgService(target);
             }}
+            openMemory={setMemoryProject}
             newSession={() => {
               void newSession();
             }}
@@ -3188,6 +3291,61 @@ export function App({
             {upgradeError}
           </p>
         </Modal>
+      )}
+      {shownMemory && (
+        <ProjectMemoryDialog
+          project={shownMemory}
+          projects={state.projects}
+          serverDeviceId={state.serverDeviceId}
+          connected={connected}
+          busy={busy}
+          error={actionError}
+          close={() => setMemoryProject(null)}
+          link={(to) => {
+            void act(async () => {
+              await client.request({
+                type: 'project.memory.link',
+                deviceId: shownMemory.device.id,
+                path: shownMemory.path,
+                to: { deviceId: to.device.id, path: to.path },
+              });
+            });
+          }}
+          unlink={() => {
+            void act(async () => {
+              await client.request({
+                type: 'project.memory.unlink',
+                deviceId: shownMemory.device.id,
+                path: shownMemory.path,
+              });
+            });
+          }}
+          tidy={(prompt) => {
+            setMemoryProject(null);
+            void tidyMemory(shownMemory, prompt);
+          }}
+        />
+      )}
+      {choosingMemory && (
+        <SessionMemoryDialog
+          session={choosingMemory}
+          projects={state.projects}
+          serverDeviceId={state.serverDeviceId}
+          connected={connected}
+          busy={busy}
+          error={actionError}
+          close={() => setMemorySession(null)}
+          choose={(project) => {
+            void act(async () => {
+              await client.request({
+                type: 'session.memory',
+                sessionId: choosingMemory.id,
+                project: project && { deviceId: project.device.id, path: project.path },
+              });
+              setMemorySession(null);
+            });
+          }}
+        />
       )}
       {syncing && syncSides && (
         <SyncDialog

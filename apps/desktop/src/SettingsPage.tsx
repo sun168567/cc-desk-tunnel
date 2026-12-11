@@ -130,7 +130,15 @@ const pageHelp: Partial<Record<Section, string>> = {
 const localScope = (t: T, browser: boolean) =>
   t(browser ? 'settings:scope.browser' : 'settings:scope.local');
 // The events that may raise a notification, each with what it is (settings:notify.<kind>).
-const kinds: NotifyKind[] = ['done', 'failed', 'approval', 'question', 'schedule', 'connection'];
+const kinds: NotifyKind[] = [
+  'done',
+  'failed',
+  'approval',
+  'question',
+  'schedule',
+  'connection',
+  'memory',
+];
 
 // The language of this computer's windows, a choice of the computer like the colours. A language is named in
 // itself, as lists of languages do, so that it is found whatever language the window is in.
