@@ -67,6 +67,8 @@ export default function QueuePanel({
   // Any new session.queue supersedes both the drag and a move awaiting its broadcast.
   const drag = !disabled && gesture?.queue === queue ? gesture : null;
   const pointerId = drag?.pointerId;
+  // The row shown whole: the one the mouse rests on or the keyboard is in, or the one whose menu is open.
+  const open = drag ? null : (expanded ?? menu?.id);
   let items = queue.items;
   if (pending?.queue === queue) {
     items = items.slice();
@@ -79,7 +81,14 @@ export default function QueuePanel({
     const below = rows.scrollTop + rows.clientHeight < rows.scrollHeight - 1;
     if (above !== hidden.above || below !== hidden.below) setHidden({ above, below });
   }
-  useLayoutEffect(measure, [items.length, expanded]);
+  useLayoutEffect(measure, [items.length, open]);
+  // The tray grows upwards as the row opens out: its menu moves up with the row's top, off the text.
+  useLayoutEffect(() => {
+    if (!menu) return;
+    const row = list.current!.children[items.findIndex((item) => item.id === menu.id)];
+    const y = row?.getBoundingClientRect().top;
+    if (y != null && y !== menu.y) setMenu({ ...menu, y });
+  }, [menu, items]);
   useEffect(() => () => clearTimeout(hover.current), []);
   function enter(event: PointerEvent, id: string) {
     if (event.pointerType !== 'mouse') return;
@@ -201,11 +210,7 @@ export default function QueuePanel({
           <li
             key={item.id}
             className={
-              drag?.from === index
-                ? 'dragging'
-                : !drag && expanded === item.id
-                  ? 'expanded'
-                  : undefined
+              drag?.from === index ? 'dragging' : open === item.id ? 'expanded' : undefined
             }
             style={drag ? { transform: `translateY(${rowOffset(drag, index)}px)` } : undefined}
             onPointerEnter={(event) => {
@@ -234,7 +239,7 @@ export default function QueuePanel({
             <span className="queue-preview">
               {item.compact
                 ? t('session:composer.compact')
-                : expanded === item.id && !drag
+                : open === item.id
                   ? item.text
                   : item.text?.split(/\r\n?|\n/, 1)[0]}
             </span>
