@@ -632,10 +632,25 @@ export function createBrowserAgent({
   async function withoutPointer(tabId, take) {
     const hidden = await toPointer(tabId, 'hide()');
     try {
+      if (hidden) await shownAnew(tabId);
       return await take();
     } finally {
       if (hidden !== null) void toPointer(tabId, 'show()');
     }
+  }
+
+  // Until a frame of the page drawn since now has been shown. `capturePage` copies the frame last shown, and the
+  // pointer hidden by the page's script can be shown later than the script's two animation frames: on a busy
+  // computer, after the picture. Of the protocol only a screenshot has Chromium draw the page anew and waits
+  // until that is shown: a small one, thrown away. A page that draws nothing (its window out of sight) never
+  // answers, and is not waited for beyond a second; one that cannot be asked is taken as it is.
+  async function shownAnew(tabId) {
+    const wire = host.contentsOf(tabId)?.debugger;
+    if (!wire?.isAttached()) return;
+    const drawn = wire
+      .sendCommand('Page.captureScreenshot', { format: 'jpeg', quality: 0, optimizeForSpeed: true })
+      .catch(() => {});
+    await soon(drawn, 1000);
   }
 
   async function beforeInput(session, method, params) {
