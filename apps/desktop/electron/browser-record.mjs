@@ -36,6 +36,24 @@ const WHOLE_BODIES = 8;
 const WHOLE_TEXT = 8_000_000;
 // Listed one by one; the rest of a page's requests (its scripts, styles, pictures) are counted.
 const TELLING = new Set(['document', 'fetch', 'xhr', 'websocket', 'eventsource', 'other']);
+// What a step waits for after it (`unfinished`): the requests that bring the page its content, as Playwright MCP
+// waits for them after an action (document, stylesheet, script, xhr, fetch). Pictures, fonts, media, sockets,
+// event streams and beacons change no text of the page, or never end.
+export const AWAITED = new Set(['document', 'stylesheet', 'script', 'xhr', 'fetch']);
+// How long a request is waited for, from when it went out: one of the page's own site (by registrable domain, as
+// the browser tells it: api.example.com is www.example.com's) long enough for a slow dashboard's data; one of
+// another site (a counter's, an advertiser's, a widget's) briefly, and only where it may be data (fetch, XHR):
+// another site's script, style sheet or document is not waited for at all.
+export const REQUEST_WAIT_MS = 8000;
+const OTHER_SITE_WAIT_MS = 2000;
+// An answer whose body has stopped coming for so long is not waited for further: a page that looked at the status
+// and never read the body leaves its request open for ever, and so does a stream between its messages.
+const BODY_IDLE_MS = 500;
+// The page's own loop at an address (a long poll): a request there held unanswered this long, and asked again
+// within AGAIN_MS of its answer with no step begun in between (a step begins with a mark): the page asked, not
+// Claude asking for slow data once more. Requests to such an address are the page's business, not a step's.
+const HELD_MS = 5000;
+const AGAIN_MS = 1500;
 // Headers every request carries, which say nothing about this one.
 const ROUTINE =
   /^(sec-|accept-encoding$|accept-language$|connection$|keep-alive$|host$|date$|transfer-encoding$|user-agent$|upgrade-insecure-requests$)/i;
@@ -303,6 +321,12 @@ export function createRecord() {
     return entry;
   };
   const keyOf = (requestId) => `${requestId}#${hops.get(requestId) ?? 0}`;
+  // The page's main frame, once attached; addresses the page keeps asking again (HELD_MS), and when a request
+  // held long at each last ended.
+  let mainFrame = () => null;
+  const loops = new Set();
+  const heldEnded = new Map();
+  const addressOf = (entry) => `${entry.method} ${entry.url.split(/[?#]/)[0]}`;
 
   // Between a new page being asked for and its arrival, what is heard is still the old page's.
   let leavingUntil = 0;
@@ -391,6 +415,7 @@ export function createRecord() {
 
   function attach(page, cdp) {
     const main = () => page.mainFrame();
+    mainFrame = main;
     cdp?.on('Network.requestWillBeSent', (event) => {
       if (event.redirectResponse) {
         // Sent on elsewhere: the request before it ended here.
@@ -404,6 +429,11 @@ export function createRecord() {
     });
     cdp?.on('Network.responseReceived', (event) => {
       tick(keyOf(event.requestId)).answered = event.timestamp;
+    });
+    // When the body last came (this program's clock): not a stir of the page, as a stream would never be still.
+    cdp?.on('Network.dataReceived', (event) => {
+      const entry = clock.get(keyOf(event.requestId));
+      if (entry) entry.heard = Date.now();
     });
     cdp?.on('Network.loadingFinished', (event) => {
       const entry = tick(keyOf(event.requestId));
@@ -619,6 +649,16 @@ export function createRecord() {
         request,
         key,
       };
+      // An event stream asked for by fetch is known by what it accepts.
+      if (/text\/event-stream/i.test(request.headers?.()?.accept ?? '')) entry.stream = true;
+      // Asked again at once where a request was held long, and not by a step: the page's own loop there.
+      const address = addressOf(entry);
+      const held = heldEnded.get(address) ?? -Infinity;
+      if (entry.started - held <= AGAIN_MS && markedAt < held) {
+        loops.add(address);
+        if (loops.size > 200) loops.delete(loops.values().next().value);
+      }
+      if (loops.has(address)) entry.loop = true;
       if (navigation) {
         loads.set(chapter, { url: pageUrl, first: entry });
         if (loads.size > 50) loads.delete(loads.keys().next().value);
@@ -634,14 +674,23 @@ export function createRecord() {
       entry.statusText = response.statusText();
       entry.cached = response.fromCache();
       entry.answered = Date.now();
+      if (/text\/event-stream/i.test(response.headers()['content-type'] ?? '')) entry.stream = true;
       const length = Number(response.headers()['content-length']);
       if (Number.isFinite(length)) entry.bytes = length;
     });
+    // Held unanswered long before it ended: a long poll, if the page asks there again at once.
+    const end = (entry) => {
+      entry.ended = Date.now();
+      if ((entry.answered ?? entry.ended) - entry.started >= HELD_MS) {
+        heldEnded.set(addressOf(entry), entry.ended);
+        if (heldEnded.size > 200) heldEnded.delete(heldEnded.keys().next().value);
+      }
+      entry.onEnd?.();
+    };
     page.on('requestfinished', (request) => {
       const entry = byRequest.get(request);
       if (!entry) return;
-      entry.ended = Date.now();
-      entry.onEnd?.();
+      end(entry);
       // What a failing call to the server answered is the first thing asked about it, and may be gone from
       // the browser by then: what is shown of it is read now.
       if (entry.status >= 400 && TELLING.has(entry.type)) void shownBody(entry);
@@ -649,8 +698,7 @@ export function createRecord() {
     page.on('requestfailed', (request) => {
       const entry = byRequest.get(request);
       if (!entry) return;
-      entry.ended = Date.now();
-      entry.onEnd?.();
+      end(entry);
       const why = request.failure()?.errorText ?? 'failed';
       // Answered, and the page went away before it had the body: what was answered stands.
       if (entry.status && why === 'net::ERR_ABORTED') entry.left = true;
@@ -805,7 +853,12 @@ export function createRecord() {
   }
 
   // Where the record stands now: what comes after is "since".
-  const mark = () => ({ message: serial, request: requestSerial, frame: frameSerial });
+  // When it was last asked: a step's beginning (see HELD_MS).
+  let markedAt = 0;
+  const mark = () => {
+    markedAt = Date.now();
+    return { message: serial, request: requestSerial, frame: frameSerial };
+  };
 
   // The page's sockets: of this load of the page, or all that are kept.
   const socketsOf = ({ all = false } = {}) =>
@@ -896,6 +949,88 @@ export function createRecord() {
       .join(
         ', ',
       )}${open.length > 3 ? ` and ${open.length - 3} more` : ''}. What they carry: received() and sent() in run; sockets() lists them.`;
+  }
+
+  // The requests a step waits for (browser-agent.mjs, settle): sent since `from` (a mark) on this load of the
+  // page, of a kind that brings it content (AWAITED; of another site, fetch and XHR only), and not ended. Left to
+  // the page: an event stream, its loops (HELD_MS), a frame of another origin (an advertisement, an embedded
+  // widget) or one gone, and an answer whose body has stopped coming (BODY_IDLE_MS). Requests already on their
+  // way before `from` are the page's own business, whatever they are.
+  const ofOrigin = (url) => {
+    try {
+      return new URL(url).origin === origin;
+    } catch {
+      return false;
+    }
+  };
+  function unfinished(from, now = Date.now()) {
+    const main = mainFrame();
+    return requests.filter((entry) => {
+      if (entry.id <= (from?.request ?? 0) || entry.chapter !== chapter) return false;
+      if (entry.ended || entry.failure || entry.stream || entry.loop) return false;
+      // The page's own document is the page: the load is waited for apart.
+      if (!AWAITED.has(entry.type) || entry === loads.get(chapter)?.first) return false;
+      if (!ownSite(entry) && entry.type !== 'fetch' && entry.type !== 'xhr') return false;
+      let frame = null;
+      try {
+        frame = entry.request.frame();
+      } catch {
+        /* Of no frame: a worker's, the page's. */
+      }
+      if (frame && frame !== main && (frame.detached || !ofOrigin(frame.url()))) return false;
+      return (
+        !entry.answered || now - Math.max(entry.answered, timed(entry)?.heard ?? 0) <= BODY_IDLE_MS
+      );
+    });
+  }
+  // Of those, the ones still to be waited for now (REQUEST_WAIT_MS).
+  const awaited = (from, now = Date.now()) =>
+    unfinished(from, now).filter(
+      (entry) => now - entry.started < (ownSite(entry) ? REQUEST_WAIT_MS : OTHER_SITE_WAIT_MS),
+    );
+
+  // The requests the page made since `from` and were answered in full (fetch and XHR of its own site), said once a
+  // load of the page for each address (whatever its query: the pages of a list are one): where the data came from
+  // is the way to the whole of it (response(id)), which the page shows only in part. One answered whose body is
+  // still coming is on its way (unfinished), not yet said: it is kept for the call after it has ended.
+  const toldFetched = new Set();
+  let fetchedOf = 0;
+  let fetchedLater = new Set();
+  function fetchedText(from) {
+    if (fetchedOf !== chapter) {
+      toldFetched.clear();
+      fetchedLater = new Set();
+      fetchedOf = chapter;
+    }
+    const answered = requests.filter(
+      (entry) =>
+        (entry.id > from.request || fetchedLater.has(entry)) &&
+        entry.chapter === chapter &&
+        (entry.type === 'fetch' || entry.type === 'xhr') &&
+        entry.status >= 200 &&
+        entry.status < 400 &&
+        !entry.stream &&
+        !entry.loop &&
+        ownSite(entry) &&
+        !toldFetched.has(addressOf(entry)),
+    );
+    fetchedLater = new Set(answered.filter((entry) => !entry.ended));
+    const fresh = answered.filter((entry) => entry.ended && !entry.failure);
+    // One of each address, the latest; the largest first, where the data is.
+    const byAddress = new Map(fresh.map((entry) => [addressOf(entry), entry]));
+    for (const address of byAddress.keys()) toldFetched.add(address);
+    const chosen = [...byAddress.values()]
+      .sort((a, b) => (weight(b) ?? 0) - (weight(a) ?? 0))
+      .slice(0, 3)
+      .sort((a, b) => a.id - b.id);
+    if (!chosen.length) return '';
+    const more = byAddress.size - chosen.length;
+    return `Requests answered (the whole body: response(id) in run): ${chosen
+      .map(
+        (entry) =>
+          `#${entry.id} ${entry.method} ${ofOrigin(entry.url) ? pathOf(entry.url) : shortUrl(entry.url, '', 80)} → ${entry.status}${weight(entry) !== undefined ? ` (${size(weight(entry))})` : ''}`,
+      )
+      .join(', ')}${more ? ` and ${more} more (network tool)` : ''}`;
   }
 
   // What went wrong since `from`, short enough to be said with every result: the page's errors and the
@@ -1000,28 +1135,20 @@ export function createRecord() {
       lines.push(
         `Other sites' scripts and requests, and reports home: ${counted(far)} (counted once a load of the page; console tool, network tool with failed: true)`,
       );
-    // What is still on its way, and what the page warned of: a page given as loaded may have neither yet.
+    // What the step was still waiting for when it gave up, and what the page warned of: the page may not be
+    // complete yet. Nothing is said of what the wait saw end.
     const now = Date.now();
-    const going = requests.filter(
-      (entry) =>
-        entry.id > from.request &&
-        entry.chapter === chapter &&
-        // The page's own document is the page: it is here, or the call would not be.
-        entry !== loads.get(chapter)?.first &&
-        !entry.status &&
-        !entry.failure &&
-        !entry.ended &&
-        /^(fetch|xhr|document|script)$/.test(entry.type) &&
-        now - entry.started > 150 &&
-        ownSite(entry),
+    // Of other sites' requests, not waited for long, nothing is said: seldom the page's data.
+    const going = unfinished(from, now).filter(
+      (entry) => now - entry.started > 150 && ownSite(entry),
     );
     if (going.length)
       lines.push(
-        `Still on ${going.length === 1 ? 'its' : 'their'} way: ${going
+        `Still on ${going.length === 1 ? 'its' : 'their'} way, so the page may not be complete: ${going
           .slice(0, 3)
           .map(
             (entry) =>
-              `#${entry.id} ${entry.method} ${pathOf(entry.url)} (${((now - entry.started) / 1000).toFixed(1)} s so far)`,
+              `#${entry.id} ${entry.method} ${ofOrigin(entry.url) ? pathOf(entry.url) : shortUrl(entry.url, '', 80)} (${((now - entry.started) / 1000).toFixed(1)} s so far)`,
           )
           .join(', ')}${going.length > 3 ? ` and ${going.length - 3} more` : ''}`,
       );
@@ -1283,6 +1410,9 @@ export function createRecord() {
     // Which load of the page this is: another number, another document.
     load: () => chapter,
     mark,
+    unfinished,
+    awaited,
+    fetchedText,
     troubles,
     consoleText,
     networkText,
