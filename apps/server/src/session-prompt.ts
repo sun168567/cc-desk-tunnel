@@ -1,3 +1,4 @@
+import { posix } from 'node:path';
 import { deviceTerms } from './device-terms.ts';
 import type { Execution } from './device-terms.ts';
 
@@ -6,7 +7,8 @@ import type { Execution } from './device-terms.ts';
 // CC Desk Tunnel is, where the session's project is and how to work on the user's computers. `execution` is that of
 // the session's own computer; a session the service itself owns, whose project is on this server, has none. It stays
 // as it was first given until a compaction (see `Store.promptValues`), and `Store.notice` tells Claude what changed.
-// `help` is where the help of CC Desk Tunnel is, as Markdown (scripts/help-markdown.mjs), when the build put it there.
+// `help` is where the help of CC Desk Tunnel is, as Markdown (scripts/help-markdown.mjs), when the build put it there;
+// the CLI may read it there without asking (see `withHelpRead`).
 export type SessionMcpPrompt = {
   deviceKey: string;
   deviceName?: string;
@@ -80,4 +82,19 @@ export function deviceSection(projectPath: string, execution: Execution) {
     'If the device is unreachable, say so; never fall back to this server. After an interruption report results as unknown; do not repeat side effects on your own.',
     'To look at a picture on the device, such as a pasted screenshot or an attached image, copy that one file with scp to a temporary file on this server, open it with the Read tool, and delete the copy afterwards. That is the only use of Read on this server for a file from the device.',
   ];
+}
+
+// The help is for Claude to read, not a directory to work in: the settings every session's CLI starts with, in chat and
+// in a terminal, allow reading below it without asking, and nothing more. A working directory would also let Claude
+// change files there and load the skills and settings it holds, and a terminal's CLI asks the user each time before it
+// adds one. The rule is added to the `allow` list the settings already have; `//` starts an absolute path in it.
+export function withHelpRead<T extends Record<string, unknown>>(settings: T, help?: string): T {
+  if (!help) return settings;
+  const own =
+    settings.permissions && typeof settings.permissions === 'object'
+      ? (settings.permissions as Record<string, unknown>)
+      : {};
+  const allow = Array.isArray(own.allow) ? (own.allow as unknown[]) : [];
+  const rule = `Read(/${posix.resolve(help)}/**)`;
+  return { ...settings, permissions: { ...own, allow: [...new Set([...allow, rule])] } };
 }

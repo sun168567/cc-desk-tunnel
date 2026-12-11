@@ -68,6 +68,29 @@ test('the CLI gets the provider settings as they are read here, with a sessionâ€
     env: { ANTHROPIC_BASE_URL: 'https://gateway.example' },
     autoMode: rules,
   });
+  // A session may read the help without asking; the provider's own rules stay, and none is listed twice.
+  const read = 'Read(//app/apps/server/help/**)';
+  assert.deepEqual(cliSettings(undefined, undefined, '/app/apps/server/help/'), {
+    permissions: { allow: [read] },
+  });
+  assert.deepEqual(cliSettings(path, rules, '/app/apps/server/help'), {
+    env: { ANTHROPIC_BASE_URL: 'https://gateway.example' },
+    autoMode: rules,
+    permissions: { allow: [read] },
+  });
+  writeFileSync(
+    path,
+    JSON.stringify({ permissions: { allow: ['Bash(git status)', read], deny: ['Read(./.env)'] } }),
+  );
+  assert.deepEqual(cliSettings(path, rules, '/app/apps/server/help'), {
+    permissions: { allow: ['Bash(git status)', read], deny: ['Read(./.env)'] },
+    autoMode: rules,
+  });
+  assert.deepEqual(cliSettings(path, rules), {
+    permissions: { allow: ['Bash(git status)', read], deny: ['Read(./.env)'] },
+    autoMode: rules,
+  });
+  assert.equal(JSON.stringify(cliSettings(undefined, rules)).includes('permissions'), false);
 });
 
 test(

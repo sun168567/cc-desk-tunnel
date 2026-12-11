@@ -181,17 +181,17 @@ test('a terminal launches the official CLI directly with remote guidance and no 
   );
   assert.ok(args.includes('--append-system-prompt'));
   assert.ok(args.some((arg) => arg.includes('D:\\\\项目')));
-  // The help is readable without asking where the build put it.
-  assert.ok(!args.includes('--add-dir'));
+  // The help is named in the prompt and read through a rule in the settings (see terminalSettings), never added as a
+  // working directory, which a terminal's CLI would ask about each time.
   const helped = terminalArguments(
     { executable: '/native/claude', help: '/app/apps/server/help' },
     { id: 's', projectPath: 'D:\\test', permissionMode: 'auto' } as Session,
     own,
   );
-  assert.deepEqual(helped.slice(helped.indexOf('--add-dir'), helped.indexOf('--add-dir') + 2), [
-    '--add-dir',
-    '/app/apps/server/help',
-  ]);
+  assert.ok(
+    helped[helped.indexOf('--append-system-prompt') + 1]!.includes('/app/apps/server/help'),
+  );
+  for (const launched of [args, helped]) assert.ok(!launched.includes('--add-dir'));
   assert.ok(args.some((arg) => arg.includes('ssh device-pwsh')));
   assert.ok(args.includes('provider'));
   assert.ok(args.includes('high'));
