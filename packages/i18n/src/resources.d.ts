@@ -2801,6 +2801,8 @@ export type Resources = {
             '**自动认出**：Git 仓库的 `origin` 地址相同的项目（不论在哪台电脑、是不是工作树），自动共用一份。没有远端地址的不会自动共用。',
             '**手动关联**：在侧栏的项目菜单里选“记忆…”，把它关联到另一个项目的记忆，离线电脑上的项目也能选；在那里也能取消关联，取消后它用一份自己的记忆（此刻共用记忆的副本），以后不再按地址自动共用。',
             '**单个会话**：会话菜单里“使用其他项目的记忆…”，让这个会话（比如一个普通会话）用某个项目的记忆。',
+            '**自动共用时会告诉你**：这台电脑的项目因为地址相同开始和别的项目共用记忆时，通知（铃铛）里说一次，点它打开那个项目的“记忆…”，不想共用就在那里取消。',
+            '**在终端里**：`ccdt memory` 看当前文件夹所在项目的记忆和与谁共用；`ccdt memory link <项目>` 关联、`ccdt memory unlink` 取消，`ccdt memory use <项目> --session <会话>` 给一个会话选。ccdt 打开共用记忆的会话时，开头多一行说明。',
             '加入共用时，原来的记忆会并进去：文件按名合并，同名的保留较新的，另一份改名留着；原来那份不删。从下一次运行起生效。',
             '共用记忆里写的路径、装了什么工具，可能只对某一台电脑成立：Claude 会先在当前电脑上核实再用。',
             '索引 `MEMORY.md` 超过 200 行或 25 KB 时，会话开头读不全，“记忆…”里会提示，可以让 Claude 整理。',
@@ -7056,6 +7058,8 @@ export type Messages = {
   'help:articles.memory.blocks.list3.3': Record<string, never>;
   'help:articles.memory.blocks.list3.4': Record<string, never>;
   'help:articles.memory.blocks.list3.5': Record<string, never>;
+  'help:articles.memory.blocks.list3.6': Record<string, never>;
+  'help:articles.memory.blocks.list3.7': Record<string, never>;
   'help:articles.memory.blocks.actions2.0': Record<string, never>;
   'help:articles.memory.blocks.prompts1.title': Record<string, never>;
   'help:articles.memory.blocks.prompts1.items.0.text': Record<string, never>;

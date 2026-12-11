@@ -1353,6 +1353,8 @@
           "**Found by itself**: projects whose Git repository has the same `origin` address, on any computer, worktrees included, share one memory. Projects without a remote don’t.",
           "**Linked by hand**: choose “Memory…” in a project’s menu in the sidebar to link it to the memory of another project, also one of a computer that is offline. You can unlink it there too: it then gets a memory of its own, a copy of the shared one, and no longer shares by repository.",
           "**One session**: “Use another project’s memory…” in a session’s menu has that session, a plain one for example, use a project’s memory.",
+          "**Told when it happens by itself**: when a project of this computer starts sharing its memory because of its address, the notifications (the bell) say so once; click it to open that project’s “Memory…”, where you can undo it.",
+          "**In a terminal**: `ccdt memory` shows the memory of the project the folder is in and whom it is shared with; `ccdt memory link <project>` links it, `ccdt memory unlink` undoes that, and `ccdt memory use <project> --session <session>` chooses for one session. ccdt says so in a line when it opens a session whose memory is shared.",
           "A project that joins brings its memory along: files are merged by name, the newer of two with the same name keeps it and the other is kept under another name; the old memory stays as it was. It applies from the next run.",
           "Paths and tools a shared memory mentions may hold on one computer only: Claude checks them on the computer it works on before using them.",
           "When the index, `MEMORY.md`, is over 200 lines or 25 KB, a session can’t read it whole at its start; “Memory…” says so, and Claude can tidy it up."

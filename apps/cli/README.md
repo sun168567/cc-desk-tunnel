@@ -15,4 +15,6 @@ node apps/cli/bin/ccdt.mjs -r         # 从这个项目的会话里选一个
 
 程序和其他 agent 用 `ccdt -p` 与跟进命令（`tasks.mjs`）或 `ccdt acp`（`acp.mjs`）把任务交给服务端上的 Claude；两者共用 `agent.mjs`：经服务端自己的对话发消息，从会话事件里跟到 Claude 停下等人或这一轮结束。用法见 [docs/cli.md](../../docs/cli.md#供程序和其他-agent-使用)。
 
+`ccdt memory`（`memory.mjs`）查看和改动项目的记忆共用，与图形客户端的“记忆…”发同样的命令（`project.memory.link` / `unlink`、`session.memory`）；谁和谁共用由 `apps/desktop/src/shared-memory.ts` 从服务端的项目列表读出，两边共用。用法见 [docs/cli.md](../../docs/cli.md#项目的记忆)。
+
 `acp-mcp.mjs` 为 ACP 会话在本机共享 MCP hub 登记编辑器提供的服务，通过控制连接只上报该会话的服务名与路由标识。
