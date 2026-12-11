@@ -86,9 +86,26 @@ export default function QueuePanel({
   useLayoutEffect(() => {
     if (!menu) return;
     const row = list.current!.children[items.findIndex((item) => item.id === menu.id)];
-    const y = row?.getBoundingClientRect().top;
+    // Its top once it has opened out, whatever height its animation has got to.
+    const y = row && row.getBoundingClientRect().bottom - row.scrollHeight;
     if (y != null && y !== menu.y) setMenu({ ...menu, y });
   }, [menu, items]);
+  // A row opens out quickly from its one line; it closes at once.
+  useLayoutEffect(() => {
+    if (!open || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const row = list.current!.children[items.findIndex((item) => item.id === open)];
+    if (!(row instanceof HTMLElement)) return;
+    const from = parseFloat(getComputedStyle(row).minHeight);
+    const to = row.offsetHeight;
+    if (to > from)
+      row.animate(
+        [
+          { height: `${from}px`, overflow: 'hidden' },
+          { height: `${to}px`, overflow: 'hidden' },
+        ],
+        { duration: 120, easing: 'ease-out' },
+      );
+  }, [open]);
   useEffect(() => () => clearTimeout(hover.current), []);
   function enter(event: PointerEvent, id: string) {
     if (event.pointerType !== 'mouse') return;
