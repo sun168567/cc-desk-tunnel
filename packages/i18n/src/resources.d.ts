@@ -2269,7 +2269,7 @@ export type Resources = {
           how: '它怎么接给 Claude';
           p2: '内置浏览器是这台电脑自带的一个 [MCP](#mcp)，名字是 `browser`，不用配置：桌面客户端连着时，这台电脑上的会话里 Claude 就有这组工具。';
           list3: readonly [
-            '**要桌面客户端开着**：浏览器在客户端里；只运行 [ccdt online](#always-online) 的电脑没有。',
+            '**要桌面客户端开着**：浏览器在客户端里；只运行 [ccdt online](#always-online) 的电脑没有。会话开在 ccdt 终端里时照样能用，站点询问和交接显示在客户端的面板里。',
             '**审批照常**：Claude 调用浏览器工具时，仍按会话的[权限模式](#approval)审批；站点的允许、询问、禁止是这台电脑另加的一道。',
             '**同名时内置的优先**：在“MCP（这台电脑）”里另配了叫 `browser` 的服务时，内置浏览器开着它就不接入。',
             '**如实报告自己**：浏览器默认不把自己装成别的浏览器，个别网站可能因此拒绝在这里登录。调试页面时让 Claude 模拟别的设备，只影响那个页面。',
@@ -2955,8 +2955,10 @@ export type Resources = {
             '**关窗口只是收到托盘**：连接和任务照常进行，托盘图标右键“退出”才断开。连接期间电脑不会自动睡眠。',
             '**通知**：窗口不在前台时，完成、失败、等待审批、Claude 提问都会通知，每一类可以单独关掉。正在看的会话不重复提醒。',
             '**断网不用管**：客户端自己重连，任务在服务端继续。电脑离线超过 5 分钟任务才停下，回来点“继续”。',
-            '**多个服务端**：每个服务端一个窗口，凭据、草稿和定时任务各自保存。在“设置 › 服务端标识”给服务端起名、选颜色和图标，它的窗口顶上就有一条这个颜色，左栏最上面显示它的图标，ccdt 终端的标签页标题也带上名字；点这个图标，可以切到其他服务端的窗口，或登录新的服务端。',
+            '**多个服务端**：每个服务端一个窗口，凭据、草稿和定时任务各自保存。',
           ];
+          identity: '分清几个服务端';
+          p3: '在[设置 › 服务端标识](settings:identity)给服务端起名、选颜色和图标。标识存在服务端，所有客户端（包括浏览器和手机）和 ccdt 显示的都一样：窗口顶上一条它的颜色，左栏最上面是它的图标，ccdt 终端的标签页标题前带上它的名字。点左栏的图标，可以切到其他服务端的窗口，或登录新的服务端。';
           actions1: readonly ['通知设置', '插件设置'];
           push: '推送到手机';
           p1: '不在电脑前时，用[插件](#plugins)把审批、提问、完成推送到手机。插件在服务端运行，所有设备共用；你正在电脑前看着的会话不推送。每个插件推哪些事，可在它的设置里逐个关掉。';
@@ -2975,6 +2977,7 @@ export type Resources = {
           ];
         };
         news: {
+          identity: '给服务端起名、选颜色和图标，几个服务端一眼分开';
           mute: '会话可设免打扰，审批和完成可推送到手机';
           'quiet-devices': '某台电脑的会话可以在这里不弹提醒、不计未读';
           terminal: '用 ccdt 时也有通知和推送';
@@ -7041,6 +7044,8 @@ export type Messages = {
   'help:articles.background.blocks.list1.1': Record<string, never>;
   'help:articles.background.blocks.list1.2': Record<string, never>;
   'help:articles.background.blocks.list1.3': Record<string, never>;
+  'help:articles.background.blocks.identity': Record<string, never>;
+  'help:articles.background.blocks.p3': Record<string, never>;
   'help:articles.background.blocks.actions1.0': Record<string, never>;
   'help:articles.background.blocks.actions1.1': Record<string, never>;
   'help:articles.background.blocks.push': Record<string, never>;
@@ -7054,6 +7059,7 @@ export type Messages = {
   'help:articles.background.blocks.p2': Record<string, never>;
   'help:articles.background.blocks.list3.0': Record<string, never>;
   'help:articles.background.blocks.list3.1': Record<string, never>;
+  'help:articles.background.news.identity': Record<string, never>;
   'help:articles.background.news.mute': Record<string, never>;
   'help:articles.background.news.quiet-devices': Record<string, never>;
   'help:articles.background.news.terminal': Record<string, never>;

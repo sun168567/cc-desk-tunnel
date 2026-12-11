@@ -116,6 +116,7 @@ const pageHelp: Partial<Record<Section, string>> = {
   browser: 'built-in-browser',
   notifications: 'background',
   shortcuts: 'conversation',
+  identity: 'background#identity',
   context: 'context',
   shell: 'execution#shell',
   web: 'browser',
