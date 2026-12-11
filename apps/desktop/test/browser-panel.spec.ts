@@ -658,8 +658,8 @@ test('Claude’s click is seen to press where it lands, and is waited for only w
     address,
     `[0, 1, 2].map((step) => window.__ccdtPointer.press(200, 150, 'left', step === 2))`,
   );
-  expect(waits[0]).toBeGreaterThanOrEqual(70);
-  expect(waits[1]).toBeGreaterThanOrEqual(waits[0]! + 150);
+  expect(waits[0]).toBeGreaterThanOrEqual(80);
+  expect(waits[1]).toBeGreaterThanOrEqual(waits[0]! + 250);
   expect(waits[2]).toBe(0);
   await browser.run(`await emulate({ reducedMotion: 'reduce' });`, { tab: mine });
   await sleep(600);
