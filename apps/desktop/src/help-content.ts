@@ -1393,6 +1393,8 @@ const shapes: ArticleShape[] = [
     icon: BellRing,
     blocks: [
       { kind: 'list', key: 'list1' },
+      { kind: 'heading', id: 'identity', since: '0.3.29', news: true },
+      { kind: 'p', key: 'p3', since: '0.3.29' },
       { kind: 'heading', id: 'push', since: '0.3.23' },
       { kind: 'p', key: 'p1', since: '0.3.23' },
       { kind: 'heading', id: 'mute', since: '0.3.23', news: true },

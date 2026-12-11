@@ -719,7 +719,7 @@
       }
     },
     "built-in-browser": {
-      "title": "Built-in browser",
+      "title": "Built-in browser (experimental)",
       "lead": "A full browser in the side panel: yours to use, and Claude can open pages, click and fill in forms there too. You watch it work and take over whenever you like.",
       "words": "browser web page site built-in browser click screenshot sign in cookie import Chrome sites access take over hand back pointer pick element automation MCP local development localhost",
       "blocks": {
@@ -822,7 +822,7 @@
         "how": "How Claude gets it",
         "p2": "The built-in browser is an [MCP](#mcp) server this computer comes with, named `browser`, with nothing to set up: while the desktop program is connected, Claude has its tools in the sessions on this computer.",
         "list3": [
-          "**The desktop program must be running**: the browser is part of it; a computer that only runs [ccdt online](#always-online) has none.",
+          "**The desktop program must be running**: the browser is part of it; a computer that only runs [ccdt online](#always-online) has none. Sessions opened in a ccdt terminal can use it too; site prompts and handoffs appear in the program’s panel.",
           "**Approvals as usual**: Claude’s calls to the browser’s tools are still approved by the session’s [permission mode](#approval); allow, ask and block for sites are one more check, of this computer’s own.",
           "**The built-in one wins a shared name**: a server named `browser` set up under “MCP (this computer)” is not connected while the built-in browser is on.",
           "**It says what it is**: by default the browser does not pass itself off as another one; a few sites may refuse a sign-in here because of that. Having Claude emulate another device while debugging a page affects that page only."
@@ -1532,8 +1532,10 @@
           "**Closing the window only sends it to the tray**: the connection and tasks go on; right-click the tray icon and choose “Quit” to disconnect. While connected, the computer doesn’t go to sleep on its own.",
           "**Notifications**: while the window is not in front, you’re told of tasks done or failed, approvals waiting and questions from Claude; each kind can be turned off on its own. The session you’re looking at isn’t notified again.",
           "**A dropped network needs nothing from you**: the client reconnects by itself, and tasks go on on the server. A task stops only after the computer has been offline for 5 minutes; when back, click “Continue”.",
-          "**Several servers**: one window each, with their own credentials, drafts and scheduled tasks. In Settings › Service identity, give a server a name, a colour and an icon: its window gets a strip of that colour along the top and the icon at the top of the left bar, and the tabs of its ccdt terminals carry the name. Click the icon to go to another server’s window, or sign in to a new one."
+          "**Several servers**: one window each, with their own credentials, drafts and scheduled tasks."
         ],
+        "identity": "Telling servers apart",
+        "p3": "In [Settings › Service identity](settings:identity), give a server a name, a colour and an icon. They are kept on the server, so every client (browsers and phones too) and ccdt show the same: a strip of its colour along the top of the window, its icon at the top of the left bar, and its name before the title of ccdt terminal tabs. Click the icon in the left bar to go to another server’s window, or sign in to a new one.",
         "actions1": ["Notification settings", "Plugin settings"],
         "push": "Push to your phone",
         "p1": "Away from the computer, a [plugin](#plugins) pushes approvals, questions and finished tasks to your phone. Plugins run on the server and are shared by every device; a session you’re looking at on the computer isn’t pushed. What each plugin pushes can be switched off event by event in its settings.",
@@ -1552,6 +1554,7 @@
         ]
       },
       "news": {
+        "identity": "Name, colour and icon for each server, to tell them apart at a glance",
         "mute": "Mute a session; push approvals and finished work to your phone",
         "quiet-devices": "Stop one computer’s sessions from alerting or counting as unread here",
         "terminal": "Notifications and pushes with ccdt too"
