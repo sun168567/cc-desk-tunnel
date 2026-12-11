@@ -2166,7 +2166,7 @@ export type Resources = {
         };
       };
       'built-in-browser': {
-        title: '内置浏览器';
+        title: '内置浏览器（实验性）';
         lead: '右侧面板里的一个完整浏览器：你自己能用，Claude 也能在里面打开网页、点击、填表。你看着它做，随时接手。';
         words: '浏览器 网页 内置浏览器 browser 网站 点击 截图 登录 Cookie 导入 Chrome 站点 权限 接管 交还 指针 选取元素 自动化 MCP 本地开发 localhost';
         blocks: {

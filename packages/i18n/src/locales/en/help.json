@@ -719,7 +719,7 @@
       }
     },
     "built-in-browser": {
-      "title": "Built-in browser",
+      "title": "Built-in browser (experimental)",
       "lead": "A full browser in the side panel: yours to use, and Claude can open pages, click and fill in forms there too. You watch it work and take over whenever you like.",
       "words": "browser web page site built-in browser click screenshot sign in cookie import Chrome sites access take over hand back pointer pick element automation MCP local development localhost",
       "blocks": {
