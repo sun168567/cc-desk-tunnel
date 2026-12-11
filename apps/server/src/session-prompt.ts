@@ -1,3 +1,4 @@
+import { posix } from 'node:path';
 import { deviceTerms } from './device-terms.ts';
 import type { Execution } from './device-terms.ts';
 
@@ -94,6 +95,6 @@ export function withHelpRead<T extends Record<string, unknown>>(settings: T, hel
       ? (settings.permissions as Record<string, unknown>)
       : {};
   const allow = Array.isArray(own.allow) ? (own.allow as unknown[]) : [];
-  const rule = `Read(//${help.replace(/^\/+|\/+$/g, '')}/**)`;
+  const rule = `Read(/${posix.resolve(help)}/**)`;
   return { ...settings, permissions: { ...own, allow: [...new Set([...allow, rule])] } };
 }
