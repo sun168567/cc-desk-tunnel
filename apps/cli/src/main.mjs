@@ -496,7 +496,13 @@ async function configure(config, values, [name, ...words]) {
       if (name) throw error;
       say(dim(t('cli:config.localOnly', { reason: failureText(error) })));
     }
-  const list = () => entries({ waits: config.waits, language: config.language, ...remote });
+  const list = () =>
+    entries({
+      waits: config.waits,
+      language: config.language,
+      composeBar: config.composeBar,
+      ...remote,
+    });
   try {
     if (name) {
       const entry = list().find((item) => item.name === name);
@@ -663,25 +669,31 @@ function usage(summary, device) {
 // again, picks another or quits.
 async function show(config, values, service, session, fresh) {
   const shown = {};
-  let closing = false;
-  const close = async () => {
-    if (closing) return;
-    closing = true;
-    const ending = shown.terminalId
-      ? service
-          .request({ type: 'terminal.close', sessionId: session.id, terminalId: shown.terminalId })
-          .catch(() => {})
-      : Promise.resolve();
-    await Promise.race([ending, new Promise((resolve) => setTimeout(resolve, 3000))]);
-    await service.close().catch(() => {});
-    process.exit(129);
+  const stopShowing = new AbortController();
+  const composeBar = !values['no-compose-bar'] && config.composeBar !== false;
+  let closing;
+  const close = () => {
+    closing ??= Promise.resolve().then(async () => {
+      stopShowing.abort(); // Send the full-height resize before closing the remote terminal.
+      const ending = shown.terminalId
+        ? service
+            .request({
+              type: 'terminal.close',
+              sessionId: session.id,
+              terminalId: shown.terminalId,
+            })
+            .catch(() => {})
+        : Promise.resolve();
+      await Promise.race([ending, new Promise((resolve) => setTimeout(resolve, 3000))]);
+      await service.close().catch(() => {});
+      process.exit(129);
+    });
   };
   // Windows sends SIGHUP when the console window is closed, and waits a few seconds before ending the process. On
   // Linux and macOS the terminal is gone with the window, and writing to it or reading from it fails, at times
   // before the signal arrives: that is the window closing too.
-  process.once('SIGHUP', close);
-  process.once('SIGTERM', close);
-  for (const stream of [process.stdin, process.stdout]) stream.on('error', close);
+  const signals = ['SIGHUP', 'SIGTERM'];
+  const streams = [process.stdin, process.stdout];
   // A title of ccdt's own, with the service's name in front where it has one.
   const named = (title) => (service.identity ? `${service.identity.name} · ${title}` : title);
   const introduce = (fresh) => {
@@ -702,6 +714,8 @@ async function show(config, values, service, session, fresh) {
     say(t('cli:open.busy'));
     return 1;
   }
+  for (const signal of signals) process.once(signal, close);
+  for (const stream of streams) stream.on('error', close);
   // While the terminal is shown the service looks for a new release at least hourly, as for a desktop window in use;
   // what it finds is said when the terminal ends.
   const look = () => {
@@ -715,6 +729,8 @@ async function show(config, values, service, session, fresh) {
     return await showing();
   } finally {
     clearInterval(looking);
+    for (const signal of signals) process.off(signal, close);
+    for (const stream of streams) stream.off('error', close);
   }
   async function showing() {
     // Why the session is not shown here, while ccdt stands by.
@@ -743,9 +759,12 @@ async function show(config, values, service, session, fresh) {
           ? await standby(service, away, dim(t('cli:standby.keys')))
           : await relay(service, session.id, shown, process.stdin, process.stdout, {
               name: service.identity?.name,
+              composeBar,
+              signal: stopShowing.signal,
             });
       } catch (error) {
         unwatch?.();
+        if (closing) return await closing;
         // The terminal shown before the connection was lost ended meanwhile: the session is someone else's now.
         if (error.code === 'terminal_inactive' && shown.terminalId && !service.ended) {
           delete shown.terminalId;
@@ -762,6 +781,7 @@ async function show(config, values, service, session, fresh) {
         throw error;
       }
       unwatch?.();
+      if (closing) return await closing;
       again = false;
       if (away) {
         if (result === 'lost') {
@@ -1077,6 +1097,7 @@ export async function main(argv) {
         'token-stdin': { type: 'boolean' },
         'no-save': { type: 'boolean' },
         'no-verify': { type: 'boolean' },
+        'no-compose-bar': { type: 'boolean' },
         all: { type: 'boolean' },
         here: { type: 'boolean' },
         check: { type: 'boolean' },

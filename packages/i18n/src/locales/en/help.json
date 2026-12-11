@@ -932,6 +932,10 @@
             ["`ccdt`", "Run in a project folder: continues the latest session, or starts one"],
             ["`ccdt -r`", "Pick one of this project’s sessions"],
             ["`ccdt new`", "Start a session"],
+            [
+              "`ccdt --no-compose-bar`",
+              "Disable the local compose bar for this run. It starts closed; press `Ctrl+]` to open it in a supported terminal (not on Windows). To always disable it, run `ccdt config ccdt.composeBar off`."
+            ],
             ["`ccdt usage`", "Quota and usage figures; `--here` for this computer’s alone"],
             ["`ccdt config`", "View and change settings"],
             ["`ccdt upgrade`", "Upgrade the server and ccdt"]

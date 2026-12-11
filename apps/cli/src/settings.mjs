@@ -76,10 +76,18 @@ function settled(service, versions, ms) {
   });
 }
 
-// Every setting with its current value. `waits` and `language` are ccdt's own: the waits in seconds, a missing one
-// taking the default, and the language it writes in, none for the system's. A language is named in itself, as the
-// desktop client's settings name it.
-export function entries({ waits = {}, language, compaction, cli, web, claude, here } = {}) {
+// Every setting with its current value. ccdt keeps its own connection waits, language and compose-bar shortcut.
+// A language is named in itself, as in the desktop client's settings.
+export function entries({
+  waits = {},
+  language,
+  composeBar,
+  compaction,
+  cli,
+  web,
+  claude,
+  here,
+} = {}) {
   const rows = [
     {
       name: 'ccdt.language',
@@ -101,6 +109,15 @@ export function entries({ waits = {}, language, compaction, cli, web, claude, he
       value: waits[step] ?? null,
       fallback: connectionWaits[step],
     })),
+    {
+      name: 'ccdt.composeBar',
+      group: t('cli:settings.here'),
+      title: t('cli:compose.title'),
+      detail: t('cli:compose.detail'),
+      kind: 'toggle',
+      value: composeBar ?? null,
+      unset: t('cli:compose.defaultOn'),
+    },
   ];
   // On Windows: Git Bash is listed whether or not this computer has it, and saved once it does.
   if (here && (here.platform ?? 'win32') === 'win32') {
@@ -344,9 +361,9 @@ export async function save(entry, value, { config, service, tell = () => {} }) {
     entry.name.slice(entry.name.indexOf('.') + 1),
   ];
   if (scope === 'ccdt') {
-    config.language = value ?? undefined;
+    config[key] = value ?? undefined;
     config.save();
-    useLanguage(config.language);
+    if (key === 'language') useLanguage(config.language);
     return;
   }
   if (scope === 'connection') {

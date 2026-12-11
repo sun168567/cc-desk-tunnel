@@ -92,6 +92,7 @@ export class Config {
     this.deviceId = typeof value.deviceId === 'string' ? value.deviceId : undefined;
     this.waits = value.waits && typeof value.waits === 'object' ? value.waits : {};
     this.language = languages.includes(value.language) ? value.language : undefined;
+    this.composeBar = typeof value.composeBar === 'boolean' ? value.composeBar : undefined;
   }
   save() {
     writeJson(this.path, {
@@ -100,6 +101,7 @@ export class Config {
       deviceId: this.deviceId,
       ...(Object.keys(this.waits).length ? { waits: this.waits } : {}),
       ...(this.language ? { language: this.language } : {}),
+      ...(this.composeBar !== undefined ? { composeBar: this.composeBar } : {}),
     });
   }
   server(url) {
