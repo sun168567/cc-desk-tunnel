@@ -1949,7 +1949,18 @@
   color: var(--claude);
 }
 .fig-browser-pointer svg {
+  width: 20px;
+  height: 21px;
+  margin: -3px 0 0 -3px;
+  /* As Claude's arrow rests on the page (POINTER_TILT in browser-agent.mjs), about its point. */
+  transform: rotate(-15deg);
+  transform-origin: 2.5px 2.5px;
   fill: var(--claude);
+  stroke: #fff;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 30%));
 }
 .fig-browser-pointer b {
   margin: 12px 0 0 -2px;
