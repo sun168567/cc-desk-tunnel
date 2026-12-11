@@ -16,6 +16,7 @@ import {
 import { parseTarget } from './forward-rules.mjs';
 import { saveMcpClaudeNames } from './mcp-config.mjs';
 import { acquireMcpHub } from './mcp-hub.mjs';
+import { remoteFrames, remotesToReport } from './project-remotes.mjs';
 
 // The user's forwards and local MCP configuration/hub as this computer keeps them, for the main process:
 // in a package the ESM modules are this bundle, so it reaches them through here (see stageDesktop in
@@ -278,6 +279,15 @@ export async function openProxyBridge(
     let offerReceived = false;
     const target = `${address.hostname}:${address.port || 443}`;
     const began = Date.now();
+    // This computer's projects whose Git remote this connection looked at (see project-remotes.mjs).
+    const remotesChecked = new Set();
+    function reportRemotes(projects) {
+      if (!ownDeviceId) return;
+      void remotesToReport(projects, ownDeviceId, remotesChecked).then((remotes) => {
+        if (closed || remote.readyState !== WebSocket.OPEN) return;
+        for (const frame of remoteFrames(remotes)) remote.send(JSON.stringify(frame));
+      });
+    }
     log(`Connecting to ${target}.`);
     // The service asks for a sign of life every 15 seconds and gives up after two without an answer. A path
     // that stops delivering without closing would leave this side waiting for good: the page shows a run that
@@ -380,7 +390,8 @@ export async function openProxyBridge(
           message.type?.startsWith('tunnel.') ||
           message.type?.startsWith('mcp.') ||
           message.type === 'bg.offer' ||
-          message.type === 'bg.answer'
+          message.type === 'bg.answer' ||
+          message.type === 'project.remotes'
         )
           throw new Error('Renderer tunnel message');
         if (message.type === 'leave') {
@@ -420,6 +431,7 @@ export async function openProxyBridge(
       }
       if (message.type === 'web.settings.state')
         webUrl = message.values.enabled ? (message.values.url ?? null) : null;
+      if (message.type === 'ready' || message.type === 'projects') reportRemotes(message.projects);
       if (message.type === 'devices' && ownDeviceId) {
         const self = message.devices.find((item) => item.id === ownDeviceId);
         const mcpBase = binaries.mcp?.base ?? mcpHub?.base;
