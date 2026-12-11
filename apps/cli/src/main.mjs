@@ -19,6 +19,7 @@ import { BgServiceManager } from '../../desktop/electron/bg-manager.mjs';
 import { desktopCarries, markOnline, onlineAt, stayOnline } from './online.mjs';
 import { forwardCommand } from './forward.mjs';
 import { mcpCommand } from './mcp.mjs';
+import { memoryCommand, sessionMemoryLine } from './memory.mjs';
 import { FIRST_UPGRADABLE, download, install } from './upgrade.mjs';
 import { EXIT } from './agent.mjs';
 import { serveAcp } from './acp.mjs';
@@ -693,6 +694,15 @@ async function show(config, values, service, session, fresh) {
     say(
       `${service.identity ? `${badge(service.identity, process.stderr.isTTY)}  ` : ''}${place}  ${dim(t('cli:open.session'))} ${session.title}${fresh ? dim(t('cli:open.new')) : ''}`,
     );
+    // Memory shared with other projects, or another project's chosen for the session: a line of its own.
+    const memory =
+      !values.json &&
+      sessionMemoryLine(
+        service.sessions.get(session.id) ?? session,
+        service.projects,
+        service.serverDeviceId,
+      );
+    if (memory) say(dim(memory));
   };
   introduce(fresh);
   if (newer(service.update)) say(notice(newer(service.update)));
@@ -1233,6 +1243,22 @@ export async function main(argv) {
         await mcpLease?.release();
       }
     }
+    // The memory of this folder's project: read and changed on the service, no command runs on this computer.
+    if (command === 'memory')
+      return await memoryCommand(
+        {
+          here: process.cwd(),
+          deviceId: config.device(),
+          connect: () => signIn(config, values, !!values.json, false),
+          out: (text) => process.stdout.write(`${text}\n`),
+          err: say,
+          input: process.stdin,
+          output: process.stderr,
+          tty: process.stdout.isTTY,
+        },
+        values,
+        rest,
+      );
     if (AGENT_COMMANDS[command]) return await agentCommand(config, values, command, rest);
     if (command && !['new', 'open', 'sessions', 'usage'].includes(command))
       return (say(`${t('cli:unknownCommand', { command })}\n\n${help()}`), 2);
