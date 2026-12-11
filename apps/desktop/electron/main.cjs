@@ -816,6 +816,9 @@ handle('proxy:connect', async (event, config) => {
       bg: { getManager: ensureBgManager },
       // This window asks the user about the forwards Claude requests.
       forwardConsent: true,
+      // The computer's commands go through this connection's channel while it is there (see `desktop` in the
+      // protocol's device frame).
+      desktop: true,
       carrying: (on) => {
         if (!id) return;
         try {

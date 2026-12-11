@@ -860,6 +860,103 @@ test(
 );
 
 test(
+  "a computer's commands go through its desktop client's channel while it is there, whichever connection came last",
+  { skip: process.platform !== 'linux' && 'The native adapter is Linux only' },
+  async (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'mcp-carrier-'));
+    const fake = writeFakeClaudeCli(dir);
+    const token = `test-carrier-${randomUUID()}`;
+    const server = createProxyServer({
+      token,
+      dataDir: join(dir, 'data'),
+      reverseProxy: true,
+      tunnel: { probe: async () => {} },
+      claude: { executable: fake.cliPath },
+      graceMs: 0,
+    });
+    t.after(async () => {
+      try {
+        await server.close();
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
+    const url = (await server.listen(0)).replace('http', 'ws') + '/ws';
+    const deviceId = randomUUID();
+    // A connection of the computer with a channel, offering one MCP server: the desktop client's with the built-in
+    // browser, ccdt's (`ccdt online`, keeping a channel for its background services) with what the hub has.
+    async function connect(offer: string, desktop: boolean) {
+      const socket = new WebSocket(url);
+      const messages: ServerMessage[] = [];
+      socket.on('message', (raw) =>
+        messages.push(serverMessageSchema.parse(JSON.parse(raw.toString()))),
+      );
+      await once(socket, 'open');
+      const send = (value: object) => socket.send(JSON.stringify(value));
+      const next = <Type extends ServerMessage['type']>(type: Type) =>
+        take(
+          messages,
+          (message): message is Extract<ServerMessage, { type: Type }> => message.type === type,
+          type,
+        );
+      send({
+        type: 'auth',
+        token,
+        protocolVersion: PROTOCOL_VERSION,
+        deviceName: 'Work',
+        tunnel: true,
+      });
+      send({
+        type: 'device',
+        id: deviceId,
+        platform: 'linux',
+        ...(desktop ? { desktop: true } : {}),
+      });
+      const ready = await next('ready');
+      await next('tunnel.offer');
+      send({
+        type: 'tunnel.credentials',
+        connectionId: ready.connectionId,
+        username: 'test',
+        privateKey: 'unused',
+        hostPublicKey: 'ssh-ed25519 AAAA',
+        shells: ['bash'],
+      });
+      await next('tunnel.ready');
+      send({ type: 'mcp.offer', servers: [{ name: offer, transport: 'stdio', state: 'ready' }] });
+      // Answered in order on this connection: the computer as announced once its offer is taken.
+      const requestId = randomUUID();
+      send({ type: 'usage.summary', requestId });
+      await take(messages, (message) => message.type === 'usage.summary', 'its own answer');
+      return { socket, messages };
+    }
+    // The computer's MCP servers as the service announces them: those of the channel that carries its commands.
+    const offered = (messages: ServerMessage[]) => {
+      const devices = messages.findLast((message) => message.type === 'devices');
+      const work =
+        devices?.type === 'devices' ? devices.devices.find((d) => d.id === deviceId) : undefined;
+      return work?.mcps?.map((mcp) => mcp.name).join(',') ?? '';
+    };
+
+    const desktop = await connect('browser', true);
+    const online = await connect('demo', false);
+    assert.equal(offered(online.messages), 'browser');
+
+    // Without the desktop client its commands go through ccdt's channel; back again, the desktop client carries them.
+    desktop.socket.close();
+    await until(() => offered(online.messages) === 'demo', 'the channel of ccdt to take over');
+    const again = await connect('browser', true);
+    assert.equal(offered(again.messages), 'browser');
+    await until(
+      () => offered(online.messages) === 'browser',
+      'ccdt to hear the desktop client carries again',
+    );
+    online.socket.close();
+    again.socket.close();
+  },
+);
+
+test(
   'concurrent MCP refreshes send replacement and withdrawal to the SDK in order',
   { skip: process.platform !== 'linux' && 'The native adapter is Linux only' },
   async (t) => {

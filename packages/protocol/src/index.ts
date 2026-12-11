@@ -1223,12 +1223,16 @@ export const authSchema = z
 // The system is not the page's to say: the desktop's main process writes it into the frame on its way out.
 // `forwardConsent`: the connection puts the forwards Claude requests to its user (`forward.request`), as the desktop
 // client does; the desktop's main process writes it as it does the system.
+// `desktop`: the connection is the desktop client's. Its execution channel carries the computer's commands while it
+// is there, whatever ccdt of the same computer connects later: some of the computer's MCP servers (the built-in
+// browser) are served by the desktop process alone. Written by the desktop's main process too.
 export const deviceIdentitySchema = z
   .object({
     type: z.literal('device'),
     id,
     platform: devicePlatformSchema.optional(),
     forwardConsent: z.literal(true).optional(),
+    desktop: z.literal(true).optional(),
   })
   .strict();
 // The client is closing the connection on purpose. Without it a connection that ends is taken for a fault on
