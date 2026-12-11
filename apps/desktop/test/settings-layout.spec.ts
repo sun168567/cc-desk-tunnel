@@ -278,8 +278,11 @@ test('Electron: this computer’s settings as the desktop client shows them', as
     await picture(
       page,
       resolve(shots, 'desktop'),
-      every.filter((name) => !['上下文与缓存', '浏览器访问'].includes(name)),
-      ['常规', '外观', '连接', '通知', '快捷键'],
+      // The built-in browser is the desktop client's alone, listed after its connections.
+      every
+        .filter((name) => !['上下文与缓存', '浏览器访问'].includes(name))
+        .flatMap((name) => (name === '连接' ? [name, '内置浏览器'] : [name])),
+      ['常规', '外观', '连接', '内置浏览器', '通知', '快捷键'],
     );
   } finally {
     await application.close();

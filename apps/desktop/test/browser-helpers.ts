@@ -975,12 +975,19 @@ export async function startBrowser(profileName: string, { keep = false } = {}): 
         .toBe(true);
       return found;
     },
+    // A tab on its way to the address is waited for: what the panel shows as its address runs ahead of what the
+    // tab has loaded, and a script run before the page is there finds nothing of it.
     inTab: (address, script) =>
       application.evaluate(
         async ({ webContents }, [start, code]) => {
-          const contents = webContents
-            .getAllWebContents()
-            .find((item) => item.getURL().startsWith(start));
+          const tab = () =>
+            webContents.getAllWebContents().find((item) => item.getURL().startsWith(start));
+          for (let waited = 0; waited < 5000; waited += 50) {
+            const there = tab();
+            if (there && !there.isLoadingMainFrame()) break;
+            await new Promise((done) => setTimeout(done, 50));
+          }
+          const contents = tab();
           if (!contents) throw new Error(`No tab at ${start}`);
           return contents.executeJavaScript(code);
         },
