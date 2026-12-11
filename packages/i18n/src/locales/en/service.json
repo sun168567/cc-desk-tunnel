@@ -186,6 +186,10 @@
     "notFound": "The project does not exist.",
     "moveRunActive": "A session in this project is running. Change the folder once it ends."
   },
+  "sharedMemory": {
+    "same": "A project already uses its own memory.",
+    "notShared": "This project’s memory isn’t shared with another project."
+  },
   "message": {
     "notFound": "The message does not exist."
   },

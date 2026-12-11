@@ -3599,6 +3599,10 @@ export type Resources = {
       notFound: '项目不存在。';
       moveRunActive: '这个项目里有会话正在运行，结束后再更改文件夹。';
     };
+    sharedMemory: {
+      same: '项目本来就用自己的记忆。';
+      notShared: '这个项目的记忆没有和其他项目共用。';
+    };
     message: {
       notFound: '消息不存在。';
     };
@@ -7508,6 +7512,8 @@ export type Messages = {
   'service:update.notFinished': { version: Value; reason: Value };
   'service:project.notFound': Record<string, never>;
   'service:project.moveRunActive': Record<string, never>;
+  'service:sharedMemory.same': Record<string, never>;
+  'service:sharedMemory.notShared': Record<string, never>;
   'service:message.notFound': Record<string, never>;
   'service:fork.midRun': Record<string, never>;
   'service:history.resumeCursor': Record<string, never>;

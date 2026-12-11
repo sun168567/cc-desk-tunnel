@@ -20,6 +20,9 @@ export function sessionPrompt(
   execution?: Execution,
   help?: string,
   mcp?: SessionMcpPrompt,
+  // The session's auto memory is shared with other projects: the same one in other folders or on other computers,
+  // or those the user linked (see shared-memory.ts).
+  memoryShared?: boolean,
 ) {
   const mcpComputer = mcp?.deviceName?.trim()
     ? `this computer (${mcp.deviceName.trim()})`
@@ -37,6 +40,11 @@ export function sessionPrompt(
       : [
           `It is on this server, in ${JSON.stringify(projectPath)}: work on it here with your own tools. This session has no computer of its own, so device names none.`,
         ]),
+    ...(memoryShared
+      ? [
+          "Your auto memory here is shared with this project's other folders, on this or another of the user's computers, or with projects the user linked to it. Paths, installed tools and anything else it records of one computer's environment may not hold where you work now: check them there before relying on them.",
+        ]
+      : []),
     '',
     "## The user's computers",
     execution

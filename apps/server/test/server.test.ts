@@ -1576,6 +1576,86 @@ test('the projects are kept by the service, told to every window, and named or r
   assert.deepEqual([back.length, back[0].root], [1, list[0].root]);
 });
 
+test('computers report their projects’ remotes; the same one shares a memory, which the user links, unlinks and picks for a session', async (t) => {
+  const f = await fixture(t);
+  const laptop = { id: randomUUID(), name: '笔记本' };
+  const desk = await f.connect();
+  const away = await f.connect(laptop);
+  const told = async (check: (list: Project[]) => boolean) => {
+    const message = await desk.wait((item) => item.type === 'projects' && check(item.projects));
+    assert.ok(message.type === 'projects');
+    return message.projects;
+  };
+  await desk.request({ type: 'project.add', path: 'D:\\项目' });
+  await away.request({ type: 'project.add', path: '/home/me/项目' });
+  await away.request({ type: 'project.add', path: '/home/me/其他' });
+  // Read again by the service: the user and password never count.
+  desk.send({
+    type: 'project.remotes',
+    remotes: [{ path: 'D:\\项目', remote: 'https://me:secret@github.com/me/app.git' }],
+  });
+  away.send({
+    type: 'project.remotes',
+    remotes: [
+      { path: '/home/me/项目', remote: 'git@github.com:me/app' },
+      { path: '/home/me/其他', remote: null },
+      // Not a project of this computer: left alone.
+      { path: 'D:\\项目', remote: 'git@github.com:me/else' },
+    ],
+  });
+  const shared = await told(
+    (projects) => projects.filter((project) => project.memory).length === 2,
+  );
+  const [mine, theirs, other] = ['D:\\项目', '/home/me/项目', '/home/me/其他'].map((path) =>
+    shared.find((project) => project.path === path)!,
+  );
+  assert.equal(mine.remote, 'github.com/me/app');
+  assert.equal(mine.memory?.group, theirs.memory?.group);
+  assert.equal(other.memory, undefined);
+  // Unlinked from the desk, and linked again to another project of the laptop's, away or not.
+  const unlinked = await desk.request({ type: 'project.memory.unlink', path: 'D:\\项目' });
+  assert.ok(unlinked.type === 'response' && unlinked.ok);
+  await told((projects) =>
+    projects.some((project) => project.path === 'D:\\项目' && project.memory?.manual),
+  );
+  const linked = await desk.request({
+    type: 'project.memory.link',
+    path: 'D:\\项目',
+    to: { deviceId: laptop.id, path: '/home/me/其他' },
+  });
+  assert.ok(linked.type === 'response' && linked.ok);
+  const relinked = await told((projects) =>
+    projects.some((project) => project.path === '/home/me/其他' && project.memory),
+  );
+  assert.equal(
+    relinked.find((project) => project.path === 'D:\\项目')?.memory?.group,
+    relinked.find((project) => project.path === '/home/me/其他')?.memory?.group,
+  );
+  // A session picks another project's memory, and every window hears of it.
+  const made = await desk.request({
+    type: 'session.create',
+    title: '会话',
+    projectPath: 'E:\\别处',
+    plain: true,
+  });
+  assert.ok(made.type === 'response' && made.sessionId);
+  const chosen = await desk.request({
+    type: 'session.memory',
+    sessionId: made.sessionId,
+    project: { deviceId: laptop.id, path: '/home/me/项目' },
+  });
+  assert.ok(chosen.type === 'response' && chosen.ok);
+  const heard = await away.wait(
+    (item) =>
+      item.type === 'session.updated' &&
+      item.session.id === made.sessionId &&
+      !!item.session.memory,
+  );
+  assert.ok(heard.type === 'session.updated');
+  assert.deepEqual(heard.session.memory, { device: laptop.id, path: '/home/me/项目' });
+  assert.equal(f.server.store.memoryOf(heard.session)?.shared, true);
+});
+
 test('a session is started on or moved to a project of another connected computer, and nowhere else', async (t) => {
   const f = await fixture(t);
   const laptop = { id: randomUUID(), name: '笔记本' };
