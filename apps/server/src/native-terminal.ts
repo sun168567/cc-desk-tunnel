@@ -83,7 +83,6 @@ export function terminalArguments(
     session.permissionMode === 'default' ? 'manual' : session.permissionMode,
     '--append-system-prompt',
     sessionPrompt(session.projectPath, session.id, execution, options.help, mcpPrompt),
-    ...(options.help ? ['--add-dir', options.help] : []),
     ...((session.model ?? options.model) ? ['--model', session.model ?? options.model!] : []),
     ...(session.effort ? ['--effort', session.effort] : []),
     '--settings',

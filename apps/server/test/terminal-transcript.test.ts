@@ -586,6 +586,35 @@ test('the terminal settings add the hooks to the provider settings, readable onl
   });
 });
 
+test('the terminal settings let the CLI read the help, beside the provider’s own permission rules', (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'cc-desk-tunnel-terminal-help-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const provider = join(directory, 'provider.json');
+  writeFileSync(provider, JSON.stringify({ permissions: { allow: ['Bash(git status)'] } }));
+  const settings = join(directory, 'terminal.json');
+  const hooks = join(directory, 'terminal.hooks');
+  const write = (help?: string) => {
+    terminalSettings(
+      settings,
+      hooks,
+      provider,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      help,
+    );
+    return JSON.parse(readFileSync(settings, 'utf8'));
+  };
+  assert.deepEqual(write('/app/apps/server/help').permissions, {
+    allow: ['Bash(git status)', 'Read(//app/apps/server/help/**)'],
+  });
+  assert.deepEqual(write().permissions, { allow: ['Bash(git status)'] });
+  writeFileSync(provider, '{}');
+  assert.equal(write().permissions, undefined);
+});
+
 test("the terminal status line keeps what the CLI hands it, and still shows the user's own", (t) => {
   const directory = mkdtempSync(join(tmpdir(), 'cc-desk-tunnel-terminal-status-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));

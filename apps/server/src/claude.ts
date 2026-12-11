@@ -16,7 +16,7 @@ import type {
 } from '@cc-desk-tunnel/protocol';
 import { phrase } from '@cc-desk-tunnel/i18n';
 import { said } from './errors.ts';
-import { sessionPrompt } from './session-prompt.ts';
+import { sessionPrompt, withHelpRead } from './session-prompt.ts';
 import type { SessionMcpPrompt } from './session-prompt.ts';
 import { autoModeRules, withAutoMode } from './auto-mode.ts';
 import type { AutoModeRules } from './auto-mode.ts';
@@ -77,12 +77,18 @@ export type ClaudeOptions = {
   confinement?: Confinement;
 };
 // The settings the CLI starts with: the provider's file, read here as a confined CLI cannot read it, and for a
-// session the rules that tell auto mode of the user's computers (see auto-mode.ts).
-export function cliSettings(settingsPath: string | undefined, rules?: AutoModeRules) {
+// session the rules that tell auto mode of the user's computers (see auto-mode.ts) and the rule that lets it read the
+// help (see `withHelpRead`).
+export function cliSettings(
+  settingsPath: string | undefined,
+  rules?: AutoModeRules,
+  help?: string,
+) {
+  if (!settingsPath && !rules && !help) return undefined;
   const settings: Record<string, unknown> = settingsPath
     ? JSON.parse(readFileSync(settingsPath, 'utf8'))
     : {};
-  return rules ? withAutoMode(settings, rules) : settingsPath ? settings : undefined;
+  return withHelpRead(rules ? withAutoMode(settings, rules) : settings, help);
 }
 
 // Device-local MCP servers coexist with the server's user/project/plugin MCPs (never set strictMcpConfig).
@@ -347,7 +353,6 @@ export async function runClaude(
           ),
           snapshot: false,
         },
-        ...(options.help ? { additionalDirectories: [options.help] } : {}),
         ...(run.resume ? { resume: run.sessionId } : { sessionId: run.sessionId }),
         model: run.model ?? options.model,
         effort: run.effort ?? undefined,
@@ -358,6 +363,7 @@ export async function runClaude(
         settings: cliSettings(
           options.settingsPath,
           autoModeRules(run.projectPath, run.execution, cwd),
+          options.help,
         ),
         settingSources: ['user', 'project', 'local'],
         hooks: {

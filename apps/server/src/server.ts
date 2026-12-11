@@ -1353,6 +1353,7 @@ export function createProxyServer(options: ServerOptions) {
         compactions.settings,
         autoModeRules(session.projectPath, execution, cwd),
         execution ? session.projectPath : undefined,
+        options.claude.help,
       );
       const mcp = sessionMcpInjection(device, session.id, session.projectPath);
       if (mcp) {
