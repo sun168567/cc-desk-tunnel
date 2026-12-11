@@ -33,9 +33,35 @@ const sharedWorkerPath = fileURLToPath(
   new URL('./fixtures/mcp-shared-worker.mjs', import.meta.url),
 );
 
+// A test's clean-ups run the last set up first, and every one of them runs even when one fails. node:test runs `after`
+// hooks in the order they were added and stops at the first that throws: the folder made first was removed first, and
+// on Windows, where a folder cannot go while an MCP server started in it is still exiting, the failure skipped stopping
+// the workers, which kept the file from ever ending.
+const cleanups = new WeakMap();
+function defer(t, step) {
+  let steps = cleanups.get(t);
+  if (!steps) {
+    cleanups.set(t, (steps = []));
+    t.after(async () => {
+      const errors = [];
+      for (const each of steps.reverse()) {
+        try {
+          await each();
+        } catch (error) {
+          errors.push(error);
+        }
+      }
+      if (errors.length > 1) throw new AggregateError(errors, 'Several clean-ups failed');
+      if (errors.length) throw errors[0];
+    });
+  }
+  steps.push(step);
+}
+
 function makeDir(t, prefix = 'mcp-shared-') {
   const dir = mkdtempSync(join(tmpdir(), prefix));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  // Windows lets a folder go a moment after the last process in it has exited.
+  defer(t, () => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }));
   return dir;
 }
 
@@ -88,7 +114,7 @@ function killPidBestEffort(pid) {
 }
 
 function registerPidFileCleanup(t, pidFile) {
-  t.after(() => {
+  defer(t, () => {
     for (const pid of readPids(pidFile)) {
       if (isPidAlive(pid)) killPidBestEffort(pid);
     }
@@ -150,7 +176,7 @@ async function spawnWorker(t, base, { eager = true, pollTimeoutMs, borrowerGrace
     pending.clear();
   });
 
-  t.after(async () => {
+  defer(t, async () => {
     if (child.exitCode !== null || child.signalCode !== null) return;
     if (child.connected) {
       try {
@@ -651,7 +677,7 @@ test('unrecognized shared hub protocol version or incompatible HTTP server falls
         foreignServer.once('error', reject);
         foreignServer.listen(endpoint, resolve);
       });
-      st.after(async () => {
+      defer(st, async () => {
         foreignServer.closeAllConnections?.();
         await new Promise((resolve) => foreignServer.close(resolve));
         if (kind === 'uds') rmSync(endpoint, { force: true });
@@ -662,7 +688,7 @@ test('unrecognized shared hub protocol version or incompatible HTTP server falls
         eager: true,
         log: (message) => logs.push(String(message)),
       });
-      st.after(async () => {
+      defer(st, async () => {
         await lease.release();
       });
 
@@ -758,7 +784,7 @@ test('impostor holding the shared pipe without the secret key is rejected and re
         impostor.once('error', reject);
         impostor.listen(endpoint, resolve);
       });
-      st.after(async () => {
+      defer(st, async () => {
         impostor.closeAllConnections?.();
         await new Promise((resolve) => impostor.close(resolve));
         if (kind === 'uds') rmSync(endpoint, { force: true });
@@ -769,7 +795,7 @@ test('impostor holding the shared pipe without the secret key is rejected and re
         eager: true,
         log: (message) => logs.push(String(message)),
       });
-      st.after(async () => {
+      defer(st, async () => {
         await lease.release();
       });
 
@@ -810,7 +836,7 @@ test(
         log,
       });
     const holder = shared();
-    t.after(() => holder.close());
+    defer(t, () => holder.close());
     await waitUntil(() => holder.role === 'holder', 'the holder');
     // The next bind of a socket is told EEXIST, as the borrowers of a holder that died may be on macOS.
     const listen = http.Server.prototype.listen;
@@ -822,10 +848,10 @@ test(
       );
       return this;
     };
-    t.after(() => (http.Server.prototype.listen = listen));
+    defer(t, () => (http.Server.prototype.listen = listen));
     const logs = [];
     const borrower = shared((message) => logs.push(message));
-    t.after(() => borrower.close());
+    defer(t, () => borrower.close());
     const role = await waitUntil(
       () => borrower.role !== 'starting' && borrower.role,
       'the second hub to settle',
@@ -873,7 +899,7 @@ test(
     assert.equal(existsSync(endpoint), true, 'stale socket file should exist on disk');
 
     const lease = acquireMcpHub(base, { eager: true });
-    t.after(async () => {
+    defer(t, async () => {
       await lease.release();
     });
 
