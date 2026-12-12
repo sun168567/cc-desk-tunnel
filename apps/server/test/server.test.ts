@@ -1597,7 +1597,8 @@ test('computers report their projects’ remotes; the same one shares a memory, 
   away.send({
     type: 'project.remotes',
     remotes: [
-      { path: '/home/me/项目', remote: 'git@github.com:me/app' },
+      // As the clients send it: normalized on the computer.
+      { path: '/home/me/项目', remote: 'github.com/me/app' },
       { path: '/home/me/其他', remote: null },
       // Not a project of this computer: left alone.
       { path: 'D:\\项目', remote: 'git@github.com:me/else' },
