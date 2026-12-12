@@ -53,7 +53,13 @@ import type { Compact, Notice, TranscriptItem, Turn, Work } from './transcript.t
 import { CopyButton, copyText } from './copy.tsx';
 import { messageTime } from './messageTime.ts';
 import TurnStats from './TurnStats.tsx';
-import ConversationFind, { SearchExpanded } from './ConversationFind.tsx';
+import ConversationFind, {
+  createFindStore,
+  FindContext,
+  useReveals,
+  useSearching,
+} from './ConversationFind.tsx';
+import type { FindParts } from './ConversationFind.tsx';
 import { IconButton, Menu, Modal } from './ui.tsx';
 import { isMac } from './platform.ts';
 import type { MenuItem, MenuPosition } from './ui.tsx';
@@ -119,28 +125,48 @@ const icons: Record<Category, typeof Wrench> = {
   other: Wrench,
 };
 
-// A fold that the reader controls, except while something inside needs an answer.
+// What a find may look for in a call: its input, and its output as shown.
+const toolParts = (tool: Tool): FindParts => [
+  ['toolInput', tool.input],
+  ['toolOutput', tool.output || tool.liveOutput],
+];
+// What a find may look for in the steps a fold holds.
+const stepParts = (steps: Turn['steps']): FindParts =>
+  steps.flatMap((step): FindParts => {
+    if (step.kind === 'work')
+      return step.items.flatMap((item) =>
+        item.kind === 'tool' ? toolParts(item) : [['thinking', item.text] as const],
+      );
+    if (step.kind === 'assistant' || step.kind === 'notice' || step.kind === 'note')
+      return [['assistant', step.text]];
+    return [];
+  });
+
+// A fold that the reader controls, except while something inside needs an answer, or may hold what is being found.
 function Fold({
   className,
   forced = false,
+  find = [],
   summary,
   children,
 }: {
   className: string;
   forced?: boolean;
+  // What is inside, for a find to open the fold when it could be there.
+  find?: FindParts;
   // Given whether the fold is open, for a heading that shows what the open fold would show twice.
   summary: React.ReactNode | ((shown: boolean) => React.ReactNode);
   children: () => React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
-  const searching = useContext(SearchExpanded);
-  const shown = open || forced || searching;
+  const found = useReveals(find);
+  const shown = open || forced || found;
   return (
     <details className={className} open={shown}>
       <summary
         onClick={(event) => {
           event.preventDefault();
-          if (!forced && !searching) setOpen(!open);
+          if (!forced && !found) setOpen(!open);
         }}
       >
         <ChevronRight className="fold-chevron" />
@@ -332,6 +358,7 @@ function ToolRow({ tool, active, live }: { tool: Tool; active: boolean; live: Li
     <Fold
       className={`tool ${failed ? 'failed' : ''}`}
       forced={approval}
+      find={toolParts(tool)}
       summary={
         <span className="tool-heading">
           {running ? <LoaderCircle className="spinning" /> : <Icon />}
@@ -361,11 +388,11 @@ function ToolRow({ tool, active, live }: { tool: Tool; active: boolean; live: Li
       {() => (
         <div className="tool-detail">
           <CopyButton text={tool.input} label={t('session:tool.copyInput')} />
-          <pre className="tool-input" data-search-content>
+          <pre className="tool-input" data-search-content="toolInput">
             {tool.input}
           </pre>
           {tool.liveOutput && !tool.output && (
-            <pre className="tool-output" data-search-content>
+            <pre className="tool-output" data-search-content="toolOutput">
               {tool.liveOutput}
             </pre>
           )}
@@ -374,7 +401,7 @@ function ToolRow({ tool, active, live }: { tool: Tool; active: boolean; live: Li
               {pictures.text && (
                 <>
                   <CopyButton text={pictures.text} label={t('session:tool.copyOutput')} />
-                  <pre className="tool-output" data-search-content>
+                  <pre className="tool-output" data-search-content="toolOutput">
                     {pictures.text}
                   </pre>
                 </>
@@ -393,10 +420,13 @@ function ToolRow({ tool, active, live }: { tool: Tool; active: boolean; live: Li
             tool.output && (
               <>
                 <CopyButton text={tool.output} label={t('session:tool.copyOutput')} />
-                <pre className="tool-output" data-search-content>
-                  {tool.exitCode !== null &&
-                    tool.exitCode !== undefined &&
-                    `${t('session:tool.exitCode', { code: tool.exitCode })}\n`}
+                <pre className="tool-output" data-search-content="toolOutput">
+                  {/* The program's own words, not the command's: not found by a search of its output. */}
+                  {tool.exitCode !== null && tool.exitCode !== undefined && (
+                    <span data-search-ignore>
+                      {`${t('session:tool.exitCode', { code: tool.exitCode })}\n`}
+                    </span>
+                  )}
                   {tool.output}
                 </pre>
               </>
@@ -487,6 +517,7 @@ function WorkItems({
           <Fold
             key={item.id}
             className="tool thinking-block"
+            find={[['thinking', item.text]]}
             summary={
               <span className="tool-heading">
                 <Brain />
@@ -496,7 +527,7 @@ function WorkItems({
             }
           >
             {() => (
-              <div className="message-content tool-detail" data-search-content>
+              <div className="message-content tool-detail" data-search-content="thinking">
                 <Rich text={item.text} />
               </div>
             )}
@@ -530,6 +561,7 @@ function WorkGroup({
     <Fold
       className="work"
       forced={waiting}
+      find={stepParts([work])}
       summary={(shown) => (
         <span className="work-heading">
           {running && <LoaderCircle className="spinning" />}
@@ -635,7 +667,11 @@ function Message({
           <CopyButton text={item.text} />
         </div>
       )}
-      <div className="message-content" data-search-content data-copy-text={item.text}>
+      <div
+        className="message-content"
+        data-search-content={user ? 'user' : 'assistant'}
+        data-copy-text={item.text}
+      >
         {user ? <Question text={item.text} /> : <Rich text={item.text} />}
       </div>
       {user && (
@@ -710,7 +746,7 @@ function NoticeLine({ item }: { item: Notice }) {
     <div
       className={`run-notice ${error ? 'failed' : ''}`}
       role={error ? 'alert' : 'status'}
-      data-search-content
+      data-search-content="assistant"
     >
       {item.text}
     </div>
@@ -835,6 +871,7 @@ function TurnView({
             <>
               <Fold
                 className="turn-process"
+                find={stepParts(turn.steps)}
                 summary={
                   <span className={turn.outcome}>
                     {[
@@ -982,7 +1019,7 @@ export default function Conversation({
     return last?.type === 'native.tasks' ? last.tasks : [];
   }, [events, session?.activeRun?.id]);
   const [findOpen, setFindOpen] = useState(false);
-  const [query, setQuery] = useState('');
+  const [findStore] = useState(createFindStore);
   const [loadError, setLoadError] = useState('');
   const [copyStatus, setCopyStatus] = useState('');
   const [contextMenu, setContextMenu] = useState<
@@ -1020,14 +1057,13 @@ export default function Conversation({
   };
   const transcriptRoot = useRef<HTMLDivElement>(null);
   const lastFindRequest = useRef(findRequest);
-  const searching = findOpen && query.length > 0;
+  const searching = useSearching(findStore);
   const openFind = () => {
     leave();
     setFindOpen(true);
   };
   useEffect(() => {
     setFindOpen(false);
-    setQuery('');
     setLoadError('');
     setContextMenu(null);
     setCopyStatus('');
@@ -1160,9 +1196,10 @@ export default function Conversation({
     follow.current = true;
     setAway(false);
   };
-  const loadMore = () => {
+  // Whether the page came; a find looking back stops when it did not.
+  const loadMore = async () => {
     if (!session || !connected || !history?.hasEarlier || history.loadingEarlier || history.loading)
-      return;
+      return false;
     setLoadError('');
     if (scroll.current)
       prependAnchor.current = {
@@ -1170,11 +1207,15 @@ export default function Conversation({
         height: scroll.current.scrollHeight,
         top: scroll.current.scrollTop,
       };
-    void loadEarlier().catch((error: unknown) => {
-      if (shownSession.current !== session.id) return;
-      if (error instanceof Error && error.name === 'AbortError') return;
+    try {
+      await loadEarlier();
+      return true;
+    } catch (error) {
+      if (shownSession.current !== session.id) return false;
+      if (error instanceof Error && error.name === 'AbortError') return false;
       setLoadError(error instanceof Error ? error.message : t('session:history.earlierFailed'));
-    });
+      return false;
+    }
   };
   useLayoutEffect(() => {
     prependAnchor.current = null;
@@ -1210,7 +1251,7 @@ export default function Conversation({
   }, [session?.id, findOpen]);
 
   return (
-    <SearchExpanded.Provider value={searching}>
+    <FindContext.Provider value={findStore}>
       {session && (
         <div className="conversation-tools">
           <span role="status">{copyStatus}</span>
@@ -1221,15 +1262,18 @@ export default function Conversation({
       )}
       {findOpen && session && (
         <ConversationFind
+          store={findStore}
           root={transcriptRoot}
           scroll={scroll}
-          query={query}
-          change={setQuery}
           request={findRequest}
-          partial={!!history?.hasEarlier}
+          history={{
+            hasEarlier: !!history?.hasEarlier,
+            busy: !!history?.loading || !!history?.loadingEarlier,
+            first: history?.firstSequence ?? 0,
+          }}
+          loadEarlier={loadMore}
           close={() => {
             setFindOpen(false);
-            setQuery('');
             scroll.current?.focus();
           }}
         />
@@ -1372,7 +1416,7 @@ export default function Conversation({
           if (end && top > lastTop.current) rejoin();
           else if (!end && top < lastTop.current && (follow.current || !away)) leave();
           // Reading on upwards past what is loaded brings the page before it; a failed load waits for the button.
-          if (top < lastTop.current && top < 240 && !loadError) loadMore();
+          if (top < lastTop.current && top < 240 && !loadError) void loadMore();
           lastTop.current = top;
         }}
         onTouchStart={(event) => {
@@ -1390,7 +1434,7 @@ export default function Conversation({
           const down = touch.clientY - start.y;
           if (down > 40 && down > Math.abs(touch.clientX - start.x) * 1.5) {
             leave();
-            loadMore();
+            void loadMore();
           }
         }}
         onPointerDown={(event) => {
@@ -1426,7 +1470,7 @@ export default function Conversation({
             if (fromEnd(box) <= by + 40) rejoin();
           }
           // A loaded page shorter than the window cannot scroll, so the wheel itself asks for more.
-          if (event.deltaY < 0 && scroll.current?.scrollTop === 0 && !loadError) loadMore();
+          if (event.deltaY < 0 && scroll.current?.scrollTop === 0 && !loadError) void loadMore();
         }}
       >
         {!session ? (
@@ -1455,7 +1499,7 @@ export default function Conversation({
                 type="button"
                 className="history-load"
                 disabled={!connected || history.loadingEarlier || history.loading}
-                onClick={loadMore}
+                onClick={() => void loadMore()}
               >
                 <ArrowUpToLine />
                 {history.loadingEarlier
@@ -1644,6 +1688,6 @@ export default function Conversation({
           open={() => void followLink({ kind: 'web', url: leaving }, setCopyStatus)}
         />
       )}
-    </SearchExpanded.Provider>
+    </FindContext.Provider>
   );
 }
