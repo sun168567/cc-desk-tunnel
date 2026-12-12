@@ -190,8 +190,11 @@ function statSafe(filePath) {
   }
 }
 
-function sameFile(a, b) {
-  return Boolean(a && b && a.ino === b.ino && a.dev === b.dev);
+// Whether two looks at a path saw the same file. The number of a file alone does not say so: Linux gives the
+// number of a socket just removed to the next one made, so a socket another process has bound since would pass
+// for the stale one it replaced, be removed, and leave two holders. The time it was last changed tells them apart.
+export function sameFile(a, b) {
+  return Boolean(a && b && a.ino === b.ino && a.dev === b.dev && a.ctimeMs === b.ctimeMs);
 }
 
 function prepareUdsDirectory({ dir, privateDir }) {
