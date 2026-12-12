@@ -79,6 +79,7 @@ import {
   prepareNativeDirectory,
   quotas,
   readNativeStatus,
+  givenTitle,
   renamedInCli,
   terminalTitle,
 } from './claude.ts';
@@ -1060,6 +1061,7 @@ export function createProxyServer(options: ServerOptions) {
         turnEnded: (turn) => track(run.stats(() => turnStats(run, turn))),
         dataDir: store.directory,
         resume: store.hasNativeContext(run.sessionId),
+        title: givenTitle(store.get(run.sessionId).session),
         signal: run.controller.signal,
         ssh,
         emit: (event) => emit(run, event),
@@ -1646,6 +1648,8 @@ export function createProxyServer(options: ServerOptions) {
         continued.follow.take();
         // The CLI writes the end of a turn a moment after it says the turn is over.
         if (continued.activity === 'idle') terminalTurnEnded(terminal);
+        // A title written just now (the CLI's own, a /rename) is the session's at once.
+        if (continued.follow.reader?.named()) return titleTerminal(terminal);
       })
       .catch(() => {});
   }

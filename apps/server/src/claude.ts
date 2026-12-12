@@ -70,6 +70,13 @@ export function terminalTitle(
   return title && title.title !== session.title ? title : undefined;
 }
 
+// The name the user gave a session, none while its title is automatic. A session that starts with one tells its CLI
+// (the SDK's `title`, the terminal's --name), which writes it in its record as a /rename would: a session named in
+// a window before its first run would otherwise go by the CLI's own title there (its terminal's title, /resume).
+// Later renames in a window are written to the record as they are made.
+export const givenTitle = (session: Pick<Session, 'title' | 'autoTitle'>) =>
+  session.autoTitle ? undefined : session.title;
+
 // A name the user gave the session in the CLI itself (/rename). It is theirs as one given in a window is: the session
 // takes it whatever its title was, and its title is automatic no more. A window's rename is written to the CLI's
 // record too, so the two differ only when the CLI's is the later one.
@@ -140,6 +147,8 @@ export type ClaudeRun = {
   input: NativeInput;
   dataDir: string;
   resume: boolean;
+  // The name the user gave the session, for a session that starts (see `givenTitle`).
+  title?: string;
   signal: AbortSignal;
   emit: (event: EventPayload) => void;
   // Asks the user about a tool call. A question Claude asks comes back with the answers chosen, or with how it went
@@ -386,7 +395,9 @@ export async function runClaude(
           ),
           snapshot: false,
         },
-        ...(run.resume ? { resume: run.sessionId } : { sessionId: run.sessionId }),
+        ...(run.resume
+          ? { resume: run.sessionId }
+          : { sessionId: run.sessionId, ...(run.title && { title: run.title }) }),
         model: run.model ?? options.model,
         effort: run.effort ?? undefined,
         // Newer models return no reasoning text unless a summary is asked for; headless runs ignore the

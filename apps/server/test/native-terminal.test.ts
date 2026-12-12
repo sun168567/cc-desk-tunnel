@@ -245,6 +245,21 @@ test('a terminal resumes its session or creates it under the session ID, with it
     execution,
   });
   assert.deepEqual(created.slice(0, 2), ['--session-id', session.id]);
+  // A session the user named starts by that name, written to the CLI's record; one of an automatic title, or one
+  // that has a record already, is left to the CLI.
+  const named = { ...session, title: '-我起的名字' };
+  const start = { resume: false, settingsPath: '/t.json', execution };
+  assert.equal(terminalArguments(options, named, start)[2], '--name=-我起的名字');
+  assert.ok(
+    !terminalArguments(options, { ...named, autoTitle: true }, start)
+      .join()
+      .includes('--name'),
+  );
+  assert.ok(
+    !terminalArguments(options, named, { ...start, resume: true })
+      .join()
+      .includes('--name'),
+  );
 });
 
 test('a terminal never passes for an SDK process, whatever the service inherited', () => {

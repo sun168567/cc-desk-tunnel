@@ -388,6 +388,8 @@ export class RecordReader {
   // A prompt the CLI took up is not in the record yet (see `TerminalFollow.submitted`).
   awaiting = false;
   diverged = false;
+  // The record gained a title since this was last asked (`named`): one the CLI wrote, or one the user gave it there.
+  private title = false;
   ended: string | undefined;
   model: string | undefined;
   // The last entry of the conversation read, unknown until one is.
@@ -413,6 +415,13 @@ export class RecordReader {
     this.diverged = false;
     this.tip ??= lastEntry(this.path, this.offset);
   }
+  // Whether a title was read since this was last asked: the session's title is then read anew, without waiting
+  // for the turn to end, so that a /rename in the terminal shows everywhere at once.
+  named() {
+    const named = this.title;
+    this.title = false;
+    return named;
+  }
   read() {
     const { lines, next, rewritten } = appended(this.path, this.offset);
     this.offset = next;
@@ -432,6 +441,7 @@ export class RecordReader {
       if (!raw || typeof raw !== 'object') continue;
       if (raw.type === 'system' && raw.subtype === 'compact_boundary')
         this.boundaries.set(String(raw.uuid), raw.compactMetadata as Entry['compact']);
+      if (raw.type === 'custom-title' || raw.type === 'ai-title') this.title = true;
       this.join(raw);
       const queued = queuedPrompt(raw);
       if (queued && !handed.has(queued.uuid)) {
