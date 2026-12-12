@@ -31,7 +31,6 @@ import {
   ListFilter,
   Laptop,
   Monitor,
-  MousePointer2,
   Pencil,
   Regex,
   Plus,
@@ -692,7 +691,10 @@ export default function Figure({
             <span className="fig-browser-button">
               <i />
               <span className="fig-browser-pointer">
-                <MousePointer2 />
+                {/* Claude's arrow as the page draws it (browser-agent.mjs pointerScript). */}
+                <svg viewBox="0 0 24 25">
+                  <path d="M2.97 4.6Q3 3 4.17 4.09L15.65 14.8Q17.26 16.3 15.1 15.89L9.26 14.77Q7.88 14.51 7.12 15.68L3.86 20.66Q2.66 22.5 2.7 20.3Z" />
+                </svg>
                 <b>Claude</b>
               </span>
             </span>
