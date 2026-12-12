@@ -17,8 +17,9 @@ export * from './bg.ts';
 export * from './tasks.ts';
 export * from './pictures.ts';
 export * from './hosts.ts';
+export * from './remote.ts';
 
-export const PROTOCOL_VERSION = 35;
+export const PROTOCOL_VERSION = 36;
 // The release each protocol version began with, from 0.2.4 on: a client newer than its service signs in with
 // the service's number to have it upgrade (see the README). A new number adds its line here.
 export const PROTOCOL_HISTORY: Readonly<Record<string, number>> = {
@@ -48,6 +49,7 @@ export const PROTOCOL_HISTORY: Readonly<Record<string, number>> = {
   '0.3.26': 33,
   '0.3.28': 34,
   '0.3.29': 35,
+  '0.3.30': 36,
 };
 export const MAX_FRAME_BYTES = 256 * 1024;
 // The longest chat or terminal message in characters; keeps every control frame within MAX_FRAME_BYTES.
@@ -598,6 +600,9 @@ export const sessionSchema = z.object({
   // project, which all sessions of the project share. A fork keeps it from the session it was forked from.
   // Sessions from before projects had one leave it out and work in a directory named after themselves.
   nativeRoot: id.optional(),
+  // The project whose memory the session uses in place of that of the project it is in, as the user chose it: a
+  // project of a computer, by the computer's ID and the folder's path (see `projectSchema.memory`).
+  memory: z.object({ device: id, path: z.string().min(1).max(2048) }).optional(),
   // What the system prompt of the session's native runs says. It is kept word for word until a compaction,
   // which loses the prompt cache anyway: a move to another project or another computer is told to Claude
   // with the user's next message instead, and `told` is what it was last told that way.
@@ -648,6 +653,19 @@ export const projectSchema = z.object({
   // The directory on the service that Claude Code works in for it, under its native/ folder (see `nativeRoot`).
   root: id,
   createdAt: timestamp,
+  // The address of the folder's Git remote `origin` as its computer last reported it (see `normalizeRemote`).
+  remote: z.string().min(1).max(2048).optional(),
+  // The memory the project's sessions keep on the service when it is not Claude Code's own for the project: that of
+  // a group of projects, which those with the same remote share by themselves and others when the user links them.
+  // `manual`: the user linked the project, or took it out of a group; the same remote then no longer moves it.
+  // `overfull`: the group's index is longer than Claude Code reads at the start of a session.
+  memory: z
+    .object({
+      group: id,
+      manual: z.literal(true).optional(),
+      overfull: z.literal(true).optional(),
+    })
+    .optional(),
 });
 export type Project = z.infer<typeof projectSchema>;
 // Whether a folder of a computer is one of the projects.
@@ -997,6 +1015,37 @@ export const commandSchema = z.discriminatedUnion('type', [
       path: z.string().trim().min(1).max(2048),
     })
     .strict(),
+  // Has a project share the memory of another, of any of the user's computers, connected or not.
+  z
+    .object({
+      type: z.literal('project.memory.link'),
+      ...request,
+      deviceId: id.optional(),
+      path: z.string().trim().min(1).max(2048),
+      to: z.object({ deviceId: id, path: z.string().trim().min(1).max(2048) }).strict(),
+    })
+    .strict(),
+  // Gives a project that shares its memory one of its own again, a copy of the one it shared.
+  z
+    .object({
+      type: z.literal('project.memory.unlink'),
+      ...request,
+      deviceId: id.optional(),
+      path: z.string().trim().min(1).max(2048),
+    })
+    .strict(),
+  // Has a session use the memory of a project other than its own, or with null its own project's again.
+  z
+    .object({
+      type: z.literal('session.memory'),
+      ...request,
+      sessionId: id,
+      project: z
+        .object({ deviceId: id, path: z.string().trim().min(1).max(2048) })
+        .strict()
+        .nullable(),
+    })
+    .strict(),
   // An empty name gives the project back the folder's own.
   z
     .object({
@@ -1233,6 +1282,23 @@ export const deviceIdentitySchema = z
     platform: devicePlatformSchema.optional(),
     forwardConsent: z.literal(true).optional(),
     desktop: z.literal(true).optional(),
+  })
+  .strict();
+// The Git remotes of this computer's projects, where they are not what the service has (`Project.remote`): sent by the
+// client's connection once it knows the projects, null for a folder without one.
+export const projectRemotesSchema = z
+  .object({
+    type: z.literal('project.remotes'),
+    remotes: z
+      .array(
+        z
+          .object({
+            path: z.string().trim().min(1).max(2048),
+            remote: z.string().min(1).max(2048).nullable(),
+          })
+          .strict(),
+      )
+      .max(500),
   })
   .strict();
 // The client is closing the connection on purpose. Without it a connection that ends is taken for a fault on

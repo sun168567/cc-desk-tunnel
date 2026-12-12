@@ -13,6 +13,8 @@ export type Notice = {
   sessionId?: string;
   settingsSection?: 'mcp';
   bgService?: { deviceId?: string; name: string };
+  // The project whose memory dialog the notice opens.
+  memory?: { deviceId: string; path: string };
   at: number;
   read: boolean;
 };
@@ -20,11 +22,12 @@ export type Notifications = {
   notices: Notice[];
   unread: number;
   // Reports something that happened outside the session list: a lost connection, a task that was not sent,
-  // a local MCP failure, or an unexpected background service exit (`external` keeps it even while viewing that session).
+  // a local MCP failure, an unexpected background service exit (`external` keeps it even while viewing that session),
+  // or a project's memory that its remote has it share. The last only waits in the list, with no system notification.
   push: (
     notice: Pick<
       Notice,
-      'kind' | 'title' | 'body' | 'sessionId' | 'settingsSection' | 'bgService'
+      'kind' | 'title' | 'body' | 'sessionId' | 'settingsSection' | 'bgService' | 'memory'
     > & {
       external?: boolean;
     },
@@ -108,7 +111,7 @@ export function useNotifications(client: ProxyClient, viewing: () => string | nu
           kept,
         ),
       );
-      if (elsewhere && !quiet)
+      if (elsewhere && !quiet && notice.kind !== 'memory')
         void window.desktop?.notify({
           title: notice.title,
           body: notice.body,

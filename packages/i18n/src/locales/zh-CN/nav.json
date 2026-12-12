@@ -73,7 +73,8 @@
       "approval": "审批",
       "question": "提问",
       "schedule": "定时任务",
-      "connection": "连接"
+      "connection": "连接",
+      "memory": "记忆"
     },
     "title": "通知",
     "unread_other": "通知（{{count}} 条未读）",
@@ -92,7 +93,10 @@
     "disconnected": "连接中断",
     "scheduleNotSent": "定时任务未发出",
     "scheduleOutcome": "{{name}}：{{text}}",
-    "mute": "此会话免打扰"
+    "mute": "此会话免打扰",
+    "memoryShared": "「{{name}}」开始和别的项目共用记忆",
+    "memorySharedBody": "和 {{projects}} 是同一仓库地址，自动共用一份记忆。点这里查看或取消。",
+    "memorySharedSeparator": "、"
   },
   "bar": {
     "account": "账号 · {{name}}",

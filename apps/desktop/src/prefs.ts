@@ -8,7 +8,8 @@ import type { TranscriptView } from './transcriptView.ts';
 // Choices that belong to this computer and never reach the service: what is pinned and folded, which events raise
 // a notification, and the keyboard shortcuts. The windows of the computer's
 // connections share them (see shared.ts).
-export type NotifyKind = 'done' | 'failed' | 'approval' | 'question' | 'schedule' | 'connection';
+export type NotifyKind =
+  'done' | 'failed' | 'approval' | 'question' | 'schedule' | 'connection' | 'memory';
 import { connectionWaits, waitRange } from './setting-fields.ts';
 import type { ConnectionWaits } from './setting-fields.ts';
 export { connectionWaits, waitRange };
@@ -95,6 +96,7 @@ const defaults: Prefs = {
     question: true,
     schedule: true,
     connection: true,
+    memory: true,
     quietDevices: [],
   },
   shortcuts: { enabled: true, keys: {} },

@@ -64,6 +64,7 @@ export type Doing =
   | 'chat'
   | 'syncInstructions'
   | 'exportSession'
+  | 'projectMemory'
   | 'find';
 export type Target = { article: string } | { settings: Section } | { doing: Doing };
 export type Prompt = { text: string; note?: string };
@@ -111,6 +112,7 @@ export type Figure =
   | 'browser'
   | 'browser-sites'
   | 'queue'
+  | 'shared-memory'
   | 'find';
 export type Article = {
   id: string;
@@ -1168,7 +1170,7 @@ const shapes: ArticleShape[] = [
     ],
     related: ['context', 'quota'],
   },
-  // Sources: memory, settings-reference#includegitinstructions, settings-reference#language
+  // Sources: memory, settings-reference#includegitinstructions, settings-reference#language, settings-reference#automemorydirectory
   {
     id: 'memory',
     group: 'settings',
@@ -1227,6 +1229,42 @@ const shapes: ArticleShape[] = [
         kind: 'callout',
         key: 'note1',
         tone: 'note',
+      },
+      {
+        kind: 'heading',
+        id: 'shared',
+        since: '0.3.30',
+      },
+      {
+        kind: 'p',
+        key: 'p2',
+        since: '0.3.30',
+        news: true,
+      },
+      {
+        kind: 'figure',
+        name: 'shared-memory',
+        since: '0.3.30',
+      },
+      {
+        kind: 'list',
+        key: 'list3',
+        since: '0.3.30',
+      },
+      {
+        kind: 'actions',
+        key: 'actions2',
+        since: '0.3.30',
+        targets: [
+          {
+            doing: 'projectMemory',
+          },
+        ],
+      },
+      {
+        kind: 'prompts',
+        key: 'prompts1',
+        since: '0.3.30',
       },
       {
         kind: 'heading',

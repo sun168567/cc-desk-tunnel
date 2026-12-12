@@ -196,6 +196,10 @@
       "session": "Doesn’t hold the turn; survives reconnects and upgrades",
       "channel": "Encrypted channel",
       "held": "Held by the client; ends when leaving or quitting"
+    },
+    "shared-memory": {
+      "title": "Memory of “app”",
+      "shared": "Shares one memory with the 2 projects below"
     }
   },
   "articles": {
@@ -1315,7 +1319,7 @@
     "memory": {
       "title": "Memory and instructions",
       "lead": "Each of Claude’s sessions starts blank, and learns your habits from instruction files and auto memory. Where they are decides what Claude remembers.",
-      "words": "memory auto memory CLAUDE.md AGENTS.md global instructions instruction file remember forget reply language attribution git commit PR",
+      "words": "memory auto memory CLAUDE.md AGENTS.md global instructions instruction file remember forget reply language attribution git commit PR shared memory same project several computers repository link memory group",
       "blocks": {
         "table1": {
           "head": ["", "Where it is, and who reads it"],
@@ -1347,13 +1351,38 @@
         "auto": "Auto memory",
         "list1": [
           "As it works, Claude notes the ways you corrected it, your preferences and how the project stands, and reads them at the start of the next session.",
-          "**Kept by project**: the sessions of one project folder on one computer share them; each plain session has its own. A session that has been used and is moved to another project keeps the memory of the project it came from.",
+          "**Kept by project**: sessions of the same project folder on one computer share one memory; each plain session has its own. One project on several computers can share one, [below](#memory#shared). A session moved to another project after it was talked in keeps the old project’s memory, unless the new one shares a memory with other projects.",
           "To have it remember something, say “remember: …”; if it got something wrong, say “delete what you remember about …”.",
           "“Tidy memory in the background” merges and tidies the memory there is while idle. With “Auto memory” off, Claude neither reads nor writes these notes."
         ],
         "note1": {
           "title": "When a change to the instructions applies",
           "text": "Instructions are read once, at the start of a session. A session under way doesn’t see a change; it applies after compaction or in a new session."
+        },
+        "shared": "One memory for the same project on several computers",
+        "p2": "A project you have in a folder on your work computer and in another at home used to have two memories. The server now knows them for one project, and their sessions read and write the same memory.",
+        "list3": [
+          "**Found by itself**: projects whose Git repository has the same `origin` address, on any computer, worktrees included, share one memory. Projects without a remote don’t.",
+          "**Linked by hand**: choose “Memory…” in a project’s menu in the sidebar to link it to the memory of another project, also one of a computer that is offline. You can unlink it there too: it then gets a memory of its own, a copy of the shared one, and no longer shares by repository.",
+          "**One session**: “Use another project’s memory…” in a session’s menu has that session, a plain one for example, use a project’s memory.",
+          "**Told when it happens by itself**: when a project of this computer starts sharing its memory because of its address, the notifications (the bell) say so once; click it to open that project’s “Memory…”, where you can undo it.",
+          "**In a terminal**: `ccdt memory` shows the memory of the project the folder is in and whom it is shared with; `ccdt memory link <project>` links it, `ccdt memory unlink` undoes that, and `ccdt memory use <project> --session <session>` chooses for one session. ccdt says so in a line when it opens a session whose memory is shared.",
+          "A project that joins brings its memory along: files are merged by name, the newer of two with the same name keeps it and the other is kept under another name; the old memory stays as it was. It applies from the next run.",
+          "Paths and tools a shared memory mentions may hold on one computer only: Claude checks them on the computer it works on before using them.",
+          "When the index, `MEMORY.md`, is over 200 lines or 25 KB, a session can’t read it whole at its start; “Memory…” says so, and Claude can tidy it up."
+        ],
+        "actions2": ["Show the memory of the current session’s project"],
+        "prompts1": {
+          "title": "Say this in a session of a project that shares its memory",
+          "items": [
+            {
+              "text": "Remember: this project builds with npm run build on every computer"
+            },
+            {
+              "text": "Please tidy up this project’s auto memory: its index, MEMORY.md, is too long to be read whole at the start of a session. Merge duplicate and outdated entries, move details into topic files, and keep the index to one short line per entry, 150 lines at most.",
+              "note": "When the index is too long"
+            }
+          ]
         },
         "habits": "Reply language and Git habits",
         "list2": [
@@ -1364,7 +1393,8 @@
         "actions1": ["Open Global instructions", "Open CLI settings"]
       },
       "news": {
-        "p0": "Sync a project’s instructions and skills to the server"
+        "p0": "Sync a project’s instructions and skills to the server",
+        "p2": "One memory for the same project on several computers"
       }
     },
     "execution": {
@@ -1743,6 +1773,7 @@
   },
   "unable": {
     "sync": "Select a session of a project on your computer first; desktop client only",
-    "session": "Select a session first"
+    "session": "Select a session first",
+    "project": "First select a session of a project"
   }
 }

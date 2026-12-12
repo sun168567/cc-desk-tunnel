@@ -28,18 +28,13 @@ export function fit(text, columns) {
   return kept;
 }
 
+// How many columns `text` takes in the terminal.
+export const widthOf = (text) =>
+  parts(text)
+    .filter((part) => !colour(part))
+    .reduce((sum, part) => sum + columnsOf(part), 0);
 // `text` filled out with spaces to `columns`, for lining entries up in columns.
-export const pad = (text, columns) =>
-  text +
-  ' '.repeat(
-    Math.max(
-      0,
-      columns -
-        parts(text)
-          .filter((part) => !colour(part))
-          .reduce((sum, part) => sum + columnsOf(part), 0),
-    ),
-  );
+export const pad = (text, columns) => text + ' '.repeat(Math.max(0, columns - widthOf(text)));
 
 // A list to choose from with the arrow keys, as `claude --resume` offers its conversations. Enter chooses, Esc, q or
 // Ctrl+C gives up (undefined); digits jump to an entry. `at` is the entry first marked, `hint` the line of keys;

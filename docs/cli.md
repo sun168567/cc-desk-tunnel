@@ -104,6 +104,7 @@ ccdt login
 | `ccdt online` | 不开终端，让这台电脑保持在线（见[保持在线](#保持在线)） |
 | `ccdt forward` | 端口转发：列出、添加、删除、开关（见[端口转发](#端口转发)） |
 | `ccdt mcp` | 管理这台电脑的本机 MCP 服务（见[本机 MCP](#本机-mcp)） |
+| `ccdt memory` | 当前项目的记忆：单独一份还是与哪些项目共用，关联与取消（见[项目的记忆](#项目的记忆)） |
 | `ccdt -p "任务"` 等 | 供程序和其他 agent 派发任务、跟进、审批（见[供程序和其他 agent 使用](#供程序和其他-agent-使用)） |
 | `ccdt acp` | 作为 ACP agent 运行，供 Zed、JetBrains、acpx 等接入（见 [ACP](#acp)） |
 | `ccdt usage [--here]` | 订阅额度的已用比例、重置时间与调用统计；`--here` 只统计这台电脑 |
@@ -199,6 +200,24 @@ ccdt mcp remove playwright                                         # 删除（�
 ```
 
 名称仅允许 ASCII 字母、数字、`-` 和单个 `_`（以字母或数字开头，最长 48 字符，禁止连续 `__`），每台电脑最多 32 个；`${VAR}` 与 `${VAR:-default}` 占位符原样保存，仅在启动上游时于本机展开。
+
+## 项目的记忆
+
+同一个项目在几台电脑上可以共用一份自动记忆：Git `origin` 地址相同的自动共用，也可以手动关联（规则见[设计记录](research/shared-memory.md)）。图形客户端在项目菜单的“记忆…”里管理，`ccdt` 里是：
+
+```bash
+ccdt memory                                   # 当前文件夹所在项目：仓库地址、单独一份还是与哪些项目共用（及原因）、索引是否过长
+ccdt memory --json                            # 同上，JSON；不在项目里时 project 为 null
+ccdt memory link laptop:/home/me/app          # 把当前项目关联到另一个项目的记忆
+ccdt memory link                              # 不写项目时在终端里从列表选
+ccdt memory unlink                            # 取消：改用自己的一份（当时共用记忆的副本），以后不再按地址自动共用
+ccdt memory use laptop:/home/me/app --session 1a2b3c4d   # 让一个会话用别的项目的记忆
+ccdt memory use default --session 1a2b3c4d    # 恢复默认
+```
+
+项目可以写路径（任何电脑的绝对路径，或本机相对当前文件夹的路径）、项目名，或“电脑名:路径”；对得上不止一个项目时列出候选，不替你选。会话按 ID 或开头几位指定，与 `ccdt status` 等相同。改动从下一次运行起生效。
+
+“当前文件夹所在项目”是当前文件夹本身或包含它的最近一个已登记项目；不在任何项目里时会说明，这时会话用 Claude Code 自己按文件夹记的记忆。打开一个记忆与别的项目共用（或为它选了别的项目的记忆）的会话时，`ccdt` 在开头那行项目和会话名下面多一行说明；`-p`、`--json` 和 `ccdt acp` 不输出这一行。
 
 ## 供程序和其他 agent 使用
 
