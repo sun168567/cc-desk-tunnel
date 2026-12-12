@@ -579,8 +579,8 @@ test("a window's message is entered in the CLI as typed or pasted, then sent", a
   await f.terminal.close();
 });
 
-// As CLI 2.1.321 draws them: its prompt between two rules, empty, with a dimmed hint, or with something typed; the
-// model picker, the history search and the shell's ! in its place; the transcript under a dimmed rule.
+// As CLI 2.1.321 and 2.1.346 draw them: its prompt between two rules, empty, with a dimmed hint, or with something
+// typed; the model picker, the history search and the shell's ! in its place; the transcript under a dimmed rule.
 test('a window sends to the CLI only while its prompt is there and empty', async () => {
   const f = fixture({ detached() {} });
   const rule = '─'.repeat(80);
@@ -594,6 +594,8 @@ test('a window sends to the CLI only while its prompt is there and empty', async
     await draw('● 收到', rule, '❯ \x1b[2mTry "fix lint errors"\x1b[22m', rule, below),
     true,
   );
+  // A session with a name has it at the right of the upper rule.
+  assert.equal(await draw('● 收到', `${'─'.repeat(66)} 修复登录 ─`, '❯ ', rule, below), true);
   assert.equal(await draw('● 收到', rule, '❯ 写了一半', rule, below), false);
   assert.equal(await draw(rule, '❯ ', '  第二行', rule, below), false);
   assert.equal(await draw(rule, '! ', rule, '  ! for shell mode'), false);
