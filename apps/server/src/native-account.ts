@@ -231,7 +231,8 @@ export class NativeLogin {
           .replace(new RegExp(tokenText, 'g'), '[token]');
         if (this.submitted?.code) output = output.replaceAll(this.submitted.code, '[code]');
         const errorAt = output.lastIndexOf('OAuth error:');
-        if (errorAt >= 0) output = output.slice(errorAt).split('Press Enter to retry.')[0];
+        // "Press Enter to retry." up to CLI 2.1.321, without the stop in 2.1.346.
+        if (errorAt >= 0) output = output.slice(errorAt).split(/\s*Press Enter to retry/)[0];
         this.error =
           exitCode === 0
             ? phrase('service:account.tokenUnread')
