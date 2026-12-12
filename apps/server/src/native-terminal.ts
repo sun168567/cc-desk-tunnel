@@ -363,10 +363,11 @@ export class NativeTerminal {
     await new Promise((resolve) => setTimeout(resolve, 150));
     this.write('\r');
   }
-  // Whether the CLI shows its prompt, empty, so that what is entered goes to it, as CLI 2.1.321 draws it: the input
-  // between two rules across the screen, its first line begun with ❯ and nothing typed, a dimmed hint aside. A menu,
-  // a picker, a search, the transcript or the shell's ! take the prompt's place, and what is entered goes to them:
-  // the model picker sets the model on Enter. The CLI does not report these. Without a screen model it is not known.
+  // Whether the CLI shows its prompt, empty, so that what is entered goes to it, as CLI 2.1.346 draws it: the input
+  // between two rules across the screen, the session's name at the right of the upper one if it has a name, its first
+  // line begun with ❯ and nothing typed, a dimmed hint aside. A menu, a picker, a search, the transcript or the shell's
+  // ! take the prompt's place, and what is entered goes to them: the model picker sets the model on Enter. The CLI
+  // does not report these. Without a screen model it is not known.
   async atPrompt(): Promise<boolean | undefined> {
     const screen = this.screen;
     if (!screen || this.exited || this.closing) return undefined;
@@ -384,7 +385,7 @@ export class NativeTerminal {
       lines.push(text.trimEnd());
     }
     const rules = lines.flatMap((line, at) =>
-      line.length >= screen.cols / 2 && /^─+$/.test(line) ? [at] : [],
+      line.length >= screen.cols / 2 && /^─+(?: .+ ─+)?$/.test(line) ? [at] : [],
     );
     const [top, bottom] = rules.slice(-2);
     if (top === undefined || bottom === undefined || bottom - top < 2) return false;
