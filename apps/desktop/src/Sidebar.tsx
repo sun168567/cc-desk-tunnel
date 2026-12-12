@@ -73,6 +73,7 @@ export default function Sidebar({
   select,
   openSettingsSection,
   openBgService,
+  openMemory,
   newSession,
   addProject,
   createInProject,
@@ -105,6 +106,7 @@ export default function Sidebar({
   select: (sessionId: string) => void;
   openSettingsSection?: (section: 'mcp') => void;
   openBgService?: (target: { deviceId?: string; name: string }) => void;
+  openMemory?: (project: { deviceId: string; path: string }) => void;
   newSession: () => void;
   addProject: () => void;
   createInProject: (path: string) => void;
@@ -366,6 +368,7 @@ export default function Sidebar({
           open={select}
           openSettings={openSettingsSection}
           openBgService={openBgService}
+          openMemory={openMemory}
         />
         <IconButton
           title={searching ? t('nav:closeSearch') : t('nav:search')}

@@ -17,6 +17,7 @@ import type {
 import { phrase } from '@cc-desk-tunnel/i18n';
 import { said } from './errors.ts';
 import { sessionPrompt, withHelpRead } from './session-prompt.ts';
+import { withMemory } from './shared-memory.ts';
 import type { SessionMcpPrompt } from './session-prompt.ts';
 import { autoModeRules, withAutoMode } from './auto-mode.ts';
 import type { AutoModeRules } from './auto-mode.ts';
@@ -78,17 +79,18 @@ export type ClaudeOptions = {
 };
 // The settings the CLI starts with: the provider's file, read here as a confined CLI cannot read it, and for a
 // session the rules that tell auto mode of the user's computers (see auto-mode.ts) and the rule that lets it read the
-// help (see `withHelpRead`).
+// help (see `withHelpRead`), and the memory it shares with other projects, if it does (see shared-memory.ts).
 export function cliSettings(
   settingsPath: string | undefined,
   rules?: AutoModeRules,
   help?: string,
+  memory?: string,
 ) {
-  if (!settingsPath && !rules && !help) return undefined;
+  if (!settingsPath && !rules && !help && !memory) return undefined;
   const settings: Record<string, unknown> = settingsPath
     ? JSON.parse(readFileSync(settingsPath, 'utf8'))
     : {};
-  return withHelpRead(rules ? withAutoMode(settings, rules) : settings, help);
+  return withMemory(withHelpRead(rules ? withAutoMode(settings, rules) : settings, help), memory);
 }
 
 // Device-local MCP servers coexist with the server's user/project/plugin MCPs (never set strictMcpConfig).
@@ -135,6 +137,8 @@ export type ClaudeRun = {
   mcpDisplayNames?: Record<string, string>;
   // Device key + computer name included in the system prompt only when device MCPs are injected.
   mcpPrompt?: SessionMcpPrompt;
+  // The memory of the project's group, when it has one (see `SessionStore.memoryOf`).
+  memory?: { directory: string; shared: boolean };
   // Called with the sorted names of injected MCPs that reported `failed`.
   onMcpFailed?: (failed: string[]) => void;
   // Reconcile changes made before the CLI was ready to update its MCP servers.
@@ -350,6 +354,7 @@ export async function runClaude(
             run.execution,
             options.help,
             run.mcpPrompt,
+            run.memory?.shared,
           ),
           snapshot: false,
         },
@@ -364,6 +369,7 @@ export async function runClaude(
           options.settingsPath,
           autoModeRules(run.projectPath, run.execution, cwd),
           options.help,
+          run.memory?.directory,
         ),
         settingSources: ['user', 'project', 'local'],
         hooks: {

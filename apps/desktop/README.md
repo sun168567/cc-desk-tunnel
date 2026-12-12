@@ -98,7 +98,8 @@ Electron 选择“远程代理”，输入可信 WSS 地址、代理 token；自
 | `electron/windows-update.cjs`、`macos-update.cjs` | 平台安装适配。Windows 调用 NSIS，macOS 准备应用包并由 `macos-update.sh` 完成替换、启动检查与失败恢复 |
 | `electron/service-upgrade.mjs` | 让比客户端旧、因此拒绝它的服务端升级：以那一版的协议版本登录，发检查与安装更新，跟着进度直到它重启 |
 | `electron/connect-errors.mjs` | 连接失败时给用户的说明：按系统错误码、TLS 错误和组件的输出区分原因，第一行是原因，其后是该检查的地方 |
-| `electron/git-branch.cjs` | 从仓库文件读出项目当前所在的分支，不依赖本机安装 git |
+| `electron/git-branch.cjs` | 从仓库文件读出项目当前所在的分支和 `origin` 远端地址（工作树经 `commondir` 找到主仓库），不依赖本机安装 git |
+| `electron/project-remotes.mjs` | 每条连接把这台电脑上各项目的远端地址（规范化后，不含用户名和密码）与服务端所记不同的报给服务端（`project.remotes`），桌面客户端和 `ccdt` 共用；服务端据此让同一仓库的项目共用一份记忆 |
 | `electron/client-log.cjs` | 连接日志：每次连接的建立、断开与原因，写在用户配置目录的 `logs/` 下，不含凭据和内容 |
 | `electron/proxy-bridge.mjs`、`windows-ssh.mjs`、`tunnel-carrier.mjs` | 主进程连接桥：校验服务证书后转发 WSS；启动本机 sshd；另开一条到同一地址的承载连接，其上每个 HTTP/2 CONNECT 流接到本机 sshd |
 | `electron/files.mjs` | 文件面板的主进程部分：本机文件与 SFTP 同一套操作（列目录、读、建、改名、删除），ssh2 客户端经 `files.attach` 连接取得服务端与其他设备的 SFTP；传输（并行分块、同名时替换 / 跳过 / 续传、取消保留已写部分、两台远端之间经临时文件）；项目的 git 改动 |

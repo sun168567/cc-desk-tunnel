@@ -12,7 +12,7 @@ import vm from 'node:vm';
 import { siteOf } from './browser-host.mjs';
 import { hostOf, isWebSite } from './browser-sites.mjs';
 import { coverageOf, inspectStyles, measure } from './browser-inspect.mjs';
-import { createRecord } from './browser-record.mjs';
+import { AWAITED, REQUEST_WAIT_MS, createRecord } from './browser-record.mjs';
 import {
   diffSnapshots,
   findInSnapshot,
@@ -59,6 +59,9 @@ const WORK_LIMIT_MS = 150_000;
 // How long the frames of a page are waited for when it is read. One that never becomes ready (an ad's, most
 // often) would keep the whole page waiting.
 const LOAD_QUIET_MS = 1500;
+// The most a step's wait for the page to settle takes after the step (settle): the load, the requests it set off
+// (REQUEST_WAIT_MS of the record), the page's stillness.
+const SETTLE_MS = 10_000;
 // Elements that are controls by what they are, and those whose inside is part of them.
 const HOLDER_TAGS = new Set(['A', 'BUTTON', 'LABEL', 'SUMMARY', 'SELECT']);
 // Controls that are often an icon and nothing else, and the classes icons are drawn by.
@@ -1292,49 +1295,86 @@ export function createBrowserAgent({
     return { tree, framesLeftOut: left };
   }
 
-  // After something was done to the page: the page it leads to has loaded, and the page has stopped changing.
-  async function settle(session, { quick = false } = {}) {
-    const { tab, page } = session;
+  // After something was done to the page (since `since`, a mark of the record): the page it leads to has loaded,
+  // the requests for content it set off have ended (record.unfinished says which count), and the page has stopped
+  // changing. So the result is the page the user sees, not its skeleton, and Claude need not wait by itself.
+  // Each request is waited for as long as record.awaited allows, and the requests no longer than REQUEST_WAIT_MS
+  // in all: one still on its way then is named with the result (record.troubles). Loading, requests and the
+  // page's stillness together take SETTLE_MS at most.
+  // `linger`: a field that searches as it is typed into asks a moment after the typing (a debounce): what it
+  // asks within so long of the step is the step's.
+  async function settle(
+    session,
+    { quick = false, since = session.record.mark(), linger = 0 } = {},
+  ) {
+    const { tab } = session;
+    const began = Date.now();
+    const deadline = began + SETTLE_MS;
     await sleep(quick ? 30 : 120);
     // A page with a dialog open runs nothing until the dialog is answered.
     if (session.dialog) return;
     // The page it led to, loaded. A page can stay "loading" for ever (a frame inside it whose page never comes):
     // one that has sent and received nothing for a while is taken as it is.
-    const began = Date.now();
-    const until = began + 10_000;
+    const loading = Date.now();
     while (
       tab.loading &&
-      Date.now() < until &&
-      (Date.now() - began < 400 || session.record.quietFor() < LOAD_QUIET_MS)
+      Date.now() < deadline &&
+      (Date.now() - loading < 400 || session.record.quietFor() < LOAD_QUIET_MS)
     )
       await sleep(60);
-    await page
-      .evaluate(
-        (quiet, limit) =>
-          new Promise((resolve) => {
-            const done = () => {
-              observer.disconnect();
-              clearTimeout(timer);
-              clearTimeout(stop);
-              resolve();
-            };
-            let timer = setTimeout(done, quiet);
-            const stop = setTimeout(done, limit);
-            const observer = new MutationObserver(() => {
-              clearTimeout(timer);
-              timer = setTimeout(done, quiet);
-            });
-            observer.observe(document.documentElement, {
-              childList: true,
-              subtree: true,
-              attributes: true,
-              characterData: true,
-            });
-          }),
-        quick ? 60 : 140,
-        quick ? 600 : 2500,
-      )
-      .catch(() => {});
+    const until = Math.min(began + REQUEST_WAIT_MS, deadline);
+    const awaited = () => Date.now() < until && session.record.awaited(since).length > 0;
+    // What came back may set off more (a list, then its details): looked at again once the page is still.
+    for (;;) {
+      while (awaited() && !session.dialog) await sleep(50);
+      if (session.dialog || Date.now() >= deadline) return;
+      await stillPage(session, quick, deadline - Date.now());
+      if (session.dialog) return;
+      if (awaited()) continue;
+      const left = began + linger - Date.now();
+      if (left <= 0) return;
+      const window = session.record.mark();
+      await sleep(left);
+      linger = 0;
+      if (!session.record.requests({ since: window }).some((entry) => AWAITED.has(entry.type)))
+        return;
+    }
+  }
+  // Until the page's document has not changed for a moment (a short while, and `most` at most).
+  async function stillPage({ page }, quick, most) {
+    const limit = Math.max(0, Math.min(quick ? 600 : 2500, most));
+    if (!limit) return;
+    await soon(
+      page
+        .evaluate(
+          (quiet, limit) =>
+            new Promise((resolve) => {
+              const done = () => {
+                observer.disconnect();
+                clearTimeout(timer);
+                clearTimeout(stop);
+                resolve();
+              };
+              let timer = setTimeout(done, quiet);
+              const stop = setTimeout(done, limit);
+              const observer = new MutationObserver(() => {
+                clearTimeout(timer);
+                timer = setTimeout(done, quiet);
+              });
+              observer.observe(document.documentElement, {
+                childList: true,
+                subtree: true,
+                attributes: true,
+                characterData: true,
+              });
+            }),
+          quick ? 60 : 140,
+          limit,
+        )
+        .catch(() => {}),
+      // A page too busy to answer is not waited for beyond it.
+      limit + 500,
+    );
   }
 
   const refOf = (session, node) =>
@@ -2108,8 +2148,9 @@ export function createBrowserAgent({
     const other = await sessionOf(tab);
     other.scope = session.scope;
     call.cleanup.push(host.hold(tab.id));
+    const since = other.record.mark();
     await arrive(other, address);
-    await settle(other);
+    await settle(other, { since });
     return other;
   }
   // The file at an address (the page's own, unless another is given), saved as the browser saves a download:
@@ -2381,7 +2422,7 @@ export function createBrowserAgent({
         const whose = beside && byClaude(beside) ? "another session's" : "the user's";
         const head = `Tab ${session.tab.id}${beside ? ` (new; ${whose} tab ${beside.id} was left as it is)` : ''}`;
         if (blank) return textResult(`${head}\nAn empty page.`);
-        await settle(session);
+        await settle(session, { since: from });
         const status = response?.status();
         const parts = [head];
         if (status >= 400) parts.push(`HTTP ${status}`);
@@ -2393,8 +2434,12 @@ export function createBrowserAgent({
           await snapshotText(session, { interactive, budget: 8000, limit: limit ?? undefined }),
         );
         const text = parts.join('\n');
+        // Where the data came from, said as it comes: the way to the whole of it.
+        const fetched = session.record.fetchedText(from);
         const troubles = await troublesWithSource(session, from, 'While loading');
-        return textResult(`${text}${troubles ? `\n\n${troubles}` : ''}${notesOf(session)}`);
+        return textResult(
+          `${text}${fetched ? `\n\n${fetched}` : ''}${troubles ? `\n\n${troubles}` : ''}${notesOf(session)}`,
+        );
       },
       { gated: false },
     );
@@ -2592,18 +2637,19 @@ export function createBrowserAgent({
       if (session.dialog) {
         /* Said in the notes: the page shows nothing new until the dialog is answered. */
       } else if (failure && !out.looked) {
-        await settle(session);
+        await settle(session, { since: from });
         parts.push(
           await pageAfterError(session, failure, before).catch(() =>
             session.page.url() !== before ? `Now at: ${session.page.url()}` : '',
           ),
         );
       } else if (!out.looked && silent) {
-        await settle(session);
+        await settle(session, { since: from });
         const look = await lookAgain(session).catch(() => '');
         if (look) parts.push(look);
         else if (session.page.url() !== before) parts.push(`Now at: ${session.page.url()}`);
       } else if (session.page.url() !== before) parts.push(`Now at: ${session.page.url()}`);
+      parts.push(session.record.fetchedText(from));
       parts.push(await troublesWithSource(session, from, 'While this ran'));
       if (session.mocks?.size)
         parts.push(

@@ -59,6 +59,7 @@ import type { Figure as Name } from './help-content.ts';
 import { modes } from './PermissionMenu.tsx';
 import { modeDetail, modeName } from './modes.ts';
 import TaskChecklist from './TaskChecklist.tsx';
+import { MemoryMembers } from './MemoryDialog.tsx';
 
 // What the find's picture looks for: the name of a branch, the same in every language.
 const FIND_EXAMPLE = 'dev/built-in-browser';
@@ -383,6 +384,32 @@ export default function Figure({
             </div>
           )}
           <p className="fig-side-tip">{t('help:figures.devices.tip')}</p>
+        </div>
+      );
+    // The project's "Memory…" dialog, its list as the dialog draws it.
+    case 'shared-memory':
+      return (
+        <div className="fig fig-export" aria-hidden="true">
+          <p className="fig-dialog-title">{t('help:figures.shared-memory.title')}</p>
+          <p className="fig-label">{t('help:figures.shared-memory.shared')}</p>
+          <MemoryMembers
+            members={[
+              {
+                computer: other,
+                server: false,
+                name: 'app',
+                path: '/home/me/app',
+                reason: 'remote',
+              },
+              {
+                computer: here,
+                server: false,
+                name: 'app-fix',
+                path: 'D:\\work\\app-fix',
+                reason: 'manual',
+              },
+            ]}
+          />
         </div>
       );
     case 'sync':

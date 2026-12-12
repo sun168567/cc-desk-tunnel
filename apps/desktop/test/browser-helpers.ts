@@ -227,7 +227,12 @@ export async function startSite(name: string, host = '127.0.0.1'): Promise<Site>
       // as a slow one keeps a page loading for seconds. The page is there to use all the while.
       case '/loading': {
         const late = url.searchParams.get('late');
-        const script = url.searchParams.has('hang') ? '/hang' : late ? `/late.js?ms=${late}` : '';
+        // From the site `to` names, as a third party's is: a step waits for what its own site is still sending.
+        const script = url.searchParams.has('hang')
+          ? `${to}/hang`
+          : late
+            ? `${to}/late.js?ms=${late}`
+            : '';
         return html(
           page(
             name,
@@ -887,6 +892,80 @@ document.getElementById('stats').addEventListener('click', async () => {
       case '/slow':
         await new Promise((done) => setTimeout(done, 1200));
         return send(200, 'application/json', '{"slow":true}');
+      // A page whose rows come from the server `ms` late, as a dashboard's do; Search asks for them again. Beside
+      // it, what keeps going on a page by itself: a long poll (`held`), an event stream and a WebSocket
+      // (`streams`), and a request never answered (`hanging`). `script` and `fetch`: an address the page loads a
+      // script from, or asks, as it loads (another site's counter); `busy`: a page that never stops (a frame that
+      // never comes, a request never answered, an element changed every 50 ms).
+      case '/late':
+      case '/held':
+      case '/streams':
+      case '/hanging': {
+        const ms = Number(url.searchParams.get('ms') ?? 300);
+        const script = url.searchParams.get('script');
+        const asked = url.searchParams.get('fetch');
+        const going = {
+          '/late': '',
+          '/held': `(async function poll() { try { const r = await fetch('/held-wait'); document.title = 'Held ' + (await r.text()); } catch {} setTimeout(poll, 10); })();`,
+          '/streams': `new EventSource('/events').onmessage = (event) => { document.getElementById('event').textContent = 'Event ' + event.data; }; new WebSocket('ws://' + location.host + '/ws');`,
+          '/hanging': `document.getElementById('go').onclick = () => { fetch('/hang'); document.getElementById('said').textContent = 'asked'; };`,
+        }[url.pathname];
+        return html(
+          page(
+            name,
+            `<h1>Figures</h1><p><button id="go">Search</button> <button id="local">Local</button></p>
+             <p id="count">No data, 0 rows</p><ul id="rows"></ul><p id="said"></p><p id="event"></p>
+             ${script ? `<script async src="${script}"></script>` : ''}
+             ${url.searchParams.has('busy') ? `<iframe title="Never" src="/hang"></iframe><p id="clock"></p><script>fetch('/hang'); setInterval(() => { document.getElementById('clock').textContent = String(Date.now()); }, 50);</script>` : ''}
+             <script>
+               ${asked ? `fetch(${literal(asked)}).catch(() => {});` : ''}
+               const show = (rows) => { document.getElementById('count').textContent = 'Total ' + rows.length + ' rows'; document.getElementById('rows').innerHTML = rows.map((row) => '<li>' + row + '</li>').join(''); };
+               fetch('/data?ms=${ms}').then((r) => r.json()).then(show);
+               document.getElementById('go').onclick = () => fetch('/data?ms=${ms}&q=again').then((r) => r.json()).then((rows) => show(rows.map((row) => 'Found ' + row)));
+               document.getElementById('local').onclick = () => { document.getElementById('said').textContent = 'local'; };
+               ${going}
+             </script>`,
+          ),
+        );
+      }
+      // A field that searches as it is typed into, asking the server 300 ms after the typing stops (a remote
+      // search of a select, as Element Plus has it); and a plain field.
+      case '/suggest':
+        return html(
+          page(
+            name,
+            `<h1>Suggest</h1>
+             <p><label>City <input id="city" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="options"></label></p>
+             <ul id="options" role="listbox"></ul>
+             <p><label>Note <input id="note"></label></p>
+             <script>
+               const city = document.getElementById('city');
+               const options = document.getElementById('options');
+               let timer;
+               city.addEventListener('input', () => {
+                 clearTimeout(timer);
+                 options.innerHTML = '<li>Loading</li>';
+                 timer = setTimeout(() => fetch('/data?ms=150&q=' + encodeURIComponent(city.value)).then((r) => r.json()).then((rows) => {
+                   options.innerHTML = rows.map((row) => '<li role="option">' + city.value + ' ' + row + '</li>').join('');
+                   city.setAttribute('aria-expanded', 'true');
+                 }), 300);
+               });
+             </script>`,
+          ),
+        );
+      case '/data':
+        await new Promise((done) => setTimeout(done, Number(url.searchParams.get('ms') ?? 0)));
+        return send(200, 'application/json', JSON.stringify(['alpha', 'beta', 'gamma']));
+      // Answered after 20 s, or when the server ends.
+      case '/held-wait':
+        await new Promise((done) => setTimeout(done, 20_000));
+        return res.destroyed ? undefined : send(200, 'text/plain', 'tick');
+      case '/events': {
+        res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' });
+        let count = 0;
+        const timer = setInterval(() => res.write(`data: ${++count}\n\n`), 500);
+        return void res.on('close', () => clearInterval(timer));
+      }
       case '/fail':
         return send(500, 'application/json', '{"error":"it broke"}');
       default:

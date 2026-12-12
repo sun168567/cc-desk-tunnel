@@ -402,7 +402,7 @@ export type Resources = {
   };
   cli: {
     help: {
-      main: 'ccdt：在自己的终端里使用 CC Desk Tunnel 服务端上的原版 Claude Code，与图形客户端共用会话。\n\n用法：\n  ccdt                   接着当前目录这个项目最近的会话；没有就新建\n  ccdt -r                从当前项目的会话里选一个打开（加 --all 从全部会话里选）\n  ccdt new [标题]        在当前目录新建会话\n  ccdt sessions [--all]  列出当前项目的会话；--all 列出全部；--json 输出 JSON\n  ccdt online            不开终端，让这台电脑保持在线，Claude 可以在这里执行命令、留后台服务；\n                         断线自动重连，Ctrl+C 结束。无图形界面的服务器上可放到后台运行\n  ccdt forward           端口转发：列出；add <端口> <地址> [名称] 添加，remove 删除，on|off 开关；\n                         添加和打开须在终端里确认\n  ccdt mcp               本机 MCP：list 列出，get 查看，add|add-json 添加，remove 删除，enable|disable 开关；\n                         写法同 claude mcp，修改后即时生效\n  ccdt usage [--here]    订阅额度与调用统计；--here 只统计这台电脑\n  ccdt config            查看和修改设置：在终端里用方向键逐项选择\n  ccdt config 名称 [值]  查看或修改一项，供脚本使用；值写 default 恢复默认\n  ccdt server            已登录的服务端：选一个作为默认连接的，或登录新的\n  ccdt login [wss 地址]  登录服务端；不写地址时从图形客户端保存的里选。--fingerprint 证书指纹，\n                         --token-stdin 从标准输入读凭据，--no-save 不保存\n  ccdt logout            退出一个服务端（登录了几个时先选），其他的不受影响\n  ccdt open <会话 ID>    按 ID 打开（ID 可只写开头几位），供脚本使用\n  ccdt upgrade [--yes]   升级服务端（升级前会问；--yes 不问），再把 ccdt 换成与服务端相同的版本；\n                         有会话正在运行时会说明，可以选择强行升级（--force 不问）\n  ccdt upgrade --check   只检查有没有新版本\n  ccdt --version         版本，须与服务端相同\n\n供程序和其他 agent 使用（写法同 claude -p；详见 ccdt help agents）：\n  ccdt -p "任务"         在当前目录的项目里新建会话、发出任务，这一轮结束后输出 Claude 的回复\n                         -c 接最近的会话，-r <会话> 接指定的会话，--bg 发出后立即返回，\n                         --queue 排进队列，等前面的做完再作为新的一轮发出\n  ccdt status <会话>     在做什么、在等什么、任务清单做到哪\n  ccdt tell <会话> "…"   追加指示：运行中就加进正在进行的这一轮；--queue 改为排队\n  ccdt wait <会话>       等到这一轮结束，或 Claude 等人批准、回答\n  ccdt approve|deny <会话>  批准或拒绝 Claude 等待的请求，再等到它下次停下；ccdt answer <会话> "答案" 回答提问\n  ccdt logs <会话>       最近的对话和工具调用\n  ccdt stop <会话>       停止正在进行的这一轮；会话开在 ccdt 终端里时关闭终端\n  ccdt mute|unmute <会话>  免打扰：各窗口不提醒、插件不推送这个会话；unmute 恢复\n  ccdt acp               作为 ACP（Agent Client Protocol）agent 运行，供 Zed、JetBrains、acpx 等接入\n\n选项：\n  -s                     先选服务端，再做后面的事，如 ccdt -s -r\n  --server <名称>        直接指定服务端：图形客户端里的连接名、主机名或地址，写出能区分的一段即可\n不指定时连接上一次连接的服务端。\n\n用法和本地的 claude 一样：窗口开着它就一直运行，断网会自动接回；退出 Claude Code 或关掉窗口就结束。';
+      main: 'ccdt：在自己的终端里使用 CC Desk Tunnel 服务端上的原版 Claude Code，与图形客户端共用会话。\n\n用法：\n  ccdt                   接着当前目录这个项目最近的会话；没有就新建\n  ccdt -r                从当前项目的会话里选一个打开（加 --all 从全部会话里选）\n  ccdt new [标题]        在当前目录新建会话\n  ccdt sessions [--all]  列出当前项目的会话；--all 列出全部；--json 输出 JSON\n  ccdt online            不开终端，让这台电脑保持在线，Claude 可以在这里执行命令、留后台服务；\n                         断线自动重连，Ctrl+C 结束。无图形界面的服务器上可放到后台运行\n  ccdt forward           端口转发：列出；add <端口> <地址> [名称] 添加，remove 删除，on|off 开关；\n                         添加和打开须在终端里确认\n  ccdt mcp               本机 MCP：list 列出，get 查看，add|add-json 添加，remove 删除，enable|disable 开关；\n                         写法同 claude mcp，修改后即时生效\n  ccdt memory            当前项目的记忆：单独一份还是和哪些项目共用；--json 输出 JSON。\n                         link <项目> 关联到另一个项目的记忆，unlink 取消关联，\n                         use <项目|default> --session <会话> 让一个会话用别的项目的记忆\n  ccdt usage [--here]    订阅额度与调用统计；--here 只统计这台电脑\n  ccdt config            查看和修改设置：在终端里用方向键逐项选择\n  ccdt config 名称 [值]  查看或修改一项，供脚本使用；值写 default 恢复默认\n  ccdt server            已登录的服务端：选一个作为默认连接的，或登录新的\n  ccdt login [wss 地址]  登录服务端；不写地址时从图形客户端保存的里选。--fingerprint 证书指纹，\n                         --token-stdin 从标准输入读凭据，--no-save 不保存\n  ccdt logout            退出一个服务端（登录了几个时先选），其他的不受影响\n  ccdt open <会话 ID>    按 ID 打开（ID 可只写开头几位），供脚本使用\n  ccdt upgrade [--yes]   升级服务端（升级前会问；--yes 不问），再把 ccdt 换成与服务端相同的版本；\n                         有会话正在运行时会说明，可以选择强行升级（--force 不问）\n  ccdt upgrade --check   只检查有没有新版本\n  ccdt --version         版本，须与服务端相同\n\n供程序和其他 agent 使用（写法同 claude -p；详见 ccdt help agents）：\n  ccdt -p "任务"         在当前目录的项目里新建会话、发出任务，这一轮结束后输出 Claude 的回复\n                         -c 接最近的会话，-r <会话> 接指定的会话，--bg 发出后立即返回，\n                         --queue 排进队列，等前面的做完再作为新的一轮发出\n  ccdt status <会话>     在做什么、在等什么、任务清单做到哪\n  ccdt tell <会话> "…"   追加指示：运行中就加进正在进行的这一轮；--queue 改为排队\n  ccdt wait <会话>       等到这一轮结束，或 Claude 等人批准、回答\n  ccdt approve|deny <会话>  批准或拒绝 Claude 等待的请求，再等到它下次停下；ccdt answer <会话> "答案" 回答提问\n  ccdt logs <会话>       最近的对话和工具调用\n  ccdt stop <会话>       停止正在进行的这一轮；会话开在 ccdt 终端里时关闭终端\n  ccdt mute|unmute <会话>  免打扰：各窗口不提醒、插件不推送这个会话；unmute 恢复\n  ccdt acp               作为 ACP（Agent Client Protocol）agent 运行，供 Zed、JetBrains、acpx 等接入\n\n选项：\n  -s                     先选服务端，再做后面的事，如 ccdt -s -r\n  --server <名称>        直接指定服务端：图形客户端里的连接名、主机名或地址，写出能区分的一段即可\n不指定时连接上一次连接的服务端。\n\n用法和本地的 claude 一样：窗口开着它就一直运行，断网会自动接回；退出 Claude Code 或关掉窗口就结束。';
       agents: 'ccdt 供程序和其他 agent 使用：把任务交给服务端上的 Claude Code，跟进到它完成。\n会话和图形客户端里的是同一个：窗口里能看到它在做什么，也能插话、批准。\n\n派发（写法同 claude -p）：\n  ccdt -p "任务" [选项]\n    默认在当前目录的项目里新建会话；-c 接这个项目最近的会话；-r <会话> 接指定会话\n    --bg                    发出后立即返回会话 ID，不等结果\n    --queue                 排进会话的队列：前面的这一轮（和排着的）做完后作为新的一轮发出，\n                            等的就是它那一轮；会话空闲、队列为空时立即发出\n    --output-format text|json|stream-json   默认 text：只输出 Claude 最后的回复；\n                            stream-json 逐行输出文字、思考、工具调用与结果、状态\n    --permission-mode auto|default|plan|acceptEdits|bypassPermissions\n    --model <模型>  --effort low|medium|high|xhigh|max  --title <标题>\n    --timeout <秒>          最多等这么久；到时仍在运行就返回（退出码 6）\n  任务也可以从标准输入传入：echo "任务" | ccdt -p\n\n跟进（<会话> 写会话 ID，可只写开头几位）：\n  ccdt status <会话> [--json]     在做什么、在等什么、任务清单做到哪\n  ccdt wait <会话> [--timeout 秒] [--output-format …]   等到这一轮结束或需要人处理\n  ccdt tell <会话> "补充"          追加指示；Claude 正在做时加进这一轮，用来中途纠偏；\n                                  加 --queue 改为排队，等这一轮做完再发\n  ccdt approve <会话> [--mode auto|acceptEdits|default]   批准请求；--mode 只用于计划\n  ccdt deny <会话> ["意见"]        拒绝；对计划，意见是让它怎么改\n  ccdt answer <会话> "答案1" ["答案2" …]   按顺序回答 Claude 的提问；多选用逗号隔开\n  ccdt logs <会话> [--last N] [--json]   最近 N 条（默认 20）对话和工具调用\n  ccdt stop <会话>                停止这一轮；会话开在 ccdt 终端里时关闭终端\n  ccdt mute|unmute <会话>         免打扰或恢复：派发的会话不想打扰人时用\n  ccdt sessions [--all] --json    列出会话\n\n本机 MCP（写法同 claude mcp，非交互即可执行，改完即时生效）：\n  ccdt mcp list [--json] [--server <名称>]        列出这台电脑配置的 MCP（密钥已打码）\n  ccdt mcp get <名称> [--json] [--server <名称>]  查看一项配置（密钥已打码）\n  ccdt mcp add [选项] <名称> <命令|URL> [-- 参数…]  添加：-t stdio|http|sse、-e KEY=VAL、-H "K: V"、--cwd、--server、--all-services\n  ccdt mcp add-json [--server <名称>|--all-services] <名称> <JSON|->  用 JSON 添加（- 表示从标准输入读）\n  ccdt mcp remove <名称>                          删除\n  ccdt mcp enable|disable [--server <名称>|--all-services] <名称>     开关\n  新加的默认只给当前服务端用，enable/disable 默认只改当前服务端；--server 指定服务端，--all-services 给所有服务端。\n\nACP：会说 Agent Client Protocol 的编辑器和 agent（Zed、JetBrains、acpx 等）把 ccdt acp 配成 agent 命令即可，\n会话就在启动它的目录对应的项目里。\n\n退出码：0 完成（或 --bg 已发出）；2 在等批准、回答或终端里的确认；3 失败；4 已停止（排着的消息因队列暂停或被撤回而没发出也是 4）；5 连不上或未登录；\n6 到 --timeout 时仍在运行；1 其他错误。结果在标准输出，说明和下一步该怎么做在标准错误。\n\njson 结果：{"session_id","state","result","is_error","approval"?,"queued"?}。state 为 completed、background（这一轮\n结束，后台任务还在运行，完成后 Claude 会自动接着做）、awaiting_approval、awaiting_answer、awaiting_terminal（ccdt 终端在等确认）、\nfailed、cancelled、running，以及 --queue 时的 queue_paused（队列暂停，这条还排着）、withdrawn（被撤回）。\nqueued 是会话队列里还排着的：{"count","paused"}，ccdt status --json 里也有。\napproval 说明在等什么：{"kind":"tool","tool","input","reason"?}、{"kind":"plan","plan"}\n或 {"kind":"question","questions":[{"question","options","multiSelect"}]}。\n\n审批：Claude 请求批准或提问时，ccdt -p 和 ccdt wait 停下来，交给调用方用 approve、deny、answer 处理。\n这三个命令回复后像 ccdt -p 一样接着等、输出结果、退出码相同，等待期间提供这台电脑的执行通道；\n加 --bg 只回复不等（之后命令要在这台电脑上运行时，需图形客户端或 ccdt online 开着）。\n图形客户端里同时也能处理，谁先回答算谁的。要少被问，派发时带 --permission-mode。\n\n会话开在 ccdt 终端里时：tell、-p -r 和 acp 像在终端里输入一样发进去（Claude 正在做时加进这一轮），\nwait 等到 Claude 说完；终端在等确认时返回 awaiting_terminal，要在终端里处理。\n\n用法提示：\n- 任务长时，把 ccdt -p 放进你自己的后台任务里跑，它结束时你就会得知；或用 --bg 发出，之后 ccdt wait。\n- Claude 在哪台电脑上执行命令：会话所在的那台，新建的会话就是运行 ccdt 的这台。\n  ccdt -p 等待期间自己提供这台电脑的执行通道；用 --bg 发出后，要有图形客户端或 ccdt online 开着。\n- 从服务端发到这台电脑的命令里，ccdt 默认用那个服务端（不改用户的默认服务端）；没有登录那个服务端时会报错，用 --server 指定。';
     };
     cancelled: '已取消。';
@@ -813,6 +813,34 @@ export type Resources = {
       unsupported: '不支持 {{method}}';
       notJson: '不是 JSON。';
       inputEnded: '输入已结束。';
+    };
+    memory: {
+      usage: '用法：\n  ccdt memory                      当前项目的记忆：仓库地址、单独一份还是和哪些项目共用、索引是否过长；--json 输出 JSON\n  ccdt memory link [项目]          把当前项目关联到另一个项目的记忆；不写项目时从列表里选\n  ccdt memory unlink               取消关联：改用自己的一份（当时共用记忆的副本），以后不再按仓库地址自动共用\n  ccdt memory use <项目> --session <会话>     让一个会话用别的项目的记忆；项目写 default 恢复默认\n\n项目可以写路径（本机的可写相对路径）、项目名，或“电脑名:路径”；对得上不止一个时会列出来，不会猜。\n改动从下一次运行起生效。';
+      unknown: '没有 memory {{action}} 这个子命令。';
+      project: '项目：{{name}}';
+      remote: '仓库地址：{{remote}}';
+      noRemote: '仓库地址：还没有（不是 Git 仓库，或这台电脑还没报上去）';
+      alone: '记忆：单独一份，只给这个项目的会话用。';
+      shared_other: '记忆：和下面 {{count}} 个项目共用一份，在哪个项目里记下的，别的项目的会话都知道：';
+      hintShared: '取消关联：ccdt memory unlink　改关联到别的项目：ccdt memory link <项目>';
+      hintAlone: '关联到另一个项目的记忆：ccdt memory link <项目>';
+      notProject: '当前文件夹 {{here}} 不在已登记的项目里：这里的会话用 Claude Code 自己按文件夹记的记忆。在图形客户端里把它添加为项目后，才能共用或关联记忆。';
+      noMatch: '没有找到项目“{{ref}}”。可以写路径、项目名，或“电脑名:路径”，比如：';
+      ambiguous: '“{{ref}}”对得上不止一个项目，请写成“电脑名:路径”：';
+      noOthers: '没有别的项目可以关联。';
+      targetNeeded: '要写关联到哪个项目：ccdt memory link <路径 | 项目名 | 电脑名:路径>。可以选的有：';
+      pick: '把「{{name}}」关联到哪个项目的记忆';
+      self: '不能关联到它自己。';
+      linked: '「{{name}}」现在和 {{project}} 共用记忆（手动关联），原有的记忆已并进去，原来那份不删。从下一次运行起生效。';
+      notShared: '「{{name}}」没有和别的项目共用记忆，不用取消。';
+      unlinked: '「{{name}}」改用自己的一份记忆，内容是刚才共用记忆的副本；以后不会再按仓库地址自动共用。从下一次运行起生效。';
+      sessionNeeded: '要用 --session <会话 ID> 指明是哪个会话（ccdt sessions 可以看 ID）。';
+      useNeeded: '要写用哪个项目的记忆，或写 default 恢复默认：ccdt memory use <项目|default> --session <会话 ID>';
+      used: '会话「{{title}}」改用 {{project}} 的记忆，从下一次运行起生效。';
+      usedDefault: '会话「{{title}}」恢复用默认的记忆，从下一次运行起生效。';
+      sessionShared: '记忆和 {{projects}} 共用 · ccdt memory 查看或取消';
+      sessionChosen: '记忆用的是 {{project}} 的（为这个会话选的）· ccdt memory use default --session {{id}} 恢复';
+      separator: '、';
     };
   };
   common: {
@@ -1643,6 +1671,10 @@ export type Resources = {
         session: '不占住这一轮；重连、升级都不影响';
         channel: '加密通道';
         held: '客户端直接持有，退出时一并结束';
+      };
+      'shared-memory': {
+        title: '「app」的记忆';
+        shared: '和下面 2 个项目共用一份记忆';
       };
     };
     articles: {
@@ -2735,7 +2767,7 @@ export type Resources = {
       memory: {
         title: '记忆与说明';
         lead: 'Claude 的每个会话都从空白开始，靠说明文件和自动记忆知道你的习惯。它们放在哪里，决定了 Claude 记得什么。';
-        words: '记忆 memory 自动记忆 CLAUDE.md AGENTS.md 全局说明 说明文件 记住 忘掉 回复语言 中文 署名 git 提交 PR';
+        words: '记忆 memory 自动记忆 CLAUDE.md AGENTS.md 全局说明 说明文件 记住 忘掉 回复语言 中文 署名 git 提交 PR 共用记忆 同一项目 多台电脑 仓库 关联 记忆组';
         blocks: {
           table1: {
             head: readonly ['', '在哪里，谁会读'];
@@ -2767,13 +2799,38 @@ export type Resources = {
           auto: '自动记忆';
           list1: readonly [
             'Claude 在工作中记下你纠正过的做法、偏好和项目情况，下次会话开头读入。',
-            '**按项目分开**：同一台电脑上同一个项目文件夹的会话共用一份；普通会话各有各的。聊过的会话移到别的项目，仍用原来项目的记忆。',
+            '**按项目分开**：同一台电脑上同一个项目文件夹的会话共用一份；普通会话各有各的。同一个项目在几台电脑上可以共用一份，见[下面](#memory#shared)。聊过的会话移到别的项目，仍用原来项目的记忆，新项目与别的项目共用记忆时改用共用的。',
             '想让它记住什么，直接说“记住：……”；记错了，说“把关于……的记忆删掉”。',
             '“后台整理记忆”在空闲时归并、整理已有的记忆。关掉“自动记忆”，Claude 既不读也不写这些笔记。',
           ];
           note1: {
             title: '改了说明什么时候生效';
             text: '说明在会话开头读一次。中途改了，正在进行的会话读不到，压缩或新建会话后才用上。';
+          };
+          shared: '同一个项目在几台电脑上共用一份记忆';
+          p2: '同一个项目在公司和家里的电脑上各有一个文件夹，原本各记各的。现在服务端把它们认成同一个项目，让它们的会话读写同一份记忆。';
+          list3: readonly [
+            '**自动认出**：Git 仓库的 `origin` 地址相同的项目（不论在哪台电脑、是不是工作树），自动共用一份。没有远端地址的不会自动共用。',
+            '**手动关联**：在侧栏的项目菜单里选“记忆…”，把它关联到另一个项目的记忆，离线电脑上的项目也能选；在那里也能取消关联，取消后它用一份自己的记忆（此刻共用记忆的副本），以后不再按地址自动共用。',
+            '**单个会话**：会话菜单里“使用其他项目的记忆…”，让这个会话（比如一个普通会话）用某个项目的记忆。',
+            '**自动共用时会告诉你**：这台电脑的项目因为地址相同开始和别的项目共用记忆时，通知（铃铛）里说一次，点它打开那个项目的“记忆…”，不想共用就在那里取消。',
+            '**在终端里**：`ccdt memory` 看当前文件夹所在项目的记忆和与谁共用；`ccdt memory link <项目>` 关联、`ccdt memory unlink` 取消，`ccdt memory use <项目> --session <会话>` 给一个会话选。ccdt 打开共用记忆的会话时，开头多一行说明。',
+            '加入共用时，原来的记忆会并进去：文件按名合并，同名的保留较新的，另一份改名留着；原来那份不删。从下一次运行起生效。',
+            '共用记忆里写的路径、装了什么工具，可能只对某一台电脑成立：Claude 会先在当前电脑上核实再用。',
+            '索引 `MEMORY.md` 超过 200 行或 25 KB 时，会话开头读不全，“记忆…”里会提示，可以让 Claude 整理。',
+          ];
+          actions2: readonly ['查看当前会话所在项目的记忆'];
+          prompts1: {
+            title: '在共用记忆的项目会话里这样说';
+            items: readonly [
+              {
+                text: '记住：这个项目在每台电脑上都用 npm run build 构建';
+              },
+              {
+                text: '请整理这个项目的自动记忆：索引 MEMORY.md 太长，会话开头读不全。合并重复和过时的条目，细节移进主题文件，让索引每条一行、写得简短，总共不超过 150 行。';
+                note: '索引太长时用';
+              },
+            ];
           };
           habits: '回复语言与 Git 习惯';
           list2: readonly [
@@ -2785,6 +2842,7 @@ export type Resources = {
         };
         news: {
           p0: '把项目的说明与技能同步到服务端';
+          p2: '同一个项目在几台电脑上共用一份记忆';
         };
       };
       execution: {
@@ -3157,6 +3215,7 @@ export type Resources = {
     unable: {
       sync: '先选中你电脑上某个项目里的会话；只在桌面客户端里能用';
       session: '先选中一个会话';
+      project: '先选中某个项目里的会话';
     };
   };
   nav: {
@@ -3235,6 +3294,7 @@ export type Resources = {
         question: '提问';
         schedule: '定时任务';
         connection: '连接';
+        memory: '记忆';
       };
       title: '通知';
       unread_other: '通知（{{count}} 条未读）';
@@ -3254,6 +3314,9 @@ export type Resources = {
       scheduleNotSent: '定时任务未发出';
       scheduleOutcome: '{{name}}：{{text}}';
       mute: '此会话免打扰';
+      memoryShared: '「{{name}}」开始和别的项目共用记忆';
+      memorySharedBody: '和 {{projects}} 是同一仓库地址，自动共用一份记忆。点这里查看或取消。';
+      memorySharedSeparator: '、';
     };
     bar: {
       account: '账号 · {{name}}';
@@ -3610,6 +3673,10 @@ export type Resources = {
     project: {
       notFound: '项目不存在。';
       moveRunActive: '这个项目里有会话正在运行，结束后再更改文件夹。';
+    };
+    sharedMemory: {
+      same: '项目本来就用自己的记忆。';
+      notShared: '这个项目的记忆没有和其他项目共用。';
     };
     message: {
       notFound: '消息不存在。';
@@ -4047,7 +4114,7 @@ export type Resources = {
       openFolder: '打开文件夹';
       remove: '移除项目';
       otherFolder: '其他文件夹…';
-      moveHint: '下一条消息会告诉 Claude 换了项目或电脑；聊过的会话仍沿用原项目的记忆';
+      moveHint: '下一条消息会告诉 Claude 换了项目或电脑；聊过的会话仍沿用原项目的记忆，新项目与别的项目共用记忆时改用共用的';
       changeFolderTitle: '更改项目文件夹';
       change: '更改';
     };
@@ -4241,6 +4308,42 @@ export type Resources = {
       copying: '正在同步…';
       done_other: '已同步 {{count}} 个文件，下一条消息起生效。';
       separator: '、';
+    };
+    memory: {
+      menu: '记忆…';
+      menuShared: '共用';
+      menuFull: '需整理';
+      title: '「{{name}}」的记忆';
+      remote: '仓库地址：<code>{{remote}}</code>';
+      noRemote: '还没有这个文件夹的 Git 远端地址：它不是 Git 仓库，或者它所在的电脑还没有连上来报过。';
+      alone: '单独的记忆：这个项目的会话只用自己的一份。';
+      aloneUnlinked: '你取消过它的关联，同一仓库地址的项目不会再自动和它共用。';
+      shared_other: '和下面 {{count}} 个项目共用一份记忆，在哪个项目里记下的，别的项目的会话都知道：';
+      member: '{{computer}} · {{name}}';
+      reason: {
+        remote: '同一仓库地址';
+        manual: '手动关联';
+      };
+      linkLabel: '关联到另一个项目的记忆';
+      linkPlaceholder: '选择项目…';
+      link: '关联';
+      linkHint: '关联后这个项目原有的记忆并进去，原来那份不删；从下一次运行起生效。离线电脑上的项目也能选。';
+      unlink: '取消关联';
+      unlinkHint: '取消后这个项目改用自己的一份记忆，内容是此刻共用记忆的副本；以后不会再按仓库地址自动共用。';
+      full: {
+        title: '记忆索引太长了';
+        text: '共用记忆的索引 MEMORY.md 超过了 200 行或 25 KB，新会话开头只读得到前面一部分。可以让 Claude 整理：';
+        prompt: '请整理这个项目的自动记忆：索引 MEMORY.md 太长，会话开头读不全。合并重复和过时的条目，细节移进主题文件，让索引每条一行、写得简短，总共不超过 150 行。';
+        try: '新会话里试试';
+      };
+      session: {
+        menu: '使用其他项目的记忆…';
+        title: '这个会话用哪份记忆';
+        label: '记忆';
+        own: '所在项目自己的记忆（默认）';
+        plain: '会话自己的记忆（默认）';
+        hint: '选了别的项目，这个会话读写的就是那个项目的记忆，从下一次运行起生效。';
+      };
     };
   };
   settings: {
@@ -4681,6 +4784,10 @@ export type Resources = {
       connection: {
         title: '连接中断';
         detail: '与服务的连接意外断开';
+      };
+      memory: {
+        title: '记忆开始共用';
+        detail: '这台电脑的项目因仓库地址相同，开始和别的项目共用记忆；每个项目只在通知列表里说一次';
       };
       heading: '通知';
       intro: '窗口不在前台时，用系统通知提醒需要你知道的事，点通知回到对应会话；插件还能推送到手机。正在看的会话两边都不提醒。';
@@ -5696,6 +5803,32 @@ export type Messages = {
   'cli:acp.unsupported': { method: Value };
   'cli:acp.notJson': Record<string, never>;
   'cli:acp.inputEnded': Record<string, never>;
+  'cli:memory.usage': Record<string, never>;
+  'cli:memory.unknown': { action: Value };
+  'cli:memory.project': { name: Value };
+  'cli:memory.remote': { remote: Value };
+  'cli:memory.noRemote': Record<string, never>;
+  'cli:memory.alone': Record<string, never>;
+  'cli:memory.shared': { count: number };
+  'cli:memory.hintShared': Record<string, never>;
+  'cli:memory.hintAlone': Record<string, never>;
+  'cli:memory.notProject': { here: Value };
+  'cli:memory.noMatch': { ref: Value };
+  'cli:memory.ambiguous': { ref: Value };
+  'cli:memory.noOthers': Record<string, never>;
+  'cli:memory.targetNeeded': Record<string, never>;
+  'cli:memory.pick': { name: Value };
+  'cli:memory.self': Record<string, never>;
+  'cli:memory.linked': { name: Value; project: Value };
+  'cli:memory.notShared': { name: Value };
+  'cli:memory.unlinked': { name: Value };
+  'cli:memory.sessionNeeded': Record<string, never>;
+  'cli:memory.useNeeded': Record<string, never>;
+  'cli:memory.used': { title: Value; project: Value };
+  'cli:memory.usedDefault': { title: Value };
+  'cli:memory.sessionShared': { projects: Value };
+  'cli:memory.sessionChosen': { project: Value; id: Value };
+  'cli:memory.separator': Record<string, never>;
   'common:language.title': Record<string, never>;
   'common:language.detail': Record<string, never>;
   'common:language.system': Record<string, never>;
@@ -6325,6 +6458,8 @@ export type Messages = {
   'help:figures.bg.session': Record<string, never>;
   'help:figures.bg.channel': Record<string, never>;
   'help:figures.bg.held': Record<string, never>;
+  'help:figures.shared-memory.title': Record<string, never>;
+  'help:figures.shared-memory.shared': Record<string, never>;
   'help:articles.how-it-works.title': Record<string, never>;
   'help:articles.how-it-works.lead': Record<string, never>;
   'help:articles.how-it-works.words': Record<string, never>;
@@ -6958,6 +7093,21 @@ export type Messages = {
   'help:articles.memory.blocks.list1.3': Record<string, never>;
   'help:articles.memory.blocks.note1.title': Record<string, never>;
   'help:articles.memory.blocks.note1.text': Record<string, never>;
+  'help:articles.memory.blocks.shared': Record<string, never>;
+  'help:articles.memory.blocks.p2': Record<string, never>;
+  'help:articles.memory.blocks.list3.0': Record<string, never>;
+  'help:articles.memory.blocks.list3.1': Record<string, never>;
+  'help:articles.memory.blocks.list3.2': Record<string, never>;
+  'help:articles.memory.blocks.list3.3': Record<string, never>;
+  'help:articles.memory.blocks.list3.4': Record<string, never>;
+  'help:articles.memory.blocks.list3.5': Record<string, never>;
+  'help:articles.memory.blocks.list3.6': Record<string, never>;
+  'help:articles.memory.blocks.list3.7': Record<string, never>;
+  'help:articles.memory.blocks.actions2.0': Record<string, never>;
+  'help:articles.memory.blocks.prompts1.title': Record<string, never>;
+  'help:articles.memory.blocks.prompts1.items.0.text': Record<string, never>;
+  'help:articles.memory.blocks.prompts1.items.1.text': Record<string, never>;
+  'help:articles.memory.blocks.prompts1.items.1.note': Record<string, never>;
   'help:articles.memory.blocks.habits': Record<string, never>;
   'help:articles.memory.blocks.list2.0': Record<string, never>;
   'help:articles.memory.blocks.list2.1': Record<string, never>;
@@ -6965,6 +7115,7 @@ export type Messages = {
   'help:articles.memory.blocks.actions1.0': Record<string, never>;
   'help:articles.memory.blocks.actions1.1': Record<string, never>;
   'help:articles.memory.news.p0': Record<string, never>;
+  'help:articles.memory.news.p2': Record<string, never>;
   'help:articles.execution.title': Record<string, never>;
   'help:articles.execution.lead': Record<string, never>;
   'help:articles.execution.words': Record<string, never>;
@@ -7184,6 +7335,7 @@ export type Messages = {
   'help:model.changelog': Record<string, never>;
   'help:unable.sync': Record<string, never>;
   'help:unable.session': Record<string, never>;
+  'help:unable.project': Record<string, never>;
   'nav:activity.background': Record<string, never>;
   'nav:activity.running': Record<string, never>;
   'nav:activity.question': Record<string, never>;
@@ -7249,6 +7401,7 @@ export type Messages = {
   'nav:notice.kind.question': Record<string, never>;
   'nav:notice.kind.schedule': Record<string, never>;
   'nav:notice.kind.connection': Record<string, never>;
+  'nav:notice.kind.memory': Record<string, never>;
   'nav:notice.title': Record<string, never>;
   'nav:notice.unread': { count: number };
   'nav:notice.clear': Record<string, never>;
@@ -7267,6 +7420,9 @@ export type Messages = {
   'nav:notice.scheduleNotSent': Record<string, never>;
   'nav:notice.scheduleOutcome': { name: Value; text: Value };
   'nav:notice.mute': Record<string, never>;
+  'nav:notice.memoryShared': { name: Value };
+  'nav:notice.memorySharedBody': { projects: Value };
+  'nav:notice.memorySharedSeparator': Record<string, never>;
   'nav:bar.account': { name: Value };
   'nav:bar.signIn': Record<string, never>;
   'nav:bar.accountQuota': Record<string, never>;
@@ -7551,6 +7707,8 @@ export type Messages = {
   'service:update.notFinished': { version: Value; reason: Value };
   'service:project.notFound': Record<string, never>;
   'service:project.moveRunActive': Record<string, never>;
+  'service:sharedMemory.same': Record<string, never>;
+  'service:sharedMemory.notShared': Record<string, never>;
   'service:message.notFound': Record<string, never>;
   'service:fork.midRun': Record<string, never>;
   'service:history.resumeCursor': Record<string, never>;
@@ -8034,6 +8192,34 @@ export type Messages = {
   'session:sync.copying': Record<string, never>;
   'session:sync.done': { count: number };
   'session:sync.separator': Record<string, never>;
+  'session:memory.menu': Record<string, never>;
+  'session:memory.menuShared': Record<string, never>;
+  'session:memory.menuFull': Record<string, never>;
+  'session:memory.title': { name: Value };
+  'session:memory.remote': { remote: Value };
+  'session:memory.noRemote': Record<string, never>;
+  'session:memory.alone': Record<string, never>;
+  'session:memory.aloneUnlinked': Record<string, never>;
+  'session:memory.shared': { count: number };
+  'session:memory.member': { computer: Value; name: Value };
+  'session:memory.reason.remote': Record<string, never>;
+  'session:memory.reason.manual': Record<string, never>;
+  'session:memory.linkLabel': Record<string, never>;
+  'session:memory.linkPlaceholder': Record<string, never>;
+  'session:memory.link': Record<string, never>;
+  'session:memory.linkHint': Record<string, never>;
+  'session:memory.unlink': Record<string, never>;
+  'session:memory.unlinkHint': Record<string, never>;
+  'session:memory.full.title': Record<string, never>;
+  'session:memory.full.text': Record<string, never>;
+  'session:memory.full.prompt': Record<string, never>;
+  'session:memory.full.try': Record<string, never>;
+  'session:memory.session.menu': Record<string, never>;
+  'session:memory.session.title': Record<string, never>;
+  'session:memory.session.label': Record<string, never>;
+  'session:memory.session.own': Record<string, never>;
+  'session:memory.session.plain': Record<string, never>;
+  'session:memory.session.hint': Record<string, never>;
   'settings:wait.connect.title': Record<string, never>;
   'settings:wait.connect.detail': Record<string, never>;
   'settings:wait.ssh.title': Record<string, never>;
@@ -8319,6 +8505,8 @@ export type Messages = {
   'settings:notify.schedule.detail': Record<string, never>;
   'settings:notify.connection.title': Record<string, never>;
   'settings:notify.connection.detail': Record<string, never>;
+  'settings:notify.memory.title': Record<string, never>;
+  'settings:notify.memory.detail': Record<string, never>;
   'settings:notify.heading': Record<string, never>;
   'settings:notify.intro': Record<string, never>;
   'settings:notify.enabled': Record<string, never>;

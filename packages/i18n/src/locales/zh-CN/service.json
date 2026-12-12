@@ -177,6 +177,10 @@
     "notFound": "项目不存在。",
     "moveRunActive": "这个项目里有会话正在运行，结束后再更改文件夹。"
   },
+  "sharedMemory": {
+    "same": "项目本来就用自己的记忆。",
+    "notShared": "这个项目的记忆没有和其他项目共用。"
+  },
   "message": {
     "notFound": "消息不存在。"
   },
