@@ -13,6 +13,23 @@ const FIND_TIMEOUT_MS = 3_000;
 const READY_TIMEOUT_MS = 5_000;
 const FRAME_LOOK_MS = 1_000;
 const dialogOpen = Symbol('dialog open');
+// A field that searches as it is typed into asks after a pause in the typing (300 ms in Element Plus' remote
+// search, a common debounce): so long after typing into one, what it asks is the step's (settle's `linger`).
+const SEARCH_LINGER_MS = 500;
+// Whether the field with the focus searches as it is typed into, by its markup: a combobox or in one, a search
+// field, one with suggestions (list, aria-autocomplete) or a list it opens (aria-expanded). Run in the page.
+/* eslint-disable no-undef */
+export function searching() {
+  let el = document.activeElement;
+  while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
+  if (!el || el === document.body) return false;
+  return (
+    el.matches(
+      'input[type=search], input[list], [role=searchbox], [aria-expanded], [aria-autocomplete]:not([aria-autocomplete=none])',
+    ) || !!el.closest('[role=combobox]')
+  );
+}
+/* eslint-enable no-undef */
 const isRef = (target) => typeof target === 'string' && /^e\d+$/.test(target);
 // What `run` lends its code besides the helpers: JavaScript's own, not steps on the page.
 const UNTRACED = new Set([
@@ -1291,13 +1308,21 @@ export function createToolbox(deps) {
         };
         try {
           await waitForUser();
+          // What the step sets off is waited for after it.
+          const since = session.record.mark();
           const done = Promise.resolve(run(target, ...rest));
           const value = await Promise.race([done, opened]);
           if (value === dialogOpen) {
             done.catch(() => {});
             return undefined;
           }
-          await settle(session, { quick: quiet });
+          // Typed into a field that searches as it is typed into: what it asks a moment later is the step's.
+          const linger =
+            (verb === 'type' || verb === 'fill') &&
+            (await page.evaluate(searching).catch(() => false))
+              ? SEARCH_LINGER_MS
+              : 0;
+          await settle(session, { quick: quiet, since, linger });
           if (!session.tab.view || session.cdp?.detached) await closedWith();
           return value;
         } catch (error) {
@@ -1652,16 +1677,18 @@ export function createToolbox(deps) {
         out.looked = false;
         // Ready to read and work on, as `open` waits; a page whose last picture never arrives is not waited for.
         const from = page.url();
+        const since = session.record.mark();
         const response = await deps.arrive(session, String(url), options);
-        await settle(session);
+        await settle(session, { since });
         const pdf = await page
           .evaluate(() => document.contentType === 'application/pdf')
           .catch(() => false);
         if (pdf) {
           // Another place in the same PDF (#page=4): the viewer reads where to be only as it loads.
           if (from.split('#')[0] === page.url().split('#')[0] && from !== page.url()) {
+            const again = session.record.mark();
             await page.reload().catch(() => {});
-            await settle(session);
+            await settle(session, { since: again });
           }
           // The viewer draws its page a moment after it has loaded: a picture taken at once would be of nothing.
           await sleep(1200);
@@ -1873,16 +1900,18 @@ export function createToolbox(deps) {
           if (!open) throw new Error('dialog.accept(): no dialog is open on the page.');
           session.dialog = null;
           out.looked = false;
+          const since = session.record.mark();
           await open.accept(text);
-          await settle(session);
+          await settle(session, { since });
         },
         async dismiss() {
           const open = session.dialog;
           if (!open) throw new Error('dialog.dismiss(): no dialog is open on the page.');
           session.dialog = null;
           out.looked = false;
+          const since = session.record.mark();
           await open.dismiss();
-          await settle(session);
+          await settle(session, { since });
         },
       },
       console: {

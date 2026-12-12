@@ -757,13 +757,13 @@ test('a page still loading is worked as quickly as a loaded one; Claude’s poin
   };
   const [loaded, ...done] = await worked('');
   expect(done).toEqual(['complete', 'pressed 2']);
-  const [loading, ...doneToo] = await worked('?hang');
+  const [loading, ...doneToo] = await worked(`?hang&to=${encodeURIComponent(second.origin)}`);
   expect(doneToo).toEqual(['interactive', 'pressed 2']);
   expect(loading).toBeLessThan(loaded + 2000);
 
   // A script that comes a few seconds late: clicked while the page loads, the pointer is drawn where Claude
   // clicked once it has loaded.
-  const late = `${site.origin}/loading?late=5000`;
+  const late = `${site.origin}/loading?late=5000&to=${encodeURIComponent(second.origin)}`;
   const opened = await browser.claude('open', { url: late, newTab: true });
   const tab = /^Tab (\S+)/.exec(opened.text)![1]!;
   await browser.user('select', tab);
