@@ -368,6 +368,24 @@ run()</pre>
              <script>document.getElementById('bob').addEventListener('click', () => { document.getElementById('did').textContent = 'opened Bob'; });</script>`,
           ),
         );
+      // Fields whose value the page sets apart from what assistive technology is told: a number field of a
+      // component library, whose aria-valuenow follows the value only when it is committed (on change), and a
+      // slider set by the page's script with its aria-valuenow left as the markup wrote it.
+      case '/values':
+        return html(
+          page(
+            name,
+            `<h1>Order</h1>
+             <p><label for="qty">Quantity</label> <input id="qty" role="spinbutton" autocomplete="off" aria-valuemin="0" aria-valuemax="99" aria-valuenow="0" value="0"> <button id="up" aria-label="Increase">+</button></p>
+             <p><label for="budget">Budget</label> <input id="budget" type="range" min="0" max="10000" step="500" value="1000" aria-valuenow="1000"> <button id="preset">Preset</button></p>
+             <script>
+               const qty = document.getElementById('qty'), budget = document.getElementById('budget');
+               qty.addEventListener('change', () => qty.setAttribute('aria-valuenow', qty.value));
+               document.getElementById('up').addEventListener('click', () => { qty.value = Number(qty.value) + 1; });
+               document.getElementById('preset').addEventListener('click', () => { budget.value = 4000; });
+             </script>`,
+          ),
+        );
       // Controls drawn by an icon font, as a map's are: named by aria-label, or by nothing but the icon's class
       // (its picture is a character of the private use area, from the style sheet or in the markup).
       case '/glyphs':

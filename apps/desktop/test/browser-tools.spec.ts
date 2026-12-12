@@ -904,6 +904,25 @@ test('a row whose cells are wrapped in a link or in something listened to is one
   );
 });
 
+test('a field says the value it holds, where the page left aria-valuenow behind', async () => {
+  await browser.claude('open', { url: `${site.origin}/values` });
+  const read = await browser.run(
+    `await fill('#qty', '12');
+     await click('#up');
+     await click('#preset');
+     return 'set';`,
+  );
+  expect(read.text.split('\n\n')[0]).toBe('set');
+  expect(await inPage(`[qty.value, qty.getAttribute('aria-valuenow'), budget.value]`)).toEqual([
+    '13',
+    '12',
+    '4000',
+  ]);
+  const now = await browser.claude('snapshot');
+  expect(now.text).toMatch(/- spinbutton "Quantity" \[e\d+\][^\n]* value="13"/);
+  expect(now.text).toMatch(/- slider "Budget" \[e\d+\][^\n]* value="4000"/);
+});
+
 test('a link or button drawn by an icon font is called by its name, or by its icon’s class', async () => {
   const opened = await browser.claude('open', { url: `${site.origin}/glyphs` });
   expect(opened.text).toMatch(/- text: \[Zoom in\]\(e\d+\) \[Zoom out\]\(e\d+\)\n/);

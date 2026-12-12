@@ -63,6 +63,8 @@ const LOAD_QUIET_MS = 1500;
 const HOLDER_TAGS = new Set(['A', 'BUTTON', 'LABEL', 'SUMMARY', 'SELECT']);
 // Controls that are often an icon and nothing else, and the classes icons are drawn by.
 const UNNAMED_ROLES = new Set(['button', 'link', 'menuitem', 'tab']);
+// Fields whose value the tree reads from aria-valuenow before the field.
+const RANGED = new Set(['spinbutton', 'slider']);
 const ICON_CLASS =
   /^(?:fa[srlbd]?|bi|mdi|ti|ri|ion|pi|icon|ico|glyphicon|lucide|octicon|codicon|feather|anticon|el-icon|svg-icon)[-_][\w-]+$|[\w-]+[-_]icon$/i;
 const ICON_SIZE = /[-_](?:fw|lg|sm|xs|xl|\d+x|spin|pulse|solid|regular|light|fill|outline)$/i;
@@ -1399,6 +1401,15 @@ export function createBrowserAgent({
         else if (key === 'colspan' && Number(value) > 1) node.colspan = Math.min(Number(value), 50);
         else if (key === 'aria-sort' && /^(ascending|descending)$/.test(value)) node.sort = value;
       }
+    });
+    // A number field or slider of the browser's own says the value it holds. The tree gives its aria-valuenow
+    // first, which pages leave behind the value: a component library's field moves it on commit, a script sets
+    // the value and not the attribute.
+    const held = nodes?.inputValue;
+    (held?.index ?? []).forEach((index, at) => {
+      const node = nodeOf.get(nodes.backendNodeId[index]);
+      if (node && RANGED.has(node.role) && strings[nodes.nodeName[index]] === 'INPUT')
+        node.value = strings[held.value[at]];
     });
     const kids = kidsOfSnapshot(nodes);
     // A button or link that is only an icon, and named by nothing: what its markup calls it (its id, the
