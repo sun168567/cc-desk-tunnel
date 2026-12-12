@@ -107,6 +107,10 @@ export const nativeAccountSchema = z.object({
   apiKeySource: z.string().optional(),
   tokenSource: z.string().optional(),
 });
+// The credentials the service can start Claude Code with: the subscription sign-in (claude.ai or a setup token,
+// which the CLI keeps), or an API key the service keeps, billed by usage.
+export const credentialUseSchema = z.enum(['subscription', 'api-key']);
+export type CredentialUse = z.infer<typeof credentialUseSchema>;
 export const accountStateSchema = z.object({
   loggedIn: z.boolean(),
   authMethod: z.string().optional(),
@@ -122,8 +126,16 @@ export const accountStateSchema = z.object({
     .nullable(),
   // Why the last sign-in failed, or what the official command last said.
   notice: wordsSchema.optional(),
+  // The fields above are the subscription sign-in. Which credential the CLIs started from now on use; absent is the
+  // subscription. A run or terminal already going keeps the one it started with.
+  use: credentialUseSchema.optional(),
+  // The API key the service keeps, by its last characters only.
+  apiKey: z.object({ hint: z.string() }).optional(),
 });
 export type AccountState = z.infer<typeof accountStateSchema>;
+// Whether the service has a credential to start Claude Code with.
+export const accountReady = (account: Pick<AccountState, 'loggedIn' | 'use'>) =>
+  account.loggedIn || account.use === 'api-key';
 const setupTokenResultSchema = z.object({
   token: z.string(),
   saved: z.boolean(),
@@ -857,6 +869,22 @@ export const commandSchema = z.discriminatedUnion('type', [
     .strict(),
   z.object({ type: z.literal('account.cancel'), ...request }).strict(),
   z.object({ type: z.literal('account.logout'), ...request }).strict(),
+  // Saves an API key and uses it from then on, keeping the subscription sign-in; `.remove` forgets it, and the
+  // subscription is used again. `account.use` chooses between the credentials kept, signed out of none.
+  z
+    .object({
+      type: z.literal('account.apiKey'),
+      ...request,
+      key: z
+        .string()
+        .trim()
+        .min(1)
+        .max(1024)
+        .regex(/^[\x21-\x7e]+$/),
+    })
+    .strict(),
+  z.object({ type: z.literal('account.apiKey.remove'), ...request }).strict(),
+  z.object({ type: z.literal('account.use'), ...request, use: credentialUseSchema }).strict(),
   z.object({ type: z.literal('settings.get'), ...request }).strict(),
   z
     .object({
