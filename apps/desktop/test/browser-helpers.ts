@@ -227,7 +227,12 @@ export async function startSite(name: string, host = '127.0.0.1'): Promise<Site>
       // as a slow one keeps a page loading for seconds. The page is there to use all the while.
       case '/loading': {
         const late = url.searchParams.get('late');
-        const script = url.searchParams.has('hang') ? '/hang' : late ? `/late.js?ms=${late}` : '';
+        // From the site `to` names, as a third party's is: a step waits for what its own site is still sending.
+        const script = url.searchParams.has('hang')
+          ? `${to}/hang`
+          : late
+            ? `${to}/late.js?ms=${late}`
+            : '';
         return html(
           page(
             name,
