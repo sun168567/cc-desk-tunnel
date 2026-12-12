@@ -128,3 +128,26 @@ test('tab() of no new tab is null; a helper not awaited is named in the error it
     'where.nothing is not a function',
   );
 });
+
+test("what is the page's alone, used in the code of a run, is pointed to page.evaluate", async () => {
+  const { explained } = await import('../electron/browser-toolbox.mjs');
+  const vm = await import('node:vm');
+  const failed = (code) => {
+    try {
+      new vm.Script(code).runInContext(vm.createContext({}));
+    } catch (error) {
+      return explained(error, {}).message;
+    }
+  };
+  assert.equal(
+    failed(`document.title`),
+    'document is not defined (document is only in the page: use it inside page.evaluate(() => …).)',
+  );
+  assert.match(
+    failed(`localStorage.getItem('a')`),
+    /^localStorage is not defined \(localStorage is only in the page/,
+  );
+  assert.match(failed(`fetch('/api')`), /^fetch is not defined \(fetch is only in the page/);
+  // A name of the code's own is its own mistake.
+  assert.equal(failed(`counter + 1`), 'counter is not defined');
+});

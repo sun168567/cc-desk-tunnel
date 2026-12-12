@@ -579,6 +579,10 @@ test('small things that keep a call from going wrong: a date written its own way
   );
   const helper = await browser.run(`const words = text('h1'); return words.trim();`);
   expect(helper.text).toMatch(/words\.trim is not a function \(text\(\.\.\.\) was not awaited/);
+  // The page's own names, used in the code as if it ran in the page.
+  expect((await browser.run(`return document.title;`)).text).toMatch(
+    /^Error \(line 1, column \d+\): document is not defined \(document is only in the page: use it inside page\.evaluate\(\(\) => …\)\.\)/,
+  );
 });
 
 test('a long page is not read whole: found in, outlined, and read a section at a time', async () => {

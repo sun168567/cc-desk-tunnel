@@ -146,7 +146,7 @@ const tools = [
   {
     name: 'run',
     title: 'Run code on the page',
-    description: `Run JavaScript (an async function body, top-level await) that works the page, several steps in one call. The code runs in the desktop app and drives the page through Puppeteer; it is not sandboxed from that computer. It is plain JavaScript with the helpers below: no require, process or fetch (a request is the page's to make: page.evaluate(() => fetch(...))).
+    description: `Run JavaScript (an async function body, top-level await) that works the page, several steps in one call. The code runs in the desktop app and drives the page through Puppeteer; it is not sandboxed from that computer. It is plain JavaScript with the helpers below: no require or process; document, window, fetch and localStorage are the page's: page.evaluate(() => ...).
 
 Returns what the code returns (as JSON) and what it console.logs. Code that returns and logs nothing is told what its own steps changed on the page (the page itself when they led to a new one), so no call is needed to look; return or log anything, and only that comes back (to act and see the page in one call: return await snapshot()). If the code throws, what it logged is still returned, and an error about the page comes with a little of it. Errors the page threw (with the line of source) and requests that failed while the code ran are added, once.
 

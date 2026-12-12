@@ -351,9 +351,16 @@ const promised = (name, promise, out) =>
       return typeof value === 'function' ? value.bind(target) : value;
     },
   });
-// An error of the code of a run, with what it most likely came of: a helper's promise read as its value.
+// What a page has and the code of a run does not: it runs in the desktop app, beside the page.
+const PAGE_ONLY =
+  /^(document|window|fetch|localStorage|sessionStorage|navigator|location|history|getComputedStyle|XMLHttpRequest) is not defined$/;
+// An error of the code of a run, with what it most likely came of: a helper's promise read as its value, or
+// the page's own names used outside the page.
 export function explained(error, out) {
-  if (error?.name === 'TypeError' && out.unawaited) {
+  const page = error?.name === 'ReferenceError' && PAGE_ONLY.exec(error.message);
+  if (page)
+    error.message += ` (${page[1]} is only in the page: use it inside page.evaluate(() => …).)`;
+  else if (error?.name === 'TypeError' && out.unawaited) {
     const { name, key } = out.unawaited;
     error.message += ` (${name}(...) was not awaited: it is a promise, and its .${key} was read. Write (await ${name}(...)).${key}.)`;
   }
