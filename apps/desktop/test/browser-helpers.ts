@@ -352,6 +352,22 @@ run()</pre>
                document.addEventListener('click', (event) => { if (event.target.closest('#pager')) document.getElementById('did').textContent = 'did ' + event.target.textContent; });</script>`,
           ),
         );
+      // A table built of `div`s, as list pages of applications are: a row whose cells are in a link to the
+      // person's page, one whose cells are in a `div` that listens for clicks, and a plain one.
+      case '/people':
+        return html(
+          page(
+            name,
+            `<h1>People</h1><p id="did"></p>
+             <div role="table" aria-label="People">
+               <div role="row"><span role="columnheader">Name</span> <span role="columnheader">Age</span></div>
+               <div role="row"><a href="#alice" style="display:flex;gap:8px"><span role="cell">Alice</span><span role="cell">30</span></a></div>
+               <div role="row"><div id="bob" style="display:flex;gap:8px;cursor:pointer"><span role="cell">Bob</span><span role="cell">41</span></div></div>
+               <div role="row" style="display:flex;gap:8px"><span role="cell">Carol</span><span role="cell">52</span></div>
+             </div>
+             <script>document.getElementById('bob').addEventListener('click', () => { document.getElementById('did').textContent = 'opened Bob'; });</script>`,
+          ),
+        );
       // Controls drawn by an icon font, as a map's are: named by aria-label, or by nothing but the icon's class
       // (its picture is a character of the private use area, from the style sheet or in the markup).
       case '/glyphs':

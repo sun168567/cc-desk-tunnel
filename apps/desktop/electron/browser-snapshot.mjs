@@ -49,6 +49,8 @@ const DISSOLVED = new Set([
 // apart from what is beside it.
 const GROUPS = new Set(['generic', 'LayoutTableRow']);
 const CELLS = new Set(['cell', 'gridcell', 'columnheader', 'rowheader']);
+// Lay out rows of their own: a table within a cell is not part of the row around it.
+const TABLES = new Set(['table', 'grid', 'treegrid']);
 // Fields: their value is what they hold.
 const ENTRY = new Set([
   'textbox',
@@ -277,7 +279,6 @@ export function renderSnapshot(
   // the one that reaches into it said again, so that a column is the same thing all the way down.
   const spans = new WeakMap();
   {
-    const TABLES = new Set(['table', 'grid', 'treegrid']);
     // The rows of a table, not those of a table within it, which is laid out by itself.
     const rowsOf = (node, out = []) => {
       for (const child of node.children ?? [])
@@ -291,7 +292,14 @@ export function renderSnapshot(
         return;
       const reaching = [];
       for (const row of rows) {
-        const cells = (row.children ?? []).filter((cell) => CELLS.has(cell.role));
+        // The cells, through what wraps them (a link around the row).
+        const cells = [];
+        const gather = (node) => {
+          for (const child of node.children ?? [])
+            if (CELLS.has(child.role)) cells.push(child);
+            else if (!TABLES.has(child.role)) gather(child);
+        };
+        gather(row);
         const places = [];
         let next = 0;
         for (let column = 0; column < 200; column += 1) {
@@ -640,9 +648,17 @@ export function renderSnapshot(
     }
     return clean(out.join(' '));
   }
-  // A table row on one line.
+  // A table row on one line. A row is read the same way whatever holds its cells: pages wrap the cells of a
+  // row in a link, or in a `div` listened to for clicks, and a row written one cell a line among rows of one
+  // line each is a row missed. What wraps the cells says where it is clicked: on the row (`rowMark`) when it
+  // holds them all, after the last of its cells when it holds some.
   let rowWhole = '';
+  let rowMark = '';
+  const holdsCells = (node) =>
+    !TABLES.has(node.role) &&
+    parts(node).some((child) => child !== SPACE && (CELLS.has(child.role) || holdsCells(child)));
   function rowLine(cells, places) {
+    rowMark = '';
     const shown = [];
     const whole = [];
     // Words in a row that are no cell (a row's number written by the style sheet) stand as one.
@@ -652,28 +668,55 @@ export function renderSnapshot(
       return piece && !piece.links ? clean(piece.plain) : null;
     };
     const loose = (cell) => !CELLS.has(cell.role) && wordsOf(cell) !== null;
-    if (places && cells.some((cell) => cell !== SPACE && !CELLS.has(cell.role) && !loose(cell)))
-      return null;
-    let list = places ?? cells;
+    // The row's parts with what wraps cells read through, and what of that is clicked with the cells it holds.
+    const flat = [];
+    const wraps = [];
+    const gather = (nodes, outer) => {
+      for (const node of nodes) {
+        if (node === SPACE) continue;
+        if (CELLS.has(node.role) || loose(node) || !holdsCells(node)) {
+          flat.push(node);
+          for (const wrap of outer) wrap.cells.add(node);
+          continue;
+        }
+        const acted = ACTIONABLE.has(node.role) || clicks(node);
+        const here = acted ? [...outer, { node, cells: new Set() }] : outer;
+        if (acted) wraps.push(here[here.length - 1]);
+        gather(parts(node), here);
+      }
+    };
+    gather(cells, []);
+    if (places && flat.some((cell) => !CELLS.has(cell.role) && !loose(cell))) return null;
+    let list = flat;
     if (places) {
       const lead = [];
-      for (const cell of cells) {
-        if (cell === SPACE) continue;
+      for (const cell of flat) {
         if (!loose(cell)) break;
         lead.push(cell);
       }
       list = [...lead, ...places];
     }
-    for (const cell of list) {
-      if (cell === SPACE) continue;
+    const held = list.filter((cell) => !loose(cell));
+    const after = new Map();
+    for (const wrap of wraps) {
+      const made = ref(wrap.node);
+      const mark = `${made ? ` [${made}]` : ''}${states(wrap.node, true)}`;
+      if (!mark) continue;
+      if (held.every((cell) => wrap.cells.has(cell))) rowMark += mark;
+      else {
+        const last = list.findLastIndex((cell) => wrap.cells.has(cell));
+        if (last >= 0) after.set(last, (after.get(last) ?? '') + mark);
+      }
+    }
+    for (const [index, cell] of list.entries()) {
       if (loose(cell)) {
         const words = cut(wordsOf(cell), 240);
         shown.push(words);
         whole.push(words);
         continue;
       }
-      if (!CELLS.has(cell.role)) return null;
-      const line = cellLine(parts(cell));
+      // Something in a row that is no cell (a button beside the cells) is read as a cell is.
+      const line = cellLine(CELLS.has(cell.role) ? parts(cell) : [cell]);
       if (line === null) return null;
       let text = cut(line, 240);
       let all = cut(line, 4000);
@@ -684,6 +727,7 @@ export function renderSnapshot(
         if (made) mark += ` [${made}]`;
         mark += states(cell, true);
       } else if (cell.sort) mark += ` [sorted ${cell.sort}]`;
+      mark += after.get(index) ?? '';
       text += mark;
       all += mark;
       shown.push(text);
@@ -743,11 +787,18 @@ export function renderSnapshot(
       // A row of nothing (a spacer) says nothing.
       if (line !== null && !line.replace(/[\s|]/g, '')) return;
       if (line !== null)
-        return void push(depth, `- row: ${line}`, hasRef(line), '', `- row: ${rowWhole}`, {
-          role,
-          // The row that names the columns.
-          head: children.every((cell) => cell === SPACE || cell.role === 'columnheader'),
-        });
+        return void push(
+          depth,
+          `- row${rowMark}: ${line}`,
+          hasRef(rowMark + line),
+          '',
+          `- row${rowMark}: ${rowWhole}`,
+          {
+            role,
+            // The row that names the columns.
+            head: children.every((cell) => cell === SPACE || cell.role === 'columnheader'),
+          },
+        );
     }
     const entry = ENTRY.has(role) || role === 'editable';
     const said = children.some((child) => child !== SPACE);

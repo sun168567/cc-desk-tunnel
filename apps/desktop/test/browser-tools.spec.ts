@@ -892,6 +892,18 @@ test('an icon made to be clicked is called what its title says, and the row it i
   expect(returned(did)).toEqual(['did del', 'did refresh', 'did Older', 'Older']);
 });
 
+test('a row whose cells are wrapped in a link or in something listened to is one line, clicked by the row', async () => {
+  const opened = await browser.claude('open', { url: `${site.origin}/people` });
+  expect(opened.text).toMatch(/- row: Name \| Age\n/);
+  expect(opened.text).toMatch(/- row \[e\d+\]: Alice \| 30\n/);
+  expect(opened.text).toMatch(/- row \[e\d+\]: Bob \| 41\n/);
+  expect(opened.text).toMatch(/- row: Carol \| 52/);
+  const bob = refIn(opened.text, /- row \[e\d+\]: Bob/);
+  expect((await browser.run(`await click('${bob}'); return await text('#did');`)).text).toBe(
+    'opened Bob',
+  );
+});
+
 test('a link or button drawn by an icon font is called by its name, or by its icon’s class', async () => {
   const opened = await browser.claude('open', { url: `${site.origin}/glyphs` });
   expect(opened.text).toMatch(/- text: \[Zoom in\]\(e\d+\) \[Zoom out\]\(e\d+\)\n/);
