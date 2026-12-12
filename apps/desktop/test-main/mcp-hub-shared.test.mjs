@@ -25,7 +25,7 @@ import {
   hubKeyPath,
   ipcEndpointOf,
 } from '../electron/mcp-hub.mjs';
-import { createSharedMcpHub } from '../electron/mcp-hub-shared.mjs';
+import { createSharedMcpHub, sameFile } from '../electron/mcp-hub-shared.mjs';
 import { openCarrier } from '../electron/tunnel-carrier.mjs';
 
 const fixtureServerPath = fileURLToPath(new URL('./fixtures/mcp-test-server.mjs', import.meta.url));
@@ -349,6 +349,36 @@ test('ipcEndpointOf matches desktop pipe naming on Windows and keeps POSIX socke
   assert.equal(posixLong.privateDir, true);
   assert.equal(posixLong.dir, '/var/tmp/cc-desk-tunnel-mcp-1001');
   assert.match(posixLong.endpoint, /^\/var\/tmp\/cc-desk-tunnel-mcp-1001\/[a-f0-9]{16}\.sock$/);
+});
+
+test('a socket made anew at a path is not taken for the one removed there, also where it is given the same file number', async (t) => {
+  const seen = { dev: 5, ino: 77, ctimeMs: 1000.25 };
+  assert.equal(sameFile(seen, { ...seen }), true);
+  // Linux gives the number of a file just removed to the next one made.
+  assert.equal(sameFile(seen, { ...seen, ctimeMs: 1040.5 }), false);
+  assert.equal(sameFile(seen, { ...seen, ino: 78 }), false);
+  assert.equal(sameFile(seen, null), false);
+  assert.equal(sameFile(null, null), false);
+
+  // Windows has no socket files: the endpoint there is a named pipe.
+  if (process.platform === 'win32') return;
+  const path = join(makeDir(t, 'mcp-shared-socket-'), 'hub.sock');
+  const bind = async () => {
+    const server = net.createServer();
+    await once(server.listen(path), 'listening');
+    const stat = statSync(path);
+    // What a holder that died leaves: the socket file, nobody listening.
+    server.unref();
+    return { server, stat };
+  };
+  const first = await bind();
+  assert.equal(sameFile(first.stat, statSync(path)), true);
+  rmSync(path);
+  await new Promise((resolve) => first.server.close(resolve));
+  await delay(20);
+  const second = await bind();
+  t.after(() => second.server.close());
+  assert.equal(sameFile(first.stat, second.stat), false);
 });
 
 test('multiple desktop connection processes share one MCP upstream, isolate internal routes, and hand over cleanly on holder release', async (t) => {
