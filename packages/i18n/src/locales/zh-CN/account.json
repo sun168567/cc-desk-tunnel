@@ -134,6 +134,7 @@
     "none": "未登录",
     "tokenSet": "Setup token 已配置",
     "noneDetail": "云端 Claude Code 还没有登录账号",
+    "noneApiKey": "订阅未登录，正在使用 API key",
     "tokenDetail": "令牌是否有效，以实际请求结果为准",
     "notRead": "账号信息尚未读取",
     "gettingLink": "获取链接…",
@@ -167,7 +168,36 @@
   "usageTitle": "订阅用量",
   "title": "账号与额度",
   "infoTitle": "账号信息",
-  "intro": "云端 Claude Code 登录的账号，与官方读取的订阅额度。",
+  "intro": "云端 Claude Code 用的凭据（订阅账号或 API key），与官方读取的订阅额度。",
+  "credential": {
+    "use": "当前使用",
+    "useDetail": "不用退出任何一方。切换对之后开始的对话和终端生效，正在运行的那一次继续用原来的。",
+    "subscription": "订阅",
+    "apiKey": "API key",
+    "apiKeyBilled": "API key（按量计费）",
+    "billed": "按量计费"
+  },
+  "apiKey": {
+    "intro": "用 Claude Console 的 API key 按用量付费。可以和上面的订阅登录同时保存，随时切换。",
+    "add": "添加 API key",
+    "replace": "更换",
+    "remove": "删除",
+    "inUse": "正在使用，按用量计费",
+    "saved": "已保存，当前未使用",
+    "kept": "只保存在服务端，界面上只显示末 4 位。",
+    "confirmRemove": "确认删除 API key",
+    "removeUsed": "删除后改用订阅登录（还没登录时要先登录）；正在运行的不受影响。这不会在 Claude Console 里吊销这个 key。",
+    "removeKept": "删除服务端保存的 API key。这不会在 Claude Console 里吊销它。",
+    "formTitle": "使用 API key",
+    "where": "在 Claude Console 的 API Keys 页面创建，以 sk-ant-api 开头。保存后改用它，订阅登录保留。"
+  },
+  "billing": {
+    "title": "费用",
+    "noQuota": "正在使用 API key：按用量计费，订阅额度不适用。",
+    "today": "今天",
+    "week": "最近 7 天",
+    "estimate": "Claude Code 按 API 价格估算的费用，以 Claude Console 的账单为准。调用日志不区分凭据，切换前用订阅的请求也算在内。"
+  },
   "refreshUsage": "刷新订阅用量",
   "refreshInfo": "刷新账号信息",
   "info": {

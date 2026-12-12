@@ -449,7 +449,10 @@
     "label": "Quota used",
     "used": "{{label}} quota {{used}}% used",
     "usedResets": "{{label}} quota {{used}}% used, resets {{time}}",
-    "open": "Click for account and quota"
+    "open": "Click for account and quota",
+    "apiKeyLabel": "API key, billed by usage",
+    "apiKeyTitle": "An API key is in use, billed by usage; the amount is this session’s estimate at API prices. Click for account and quota",
+    "apiKeyCost": "API key · {{cost}}"
   },
   "model": {
     "label": "Model and effort",

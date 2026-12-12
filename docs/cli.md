@@ -108,6 +108,7 @@ ccdt login
 | `ccdt -p "任务"` 等 | 供程序和其他 agent 派发任务、跟进、审批（见[供程序和其他 agent 使用](#供程序和其他-agent-使用)） |
 | `ccdt acp` | 作为 ACP agent 运行，供 Zed、JetBrains、acpx 等接入（见 [ACP](#acp)） |
 | `ccdt usage [--here]` | 订阅额度的已用比例、重置时间与调用统计；`--here` 只统计这台电脑 |
+| `ccdt account` | Claude 账号：当前用订阅还是 API key，在终端里用方向键切换、添加、更换或删除（见 [Claude 账号](#claude-账号)） |
 | `ccdt config` | 查看和修改设置，方向键选择（见[设置](#设置)） |
 | `ccdt config 名称 [值]` | 查看或修改一项，供脚本使用 |
 | `ccdt upgrade [--yes] [--force]` | 升级服务端，再把 `ccdt` 换成与服务端相同的版本（见[升级](#升级)） |
@@ -116,6 +117,20 @@ ccdt login
 | `ccdt --help` · `ccdt --version` | 全部命令 · 版本 |
 
 “这个项目”指当前目录：与图形客户端里项目文件夹相同的路径。在一个目录里开会话会把它登记为项目，图形客户端里随即出现。进入 Claude Code 之前，`ccdt` 先显示一行项目和会话名，项目有名称时一并显示；不属于项目的普通会话显示它的文件夹。Claude Code 界面顶部显示的是服务端为这个项目建的工作目录（`/data/state/native/<编号>`），这是正常的：项目文件仍在你的电脑上，Claude 经执行通道在那里读写和执行。
+
+## Claude 账号
+
+服务端上的 Claude Code 可以用订阅登录，也可以用 Anthropic 的 API key（按用量计费）；两者可以同时保存，“当前使用”的那个对之后开始的对话和终端生效，正在运行的那一次不受影响。与图形客户端“设置 → 账号与额度”里的是同一份。
+
+| 命令 | 作用 |
+| --- | --- |
+| `ccdt account` | 显示当前使用哪一个、订阅是否登录、API key 的末 4 位；在终端里接着用方向键选择切换、添加或更换、删除 |
+| `ccdt account --json` | 同上，输出 JSON：`use`、`subscription`、`api_key.hint` |
+| `ccdt account api-key` | 添加或更换 API key（输入时不显示；不在终端里时从标准输入读），保存后改用它 |
+| `ccdt account api-key remove` | 删除服务端保存的 API key，改回订阅；在终端里会先确认。不会在 Claude Console 里吊销它 |
+| `ccdt account use subscription\|api-key` | 切换，不退出任何一方 |
+
+订阅的登录与退出在图形客户端的账号页里做，或在 `ccdt` 打开的 Claude Code 里用 `/login`。用 API key 时终端里不会再问“是否使用这个 API key”。
 
 ## 窗口与连接
 
@@ -285,7 +300,7 @@ Windows 上 acpx 只接受可执行文件，写 `ccdt` 自带的 node 和脚本�
 | 服务端 | 缓存过期前自动压缩（开关、空闲时间、上下文大小）、浏览器访问的开关 | 服务端，与图形客户端相同 |
 | Claude Code | 云端 Claude Code 的常用设置，与图形客户端“CLI 设置”的各项相同 | 云端 CLI 的用户设置文件 |
 
-选项、默认值和说明文字与图形客户端相同。全局说明（`CLAUDE.md`）、Claude 账号、浏览器访问的地址与两步验证和证书暂不支持在 `ccdt` 里设置，列表里标着“暂不支持”，选中会说明在哪里设置：前两项也可以在 Claude Code 里用 `/memory`、`/login` 完成。连不上服务端时只列出本机的设置。
+选项、默认值和说明文字与图形客户端相同。全局说明（`CLAUDE.md`）、Claude 账号、浏览器访问的地址与两步验证和证书暂不支持在 `ccdt` 里设置，列表里标着“暂不支持”，选中会说明在哪里设置：前两项也可以在 Claude Code 里用 `/memory`、`/login` 完成，API key 用 [`ccdt account`](#claude-账号)。连不上服务端时只列出本机的设置。
 
 ## 升级
 

@@ -143,6 +143,7 @@
     "none": "Not signed in",
     "tokenSet": "Setup token configured",
     "noneDetail": "Claude Code in the cloud has no account signed in yet",
+    "noneApiKey": "No subscription signed in; an API key is in use",
     "tokenDetail": "Whether the token works shows in actual requests",
     "notRead": "Account not read yet",
     "gettingLink": "Getting the link…",
@@ -176,7 +177,36 @@
   "usageTitle": "Plan usage",
   "title": "Account and quota",
   "infoTitle": "Account",
-  "intro": "The account Claude Code in the cloud is signed in with, and the plan quota read from the official service.",
+  "intro": "The credential Claude Code in the cloud uses (a subscription account or an API key), and the plan quota read from the official service.",
+  "credential": {
+    "use": "In use",
+    "useDetail": "Neither is signed out. A switch applies to conversations and terminals started afterwards; one already running keeps the one it started with.",
+    "subscription": "Subscription",
+    "apiKey": "API key",
+    "apiKeyBilled": "API key (billed by usage)",
+    "billed": "Billed by usage"
+  },
+  "apiKey": {
+    "intro": "Pay by usage with an API key from the Claude Console. It can be kept beside the subscription sign-in above, and you can switch at any time.",
+    "add": "Add an API key",
+    "replace": "Replace",
+    "remove": "Remove",
+    "inUse": "In use, billed by usage",
+    "saved": "Saved, not in use",
+    "kept": "Kept on the server only; only its last 4 characters are shown.",
+    "confirmRemove": "Confirm removing the API key",
+    "removeUsed": "The subscription sign-in is used afterwards (sign in first if there is none); anything running is not affected. This does not revoke the key in the Claude Console.",
+    "removeKept": "Removes the API key kept on the server. This does not revoke it in the Claude Console.",
+    "formTitle": "Use an API key",
+    "where": "Create one on the API Keys page of the Claude Console; it starts with sk-ant-api. Once saved it is used, and the subscription sign-in is kept."
+  },
+  "billing": {
+    "title": "Costs",
+    "noQuota": "An API key is in use: billed by usage, no plan quota applies.",
+    "today": "Today",
+    "week": "Last 7 days",
+    "estimate": "Claude Code’s estimate at API prices; the Claude Console’s bill is what counts. The call log does not tell credentials apart, so requests made with the subscription before a switch count too."
+  },
   "refreshUsage": "Refresh plan usage",
   "refreshInfo": "Refresh account",
   "info": {

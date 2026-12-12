@@ -435,7 +435,10 @@
     "label": "额度已用",
     "used": "{{label}}额度已用 {{used}}%",
     "usedResets": "{{label}}额度已用 {{used}}%，{{time}} 重置",
-    "open": "点击查看账号与额度"
+    "open": "点击查看账号与额度",
+    "apiKeyLabel": "API key 按量计费",
+    "apiKeyTitle": "正在使用 API key，按用量计费；金额是本会话按 API 价格的估算。点击查看账号与额度",
+    "apiKeyCost": "API key · {{cost}}"
   },
   "model": {
     "label": "模型与推理强度",

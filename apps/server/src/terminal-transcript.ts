@@ -28,6 +28,7 @@ import type { AutoModeRules } from './auto-mode.ts';
 import { removalHookCommand } from './removal-hook.ts';
 import { withHelpRead } from './session-prompt.ts';
 import { withMemory } from './shared-memory.ts';
+import { withSettings } from './credentials.ts';
 
 // Fields the CLI's record keeps beside the message, which `getSessionMessages` passes through. `compact` is what the
 // boundary before a compaction's summary says of it, which only the record itself has (see `RecordReader`).
@@ -685,9 +686,14 @@ export function terminalSettings(
   help?: string,
   // The memory the session shares with other projects, if it does (see shared-memory.ts).
   memory?: string,
+  // The settings of the credential in use (see `credentialLaunch`).
+  credential?: Record<string, unknown>,
 ) {
   const read = settingsPath ? JSON.parse(readFileSync(settingsPath, 'utf8')) : {};
-  const settings = withMemory(withHelpRead(rules ? withAutoMode(read, rules) : read, help), memory);
+  const settings = withSettings(
+    withMemory(withHelpRead(rules ? withAutoMode(read, rules) : read, help), memory),
+    credential,
+  );
   const hooks = settings.hooks && typeof settings.hooks === 'object' ? settings.hooks : {};
   const quote = (text: string) => `'${text.replaceAll("'", "'\\''")}'`;
   for (const name of HOOKED)

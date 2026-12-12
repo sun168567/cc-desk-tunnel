@@ -92,6 +92,7 @@ export default function Composer({
   nativeSession,
   metrics,
   quota,
+  apiKey,
   tasks,
   openAccount,
   send,
@@ -139,6 +140,8 @@ export default function Composer({
   nativeSession: NativeSession | null;
   metrics: NativeMetrics | null;
   quota: AccountQuota | null;
+  // The service uses an API key, billed by usage, instead of the subscription.
+  apiKey: boolean;
   // Claude Code's task list as the session's events leave it.
   tasks: Task[];
   openAccount: () => void;
@@ -551,6 +554,7 @@ export default function Composer({
               nativeSession={nativeSession}
               metrics={metrics}
               quota={quota}
+              apiKey={apiKey}
               openAccount={openAccount}
               disabled={controlsDisabled}
               configure={configure}

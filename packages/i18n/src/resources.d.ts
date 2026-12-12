@@ -138,6 +138,7 @@ export type Resources = {
       none: '未登录';
       tokenSet: 'Setup token 已配置';
       noneDetail: '云端 Claude Code 还没有登录账号';
+      noneApiKey: '订阅未登录，正在使用 API key';
       tokenDetail: '令牌是否有效，以实际请求结果为准';
       notRead: '账号信息尚未读取';
       gettingLink: '获取链接…';
@@ -171,7 +172,36 @@ export type Resources = {
     usageTitle: '订阅用量';
     title: '账号与额度';
     infoTitle: '账号信息';
-    intro: '云端 Claude Code 登录的账号，与官方读取的订阅额度。';
+    intro: '云端 Claude Code 用的凭据（订阅账号或 API key），与官方读取的订阅额度。';
+    credential: {
+      use: '当前使用';
+      useDetail: '不用退出任何一方。切换对之后开始的对话和终端生效，正在运行的那一次继续用原来的。';
+      subscription: '订阅';
+      apiKey: 'API key';
+      apiKeyBilled: 'API key（按量计费）';
+      billed: '按量计费';
+    };
+    apiKey: {
+      intro: '用 Claude Console 的 API key 按用量付费。可以和上面的订阅登录同时保存，随时切换。';
+      add: '添加 API key';
+      replace: '更换';
+      remove: '删除';
+      inUse: '正在使用，按用量计费';
+      saved: '已保存，当前未使用';
+      kept: '只保存在服务端，界面上只显示末 4 位。';
+      confirmRemove: '确认删除 API key';
+      removeUsed: '删除后改用订阅登录（还没登录时要先登录）；正在运行的不受影响。这不会在 Claude Console 里吊销这个 key。';
+      removeKept: '删除服务端保存的 API key。这不会在 Claude Console 里吊销它。';
+      formTitle: '使用 API key';
+      where: '在 Claude Console 的 API Keys 页面创建，以 sk-ant-api 开头。保存后改用它，订阅登录保留。';
+    };
+    billing: {
+      title: '费用';
+      noQuota: '正在使用 API key：按用量计费，订阅额度不适用。';
+      today: '今天';
+      week: '最近 7 天';
+      estimate: 'Claude Code 按 API 价格估算的费用，以 Claude Console 的账单为准。调用日志不区分凭据，切换前用订阅的请求也算在内。';
+    };
     refreshUsage: '刷新订阅用量';
     refreshInfo: '刷新账号信息';
     info: {
@@ -402,7 +432,7 @@ export type Resources = {
   };
   cli: {
     help: {
-      main: 'ccdt：在自己的终端里使用 CC Desk Tunnel 服务端上的原版 Claude Code，与图形客户端共用会话。\n\n用法：\n  ccdt                   接着当前目录这个项目最近的会话；没有就新建\n  ccdt -r                从当前项目的会话里选一个打开（加 --all 从全部会话里选）\n  ccdt new [标题]        在当前目录新建会话\n  ccdt sessions [--all]  列出当前项目的会话；--all 列出全部；--json 输出 JSON\n  ccdt online            不开终端，让这台电脑保持在线，Claude 可以在这里执行命令、留后台服务；\n                         断线自动重连，Ctrl+C 结束。无图形界面的服务器上可放到后台运行\n  ccdt forward           端口转发：列出；add <端口> <地址> [名称] 添加，remove 删除，on|off 开关；\n                         添加和打开须在终端里确认\n  ccdt mcp               本机 MCP：list 列出，get 查看，add|add-json 添加，remove 删除，enable|disable 开关；\n                         写法同 claude mcp，修改后即时生效\n  ccdt memory            当前项目的记忆：单独一份还是和哪些项目共用；--json 输出 JSON。\n                         link <项目> 关联到另一个项目的记忆，unlink 取消关联，\n                         use <项目|default> --session <会话> 让一个会话用别的项目的记忆\n  ccdt usage [--here]    订阅额度与调用统计；--here 只统计这台电脑\n  ccdt config            查看和修改设置：在终端里用方向键逐项选择\n  ccdt config 名称 [值]  查看或修改一项，供脚本使用；值写 default 恢复默认\n  ccdt server            已登录的服务端：选一个作为默认连接的，或登录新的\n  ccdt login [wss 地址]  登录服务端；不写地址时从图形客户端保存的里选。--fingerprint 证书指纹，\n                         --token-stdin 从标准输入读凭据，--no-save 不保存\n  ccdt logout            退出一个服务端（登录了几个时先选），其他的不受影响\n  ccdt open <会话 ID>    按 ID 打开（ID 可只写开头几位），供脚本使用\n  ccdt upgrade [--yes]   升级服务端（升级前会问；--yes 不问），再把 ccdt 换成与服务端相同的版本；\n                         有会话正在运行时会说明，可以选择强行升级（--force 不问）\n  ccdt upgrade --check   只检查有没有新版本\n  ccdt --version         版本，须与服务端相同\n\n供程序和其他 agent 使用（写法同 claude -p；详见 ccdt help agents）：\n  ccdt -p "任务"         在当前目录的项目里新建会话、发出任务，这一轮结束后输出 Claude 的回复\n                         -c 接最近的会话，-r <会话> 接指定的会话，--bg 发出后立即返回，\n                         --queue 排进队列，等前面的做完再作为新的一轮发出\n  ccdt status <会话>     在做什么、在等什么、任务清单做到哪\n  ccdt tell <会话> "…"   追加指示：运行中就加进正在进行的这一轮；--queue 改为排队\n  ccdt wait <会话>       等到这一轮结束，或 Claude 等人批准、回答\n  ccdt approve|deny <会话>  批准或拒绝 Claude 等待的请求，再等到它下次停下；ccdt answer <会话> "答案" 回答提问\n  ccdt logs <会话>       最近的对话和工具调用\n  ccdt stop <会话>       停止正在进行的这一轮；会话开在 ccdt 终端里时关闭终端\n  ccdt mute|unmute <会话>  免打扰：各窗口不提醒、插件不推送这个会话；unmute 恢复\n  ccdt acp               作为 ACP（Agent Client Protocol）agent 运行，供 Zed、JetBrains、acpx 等接入\n\n选项：\n  -s                     先选服务端，再做后面的事，如 ccdt -s -r\n  --server <名称>        直接指定服务端：图形客户端里的连接名、主机名或地址，写出能区分的一段即可\n不指定时连接上一次连接的服务端。\n\n用法和本地的 claude 一样：窗口开着它就一直运行，断网会自动接回；退出 Claude Code 或关掉窗口就结束。';
+      main: 'ccdt：在自己的终端里使用 CC Desk Tunnel 服务端上的原版 Claude Code，与图形客户端共用会话。\n\n用法：\n  ccdt                   接着当前目录这个项目最近的会话；没有就新建\n  ccdt -r                从当前项目的会话里选一个打开（加 --all 从全部会话里选）\n  ccdt new [标题]        在当前目录新建会话\n  ccdt sessions [--all]  列出当前项目的会话；--all 列出全部；--json 输出 JSON\n  ccdt online            不开终端，让这台电脑保持在线，Claude 可以在这里执行命令、留后台服务；\n                         断线自动重连，Ctrl+C 结束。无图形界面的服务器上可放到后台运行\n  ccdt forward           端口转发：列出；add <端口> <地址> [名称] 添加，remove 删除，on|off 开关；\n                         添加和打开须在终端里确认\n  ccdt mcp               本机 MCP：list 列出，get 查看，add|add-json 添加，remove 删除，enable|disable 开关；\n                         写法同 claude mcp，修改后即时生效\n  ccdt memory            当前项目的记忆：单独一份还是和哪些项目共用；--json 输出 JSON。\n                         link <项目> 关联到另一个项目的记忆，unlink 取消关联，\n                         use <项目|default> --session <会话> 让一个会话用别的项目的记忆\n  ccdt usage [--here]    订阅额度与调用统计；--here 只统计这台电脑\n  ccdt account           Claude 账号：当前用订阅还是 API key；api-key 添加或更换 API key，\n                         api-key remove 删除，use subscription|api-key 切换；--json 输出 JSON\n  ccdt config            查看和修改设置：在终端里用方向键逐项选择\n  ccdt config 名称 [值]  查看或修改一项，供脚本使用；值写 default 恢复默认\n  ccdt server            已登录的服务端：选一个作为默认连接的，或登录新的\n  ccdt login [wss 地址]  登录服务端；不写地址时从图形客户端保存的里选。--fingerprint 证书指纹，\n                         --token-stdin 从标准输入读凭据，--no-save 不保存\n  ccdt logout            退出一个服务端（登录了几个时先选），其他的不受影响\n  ccdt open <会话 ID>    按 ID 打开（ID 可只写开头几位），供脚本使用\n  ccdt upgrade [--yes]   升级服务端（升级前会问；--yes 不问），再把 ccdt 换成与服务端相同的版本；\n                         有会话正在运行时会说明，可以选择强行升级（--force 不问）\n  ccdt upgrade --check   只检查有没有新版本\n  ccdt --version         版本，须与服务端相同\n\n供程序和其他 agent 使用（写法同 claude -p；详见 ccdt help agents）：\n  ccdt -p "任务"         在当前目录的项目里新建会话、发出任务，这一轮结束后输出 Claude 的回复\n                         -c 接最近的会话，-r <会话> 接指定的会话，--bg 发出后立即返回，\n                         --queue 排进队列，等前面的做完再作为新的一轮发出\n  ccdt status <会话>     在做什么、在等什么、任务清单做到哪\n  ccdt tell <会话> "…"   追加指示：运行中就加进正在进行的这一轮；--queue 改为排队\n  ccdt wait <会话>       等到这一轮结束，或 Claude 等人批准、回答\n  ccdt approve|deny <会话>  批准或拒绝 Claude 等待的请求，再等到它下次停下；ccdt answer <会话> "答案" 回答提问\n  ccdt logs <会话>       最近的对话和工具调用\n  ccdt stop <会话>       停止正在进行的这一轮；会话开在 ccdt 终端里时关闭终端\n  ccdt mute|unmute <会话>  免打扰：各窗口不提醒、插件不推送这个会话；unmute 恢复\n  ccdt acp               作为 ACP（Agent Client Protocol）agent 运行，供 Zed、JetBrains、acpx 等接入\n\n选项：\n  -s                     先选服务端，再做后面的事，如 ccdt -s -r\n  --server <名称>        直接指定服务端：图形客户端里的连接名、主机名或地址，写出能区分的一段即可\n不指定时连接上一次连接的服务端。\n\n用法和本地的 claude 一样：窗口开着它就一直运行，断网会自动接回；退出 Claude Code 或关掉窗口就结束。';
       agents: 'ccdt 供程序和其他 agent 使用：把任务交给服务端上的 Claude Code，跟进到它完成。\n会话和图形客户端里的是同一个：窗口里能看到它在做什么，也能插话、批准。\n\n派发（写法同 claude -p）：\n  ccdt -p "任务" [选项]\n    默认在当前目录的项目里新建会话；-c 接这个项目最近的会话；-r <会话> 接指定会话\n    --bg                    发出后立即返回会话 ID，不等结果\n    --queue                 排进会话的队列：前面的这一轮（和排着的）做完后作为新的一轮发出，\n                            等的就是它那一轮；会话空闲、队列为空时立即发出\n    --output-format text|json|stream-json   默认 text：只输出 Claude 最后的回复；\n                            stream-json 逐行输出文字、思考、工具调用与结果、状态\n    --permission-mode auto|default|plan|acceptEdits|bypassPermissions\n    --model <模型>  --effort low|medium|high|xhigh|max  --title <标题>\n    --timeout <秒>          最多等这么久；到时仍在运行就返回（退出码 6）\n  任务也可以从标准输入传入：echo "任务" | ccdt -p\n\n跟进（<会话> 写会话 ID，可只写开头几位）：\n  ccdt status <会话> [--json]     在做什么、在等什么、任务清单做到哪\n  ccdt wait <会话> [--timeout 秒] [--output-format …]   等到这一轮结束或需要人处理\n  ccdt tell <会话> "补充"          追加指示；Claude 正在做时加进这一轮，用来中途纠偏；\n                                  加 --queue 改为排队，等这一轮做完再发\n  ccdt approve <会话> [--mode auto|acceptEdits|default]   批准请求；--mode 只用于计划\n  ccdt deny <会话> ["意见"]        拒绝；对计划，意见是让它怎么改\n  ccdt answer <会话> "答案1" ["答案2" …]   按顺序回答 Claude 的提问；多选用逗号隔开\n  ccdt logs <会话> [--last N] [--json]   最近 N 条（默认 20）对话和工具调用\n  ccdt stop <会话>                停止这一轮；会话开在 ccdt 终端里时关闭终端\n  ccdt mute|unmute <会话>         免打扰或恢复：派发的会话不想打扰人时用\n  ccdt sessions [--all] --json    列出会话\n\n本机 MCP（写法同 claude mcp，非交互即可执行，改完即时生效）：\n  ccdt mcp list [--json] [--server <名称>]        列出这台电脑配置的 MCP（密钥已打码）\n  ccdt mcp get <名称> [--json] [--server <名称>]  查看一项配置（密钥已打码）\n  ccdt mcp add [选项] <名称> <命令|URL> [-- 参数…]  添加：-t stdio|http|sse、-e KEY=VAL、-H "K: V"、--cwd、--server、--all-services\n  ccdt mcp add-json [--server <名称>|--all-services] <名称> <JSON|->  用 JSON 添加（- 表示从标准输入读）\n  ccdt mcp remove <名称>                          删除\n  ccdt mcp enable|disable [--server <名称>|--all-services] <名称>     开关\n  新加的默认只给当前服务端用，enable/disable 默认只改当前服务端；--server 指定服务端，--all-services 给所有服务端。\n\nACP：会说 Agent Client Protocol 的编辑器和 agent（Zed、JetBrains、acpx 等）把 ccdt acp 配成 agent 命令即可，\n会话就在启动它的目录对应的项目里。\n\n退出码：0 完成（或 --bg 已发出）；2 在等批准、回答或终端里的确认；3 失败；4 已停止（排着的消息因队列暂停或被撤回而没发出也是 4）；5 连不上或未登录；\n6 到 --timeout 时仍在运行；1 其他错误。结果在标准输出，说明和下一步该怎么做在标准错误。\n\njson 结果：{"session_id","state","result","is_error","approval"?,"queued"?}。state 为 completed、background（这一轮\n结束，后台任务还在运行，完成后 Claude 会自动接着做）、awaiting_approval、awaiting_answer、awaiting_terminal（ccdt 终端在等确认）、\nfailed、cancelled、running，以及 --queue 时的 queue_paused（队列暂停，这条还排着）、withdrawn（被撤回）。\nqueued 是会话队列里还排着的：{"count","paused"}，ccdt status --json 里也有。\napproval 说明在等什么：{"kind":"tool","tool","input","reason"?}、{"kind":"plan","plan"}\n或 {"kind":"question","questions":[{"question","options","multiSelect"}]}。\n\n审批：Claude 请求批准或提问时，ccdt -p 和 ccdt wait 停下来，交给调用方用 approve、deny、answer 处理。\n这三个命令回复后像 ccdt -p 一样接着等、输出结果、退出码相同，等待期间提供这台电脑的执行通道；\n加 --bg 只回复不等（之后命令要在这台电脑上运行时，需图形客户端或 ccdt online 开着）。\n图形客户端里同时也能处理，谁先回答算谁的。要少被问，派发时带 --permission-mode。\n\n会话开在 ccdt 终端里时：tell、-p -r 和 acp 像在终端里输入一样发进去（Claude 正在做时加进这一轮），\nwait 等到 Claude 说完；终端在等确认时返回 awaiting_terminal，要在终端里处理。\n\n用法提示：\n- 任务长时，把 ccdt -p 放进你自己的后台任务里跑，它结束时你就会得知；或用 --bg 发出，之后 ccdt wait。\n- Claude 在哪台电脑上执行命令：会话所在的那台，新建的会话就是运行 ccdt 的这台。\n  ccdt -p 等待期间自己提供这台电脑的执行通道；用 --bg 发出后，要有图形客户端或 ccdt online 开着。\n- 从服务端发到这台电脑的命令里，ccdt 默认用那个服务端（不改用户的默认服务端）；没有登录那个服务端时会报错，用 --server 指定。';
     };
     cancelled: '已取消。';
@@ -610,7 +640,7 @@ export type Resources = {
       };
       account: {
         title: 'Claude 账号';
-        where: '在 Claude Code 里用 /login、/logout，或在图形客户端的“设置 → 账号与额度”里。';
+        where: '订阅在 Claude Code 里用 /login、/logout，或在图形客户端的“设置 → 账号与额度”里；API key 用 ccdt account。';
       };
       pending: '暂不支持';
       secondsDefault: '{{seconds}} 秒（默认）';
@@ -841,6 +871,30 @@ export type Resources = {
       sessionShared: '记忆和 {{projects}} 共用 · ccdt memory 查看或取消';
       sessionChosen: '记忆用的是 {{project}} 的（为这个会话选的）· ccdt memory use default --session {{id}} 恢复';
       separator: '、';
+    };
+    account: {
+      inUse: '当前使用：{{what}}';
+      subscription: '订阅';
+      apiKeyBilled: 'API key（按量计费）';
+      subscriptionLine: '订阅：{{what}}';
+      apiKeyLine: 'API key：{{what}}';
+      signedOut: '未登录（在图形客户端的“设置 → 账号与额度”里登录，或在 ccdt 终端里用 /login）';
+      signedIn: '已登录';
+      setupToken: 'Setup token 已配置';
+      none: '未保存';
+      pick: '要做什么？';
+      useSubscription: '改用订阅';
+      useApiKey: '改用 API key（按量计费）';
+      addKey: '添加 API key';
+      replaceKey: '更换 API key';
+      removeKey: '删除 API key';
+      cancel: '取消';
+      keyPrompt: 'API key（sk-ant-api 开头，输入时不显示）：';
+      switched: '切换对之后开始的对话和终端生效；正在运行的那一次继续用原来的。';
+      noKey: '没有保存 API key。';
+      removeUsed: '删除服务端保存的 API key，改用订阅登录？正在运行的不受影响；这不会在 Claude Console 里吊销它。';
+      removeKept: '删除服务端保存的 API key？这不会在 Claude Console 里吊销它。';
+      usage: '用法：ccdt account [--json]｜ccdt account api-key [remove]｜ccdt account use subscription|api-key';
     };
   };
   common: {
@@ -1607,6 +1661,9 @@ export type Resources = {
         desktop: '图形客户端';
         double: '约 2×';
         note: '每周额度不受影响。';
+      };
+      apiKey: {
+        session: '输入框旁';
       };
       devices: {
         heading: '其他设备';
@@ -2511,6 +2568,7 @@ export type Resources = {
             '**快速模式不走套餐额度**：订阅账号开了它，直接从额外用量扣费，见[快速模式](#model-settings#fast)。',
             '**调用日志**：每次请求的模型、Token 和等价费用；金额按 API 价格估算，不是账单。用了不止一台电脑时，可以按电脑筛选，并看到每台电脑各占多少。',
             '**额度是空的**：它来自 Claude Code 的一次运行，发一条消息，或在账号页里刷新。',
+            '**用 API key 时没有额度**：按用量计费，订阅额度不适用；额度的位置改为显示估算费用，见[用 API key 按量计费](#account#api-key)。',
           ];
           actions1: readonly ['账号与额度'];
         };
@@ -2518,7 +2576,7 @@ export type Resources = {
       account: {
         title: 'Claude 账号';
         lead: '账号登录在服务端，所有电脑、浏览器和 ccdt 共用。';
-        words: '登录 退出 账号 setup token 订阅 授权';
+        words: '登录 退出 账号 setup token 订阅 授权 API key 按量计费 切换';
         blocks: {
           list1: readonly [
             '**普通登录**：打开官方授权页，把页面给出的代码粘贴回来。',
@@ -2530,6 +2588,19 @@ export type Resources = {
             text: '请求都从服务器发出。请用位于支持地区、来源正常的服务器，见[账号须知](https://github.com/sun168567/cc-desk-tunnel/blob/main/docs/account.md)。';
           };
           actions1: readonly ['账号与额度'];
+          'api-key': '用 API key 按量计费';
+          apiKey: '在“账号与额度”的 API key 一栏粘贴 Claude Console 的 API key（`sk-ant-api` 开头），它和订阅登录可以同时保存。页面顶上的“当前使用”在两者之间切换，不用退出任何一方。';
+          apiKeyList: readonly [
+            '**什么时候生效**：切换只影响之后开始的对话和终端；正在运行的那一次继续用它开始时的凭据。',
+            '**怎么计费**：用 API key 时按用量计费，订阅额度不适用。账号页显示今天和最近 7 天的估算费用，输入框旁显示本会话的估算费用；以 Claude Console 的账单为准。',
+            '**终端里不再问**：在 `ccdt` 打开的终端里也直接用这个 key，不会弹出“是否使用这个 API key”的确认。',
+            '**保存在哪**：只存在服务端，界面上只显示末 4 位。删除后改回订阅登录；删除不会在 Claude Console 里吊销它。',
+            '**在终端里管理**：`ccdt account` 查看、添加、切换和删除，见 [ccdt](#ccdt)。',
+          ];
+          apiKeyActions: readonly ['打开账号与额度', 'ccdt 的用法'];
+        };
+        news: {
+          'api-key': '可以用 API key 按量计费，和订阅登录同时保存、随时切换。';
         };
       };
       settings: {
@@ -3554,6 +3625,11 @@ export type Resources = {
       codeNotToken: '这是授权页的代码，不是令牌。请点“生成 setup token”，在第 2 步粘贴它。';
       tokenInvalid: '这不是 setup token：令牌以 sk-ant-oat 开头。';
       savedTokenMalformed: '保存的 setup token 格式不对，无法使用。请退出登录后重新配置。';
+      apiKeyInvalid: '这不是 API key：Anthropic 的 API key 以 sk-ant-api 开头，在 Claude Console 的 API Keys 页面创建。';
+      apiKeyIsToken: '这是 setup token，不是 API key。请用“Setup token 登录”保存它。';
+      apiKeyIsAdmin: '这是 Admin API key，只能管理组织，不能调用模型。请在 Claude Console 另建一个普通的 API key。';
+      apiKeyMissing: '还没有保存 API key。';
+      apiKeySaveFailed: '无法保存 API key：{{detail}}';
     };
     terminal: {
       ended: '终端已结束。';
@@ -4200,6 +4276,9 @@ export type Resources = {
       used: '{{label}}额度已用 {{used}}%';
       usedResets: '{{label}}额度已用 {{used}}%，{{time}} 重置';
       open: '点击查看账号与额度';
+      apiKeyLabel: 'API key 按量计费';
+      apiKeyTitle: '正在使用 API key，按用量计费；金额是本会话按 API 价格的估算。点击查看账号与额度';
+      apiKeyCost: 'API key · {{cost}}';
     };
     model: {
       label: '模型与推理强度';
@@ -5272,6 +5351,7 @@ export type Messages = {
   'account:login.none': Record<string, never>;
   'account:login.tokenSet': Record<string, never>;
   'account:login.noneDetail': Record<string, never>;
+  'account:login.noneApiKey': Record<string, never>;
   'account:login.tokenDetail': Record<string, never>;
   'account:login.notRead': Record<string, never>;
   'account:login.gettingLink': Record<string, never>;
@@ -5305,6 +5385,29 @@ export type Messages = {
   'account:title': Record<string, never>;
   'account:infoTitle': Record<string, never>;
   'account:intro': Record<string, never>;
+  'account:credential.use': Record<string, never>;
+  'account:credential.useDetail': Record<string, never>;
+  'account:credential.subscription': Record<string, never>;
+  'account:credential.apiKey': Record<string, never>;
+  'account:credential.apiKeyBilled': Record<string, never>;
+  'account:credential.billed': Record<string, never>;
+  'account:apiKey.intro': Record<string, never>;
+  'account:apiKey.add': Record<string, never>;
+  'account:apiKey.replace': Record<string, never>;
+  'account:apiKey.remove': Record<string, never>;
+  'account:apiKey.inUse': Record<string, never>;
+  'account:apiKey.saved': Record<string, never>;
+  'account:apiKey.kept': Record<string, never>;
+  'account:apiKey.confirmRemove': Record<string, never>;
+  'account:apiKey.removeUsed': Record<string, never>;
+  'account:apiKey.removeKept': Record<string, never>;
+  'account:apiKey.formTitle': Record<string, never>;
+  'account:apiKey.where': Record<string, never>;
+  'account:billing.title': Record<string, never>;
+  'account:billing.noQuota': Record<string, never>;
+  'account:billing.today': Record<string, never>;
+  'account:billing.week': Record<string, never>;
+  'account:billing.estimate': Record<string, never>;
   'account:refreshUsage': Record<string, never>;
   'account:refreshInfo': Record<string, never>;
   'account:info.method': Record<string, never>;
@@ -5829,6 +5932,28 @@ export type Messages = {
   'cli:memory.sessionShared': { projects: Value };
   'cli:memory.sessionChosen': { project: Value; id: Value };
   'cli:memory.separator': Record<string, never>;
+  'cli:account.inUse': { what: Value };
+  'cli:account.subscription': Record<string, never>;
+  'cli:account.apiKeyBilled': Record<string, never>;
+  'cli:account.subscriptionLine': { what: Value };
+  'cli:account.apiKeyLine': { what: Value };
+  'cli:account.signedOut': Record<string, never>;
+  'cli:account.signedIn': Record<string, never>;
+  'cli:account.setupToken': Record<string, never>;
+  'cli:account.none': Record<string, never>;
+  'cli:account.pick': Record<string, never>;
+  'cli:account.useSubscription': Record<string, never>;
+  'cli:account.useApiKey': Record<string, never>;
+  'cli:account.addKey': Record<string, never>;
+  'cli:account.replaceKey': Record<string, never>;
+  'cli:account.removeKey': Record<string, never>;
+  'cli:account.cancel': Record<string, never>;
+  'cli:account.keyPrompt': Record<string, never>;
+  'cli:account.switched': Record<string, never>;
+  'cli:account.noKey': Record<string, never>;
+  'cli:account.removeUsed': Record<string, never>;
+  'cli:account.removeKept': Record<string, never>;
+  'cli:account.usage': Record<string, never>;
   'common:language.title': Record<string, never>;
   'common:language.detail': Record<string, never>;
   'common:language.system': Record<string, never>;
@@ -6412,6 +6537,7 @@ export type Messages = {
   'help:figures.quota.desktop': Record<string, never>;
   'help:figures.quota.double': Record<string, never>;
   'help:figures.quota.note': Record<string, never>;
+  'help:figures.apiKey.session': Record<string, never>;
   'help:figures.devices.heading': Record<string, never>;
   'help:figures.devices.folder': Record<string, never>;
   'help:figures.devices.session': Record<string, never>;
@@ -6904,6 +7030,7 @@ export type Messages = {
   'help:articles.quota.blocks.list1.2': Record<string, never>;
   'help:articles.quota.blocks.list1.3': Record<string, never>;
   'help:articles.quota.blocks.list1.4': Record<string, never>;
+  'help:articles.quota.blocks.list1.5': Record<string, never>;
   'help:articles.quota.blocks.actions1.0': Record<string, never>;
   'help:articles.account.title': Record<string, never>;
   'help:articles.account.lead': Record<string, never>;
@@ -6914,6 +7041,16 @@ export type Messages = {
   'help:articles.account.blocks.warn1.title': Record<string, never>;
   'help:articles.account.blocks.warn1.text': Record<string, never>;
   'help:articles.account.blocks.actions1.0': Record<string, never>;
+  'help:articles.account.blocks.api-key': Record<string, never>;
+  'help:articles.account.blocks.apiKey': Record<string, never>;
+  'help:articles.account.blocks.apiKeyList.0': Record<string, never>;
+  'help:articles.account.blocks.apiKeyList.1': Record<string, never>;
+  'help:articles.account.blocks.apiKeyList.2': Record<string, never>;
+  'help:articles.account.blocks.apiKeyList.3': Record<string, never>;
+  'help:articles.account.blocks.apiKeyList.4': Record<string, never>;
+  'help:articles.account.blocks.apiKeyActions.0': Record<string, never>;
+  'help:articles.account.blocks.apiKeyActions.1': Record<string, never>;
+  'help:articles.account.news.api-key': Record<string, never>;
   'help:articles.settings.title': Record<string, never>;
   'help:articles.settings.lead': Record<string, never>;
   'help:articles.settings.words': Record<string, never>;
@@ -7612,6 +7749,11 @@ export type Messages = {
   'service:account.codeNotToken': Record<string, never>;
   'service:account.tokenInvalid': Record<string, never>;
   'service:account.savedTokenMalformed': Record<string, never>;
+  'service:account.apiKeyInvalid': Record<string, never>;
+  'service:account.apiKeyIsToken': Record<string, never>;
+  'service:account.apiKeyIsAdmin': Record<string, never>;
+  'service:account.apiKeyMissing': Record<string, never>;
+  'service:account.apiKeySaveFailed': { detail: Value };
   'service:terminal.ended': Record<string, never>;
   'service:terminal.waiting': Record<string, never>;
   'service:terminal.unready': Record<string, never>;
@@ -8106,6 +8248,9 @@ export type Messages = {
   'session:quota.used': { label: Value; used: Value };
   'session:quota.usedResets': { label: Value; used: Value; time: Value };
   'session:quota.open': Record<string, never>;
+  'session:quota.apiKeyLabel': Record<string, never>;
+  'session:quota.apiKeyTitle': Record<string, never>;
+  'session:quota.apiKeyCost': { cost: Value };
   'session:model.label': Record<string, never>;
   'session:model.choose': Record<string, never>;
   'session:model.model': Record<string, never>;
