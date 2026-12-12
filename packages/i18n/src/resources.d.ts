@@ -3554,6 +3554,11 @@ export type Resources = {
       codeNotToken: '这是授权页的代码，不是令牌。请点“生成 setup token”，在第 2 步粘贴它。';
       tokenInvalid: '这不是 setup token：令牌以 sk-ant-oat 开头。';
       savedTokenMalformed: '保存的 setup token 格式不对，无法使用。请退出登录后重新配置。';
+      apiKeyInvalid: '这不是 API key：Anthropic 的 API key 以 sk-ant-api 开头，在 Claude Console 的 API Keys 页面创建。';
+      apiKeyIsToken: '这是 setup token，不是 API key。请用“Setup token 登录”保存它。';
+      apiKeyIsAdmin: '这是 Admin API key，只能管理组织，不能调用模型。请在 Claude Console 另建一个普通的 API key。';
+      apiKeyMissing: '还没有保存 API key。';
+      apiKeySaveFailed: '无法保存 API key：{{detail}}';
     };
     terminal: {
       ended: '终端已结束。';
@@ -7612,6 +7617,11 @@ export type Messages = {
   'service:account.codeNotToken': Record<string, never>;
   'service:account.tokenInvalid': Record<string, never>;
   'service:account.savedTokenMalformed': Record<string, never>;
+  'service:account.apiKeyInvalid': Record<string, never>;
+  'service:account.apiKeyIsToken': Record<string, never>;
+  'service:account.apiKeyIsAdmin': Record<string, never>;
+  'service:account.apiKeyMissing': Record<string, never>;
+  'service:account.apiKeySaveFailed': { detail: Value };
   'service:terminal.ended': Record<string, never>;
   'service:terminal.waiting': Record<string, never>;
   'service:terminal.unready': Record<string, never>;

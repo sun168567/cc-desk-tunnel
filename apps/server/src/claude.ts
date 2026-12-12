@@ -35,6 +35,7 @@ import { removalAsk } from './removal-hook.ts';
 import { countdownOff } from './approval-countdown.ts';
 import { children, expendable } from './memory.ts';
 import { failedInjectedMcps } from './mcp.ts';
+import { withSettings } from './credentials.ts';
 
 // Whether the native session is on record once a run or a terminal let it go, for the clients to offer compacting it.
 // It is recorded last, so that the page of history a client opens the session with holds it.
@@ -68,8 +69,10 @@ export type ClaudeOptions = {
   settingsPath?: string;
   maxTurns?: number;
   contextRetentionDays?: number;
-  // Added to the CLI's inherited environment; set by the service for its usage collector.
+  // Added to the CLI's inherited environment; set by the service for its usage collector and the credential in use.
   environment?: Record<string, string>;
+  // Settings of the service's own over the provider's: those of the credential in use (credentials.ts).
+  settings?: Record<string, unknown>;
   // The help of CC Desk Tunnel as Markdown (scripts/help-markdown.mjs), where the build put it: the prompt points
   // Claude to it, and it may read it there without asking.
   help?: string;
@@ -79,18 +82,23 @@ export type ClaudeOptions = {
 };
 // The settings the CLI starts with: the provider's file, read here as a confined CLI cannot read it, and for a
 // session the rules that tell auto mode of the user's computers (see auto-mode.ts) and the rule that lets it read the
-// help (see `withHelpRead`), and the memory it shares with other projects, if it does (see shared-memory.ts).
+// help (see `withHelpRead`), the memory it shares with other projects, if it does (see shared-memory.ts), and the
+// settings of the credential in use (see `credentialLaunch`).
 export function cliSettings(
   settingsPath: string | undefined,
   rules?: AutoModeRules,
   help?: string,
   memory?: string,
+  credential?: Record<string, unknown>,
 ) {
-  if (!settingsPath && !rules && !help && !memory) return undefined;
+  if (!settingsPath && !rules && !help && !memory && !credential) return undefined;
   const settings: Record<string, unknown> = settingsPath
     ? JSON.parse(readFileSync(settingsPath, 'utf8'))
     : {};
-  return withMemory(withHelpRead(rules ? withAutoMode(settings, rules) : settings, help), memory);
+  return withSettings(
+    withMemory(withHelpRead(rules ? withAutoMode(settings, rules) : settings, help), memory),
+    credential,
+  );
 }
 
 // Device-local MCP servers coexist with the server's user/project/plugin MCPs (never set strictMcpConfig).
@@ -370,6 +378,7 @@ export async function runClaude(
           autoModeRules(run.projectPath, run.execution, cwd),
           options.help,
           run.memory?.directory,
+          options.settings,
         ),
         settingSources: ['user', 'project', 'local'],
         hooks: {
@@ -771,7 +780,13 @@ export async function readNativeStatus(
         pathToClaudeCodeExecutable: options.executable,
         ...(saved ? { resume: sessionId } : {}),
         abortController: controller,
-        settings: cliSettings(options.settingsPath),
+        settings: cliSettings(
+          options.settingsPath,
+          undefined,
+          undefined,
+          undefined,
+          options.settings,
+        ),
         settingSources: ['user', 'project', 'local'],
         env: { ...cliDefaults, ...globalThis.process.env, ...options.environment },
       },
