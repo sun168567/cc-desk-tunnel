@@ -214,6 +214,8 @@ export async function printTask(context, values, prompt) {
     const response = await service.request({
       type: 'session.create',
       title: clip(values.title ?? text, 60) || basename(context.here),
+      // Without --title the start of the task stands in until Claude Code gives the session a title.
+      ...(values.title === undefined && { autoTitle: true }),
       projectPath: context.here,
     });
     session = service.sessions.get(response.sessionId) ?? {

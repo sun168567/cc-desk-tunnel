@@ -79,6 +79,9 @@ import {
   prepareNativeDirectory,
   quotas,
   readNativeStatus,
+  givenTitle,
+  renamedInCli,
+  terminalTitle,
 } from './claude.ts';
 import type { ClaudeOptions, ClaudeRun, PlanDecision, Unanswered } from './claude.ts';
 import { Countdowns } from './approval-countdown.ts';
@@ -888,11 +891,7 @@ export function createProxyServer(options: ServerOptions) {
     }
     settle(run);
     record(run.sessionId, run.id, payload, { untold: run.unasked });
-    if (payload.type === 'native.title' && store.get(run.sessionId).session.autoTitle)
-      broadcast({
-        type: 'session.updated',
-        session: store.renameNative(run.sessionId, payload.title),
-      });
+    if (payload.type === 'native.title') retitled(run.sessionId, payload.title);
     if (payload.type === 'native.compact') store.compacted(run.sessionId);
     if (payload.type === 'native.mode')
       broadcast({
@@ -900,6 +899,11 @@ export function createProxyServer(options: ServerOptions) {
         session: store.adoptMode(run.sessionId, payload.permissionMode),
       });
     if (payload.type === 'run.status') updated(run.sessionId);
+  }
+  // The session takes the title its CLI gives it only while its title is automatic: a rename of the user's stays.
+  function retitled(sessionId: string, title: string) {
+    if (!store.get(sessionId).session.autoTitle) return;
+    broadcast({ type: 'session.updated', session: store.renameNative(sessionId, title) });
   }
   // The CLI reports its model requests a moment after the turn ends. Wait for as many as the turn made, then
   // record what they add up to; whatever has not come by then is left out and the figures are marked partial.
@@ -1057,6 +1061,7 @@ export function createProxyServer(options: ServerOptions) {
         turnEnded: (turn) => track(run.stats(() => turnStats(run, turn))),
         dataDir: store.directory,
         resume: store.hasNativeContext(run.sessionId),
+        title: givenTitle(store.get(run.sessionId).session),
         signal: run.controller.signal,
         ssh,
         emit: (event) => emit(run, event),
@@ -1597,6 +1602,7 @@ export function createProxyServer(options: ServerOptions) {
           if (!ended) await turnWritten(terminal);
           await settleTerminal(terminal);
           terminalTurnEnded(terminal);
+          await titleTerminal(terminal);
         }
         if (ended) return;
         const steps = activitySteps(continued.activity, said);
@@ -1642,6 +1648,8 @@ export function createProxyServer(options: ServerOptions) {
         continued.follow.take();
         // The CLI writes the end of a turn a moment after it says the turn is over.
         if (continued.activity === 'idle') terminalTurnEnded(terminal);
+        // A title written just now (the CLI's own, a /rename) is the session's at once.
+        if (continued.follow.reader?.named()) return titleTerminal(terminal);
       })
       .catch(() => {});
   }
@@ -1727,6 +1735,26 @@ export function createProxyServer(options: ServerOptions) {
       context,
       usage: store.lastMetrics(terminal.sessionId)?.usage ?? null,
     });
+  }
+  // The title the terminal's CLI gives the session, read from its record as a turn ends, as a chat run's is as the run
+  // ends (see `terminalTitle`). Without it a session used only in a terminal keeps its placeholder title.
+  async function titleTerminal(terminal: Terminal) {
+    const { sessionId } = terminal;
+    const info = await getSessionInfo(sessionId, {
+      dir: nativeDirectory(store.directory, nativeRoot(sessionId)),
+    }).catch(() => undefined);
+    const { session } = store.get(sessionId);
+    // A name given with /rename in the terminal is the user's, as one given in a window is.
+    const renamed = renamedInCli(session, info);
+    const title = renamed ?? terminalTitle(session, info);
+    if (!title) return;
+    record(sessionId, terminal.id, title);
+    if (renamed)
+      broadcast({
+        type: 'session.updated',
+        session: store.renameNative(sessionId, title.title, true),
+      });
+    else retitled(sessionId, title.title);
   }
   // A turn the user interrupts runs no hook and leaves nothing in the CLI's record (CLI 2.1.293). A key that
   // interrupts it, typed while the CLI works, with no hook after it in a while, is taken for the end of the turn:

@@ -235,6 +235,17 @@ test('the record is read as the CLI writes it, and a turn shows part by part as 
   const none = new RecordReader(join(directory, 'none.jsonl'));
   assert.deepEqual(none.read(), []);
   assert.equal(none.offset, 0);
+  // A title the record gains (the CLI's own, a /rename) is told of once, for the session's title to be read anew.
+  const titled = join(directory, 'titled.jsonl');
+  writeFileSync(
+    titled,
+    line({ type: 'custom-title', customTitle: '终端里起的名字', sessionId: 's' }),
+  );
+  const names = new RecordReader(titled);
+  assert.equal(names.named(), false);
+  names.read();
+  assert.equal(names.named(), true);
+  assert.equal(names.named(), false);
 
   // A question and the first parts of the answer, with a line the CLI is still writing.
   const rest = replied('a3', 'msg_2', [{ type: 'text', text: '有一个文件' }], '5m');

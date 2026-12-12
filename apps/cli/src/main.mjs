@@ -1342,6 +1342,8 @@ export async function main(argv) {
       const response = await service.request({
         type: 'session.create',
         title: (rest.join(' ') || basename(here) || here).slice(0, 120),
+        // Not named by the user: the folder's name stands in until Claude Code gives the session a title.
+        ...(!rest.length && { autoTitle: true }),
         projectPath: here,
       });
       session = service.sessions.get(response.sessionId) ?? {
