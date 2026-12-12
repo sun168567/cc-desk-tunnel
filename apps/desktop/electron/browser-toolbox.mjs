@@ -313,15 +313,26 @@ const LANDMARKS = {
   dialog: 'dialog[open], [role="dialog"], [role="alertdialog"]',
   table: 'table, [role="table"], [role="grid"]',
 };
+// What the helpers have that is not a helper to call.
+const NOT_CALLED = new Set(['page', 'id', 'state', 'dialog', 'console']);
 // The helpers of another tab, on their way: awaited, they are the helpers; a helper called on them before that
-// (the await forgotten) is called once they are there.
-const soonBox = (promise) =>
+// (the await forgotten) is called once they are there. What is not a helper is not there before they are: read
+// then, it is the await forgotten, kept so that the error it leads to says so (explained).
+const soonBox = (name, promise, out) =>
   new Proxy(promise, {
     get(target, key) {
       if (key === 'then' || key === 'catch' || key === 'finally') return target[key].bind(target);
       if (typeof key !== 'string') return target[key];
+      if (NOT_CALLED.has(key)) {
+        out.unawaited ??= { name, key };
+        return undefined;
+      }
       return (...args) =>
         target.then((box) => {
+          if (!box)
+            throw new Error(
+              `${name}(...).${key}: ${name}() gave null: the page opened no new tab. Await it to have the null: (await ${name}()) ?? <the tab to use instead>.`,
+            );
           if (typeof box[key] !== 'function')
             throw new Error(
               `tab(...).${key} is not there before the tab is: const other = await tab("t2"), then other.${key}`,
@@ -330,6 +341,24 @@ const soonBox = (promise) =>
         });
     },
   });
+// What a helper gives back, on its way. A promise has nothing to read but its own methods: anything else read
+// off it is the await forgotten, kept for the error it leads to (explained).
+const promised = (name, promise, out) =>
+  new Proxy(promise, {
+    get(target, key) {
+      if (typeof key === 'string' && !(key in target)) out.unawaited ??= { name, key };
+      const value = Reflect.get(target, key);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+// An error of the code of a run, with what it most likely came of: a helper's promise read as its value.
+export function explained(error, out) {
+  if (error?.name === 'TypeError' && out.unawaited) {
+    const { name, key } = out.unawaited;
+    error.message += ` (${name}(...) was not awaited: it is a promise, and its .${key} was read. Write (await ${name}(...)).${key}.)`;
+  }
+  return error;
+}
 // An element as a list of several matches says it: what it is, its words, and where it is (the region and the
 // heading it is under, whether it is in view), so that the one meant can be told from the others.
 /* eslint-disable no-undef */
@@ -1832,21 +1861,27 @@ export function createToolbox(deps) {
         return deps.emulate(session, options);
       },
       // Another tab, with these same helpers on it (`.page` is its Puppeteer page, `.id` its name).
+      // Null where tab() names no tab and the page opened none: `(await tab()) ?? fallback` reads as meant.
       tab: (id) =>
         soonBox(
+          'tab',
           (async () => {
             alive();
             const other = await deps.otherSession(session, id, call);
+            if (!other) return null;
             return other === session ? self : { ...toolbox(other, out, call), id: other.tab.id };
           })(),
+          out,
         ),
       openTab: (url) =>
         soonBox(
+          'openTab',
           (async () => {
             alive();
             const other = await deps.newTab(session, url, call);
             return { ...toolbox(other, out, call), id: other.tab.id };
           })(),
+          out,
         ),
       closeTab: async (id) => {
         alive();
@@ -1947,13 +1982,17 @@ export function createToolbox(deps) {
           return value;
         }
         // Awaited here rather than watched: an error keeps, in its stack, the line of the code that called.
-        return (async () => {
-          try {
-            return await value;
-          } finally {
-            end();
-          }
-        })();
+        return promised(
+          name,
+          (async () => {
+            try {
+              return await value;
+            } finally {
+              end();
+            }
+          })(),
+          out,
+        );
       };
     }
     return self;

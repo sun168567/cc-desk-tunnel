@@ -571,6 +571,14 @@ test('small things that keep a call from going wrong: a date written its own way
   expect(returned(other)).toEqual(['Next page of Tools', 'Next page of Tools']);
   const wrong = await browser.run(`return await tab('t1').nothing();`);
   expect(wrong.text).toMatch(/tab\(\.\.\.\)\.nothing is not there before the tab is/);
+  // The page opened no tab: tab() is null, to go on without it; not awaited, the error says so.
+  expect((await browser.run(`return (await tab()) ?? 'no new tab';`)).text).toBe('no new tab');
+  const unawaited = await browser.run(`const other = tab() ?? null; return other.page.url();`);
+  expect(unawaited.text).toContain(
+    "Error (line 1, column 48): Cannot read properties of undefined (reading 'url') (tab(...) was not awaited: it is a promise, and its .page was read. Write (await tab(...)).page.)",
+  );
+  const helper = await browser.run(`const words = text('h1'); return words.trim();`);
+  expect(helper.text).toMatch(/words\.trim is not a function \(text\(\.\.\.\) was not awaited/);
 });
 
 test('a long page is not read whole: found in, outlined, and read a section at a time', async () => {

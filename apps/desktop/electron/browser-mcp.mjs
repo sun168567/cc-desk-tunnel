@@ -182,7 +182,7 @@ Debugging:
 Other:
   state  an object kept from one call to the next (listeners you add to page stay too)
   dialog.type / dialog.message / dialog.accept() / dialog.dismiss()   for a confirm: the click that opens one returns with it open, and the next line answers it (await click('e5'); await dialog.accept();). Alerts are accepted and reported by themselves. This browser has no prompt()
-  const other = await tab('t2') -> these same helpers on another tab (other.click, other.text ..., with .page and .id), to work on two in one call; tab() without a name is the tab this page has just opened     await openTab(url) -> the same on a new tab     closeTab('t2')
+  const other = await tab('t2') -> these same helpers on another tab (other.click, other.text ..., with .page and .id), to work on two in one call; tab() without a name is the tab this page has just opened, null if none     await openTab(url) -> the same on a new tab     closeTab('t2')
 A window a page opens (a sign-in pop-up, a link to a new tab) is a new tab, named in the result: work it in the same call with tab() (page.on('popup') does not tell of it); it closes when its page closes it.
 Not there: the system clipboard (it is the user's: move text with text() and fill()).
 

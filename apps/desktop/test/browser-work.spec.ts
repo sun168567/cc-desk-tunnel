@@ -596,9 +596,7 @@ test('several tabs: one a page opens, one the code opens, each worked with the s
     `await click('#pop'); const there = await tab(); const read = [there.id !== id, await there.text('h1')]; await closeTab(there.id); return read;`,
   );
   expect(returned(sameCall)).toEqual([true, 'Next page of Work']);
-  expect(
-    (await browser.run(`return await tab().then(() => 'a tab', (error) => error.message);`)).text,
-  ).toMatch(/tab\(\) without a name is the tab this page opened last, and it has opened none/);
+  expect((await browser.run(`return (await tab()) ?? 'none opened';`)).text).toBe('none opened');
   // Said, with the tab's name, to a call that did not take it up.
   const popped = await browser.run(`await click('#pop'); await sleep(600); return 'clicked';`);
   const other = /opened a new tab[^.]*?\b(t\d+)\b/i.exec(popped.text)?.[1];

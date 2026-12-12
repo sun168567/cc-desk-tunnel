@@ -22,7 +22,7 @@ import {
   sectionOf,
   withoutIcons,
 } from './browser-snapshot.mjs';
-import { createToolbox, mockedSaid, pageError } from './browser-toolbox.mjs';
+import { createToolbox, explained, mockedSaid, pageError } from './browser-toolbox.mjs';
 import { DebuggerTransport } from './browser-transport.mjs';
 
 // Said to Claude as a tool's result, not a fault of the tool: the user has not allowed something, or is busy.
@@ -2077,10 +2077,8 @@ export function createBrowserAgent({
       )
         await sleep(100);
       id = [...(session.openedNow ?? [])].reverse().find((one) => host.find(one));
-      if (!id)
-        throw new Error(
-          'tab() without a name is the tab this page opened last, and it has opened none. tab("t2") names one; the tabs tool lists them.',
-        );
+      // The page opened none: null, for the code to go on without it (`(await tab()) ?? page`).
+      if (!id) return null;
     }
     const tab = host.find(String(id));
     if (!tab) throw new Error(`There is no tab ${id}. The tabs tool lists them.`);
@@ -2548,7 +2546,7 @@ export function createBrowserAgent({
           }),
         ]);
       } catch (error) {
-        failure = error;
+        failure = explained(error, out);
       } finally {
         clearTimeout(timer);
         call.over = true;
