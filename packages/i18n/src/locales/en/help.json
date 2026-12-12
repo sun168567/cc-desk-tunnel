@@ -108,6 +108,12 @@
       "you": "> Now add the tests for the sign-in page",
       "claude": "Sure. First, a look at the tests there are…"
     },
+    "compose": {
+      "claude": "The tests for the sign-in page are in place, all passing.",
+      "working": "✻ Claude goes on up here while you write",
+      "hint": " ccdt compose · Enter send · Alt+Enter new line · Esc clear · Ctrl+] close ",
+      "draft": "Now the sign-up page, the same way"
+    },
     "agents": {
       "inbound": "Other agents hand tasks to Claude",
       "callers": "Other agents · scripts · editors",
@@ -944,6 +950,10 @@
           "title": "While a session is open in a terminal",
           "text": "The client shows which computer the terminal is open on and what it’s doing. A message written here goes to that terminal, as if typed there, except that a leading `!` stays text rather than running a command there; while the terminal is idle you can also compact it from here. While the terminal waits for a choice, has a menu open, or has something typed, it isn’t sent: see to it there. Choose “Continue here” to close that terminal and carry on here; the ccdt there stands by, keeping its computer online, and Enter takes the session back."
         },
+        "tip2": {
+          "title": "Write a message locally: Ctrl+]",
+          "text": "With the server far away, every key in Claude Code waits a round trip, Chinese input most of all. Press `Ctrl+]` in ccdt for its own box at the bottom: write the whole message there, then Enter sends it, as this window’s box does. Claude goes on above it meanwhile. `Ctrl+]` again closes it; `ccdt config ccdt.compose off` turns it off."
+        },
         "commands": "Common commands",
         "table1": {
           "head": ["Command", "What it does"],
@@ -962,7 +972,8 @@
       },
       "news": {
         "list1": "The desktop client comes with ccdt",
-        "note1": "A session open in a terminal takes messages from anywhere, or can be continued anywhere"
+        "note1": "A session open in a terminal takes messages from anywhere, or can be continued anywhere",
+        "tip2": "Ctrl+] in ccdt opens a box for writing a message locally, without waiting on the network for each key"
       }
     },
     "agents": {

@@ -17,4 +17,6 @@ node apps/cli/bin/ccdt.mjs -r         # 从这个项目的会话里选一个
 
 `ccdt memory`（`memory.mjs`）查看和改动项目的记忆共用，与图形客户端的“记忆…”发同样的命令（`project.memory.link` / `unlink`、`session.memory`）；谁和谁共用由 `apps/desktop/src/shared-memory.ts` 从服务端的项目列表读出，两边共用。用法见 [docs/cli.md](../../docs/cli.md#项目的记忆)。
 
+`compose.mjs` 是终端里按 `Ctrl+]` 打开的本地输入框，由 `terminal.mjs` 的转发在打开时接上；收起时转发只多一个判断：这一块输入是不是打开键。用法见 [docs/cli.md](../../docs/cli.md#本地输入框)。
+
 `acp-mcp.mjs` 为 ACP 会话在本机共享 MCP hub 登记编辑器提供的服务，通过控制连接只上报该会话的服务名与路由标识。
