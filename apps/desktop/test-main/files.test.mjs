@@ -164,7 +164,9 @@ test(
     const copy = f.files.transfer({
       from: { target: 'local', paths: [join(f.local, 'huge.bin')] },
       to: { target: 'server', dir: f.at(f.remote) },
-      progress: ({ done }) => done > 1024 * 1024 && controller.abort(),
+      // At the first bytes told of: progress is told ten times a second at most, and a fast computer has
+      // written all of it by the second time.
+      progress: ({ done }) => done > 0 && controller.abort(),
       signal: controller.signal,
     });
     await assert.rejects(copy, (error) => error.cancelled === true);

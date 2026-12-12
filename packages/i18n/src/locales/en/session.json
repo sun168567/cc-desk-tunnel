@@ -259,10 +259,35 @@
     "find": "Find",
     "label": "Find in conversation",
     "query": "Find in conversation",
-    "partial": " (loaded part only)",
     "previous": "Previous match (Shift+Enter)",
     "next": "Next match (Enter)",
-    "close": "Close find (Esc)"
+    "close": "Close find (Esc)",
+    "matchCase": "Match case ({{key}})",
+    "wholeWord": "Match whole word ({{key}})",
+    "regexp": "Use regular expression ({{key}})",
+    "invalid": "Invalid regex",
+    "scope": "Search in",
+    "scopeChanged": "Search in (changed)",
+    "kind": {
+      "user": "Your messages",
+      "assistant": "Claude’s replies",
+      "assistantDetail": "Including plans and run notices",
+      "thinking": "Thinking",
+      "toolInput": "Tool input",
+      "toolOutput": "Tool output"
+    },
+    "onlyConversation": "Only the conversation",
+    "everything": "Everything",
+    "partial_one": "{{count}} in the loaded part; earlier history not searched yet",
+    "partial_other": "{{count}} in the loaded part; earlier history not searched yet",
+    "earlier": "Earlier history",
+    "earlierHint": "Load earlier history and keep looking back (↑ on the first match does the same)",
+    "seekingStart": "Looking back…",
+    "seeking_one": "Looking back… {{count}} page loaded",
+    "seeking_other": "Looking back… {{count}} pages loaded",
+    "stopSeeking": "Stop looking back (Esc)",
+    "reached": "Searched the whole session",
+    "failed": "Couldn’t load earlier history"
   },
   "empty": {
     "title": "New session",
@@ -339,7 +364,7 @@
     "openFolder": "Open folder",
     "remove": "Remove project",
     "otherFolder": "Other folder…",
-    "moveHint": "The next message tells Claude the project or computer changed; a session already talked in keeps the old project’s memory",
+    "moveHint": "The next message tells Claude the project or computer changed; a session already talked in keeps the old project’s memory, unless the new one shares a memory with other projects",
     "changeFolderTitle": "Change project folder",
     "change": "Change"
   },
@@ -540,5 +565,42 @@
     "done_one": "{{count}} file synced; it takes effect from the next message.",
     "done_other": "{{count}} files synced; they take effect from the next message.",
     "separator": ", "
+  },
+  "memory": {
+    "menu": "Memory…",
+    "menuShared": "Shared",
+    "menuFull": "Needs tidying",
+    "title": "Memory of “{{name}}”",
+    "remote": "Repository: <code>{{remote}}</code>",
+    "noRemote": "No Git remote is known for this folder: it isn’t a Git repository, or its computer hasn’t connected to report it yet.",
+    "alone": "Its own memory: this project’s sessions use a memory of their own.",
+    "aloneUnlinked": "You unlinked it, so projects with the same repository no longer share with it by themselves.",
+    "shared_one": "Shares one memory with the project below. What any of them remembers, the sessions of the other know too:",
+    "shared_other": "Shares one memory with the {{count}} projects below. What any of them remembers, the sessions of the others know too:",
+    "member": "{{computer}} · {{name}}",
+    "reason": {
+      "remote": "Same repository",
+      "manual": "Linked by you"
+    },
+    "linkLabel": "Link to the memory of another project",
+    "linkPlaceholder": "Choose a project…",
+    "link": "Link",
+    "linkHint": "This project’s memory so far is merged in and kept as it was. It applies from the next run. Projects of computers that are offline can be chosen too.",
+    "unlink": "Unlink",
+    "unlinkHint": "Unlinked, this project gets a memory of its own, a copy of the shared one as it is now, and no longer shares by repository.",
+    "full": {
+      "title": "The memory index is too long",
+      "text": "The index of the shared memory, MEMORY.md, is over 200 lines or 25 KB, and a new session reads only the start of it. Claude can tidy it up:",
+      "prompt": "Please tidy up this project’s auto memory: its index, MEMORY.md, is too long to be read whole at the start of a session. Merge duplicate and outdated entries, move details into topic files, and keep the index to one short line per entry, 150 lines at most.",
+      "try": "Try in a new session"
+    },
+    "session": {
+      "menu": "Use another project’s memory…",
+      "title": "Which memory this session uses",
+      "label": "Memory",
+      "own": "Its project’s own memory (default)",
+      "plain": "The session’s own memory (default)",
+      "hint": "With another project chosen, this session reads and writes that project’s memory, from its next run on."
+    }
   }
 }

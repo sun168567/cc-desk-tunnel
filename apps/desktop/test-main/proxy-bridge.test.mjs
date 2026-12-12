@@ -514,3 +514,85 @@ test('proxy-bridge routes TUNNEL_TARGETS.mcp independently of user forwards and 
   await programLease.release();
   programLease = null;
 });
+
+test('the bridge reports the Git remotes of its computer’s projects, credentials left out', async (t) => {
+  const { X509Certificate, randomUUID } = await import('node:crypto');
+  const { once } = await import('node:events');
+  const { mkdirSync, mkdtempSync, rmSync, writeFileSync } = await import('node:fs');
+  const { createServer: createHttpsServer } = await import('node:https');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { setTimeout: delay } = await import('node:timers/promises');
+  const { WebSocketServer } = await import('ws');
+  const { PROTOCOL_VERSION } = await import('@cc-desk-tunnel/protocol');
+  const { defaultCertificate } = await import('../../server/test/fixtures/web-certificates.ts');
+  const root = mkdtempSync(join(tmpdir(), 'bridge-remotes-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const project = join(root, 'app');
+  mkdirSync(join(project, '.git'), { recursive: true });
+  writeFileSync(
+    join(project, '.git', 'config'),
+    '[remote "origin"]\n\turl = https://me:token@github.com/me/app.git\n',
+  );
+  const deviceId = randomUUID();
+  const https = createHttpsServer(defaultCertificate);
+  const wss = new WebSocketServer({ server: https, path: '/ws' });
+  https.listen(0, '127.0.0.1');
+  await once(https, 'listening');
+  const received = [];
+  wss.on('connection', (socket) => {
+    socket.on('message', (raw) => {
+      const message = JSON.parse(raw.toString());
+      received.push(message);
+      if (message.type === 'device')
+        socket.send(
+          JSON.stringify({
+            type: 'ready',
+            protocolVersion: PROTOCOL_VERSION,
+            connectionId: randomUUID(),
+            adapter: 'claude-code',
+            version: '0.3.30',
+            sessions: [],
+            projects: [
+              {
+                device: { id: deviceId, name: 'pc' },
+                path: project,
+                root: randomUUID(),
+                createdAt: new Date().toISOString(),
+              },
+            ],
+            serverDeviceId: randomUUID(),
+          }),
+        );
+    });
+  });
+  t.after(async () => {
+    for (const client of wss.clients) client.terminate();
+    await new Promise((resolve) => wss.close(resolve));
+    await new Promise((resolve) => https.close(resolve));
+  });
+  const bridge = await openProxyBridge(
+    {
+      url: `wss://127.0.0.1:${https.address().port}/ws`,
+      fingerprint: new X509Certificate(defaultCertificate.cert).fingerprint256,
+      tunnel: false,
+    },
+    {},
+  );
+  t.after(() => bridge.close());
+  const local = new WebSocket(bridge.url);
+  await once(local, 'open');
+  // The page may not send it: only the bridge does.
+  local.send(
+    JSON.stringify({ type: 'auth', protocolVersion: PROTOCOL_VERSION, token: 't'.repeat(32) }),
+  );
+  local.send(JSON.stringify({ type: 'device', id: deviceId }));
+  const deadline = Date.now() + 10_000;
+  while (!received.some((message) => message.type === 'project.remotes') && Date.now() < deadline)
+    await delay(25);
+  assert.deepEqual(
+    received.find((message) => message.type === 'project.remotes'),
+    { type: 'project.remotes', remotes: [{ path: project, remote: 'github.com/me/app' }] },
+  );
+  assert.ok(!JSON.stringify(received).includes('token@'));
+});

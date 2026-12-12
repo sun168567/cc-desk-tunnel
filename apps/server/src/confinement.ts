@@ -15,11 +15,12 @@ import { fileURLToPath } from 'node:url';
 export const LAUNCHER = fileURLToPath(new URL('landlock-run.py', import.meta.url));
 
 // The entries of the data directory that Claude Code, its commands and the plugins work in: the sessions' native
-// directories, their SSH configurations and the doors of the devices they reach, the terminals' hooks and settings,
-// and the plugins with their data. The service makes them before anything is confined, as one made later would be
-// out of reach.
+// directories and the memory groups of projects share, their SSH configurations and the doors of the devices they
+// reach, the terminals' hooks and settings, and the plugins with their data. The service makes them before anything is
+// confined, as one made later would be out of reach.
 export const OPEN_IN_DATA = [
   'native',
+  'memory',
   'session-ssh',
   'devices',
   'terminals',

@@ -22,7 +22,7 @@ function request(page, url, more = {}) {
     url: () => url,
     resourceType: () => more.type ?? 'fetch',
     isNavigationRequest: () => !!more.navigation,
-    frame: () => page.frame,
+    frame: () => more.frame ?? page.frame,
     redirectChain: () => more.redirects ?? [],
     headers: () =>
       more.headers ?? { accept: '*/*', cookie: 'sid=secret', 'sec-fetch-mode': 'cors' },
@@ -53,6 +53,11 @@ function request(page, url, more = {}) {
   return item;
 }
 function respond(page, item, status, body = '', headers = { 'content-type': 'application/json' }) {
+  answer(page, item, status, body, headers);
+  page.emit('requestfinished', item);
+}
+// Answered, its body still coming: not ended.
+function answer(page, item, status, body = '', headers = { 'content-type': 'application/json' }) {
   item.body = body;
   item.answer = {
     request: () => item,
@@ -62,7 +67,6 @@ function respond(page, item, status, body = '', headers = { 'content-type': 'app
     headers: () => ({ ...headers, 'content-length': String(Buffer.byteLength(body)) }),
   };
   page.emit('response', item.answer);
-  page.emit('requestfinished', item);
 }
 const consoleMessage = (type, text, url, lineNumber) => ({
   type: () => type,
@@ -708,12 +712,177 @@ test('the page being left is not the new page’s trouble; a request still on it
   assert.match(said, /On the page before this one: \[uncaught error\] Error: old page broke/);
   assert.match(said, /\n\[[^\n]*the new page broke/);
   assert.doesNotMatch(said, /Failed to fetch/);
-  assert.match(said, /^Still on its way: #\d+ GET \/api\/stats \(0\.\d s so far\)$/m);
+  assert.match(
+    said,
+    /^Still on its way, so the page may not be complete: #\d+ GET \/api\/stats \(0\.\d s so far\)$/m,
+  );
   // The console keeps all of it.
   assert.match(record.consoleText({ all: true }), /Failed to fetch/);
   // Answered, it is not on its way.
   respond(page, slow, 200, '{}');
   assert.doesNotMatch(record.troubles(from), /Still on/);
+});
+
+test('a step waits for the requests for content it set off, not for what the page keeps open by itself', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+  const page = makePage('https://shop.test/');
+  const cdp = new EventEmitter();
+  page.cdp = cdp;
+  const record = createRecord();
+  record.attach(page, cdp);
+  request(page, 'https://shop.test/', { navigation: true, type: 'document' });
+  // On its way before the step: the page's own business.
+  request(page, 'https://shop.test/api/before');
+  const from = record.mark();
+  const waited = () => record.unfinished(from).map((entry) => new URL(entry.url).pathname);
+  const data = request(page, 'https://shop.test/api/list');
+  request(page, 'https://api.elsewhere.test/v1/rows', { type: 'xhr' });
+  request(page, 'https://shop.test/chunk.js', { type: 'script' });
+  // Not content, or never ending.
+  request(page, 'https://shop.test/logo.png', { type: 'image' });
+  request(page, 'https://shop.test/beacon', { type: 'ping' });
+  request(page, 'https://shop.test/live', { type: 'eventsource' });
+  request(page, 'https://shop.test/stream', { headers: { accept: 'text/event-stream' } });
+  const told = request(page, 'https://shop.test/told');
+  told.answer = {
+    request: () => told,
+    status: () => 200,
+    statusText: () => 'OK',
+    fromCache: () => false,
+    headers: () => ({ 'content-type': 'text/event-stream' }),
+  };
+  page.emit('response', told.answer);
+  // Of frames: one of another origin (an advertisement), one gone, one of the page's own origin.
+  const frame = (url, detached = false) => ({ url: () => url, detached });
+  request(page, 'https://ads.test/bid', { frame: frame('https://ads.test/slot') });
+  request(page, 'https://shop.test/gone', { frame: frame('https://shop.test/inner', true) });
+  request(page, 'https://shop.test/inner-data', { frame: frame('https://shop.test/inner') });
+  assert.deepEqual(waited(), ['/api/list', '/v1/rows', '/chunk.js', '/inner-data']);
+
+  // Answered: its body is waited for while it comes, and not once it has stopped coming (a page that never
+  // reads it leaves the request open).
+  cdp.emit('Network.requestWillBeSent', { requestId: 'B', timestamp: 1 });
+  const body = request(page, 'https://shop.test/api/body', { id: 'B' });
+  body.answer = {
+    request: () => body,
+    status: () => 200,
+    statusText: () => 'OK',
+    fromCache: () => false,
+    headers: () => ({}),
+  };
+  page.emit('response', body.answer);
+  t.mock.timers.tick(400);
+  cdp.emit('Network.dataReceived', { requestId: 'B' });
+  t.mock.timers.tick(400);
+  assert.ok(waited().includes('/api/body'));
+  t.mock.timers.tick(200);
+  assert.ok(!waited().includes('/api/body'));
+
+  // Said with the result while it is still on its way; nothing once it has ended.
+  assert.match(
+    record.troubles(from),
+    /^Still on their way, so the page may not be complete: #\d+ GET \/api\/list \(1\.0 s so far\), #\d+ GET https:\/\/api\.elsewhere\.test\/v1\/rows \(1\.0 s so far\), #\d+ GET \/chunk\.js \(1\.0 s so far\) and 1 more$/m,
+  );
+  respond(page, data, 200, '[]');
+  assert.ok(!waited().includes('/api/list'));
+});
+
+test('of another site only data is waited for, and briefly; the data that came is named once a load', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+  const page = makePage('https://news.test/');
+  const cdp = new EventEmitter();
+  page.cdp = cdp;
+  const record = createRecord();
+  record.attach(page, cdp);
+  request(page, 'https://news.test/', { navigation: true, type: 'document' });
+  const from = record.mark();
+  const paths = (entries) => entries.map((entry) => new URL(entry.url).pathname);
+  // Another site's script (a counter's) is not waited for; its data briefly; the page's own site's, long.
+  request(page, 'https://ip.counter.test/locate.js', { type: 'script', sameSite: false });
+  request(page, 'https://api.other.test/quotes', { sameSite: false });
+  const rows = request(page, 'https://api.news.test/rows?page=1');
+  assert.deepEqual(paths(record.awaited(from)), ['/quotes', '/rows']);
+  t.mock.timers.tick(2100);
+  assert.deepEqual(paths(record.awaited(from)), ['/rows']);
+  // Of what is still on its way, only the page's own site's is said.
+  const said = record.troubles(from);
+  assert.match(
+    said,
+    /^Still on its way, so the page may not be complete: #\d+ GET https:\/\/api\.news\.test\/rows\?page=1 \(2\.1 s so far\)$/m,
+  );
+  assert.doesNotMatch(said, /counter|quotes/);
+
+  // What came, by size, three at most; another site's, a failed one and one not answered are not named.
+  respond(page, rows, 200, 'x'.repeat(12_000));
+  for (const [path, length] of [
+    ['/api/user', 300],
+    ['/api/menu', 900],
+    ['/api/tags', 40],
+  ])
+    respond(page, request(page, `https://news.test${path}`), 200, 'x'.repeat(length));
+  respond(page, request(page, 'https://news.test/api/broken'), 500, '{}');
+  request(page, 'https://news.test/api/late');
+  assert.match(
+    record.fetchedText(from),
+    /^Requests answered \(the whole body: response\(id\) in run\): #\d+ GET https:\/\/api\.news\.test\/rows\?page=1 → 200 \(12 kB\), #\d+ GET \/api\/user → 200 \(300 B\), #\d+ GET \/api\/menu → 200 \(900 B\) and 1 more \(network tool\)$/,
+  );
+  // One answered whose body is still coming is on its way, not yet named as answered: never both in one result.
+  const step = record.mark();
+  const save = request(page, 'https://news.test/api/save', { method: 'POST', body: '{"a":1}' });
+  answer(page, save, 200, '{"ok":true}');
+  t.mock.timers.tick(300);
+  assert.equal(record.fetchedText(step), '');
+  assert.match(
+    record.troubles(step),
+    /^Still on its way, .*#\d+ POST \/api\/save \(0\.3 s so far\)$/m,
+  );
+  // Ended, it is named by the step after, once.
+  page.emit('requestfinished', save);
+  const after = record.mark();
+  assert.match(
+    record.fetchedText(after),
+    /^Requests answered \(the whole body: response\(id\) in run\): #\d+ POST \/api\/save → 200 \(11 B\)$/,
+  );
+  assert.doesNotMatch(record.troubles(after), /\/api\/save/);
+  assert.equal(record.fetchedText(after), '');
+  // Said once a load of the page for each address, whatever its query.
+  const next = record.mark();
+  respond(page, request(page, 'https://api.news.test/rows?page=2'), 200, '[]');
+  assert.equal(record.fetchedText(next), '');
+  request(page, 'https://news.test/', { navigation: true, type: 'document' });
+  const again = record.mark();
+  respond(page, request(page, 'https://api.news.test/rows?page=1'), 200, '[]');
+  assert.match(record.fetchedText(again), /#\d+ GET https:\/\/api\.news\.test\/rows\?page=1 → 200/);
+});
+
+test('an address the page asks again by itself as soon as a long-held request there is answered is its loop: not waited for', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+  const page = makePage('https://chat.test/');
+  const record = createRecord();
+  record.attach(page);
+  request(page, 'https://chat.test/', { navigation: true, type: 'document' });
+  // A long poll, held 20 s; a slow report, held 6 s.
+  const poll = request(page, 'https://chat.test/poll?since=1');
+  const report = request(page, 'https://chat.test/report');
+  t.mock.timers.tick(6000);
+  respond(page, report, 200, '{}');
+  // A step begins a second later and asks for the report again: slow data asked for, not a loop.
+  t.mock.timers.tick(1000);
+  const from = record.mark();
+  request(page, 'https://chat.test/report');
+  request(page, 'https://chat.test/send', { method: 'POST' });
+  // The step's message answers the long poll, and the page asks there again at once.
+  t.mock.timers.tick(13_000);
+  respond(page, poll, 200, '[]');
+  request(page, 'https://chat.test/poll?since=2');
+  assert.deepEqual(
+    record.unfinished(from).map((entry) => new URL(entry.url).pathname),
+    ['/report', '/send'],
+  );
+  // And so it stays, however long the next one is held.
+  const after = record.mark();
+  request(page, 'https://chat.test/poll?since=3');
+  assert.deepEqual(record.unfinished(after), []);
 });
 
 test('a request that failed says why, where the error alone does not; a page still loading is said to be', async () => {

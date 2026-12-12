@@ -13,6 +13,7 @@ const names = {
   question: 'nav:notice.kind.question',
   schedule: 'nav:notice.kind.schedule',
   connection: 'nav:notice.kind.connection',
+  memory: 'nav:notice.kind.memory',
 } as const;
 
 // The bell keeps what was reported while the user was elsewhere; opening it counts as having seen it.
@@ -21,11 +22,13 @@ export default function NoticeBell({
   open: openSession,
   openSettings,
   openBgService,
+  openMemory,
 }: {
   notifications: Notifications;
   open: (sessionId: string) => void;
   openSettings?: (section: 'mcp') => void;
   openBgService?: (target: { deviceId?: string; name: string }) => void;
+  openMemory?: (project: { deviceId: string; path: string }) => void;
 }) {
   const t = useT();
   const [open, setOpen] = useState(false);
@@ -76,10 +79,16 @@ export default function NoticeBell({
               <button
                 type="button"
                 className={`notice ${notice.kind}`}
-                disabled={!notice.sessionId && !notice.settingsSection && !notice.bgService}
+                disabled={
+                  !notice.sessionId &&
+                  !notice.settingsSection &&
+                  !notice.bgService &&
+                  !notice.memory
+                }
                 onClick={() => {
                   setOpen(false);
                   if (notice.settingsSection) openSettings?.(notice.settingsSection);
+                  else if (notice.memory) openMemory?.(notice.memory);
                   else {
                     if (notice.sessionId) openSession(notice.sessionId);
                     if (notice.bgService) openBgService?.(notice.bgService);

@@ -14,6 +14,13 @@ import {
 } from '@cc-desk-tunnel/protocol';
 import { deviceTerms, systemShell } from './device-terms.ts';
 import { deviceSection } from './session-prompt.ts';
+import {
+  copyMemory,
+  defaultMemoryDirectory,
+  memoryDirectory,
+  mergeMemory,
+  overfull,
+} from './shared-memory.ts';
 import type { Execution } from './device-terms.ts';
 import { phrase } from '@cc-desk-tunnel/i18n';
 import { DomainError, said } from './errors.ts';
@@ -100,8 +107,12 @@ export class SessionStore {
   // Each session's queue as last read or saved, as JSON; every read of a session reads it too.
   private queues = new Map<string, string>();
 
-  constructor(directory: string) {
+  // Claude Code's configuration directory, where it keeps a directory's memory by itself (see shared-memory.ts).
+  private claudeConfig?: string;
+
+  constructor(directory: string, { claudeConfig }: { claudeConfig?: string } = {}) {
     this.directory = directory;
+    this.claudeConfig = claudeConfig;
     mkdirSync(directory, { recursive: true, mode: 0o700 });
     this.database = new DatabaseSync(join(directory, 'sessions.sqlite'));
     if (process.platform !== 'win32') chmodSync(join(directory, 'sessions.sqlite'), 0o600);
@@ -140,6 +151,14 @@ export class SessionStore {
       CREATE TABLE IF NOT EXISTS projects (
         device_id TEXT NOT NULL, path_key TEXT NOT NULL, path TEXT NOT NULL, device TEXT NOT NULL,
         name TEXT, created_at TEXT NOT NULL,
+        PRIMARY KEY (device_id, path_key)
+      );
+      -- The memory of a folder of a computer, kept like its native root after it is no project any more: its Git
+      -- remote as reported, and the group whose memory it shares, if any (see shared-memory.ts). manual: the user
+      -- linked it or took it out of a group, which the remote does not change.
+      CREATE TABLE IF NOT EXISTS project_memory (
+        device_id TEXT NOT NULL, path_key TEXT NOT NULL, remote TEXT, memory TEXT,
+        manual INTEGER NOT NULL DEFAULT 0,
         PRIMARY KEY (device_id, path_key)
       );
     `);
@@ -379,10 +398,19 @@ export class SessionStore {
     }
   }
   projects(): Project[] {
+    // Each group's index is read once.
+    const full = new Map<string, boolean>();
+    const overfullGroup = (group: string) => {
+      if (!full.has(group)) full.set(group, overfull(memoryDirectory(this.directory, group)));
+      return full.get(group)!;
+    };
     return this.database
       .prepare(
-        `SELECT projects.device, projects.path, projects.name, projects.created_at, native_roots.root
-        FROM projects JOIN native_roots USING (device_id, path_key) ORDER BY projects.created_at, projects.rowid`,
+        `SELECT projects.device, projects.path, projects.name, projects.created_at, native_roots.root,
+          project_memory.remote, project_memory.memory, project_memory.manual
+        FROM projects JOIN native_roots USING (device_id, path_key)
+        LEFT JOIN project_memory USING (device_id, path_key)
+        ORDER BY projects.created_at, projects.rowid`,
       )
       .all()
       .map((row) => ({
@@ -391,7 +419,201 @@ export class SessionStore {
         ...(row.name ? { name: String(row.name) } : {}),
         root: String(row.root),
         createdAt: String(row.created_at),
+        ...(row.remote ? { remote: String(row.remote) } : {}),
+        ...(row.memory
+          ? {
+              memory: {
+                group: String(row.memory),
+                ...(row.manual ? { manual: true as const } : {}),
+                ...(overfullGroup(String(row.memory)) ? { overfull: true as const } : {}),
+              },
+            }
+          : {}),
       }));
+  }
+  // What the service keeps of a folder's memory.
+  private memoryRow(deviceId: string, path: string) {
+    const row = this.database
+      .prepare(
+        'SELECT remote, memory, manual FROM project_memory WHERE device_id = ? AND path_key = ?',
+      )
+      .get(deviceId, pathKey(path));
+    return row
+      ? {
+          remote: row.remote === null ? null : String(row.remote),
+          memory: row.memory === null ? null : String(row.memory),
+          manual: !!row.manual,
+        }
+      : undefined;
+  }
+  // The projects that share a group's memory.
+  private members(group: string) {
+    return this.database
+      .prepare(
+        `SELECT project_memory.device_id, projects.path FROM project_memory JOIN projects USING (device_id, path_key)
+        WHERE project_memory.memory = ?`,
+      )
+      .all(group)
+      .map((row) => ({ deviceId: String(row.device_id), path: String(row.path) }));
+  }
+  // The memory a folder's sessions have now: its group's, or the one Claude Code keeps for the directory it works in
+  // for the folder, if it has one.
+  private currentMemory(deviceId: string, path: string) {
+    const group = this.memoryRow(deviceId, path)?.memory;
+    if (group) return memoryDirectory(this.directory, group);
+    const row = this.database
+      .prepare('SELECT root FROM native_roots WHERE device_id = ? AND path_key = ?')
+      .get(deviceId, pathKey(path));
+    // As `nativeDirectory` in claude.ts has it.
+    return row
+      ? defaultMemoryDirectory(join(this.directory, 'native', String(row.root)), this.claudeConfig)
+      : undefined;
+  }
+  // Puts a folder into a group, bringing what its sessions remembered along: the group's memory gains it, and the
+  // memory it had stays as it was.
+  private joinGroup(deviceId: string, path: string, group: string, manual: boolean) {
+    const had = this.currentMemory(deviceId, path);
+    mkdirSync(memoryDirectory(this.directory, group), { recursive: true, mode: 0o700 });
+    if (had) mergeMemory(had, memoryDirectory(this.directory, group));
+    this.database
+      .prepare(
+        `INSERT INTO project_memory (device_id, path_key, memory, manual) VALUES (?, ?, ?, ?)
+        ON CONFLICT(device_id, path_key) DO UPDATE SET memory = excluded.memory, manual = excluded.manual`,
+      )
+      .run(deviceId, pathKey(path), group, manual ? 1 : 0);
+  }
+  // A folder's group, made for it now if it has none.
+  private groupOf(deviceId: string, path: string) {
+    const row = this.memoryRow(deviceId, path);
+    if (row?.memory) return row.memory;
+    const group = randomUUID();
+    this.joinGroup(deviceId, path, group, row?.manual ?? false);
+    return group;
+  }
+  // What a computer reports of a project's Git remote. Projects with the same one share a memory from then, those
+  // the user linked or took out of a group aside: one that has none, or is the only one with its remote, keeps its
+  // own memory. Says whether anything changed.
+  remote(deviceId: string, path: string, remote: string | null) {
+    if (!this.isProject(deviceId, path)) return false;
+    const before = this.memoryRow(deviceId, path);
+    if ((before?.remote ?? null) === remote) return false;
+    this.database
+      .prepare(
+        `INSERT INTO project_memory (device_id, path_key, remote) VALUES (?, ?, ?)
+        ON CONFLICT(device_id, path_key) DO UPDATE SET remote = excluded.remote`,
+      )
+      .run(deviceId, pathKey(path), remote);
+    if (!remote || before?.manual) return true;
+    const partners = this.database
+      .prepare(
+        `SELECT project_memory.device_id, projects.path, project_memory.memory
+        FROM project_memory JOIN projects USING (device_id, path_key)
+        WHERE project_memory.remote = ? AND NOT project_memory.manual
+          AND NOT (project_memory.device_id = ? AND project_memory.path_key = ?)
+        ORDER BY projects.created_at, projects.rowid`,
+      )
+      .all(remote, deviceId, pathKey(path))
+      .map((row) => ({
+        deviceId: String(row.device_id),
+        path: String(row.path),
+        memory: row.memory === null ? null : String(row.memory),
+      }));
+    const grouped = partners.find((partner) => partner.memory)?.memory;
+    if (grouped) {
+      if (grouped !== before?.memory) this.joinGroup(deviceId, path, grouped, false);
+      return true;
+    }
+    if (!partners.length) return true;
+    // A group of its own alone, as a project another links to has, takes the others in; one it shares with
+    // projects of another remote stays theirs.
+    const own = before?.memory;
+    const group =
+      own &&
+      this.members(own).every(
+        (member) => member.deviceId === deviceId && pathKey(member.path) === pathKey(path),
+      )
+        ? own
+        : randomUUID();
+    for (const partner of partners) this.joinGroup(partner.deviceId, partner.path, group, false);
+    if (group !== own) this.joinGroup(deviceId, path, group, false);
+    return true;
+  }
+  // Has a project share the memory of another project, which gets a group for it if it has none.
+  linkMemory(deviceId: string, path: string, to: { deviceId: string; path: string }) {
+    if (!this.isProject(deviceId, path) || !this.isProject(to.deviceId, to.path))
+      throw new DomainError('not_found', phrase('service:project.notFound'));
+    if (deviceId === to.deviceId && pathKey(path) === pathKey(to.path))
+      throw new DomainError('memory_same', phrase('service:sharedMemory.same'));
+    const group = this.groupOf(to.deviceId, to.path);
+    if (this.memoryRow(deviceId, path)?.memory !== group)
+      this.joinGroup(deviceId, path, group, true);
+    else
+      this.database
+        .prepare('UPDATE project_memory SET manual = 1 WHERE device_id = ? AND path_key = ?')
+        .run(deviceId, pathKey(path));
+  }
+  // Gives a project that shares its memory a group of its own, which starts as a copy of the memory it shared. It
+  // stays apart until the user links it again, whatever its remote.
+  unlinkMemory(deviceId: string, path: string) {
+    const row = this.memoryRow(deviceId, path);
+    if (!this.isProject(deviceId, path))
+      throw new DomainError('not_found', phrase('service:project.notFound'));
+    if (!row?.memory || this.members(row.memory).length < 2)
+      throw new DomainError('memory_not_shared', phrase('service:sharedMemory.notShared'));
+    const group = randomUUID();
+    copyMemory(memoryDirectory(this.directory, row.memory), memoryDirectory(this.directory, group));
+    this.database
+      .prepare(
+        'UPDATE project_memory SET memory = ?, manual = 1 WHERE device_id = ? AND path_key = ?',
+      )
+      .run(group, deviceId, pathKey(path));
+  }
+  // Has a session use the memory of a project other than its own, which gets a group for it if it has none; with
+  // none, or its own project, the session uses its own project's again.
+  sessionMemory(sessionId: string, project: { deviceId: string; path: string } | null) {
+    const { session } = this.get(sessionId);
+    if (
+      project &&
+      !(
+        session.device?.id === project.deviceId &&
+        pathKey(session.projectPath) === pathKey(project.path)
+      )
+    ) {
+      if (!this.isProject(project.deviceId, project.path))
+        throw new DomainError('not_found', phrase('service:project.notFound'));
+      this.groupOf(project.deviceId, project.path);
+      session.memory = { device: project.deviceId, path: project.path };
+    } else delete session.memory;
+    this.save(session);
+    return session;
+  }
+  // The memory a session's CLI is told to use, where it is not the one Claude Code keeps for the directory it works
+  // in: that of the project the user chose for the session, or that of the project it is in now, when it is a
+  // group's. `shared`: other projects use it as well.
+  memoryOf(session: Session) {
+    const own = session.device && { deviceId: session.device.id, path: session.projectPath };
+    const chosen = session.memory && { deviceId: session.memory.device, path: session.memory.path };
+    const from = chosen ?? own;
+    // A session that kept the directory of the project it was in before (see `move`) keeps that one's memory, as it
+    // would by itself, unless the project it is in now has a group.
+    const kept =
+      !chosen && session.nativeRoot
+        ? this.database
+            .prepare(
+              `SELECT project_memory.memory FROM native_roots JOIN project_memory USING (device_id, path_key)
+              WHERE native_roots.root = ? AND project_memory.memory IS NOT NULL`,
+            )
+            .get(session.nativeRoot)?.memory
+        : undefined;
+    const group =
+      (from && this.memoryRow(from.deviceId, from.path)?.memory) ||
+      (kept ? String(kept) : undefined);
+    if (!group) return undefined;
+    const others = this.members(group).filter(
+      (member) =>
+        !own || member.deviceId !== own.deviceId || pathKey(member.path) !== pathKey(own.path),
+    );
+    return { directory: memoryDirectory(this.directory, group), shared: others.length > 0 };
   }
   isProject(deviceId: string, path: string) {
     return !!this.database
@@ -914,6 +1136,17 @@ export class SessionStore {
         'UPDATE OR IGNORE native_roots SET path_key = ? WHERE device_id = ? AND path_key = ?',
       )
       .run(pathKey(to), device.id, pathKey(from));
+    // Its memory goes along too, and so do the sessions that chose it.
+    this.database
+      .prepare(
+        'UPDATE OR IGNORE project_memory SET path_key = ? WHERE device_id = ? AND path_key = ?',
+      )
+      .run(pathKey(to), device.id, pathKey(from));
+    for (const session of this.list())
+      if (session.memory?.device === device.id && pathKey(session.memory.path) === pathKey(from)) {
+        session.memory = { device: device.id, path: to };
+        this.save(session);
+      }
     // The project's row moves where it is, and so keeps its place among projects made in the same moment. Into a
     // folder that is a project already, it joins that one, which takes its name if it has none.
     if (pathKey(to) !== pathKey(from) && this.isProject(device.id, to)) {

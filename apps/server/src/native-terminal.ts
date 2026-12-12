@@ -68,12 +68,15 @@ export function terminalArguments(
     mcpConfigPath,
     mcpPrompt,
     execution,
+    memoryShared,
   }: {
     resume: boolean;
     settingsPath: string;
     mcpConfigPath?: string;
     mcpPrompt?: SessionMcpPrompt;
     execution?: Execution;
+    // The memory the settings name is shared with other projects (see `SessionStore.memoryOf`).
+    memoryShared?: boolean;
   },
 ) {
   return [
@@ -82,7 +85,14 @@ export function terminalArguments(
     '--permission-mode',
     session.permissionMode === 'default' ? 'manual' : session.permissionMode,
     '--append-system-prompt',
-    sessionPrompt(session.projectPath, session.id, execution, options.help, mcpPrompt),
+    sessionPrompt(
+      session.projectPath,
+      session.id,
+      execution,
+      options.help,
+      mcpPrompt,
+      memoryShared,
+    ),
     ...((session.model ?? options.model) ? ['--model', session.model ?? options.model!] : []),
     ...(session.effort ? ['--effort', session.effort] : []),
     '--settings',

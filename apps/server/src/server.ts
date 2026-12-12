@@ -36,6 +36,8 @@ import {
   forwardAnswerSchema,
   forwardRequestSchema,
   mcpOfferSchema,
+  normalizeRemote,
+  projectRemotesSchema,
   bgOfferSchema,
   bgAnswerSchema,
   bgServiceNameSchema,
@@ -630,6 +632,20 @@ export function createProxyServer(options: ServerOptions) {
     projectList = text;
     broadcast({ type: 'projects', projects });
   }
+  // What a computer says of the Git remotes of its own projects, read again here; projects with the same one come to
+  // share their memory (`SessionStore.remote`).
+  function reportRemotes(peer: Peer, remotes: { path: string; remote: string | null }[]) {
+    if (!peer.device) return;
+    let changed = false;
+    for (const { path, remote } of remotes)
+      changed =
+        store.remote(
+          peer.device.id,
+          path,
+          remote === null ? null : (normalizeRemote(remote) ?? null),
+        ) || changed;
+    if (changed) announceProjects();
+  }
   function deviceOf(peer: Peer) {
     if (!peer.device) throw new DomainError('device_unknown', phrase('service:device.unknown'));
     return peer.device;
@@ -944,6 +960,8 @@ export function createProxyServer(options: ServerOptions) {
     run.approvals.clear();
     if (status === 'completed') advanceQueue(run.sessionId);
     else queues.pause(run.sessionId);
+    // What Claude remembered may have filled the index of a memory projects share (`Project.memory.overfull`).
+    announceProjects();
   }
   // A native run ends through its own adapter, which reports what is known about in-flight tools first.
   function cancel(run: Run, reason: Words) {
@@ -1005,10 +1023,12 @@ export function createProxyServer(options: ServerOptions) {
           });
       };
       const said = store.promptValues(run.sessionId);
+      const memory = store.memoryOf(session);
       const status = await runClaude(chatClaude(), {
         sessionId: run.sessionId,
         nativeRoot: session.nativeRoot ?? session.id,
         projectPath: said.projectPath,
+        ...(memory ? { memory } : {}),
         ...(own ? { execution: said.execution } : {}),
         ...(mcp
           ? {
@@ -1347,6 +1367,7 @@ export function createProxyServer(options: ServerOptions) {
         device !== serverDevice.id
           ? store.execution(session.device?.id, platformOf(session.device))
           : undefined;
+      const memory = store.memoryOf(session);
       terminalSettings(
         current.continued.settingsPath,
         current.continued.hooksPath,
@@ -1357,6 +1378,7 @@ export function createProxyServer(options: ServerOptions) {
         autoModeRules(session.projectPath, execution, cwd),
         execution ? session.projectPath : undefined,
         options.claude.help,
+        memory?.directory,
       );
       const mcp = sessionMcpInjection(device, session.id, session.projectPath);
       if (mcp) {
@@ -1385,6 +1407,7 @@ export function createProxyServer(options: ServerOptions) {
               }
             : {}),
           ...(execution ? { execution } : {}),
+          ...(memory?.shared ? { memoryShared: true } : {}),
         }),
         {
           cwd,
@@ -1460,6 +1483,7 @@ export function createProxyServer(options: ServerOptions) {
           if (compactions.settings.enabled) armCompaction(current.sessionId);
           // What was queued meanwhile waits for the user, who may have ended the terminal to stop.
           queues.pause(current.sessionId);
+          announceProjects();
         },
       );
       record(
@@ -2390,6 +2414,22 @@ export function createProxyServer(options: ServerOptions) {
         store.renameProject(command.deviceId ?? deviceOf(peer).id, command.path, command.name);
         announceProjects();
         return undefined;
+      // The memory a run or a terminal starts with changes from its next start.
+      case 'project.memory.link':
+        store.linkMemory(command.deviceId ?? deviceOf(peer).id, command.path, command.to);
+        announceProjects();
+        return undefined;
+      case 'project.memory.unlink':
+        store.unlinkMemory(command.deviceId ?? deviceOf(peer).id, command.path);
+        announceProjects();
+        return undefined;
+      case 'session.memory':
+        broadcast({
+          type: 'session.updated',
+          session: store.sessionMemory(command.sessionId, command.project),
+        });
+        announceProjects();
+        return command.sessionId;
       case 'session.create': {
         const device = destination(peer, command);
         const session = store.create(
@@ -3657,6 +3697,11 @@ export function createProxyServer(options: ServerOptions) {
         const mcpOffer = mcpOfferSchema.safeParse(value);
         if (mcpOffer.success) {
           offerMcps(peer, mcpOffer.data.servers);
+          return;
+        }
+        const remotes = projectRemotesSchema.safeParse(value);
+        if (remotes.success) {
+          reportRemotes(peer, remotes.data.remotes);
           return;
         }
         const bgOffer = bgOfferSchema.safeParse(value);

@@ -74,7 +74,8 @@
       "approval": "Approval",
       "question": "Question",
       "schedule": "Scheduled task",
-      "connection": "Connection"
+      "connection": "Connection",
+      "memory": "Memory"
     },
     "title": "Notifications",
     "unread_one": "Notifications ({{count}} unread)",
@@ -94,7 +95,10 @@
     "disconnected": "Connection lost",
     "scheduleNotSent": "Scheduled task not sent",
     "scheduleOutcome": "{{name}}: {{text}}",
-    "mute": "Mute this session"
+    "mute": "Mute this session",
+    "memoryShared": "“{{name}}” now shares its memory",
+    "memorySharedBody": "It has the same repository as {{projects}}, so they share one memory. Click to see it or undo it.",
+    "memorySharedSeparator": ", "
   },
   "bar": {
     "account": "Account · {{name}}",
