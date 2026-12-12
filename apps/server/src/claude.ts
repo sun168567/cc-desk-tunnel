@@ -13,6 +13,7 @@ import type {
   NativeMetrics,
   PermissionMode,
   PlanMode,
+  Session,
 } from '@cc-desk-tunnel/protocol';
 import { phrase } from '@cc-desk-tunnel/i18n';
 import { said } from './errors.ts';
@@ -49,6 +50,23 @@ export function nativeContext(sessionId: string, info: SDKSessionInfo | undefine
     persisted: !!info,
     updatedAt: info ? new Date(info.lastModified).toISOString() : undefined,
   } satisfies EventPayload;
+}
+
+// The title the CLI gives a session (`summary`: one set with /rename, the one it wrote itself, or the first prompt),
+// which the session takes while its title is automatic.
+export function nativeTitle(info: SDKSessionInfo | undefined) {
+  const title = info?.summary?.trim().slice(0, 120);
+  return title ? ({ type: 'native.title', title } satisfies EventPayload) : undefined;
+}
+
+// What a terminal's turn tells of the session's title: a title the session does not have yet, only while its title is
+// automatic. A terminal stays open over many turns, so it is told as each ends, not once as a chat run ends.
+export function terminalTitle(
+  session: Pick<Session, 'title' | 'autoTitle'>,
+  info: SDKSessionInfo | undefined,
+) {
+  const title = session.autoTitle ? nativeTitle(info) : undefined;
+  return title && title.title !== session.title ? title : undefined;
 }
 
 // Whether reasoning summaries are asked for: only when the setting is on, as in the interactive CLI, whose
@@ -701,8 +719,8 @@ export async function runClaude(
   }
   const context = await getSessionInfo(run.sessionId, { dir: cwd });
   run.emit(nativeContext(run.sessionId, context));
-  if (context?.summary?.trim())
-    run.emit({ type: 'native.title', title: context.summary.trim().slice(0, 120) });
+  const title = nativeTitle(context);
+  if (title) run.emit(title);
   for (const tool of mapper.tools.values())
     if (!tool.finished) {
       const { message: output, phrase: note } = said(phrase('service:tool.endedUnknown'));

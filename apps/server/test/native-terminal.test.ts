@@ -8,7 +8,7 @@ import {
   terminalEnvironment,
 } from '../src/native-terminal.ts';
 import { completeOnboarding } from '../src/native-onboarding.ts';
-import { nativeContext } from '../src/claude.ts';
+import { nativeContext, nativeTitle, terminalTitle } from '../src/claude.ts';
 import { SessionStore } from '../src/store.ts';
 import { NativeLogin, parseAccountStatus } from '../src/native-account.ts';
 import { loginExpiryWarnings } from '../src/login-expiry.ts';
@@ -474,6 +474,32 @@ test('a terminal that ends says the native session is on record, in the page a c
     updatedAt: '2026-11-04T08:00:00.000Z',
   });
   assert.equal(nativeContext(session.id, undefined).persisted, false);
+});
+
+test("a terminal's turn gives the session the title its CLI wrote, while the title is automatic and only when it changes", () => {
+  const info = (summary: string) =>
+    ({ sessionId: randomUUID(), summary, lastModified: Date.now() }) as never;
+  const placeholder = { title: '新会话', autoTitle: true };
+  // A session used only in a terminal keeps its placeholder no more once a turn of it ends.
+  assert.deepEqual(terminalTitle(placeholder, info('  修好会话的自动命名  ')), {
+    type: 'native.title',
+    title: '修好会话的自动命名',
+  });
+  // Told once: the next turn with the same title says nothing, a new one is told again.
+  assert.equal(
+    terminalTitle({ title: '修好会话的自动命名', autoTitle: true }, info('修好会话的自动命名')),
+    undefined,
+  );
+  assert.equal(
+    terminalTitle({ title: '修好会话的自动命名', autoTitle: true }, info('终端会话的标题'))?.title,
+    '终端会话的标题',
+  );
+  // A title the user gave stays; a record with no title yet, or none at all, leaves the placeholder.
+  assert.equal(terminalTitle({ title: '我的标题', autoTitle: false }, info('别的标题')), undefined);
+  assert.equal(terminalTitle(placeholder, info('   ')), undefined);
+  assert.equal(terminalTitle(placeholder, undefined), undefined);
+  // Read as a chat run's is, within the protocol's bound.
+  assert.equal(nativeTitle(info('题'.repeat(200)))?.title.length, 120);
 });
 
 // As tried against CLI 2.1.321: a line written whole shows and is sent as one typed; several lines go in as a terminal
