@@ -923,6 +923,30 @@ test('a field says the value it holds, where the page left aria-valuenow behind'
   expect(now.text).toMatch(/- slider "Budget" \[e\d+\][^\n]* value="4000"/);
 });
 
+test('a part read by itself: one not shown now says so; a line longer than the limit is cut, not left out', async () => {
+  await browser.claude('open', { url: `${site.origin}/account` });
+  await browser.run(`await click('#menu-button');`);
+  const open = await browser.claude('snapshot');
+  const menu = refIn(open.text, /- navigation "Your account"/);
+  await browser.run(`await click('#menu-button');`);
+  const closed = await browser.claude('snapshot', { within: menu });
+  expect(closed.text).toContain(
+    `(${menu} is on the page but not shown now (hidden, or closed), so there is nothing of it to read.)`,
+  );
+  const bySelector = await browser.claude('snapshot', { within: '#account-menu' });
+  expect(bySelector.text).toContain('(#account-menu is on the page but not shown now');
+  // A section whose paragraph is longer than the limit, and the paragraph by itself.
+  const terms = refIn(open.text, /- heading "Terms"/);
+  const section = await browser.claude('snapshot', { within: terms, limit: 400 });
+  expect(section.text).toMatch(
+    /- heading "Terms" \[e\d+\] \[level=2\]\n- paragraph: By using this service .+ \(\+\d+ characters: find reads them\)$/,
+  );
+  const paragraph = await browser.claude('snapshot', { within: '#terms', limit: 400 });
+  expect(paragraph.text).toMatch(
+    /\n- paragraph: By using this service .+ \(\+\d+ characters: find reads them\)$/,
+  );
+});
+
 test('a link or button drawn by an icon font is called by its name, or by its icon’s class', async () => {
   const opened = await browser.claude('open', { url: `${site.origin}/glyphs` });
   expect(opened.text).toMatch(/- text: \[Zoom in\]\(e\d+\) \[Zoom out\]\(e\d+\)\n/);

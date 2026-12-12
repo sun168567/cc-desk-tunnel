@@ -1633,6 +1633,13 @@ export function createBrowserAgent({
     }
     let root;
     if (within) root = await tools.handleOf(session, within);
+    // A part that is not shown now (a menu closed again, a panel not chosen) has nothing in the tree: said as
+    // that, not as a part with nothing in it.
+    const hidden =
+      !!root &&
+      (await root
+        .evaluate((el) => !el.checkVisibility({ visibilityProperty: true }))
+        .catch(() => false));
     const { tree, framesLeftOut } = await treeOf(session, root).finally(() => {
       if (root && root !== within) void root.dispose().catch(() => {});
     });
@@ -1645,6 +1652,7 @@ export function createBrowserAgent({
       ...options,
     });
     rendered.framesLeftOut = framesLeftOut;
+    rendered.hidden = hidden;
     return { rendered, url };
   }
   const headOf = async (session, url) =>
@@ -1660,7 +1668,7 @@ export function createBrowserAgent({
       return `${head}\nThis address is a PDF file, shown in the browser's own viewer: its words cannot be read as text here (snapshot, find and text give nothing of it). A screenshot shows the part of it in view; in run, goto(address + "#page=4&navpanes=0&view=Fit") puts the whole of page 4 in one picture (view=FitH: as wide as the view, larger to read) and scroll(700) moves down. To have the file itself: await download() in run saves it on ${deviceName}, as the user's setting for downloads allows, and says where: a tool that reads files on that computer can read it there.`;
     if (!rendered.lines)
       return within
-        ? `${head}\n(Nothing readable in ${within}: it may be hidden or empty.)`
+        ? `${head}\n(${rendered.hidden ? `${within} is on the page but not shown now (hidden, or closed), so there is nothing of it to read.` : `Nothing readable in ${within}: no words or controls in it.`})`
         : `${head}\n(The page shows nothing readable yet.)`;
     // Asked for shortly, ended shortly: how much more there is, and the first headings of it.
     if (rendered.dropped && tight) {

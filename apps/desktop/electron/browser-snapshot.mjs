@@ -1089,11 +1089,25 @@ export function layOut(shown, budget = 14_000) {
   let dropped = 0;
   let headings = 0;
   const below = [];
+  let cutShort = -1;
   for (const entry of shown) {
     const line = `${'  '.repeat(entry.depth)}${entry.text}`;
     if (!dropped && used + line.length + 1 <= budget) {
       lines.push(line);
       used += line.length + 1;
+      continue;
+    }
+    // A long line where there is room for a good part of it is cut to the room, not left out: a paragraph
+    // read by itself with a limit would otherwise be nothing at all.
+    const room = budget - used - 1;
+    if (!dropped && cutShort < 0 && room >= 200) {
+      const whole = `${'  '.repeat(entry.depth)}${entry.full ?? entry.text}`;
+      let kept = whole.slice(0, room - 50);
+      const space = kept.lastIndexOf(' ');
+      if (space > kept.length / 2) kept = kept.slice(0, space);
+      lines.push(`${kept}… (+${whole.length - kept.length} characters: find reads them)`);
+      cutShort = lines.length - 1;
+      used = budget;
       continue;
     }
     dropped += 1;
@@ -1106,7 +1120,7 @@ export function layOut(shown, budget = 14_000) {
   let room = budget - used;
   for (let index = 0; index < lines.length && room > 0; index += 1) {
     const entry = shown[index];
-    if (!entry.full) continue;
+    if (!entry.full || index === cutShort) continue;
     const more = entry.full.length - entry.text.length;
     if (more <= 0 || more > room) continue;
     lines[index] = `${'  '.repeat(entry.depth)}${entry.full}`;

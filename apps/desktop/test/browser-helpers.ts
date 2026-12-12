@@ -386,6 +386,21 @@ run()</pre>
              </script>`,
           ),
         );
+      // A menu that opens and closes, as a site's account menu does, and terms written as one long paragraph.
+      case '/account':
+        return html(
+          page(
+            name,
+            `<h1>Account</h1>
+             <button id="menu-button" aria-expanded="false" aria-controls="account-menu">Account menu</button>
+             <nav id="account-menu" aria-label="Your account" hidden><a href="#profile">Profile</a> <a href="#sign-out">Sign out</a></nav>
+             <section aria-labelledby="terms-title"><h2 id="terms-title">Terms</h2><p id="terms">${'By using this service you agree to keep your password to yourself and to tell us when it is lost. '.repeat(12)}</p></section>
+             <script>
+               const button = document.getElementById('menu-button'), menu = document.getElementById('account-menu');
+               button.addEventListener('click', () => { menu.hidden = !menu.hidden; button.setAttribute('aria-expanded', String(!menu.hidden)); });
+             </script>`,
+          ),
+        );
       // Controls drawn by an icon font, as a map's are: named by aria-label, or by nothing but the icon's class
       // (its picture is a character of the private use area, from the style sheet or in the markup).
       case '/glyphs':

@@ -1354,3 +1354,27 @@ test('a row is one line when its cells are wrapped in something to click, which 
   // Rows are what can be acted on there.
   assert.match(render(tree, { clickable, interactive: true }).text, /- row \[e\d+\]: Alice \| 30/);
 });
+
+test('a line longer than the room left is cut to it, and says so, not left out', () => {
+  const terms = 'By using this service you agree to tell us when your password is lost. '.repeat(
+    16,
+  );
+  const tree = page(
+    node('region', 'Terms', [
+      node('heading', 'Terms', [words('Terms')], { level: 2 }),
+      node('paragraph', '', [words(terms)]),
+    ]),
+  );
+  const cut = render(tree, { budget: 400 });
+  assert.equal(cut.dropped, 0);
+  assert.equal(cut.lines, 3);
+  assert.ok(cut.text.length <= 400, cut.text);
+  assert.match(
+    cut.text,
+    /\n {2}- paragraph: By using this service .+ \(\+\d+ characters: find reads them\)$/,
+  );
+  // The line by itself, longer than all the room there is.
+  const alone = render(node('paragraph', '', [words(terms)]), { budget: 300 });
+  assert.equal(alone.lines, 1);
+  assert.ok(alone.text.length <= 300, alone.text);
+});
