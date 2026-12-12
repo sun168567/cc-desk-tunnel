@@ -1594,6 +1594,12 @@ export type Resources = {
         you: '> 接着把登录页的测试补上';
         claude: '好的，先看看现有的测试……';
       };
+      compose: {
+        claude: '登录页的测试补好了，全部通过。';
+        working: '✻ 你写的时候，Claude 在上方照常输出';
+        hint: ' ccdt 输入框 · Enter 发送 · Alt+Enter 换行 · Esc 清空 · Ctrl+] 收起 ';
+        draft: '注册页也照这样补上';
+      };
       agents: {
         inbound: '其他 agent 把任务交给 Claude';
         callers: '其他 agent · 脚本 · 编辑器';
@@ -2425,6 +2431,10 @@ export type Resources = {
             title: '会话开在终端里时';
             text: '客户端里显示终端开在哪台电脑、在做什么。在这里写的消息发到那边的终端里，和在终端里输入一样，只是开头的 `!` 当普通文字，不会在那边执行命令；终端空闲时也可以在这里压缩。终端在等确认、开着菜单，或输入框里已有内容时不发，要在那边处理。点“接着聊”可以关掉那边的终端，在这里继续；那边的 ccdt 留着待命，电脑仍然在线，按回车就能接回去。';
           };
+          tip2: {
+            title: '在本机写好再发：Ctrl+]';
+            text: '服务端离得远时，在 Claude Code 里每打一个字都要等一次往返，中文输入尤其明显。在 ccdt 里按 `Ctrl+]`，底部打开它自己的输入框：整条写好，Enter 发出，和这里的输入框一样。写的时候 Claude 在上方照常输出。再按 `Ctrl+]` 收起；不想要就运行 `ccdt config ccdt.compose off`。';
+          };
           commands: '常用命令';
           table1: {
             head: readonly ['命令', '作用'];
@@ -2444,6 +2454,7 @@ export type Resources = {
         news: {
           list1: '图形客户端自带 ccdt';
           note1: '终端开着的会话，在任一端都能发消息给它，或接过来接着聊';
+          tip2: 'ccdt 里按 Ctrl+] 打开本地输入框，打字不用逐键等网络';
         };
       };
       agents: {
@@ -6409,6 +6420,10 @@ export type Messages = {
   'help:figures.terminal.session': Record<string, never>;
   'help:figures.terminal.you': Record<string, never>;
   'help:figures.terminal.claude': Record<string, never>;
+  'help:figures.compose.claude': Record<string, never>;
+  'help:figures.compose.working': Record<string, never>;
+  'help:figures.compose.hint': Record<string, never>;
+  'help:figures.compose.draft': Record<string, never>;
   'help:figures.agents.inbound': Record<string, never>;
   'help:figures.agents.callers': Record<string, never>;
   'help:figures.agents.callersExamples': Record<string, never>;
@@ -6854,6 +6869,8 @@ export type Messages = {
   'help:articles.ccdt.blocks.steps1.2.text': Record<string, never>;
   'help:articles.ccdt.blocks.note1.title': Record<string, never>;
   'help:articles.ccdt.blocks.note1.text': Record<string, never>;
+  'help:articles.ccdt.blocks.tip2.title': Record<string, never>;
+  'help:articles.ccdt.blocks.tip2.text': Record<string, never>;
   'help:articles.ccdt.blocks.commands': Record<string, never>;
   'help:articles.ccdt.blocks.table1.head.0': Record<string, never>;
   'help:articles.ccdt.blocks.table1.head.1': Record<string, never>;
@@ -6872,6 +6889,7 @@ export type Messages = {
   'help:articles.ccdt.blocks.list1.0': Record<string, never>;
   'help:articles.ccdt.news.list1': Record<string, never>;
   'help:articles.ccdt.news.note1': Record<string, never>;
+  'help:articles.ccdt.news.tip2': Record<string, never>;
   'help:articles.agents.title': Record<string, never>;
   'help:articles.agents.lead': Record<string, never>;
   'help:articles.agents.words': Record<string, never>;
