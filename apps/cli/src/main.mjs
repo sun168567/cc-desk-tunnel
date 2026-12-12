@@ -11,6 +11,7 @@ import { pad, pick } from './picker.mjs';
 import { choices, entries, parse, readRemote, save, shown } from './settings.mjs';
 import { discard, protect, revealLater } from './secret.mjs';
 import { bundled, components, desktop, releasePage, version } from './runtime.mjs';
+import { Draft } from './compose.mjs';
 import { relay, standby } from './terminal.mjs';
 import { badge } from './identity.mjs';
 import { offeredFor, watchForwards } from '../../desktop/electron/forward-rules.mjs';
@@ -497,7 +498,13 @@ async function configure(config, values, [name, ...words]) {
       if (name) throw error;
       say(dim(t('cli:config.localOnly', { reason: failureText(error) })));
     }
-  const list = () => entries({ waits: config.waits, language: config.language, ...remote });
+  const list = () =>
+    entries({
+      waits: config.waits,
+      language: config.language,
+      compose: config.compose,
+      ...remote,
+    });
   try {
     if (name) {
       const entry = list().find((item) => item.name === name);
@@ -731,6 +738,8 @@ async function show(config, values, service, session, fresh) {
     let away;
     // Opened again from standing by: a terminal the service will not open (out of room, say) is a reason to stand by.
     let again = false;
+    // What is written in the compose box stays for this run, through reconnecting and standing by.
+    const draft = values['no-compose'] || config.compose === false ? undefined : new Draft();
     for (;;) {
       let result;
       let unwatch;
@@ -753,6 +762,7 @@ async function show(config, values, service, session, fresh) {
           ? await standby(service, away, dim(t('cli:standby.keys')))
           : await relay(service, session.id, shown, process.stdin, process.stdout, {
               name: service.identity?.name,
+              draft,
             });
       } catch (error) {
         unwatch?.();
@@ -1086,6 +1096,7 @@ export async function main(argv) {
         fingerprint: { type: 'string' },
         'token-stdin': { type: 'boolean' },
         'no-save': { type: 'boolean' },
+        'no-compose': { type: 'boolean' },
         'no-verify': { type: 'boolean' },
         all: { type: 'boolean' },
         here: { type: 'boolean' },

@@ -76,10 +76,19 @@ function settled(service, versions, ms) {
   });
 }
 
-// Every setting with its current value. `waits` and `language` are ccdt's own: the waits in seconds, a missing one
-// taking the default, and the language it writes in, none for the system's. A language is named in itself, as the
-// desktop client's settings name it.
-export function entries({ waits = {}, language, compaction, cli, web, claude, here } = {}) {
+// Every setting with its current value. `waits`, `language` and `compose` are ccdt's own: the waits in seconds, a
+// missing one taking the default, the language it writes in, none for the system's, and false where the compose box
+// is off. A language is named in itself, as the desktop client's settings name it.
+export function entries({
+  waits = {},
+  language,
+  compose,
+  compaction,
+  cli,
+  web,
+  claude,
+  here,
+} = {}) {
   const rows = [
     {
       name: 'ccdt.language',
@@ -91,6 +100,14 @@ export function entries({ waits = {}, language, compaction, cli, web, claude, he
       unset: t('common:language.system'),
       options: languages.map((name) => [name, languageNames[name]]),
       read: String,
+    },
+    {
+      name: 'ccdt.compose',
+      group: t('cli:settings.here'),
+      title: t('cli:settings.compose.title'),
+      detail: t('cli:settings.compose.detail'),
+      kind: 'switch',
+      value: compose !== false,
     },
     ...waitFields(t).map(({ step, title, detail }) => ({
       name: `connection.${step}`,
@@ -344,7 +361,8 @@ export async function save(entry, value, { config, service, tell = () => {} }) {
     entry.name.slice(entry.name.indexOf('.') + 1),
   ];
   if (scope === 'ccdt') {
-    config.language = value ?? undefined;
+    if (key === 'compose') config.compose = value ? undefined : false;
+    else config.language = value ?? undefined;
     config.save();
     useLanguage(config.language);
     return;

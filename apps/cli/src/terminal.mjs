@@ -1,3 +1,4 @@
+import { ComposeBox, HEIGHT, isOpener } from './compose.mjs';
 import { titler } from './identity.mjs';
 
 // What a terminal program may have switched on in this terminal and not switched off when the connection ended:
@@ -6,9 +7,10 @@ export const RESTORE =
   '\x1b[?25h\x1b[?2004l\x1b[?1004l\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b[<u\x1b[>4;0m\x1b[?1049l\x1b[0m';
 
 const by = (message) => (message.by ? { by: message.by } : {});
-const size = (output) => ({
+// `spare`: rows kept back from the terminal shown, for the compose box.
+const size = (output, spare = 0) => ({
   cols: Math.min(400, Math.max(20, output.columns || 80)),
-  rows: Math.min(160, Math.max(5, output.rows || 24)),
+  rows: Math.min(160, Math.max(5, (output.rows || 24) - spare)),
 });
 
 // Shows the session's terminal in this one, every key passed on, until it ends (`exited`, with the CLI's exit code),
@@ -17,13 +19,14 @@ const size = (output) => ({
 // Another connection that took or ended it comes as `by`. `shown.terminalId` is the terminal being shown, for ending
 // it when the window closes; while it is set, opening shows that terminal again or fails, and opens no other.
 // `name`: the service's, put in front of the title the CLI sets, to tell several services' terminals apart.
+// `draft`: where the compose box (see compose.mjs) keeps what is typed in it; without one, Ctrl+] is passed on.
 export async function relay(
   service,
   sessionId,
   shown = {},
   input = process.stdin,
   output = process.stdout,
-  { name } = {},
+  { name, draft } = {},
 ) {
   const title = name ? titler(name) : (text) => text;
   if (name && output.isTTY) output.write(`\x1b]0;${name}\x07`);
@@ -35,7 +38,8 @@ export async function relay(
     if (message.terminalId !== shown.terminalId) return;
     if (message.type === 'terminal.data')
       // Acknowledged once written: the service holds back output the terminal has not taken yet.
-      output.write(title(message.data), () =>
+      // While the compose box is shown, its own sequences go around the output (see compose.mjs).
+      output.write(box?.shown ? box.remote(title(message.data)) : title(message.data), () =>
         service.send({
           type: 'terminal.ack',
           sessionId,
@@ -50,6 +54,11 @@ export async function relay(
   const type = (data) => {
     if (!shown.terminalId) return;
     const text = String(data);
+    if (box?.open) return box.key(text);
+    if (box && isOpener(text)) return box.show();
+    pass(text);
+  };
+  const pass = (text) => {
     for (let offset = 0; offset < text.length; offset += 8192)
       service.send({
         type: 'terminal.input',
@@ -58,13 +67,23 @@ export async function relay(
         data: text.slice(offset, offset + 8192),
       });
   };
-  const resize = () =>
-    shown.terminalId &&
-    service.send({
-      type: 'terminal.resize',
-      sessionId,
-      terminalId: shown.terminalId,
-      ...size(output),
+  const resize = () => {
+    box?.fit();
+    if (shown.terminalId)
+      service.send({
+        type: 'terminal.resize',
+        sessionId,
+        terminalId: shown.terminalId,
+        ...size(output, box?.open ? HEIGHT : 0),
+      });
+  };
+  const box =
+    draft &&
+    new ComposeBox(draft, output, {
+      send: (text) =>
+        service.request({ type: 'terminal.send', sessionId, terminalId: shown.terminalId, text }),
+      pass,
+      resized: resize,
     });
   const lost = () => finish({ how: 'lost' });
   service.on('message', listen);
@@ -83,6 +102,7 @@ export async function relay(
     });
     return await done;
   } finally {
+    box?.stop();
     service.off('message', listen);
     service.off('end', lost);
     output.off('resize', resize);
