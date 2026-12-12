@@ -1568,6 +1568,9 @@ export type Resources = {
       searchHint: '换个说法试试，比如“额度”“其他电脑”“连不上”。';
     };
     figures: {
+      find: {
+        reply: '已经合入：{{branch}} 在 #383 合并进 main，之后没有新的提交。';
+      };
       queue: {
         first: '跑一遍测试，有失败就修好';
         second: '把这次的改动写成提交说明';
@@ -1778,7 +1781,7 @@ export type Resources = {
       conversation: {
         title: '对话技巧';
         lead: '和用 Claude Code 一样说话，这里多了几样顺手的东西。';
-        words: '追加 停止 继续 斜杠 命令 skills 附件 截图 图片 粘贴 模型 推理强度 快捷键 查找 排队 队列';
+        words: '追加 停止 继续 斜杠 命令 skills 附件 截图 图片 粘贴 模型 推理强度 快捷键 查找 搜索 正则 大小写 全字 排队 队列';
         blocks: {
           list1: readonly [
             '**运行中也能说**：Claude 在做时直接发消息，会加进正在进行的这一轮，用来纠偏或补充。',
@@ -1806,9 +1809,18 @@ export type Resources = {
             ];
           };
           actions1: readonly ['打开 CLI 设置'];
+          find: '查找对话内容';
+          findUsage: '按 [[find]] 或点对话右上角的放大镜。Enter、Shift+Enter 跳到下一个、上一个；找到的地方会滚到眼前，在工具输出这类自带滚动条的框里也一样。';
+          findList: readonly [
+            '**搜哪些**：默认只搜你的消息和 Claude 的回复。点漏斗图标，可以加上思考、工具输入、工具输出。',
+            '**怎么匹配**：输入框里的三个开关依次是区分大小写、全字匹配、正则表达式（Alt+C、Alt+W、Alt+R）。中文和日文不用空格分词，全字匹配时每个字都算一个词。',
+            '**更早的记录**：长会话只加载了最近的部分，数量后的“+”表示前面可能还有。在第一个结果上再按 ↑，或点“更早的记录”，会一页页加载接着往前找，按 Esc 停下；找到开头会写明“已搜完整个会话”。',
+          ];
+          findActions: readonly ['打开对话查找'];
           keys: '快捷键';
         };
         news: {
+          find: '对话查找可选搜索范围，支持区分大小写、全字和正则；往前找时自动加载更早的记录。';
           queue: '消息和上下文压缩可以排队，每轮发一条。';
           p2: '任务清单显示在输入框上方';
         };
@@ -4000,10 +4012,33 @@ export type Resources = {
       find: '查找';
       label: '对话内查找';
       query: '查找对话内容';
-      partial: '（仅已加载部分）';
       previous: '上一个匹配（Shift+Enter）';
       next: '下一个匹配（Enter）';
       close: '关闭查找（Esc）';
+      matchCase: '区分大小写（{{key}}）';
+      wholeWord: '全字匹配（{{key}}）';
+      regexp: '使用正则表达式（{{key}}）';
+      invalid: '正则有误';
+      scope: '搜索范围';
+      scopeChanged: '搜索范围（已改）';
+      kind: {
+        user: '你的消息';
+        assistant: 'Claude 的回复';
+        assistantDetail: '含计划和运行提示';
+        thinking: '思考';
+        toolInput: '工具输入';
+        toolOutput: '工具输出';
+      };
+      onlyConversation: '只搜对话正文';
+      everything: '搜索全部内容';
+      partial_other: '已加载部分有 {{count}} 个；更早的记录还没搜';
+      earlier: '更早的记录';
+      earlierHint: '加载更早的记录，继续往前找（在第一个结果上按 ↑ 也会这样）';
+      seekingStart: '往前找…';
+      seeking_other: '往前找…已加载 {{count}} 页';
+      stopSeeking: '停止往前找（Esc）';
+      reached: '已搜完整个会话';
+      failed: '更早的记录没能加载';
     };
     empty: {
       title: '新会话';
@@ -6349,6 +6384,7 @@ export type Messages = {
   'help:page.found': { count: number };
   'help:page.notFound': Record<string, never>;
   'help:page.searchHint': Record<string, never>;
+  'help:figures.find.reply': { branch: Value };
   'help:figures.queue.first': Record<string, never>;
   'help:figures.queue.second': Record<string, never>;
   'help:figures.queue.draft': Record<string, never>;
@@ -6492,7 +6528,14 @@ export type Messages = {
   'help:articles.conversation.blocks.prompts1.title': Record<string, never>;
   'help:articles.conversation.blocks.prompts1.items.0.text': Record<string, never>;
   'help:articles.conversation.blocks.actions1.0': Record<string, never>;
+  'help:articles.conversation.blocks.find': Record<string, never>;
+  'help:articles.conversation.blocks.findUsage': Record<string, never>;
+  'help:articles.conversation.blocks.findList.0': Record<string, never>;
+  'help:articles.conversation.blocks.findList.1': Record<string, never>;
+  'help:articles.conversation.blocks.findList.2': Record<string, never>;
+  'help:articles.conversation.blocks.findActions.0': Record<string, never>;
   'help:articles.conversation.blocks.keys': Record<string, never>;
+  'help:articles.conversation.news.find': Record<string, never>;
   'help:articles.conversation.news.queue': Record<string, never>;
   'help:articles.conversation.news.p2': Record<string, never>;
   'help:articles.approval.title': Record<string, never>;
@@ -7915,10 +7958,31 @@ export type Messages = {
   'session:find.find': Record<string, never>;
   'session:find.label': Record<string, never>;
   'session:find.query': Record<string, never>;
-  'session:find.partial': Record<string, never>;
   'session:find.previous': Record<string, never>;
   'session:find.next': Record<string, never>;
   'session:find.close': Record<string, never>;
+  'session:find.matchCase': { key: Value };
+  'session:find.wholeWord': { key: Value };
+  'session:find.regexp': { key: Value };
+  'session:find.invalid': Record<string, never>;
+  'session:find.scope': Record<string, never>;
+  'session:find.scopeChanged': Record<string, never>;
+  'session:find.kind.user': Record<string, never>;
+  'session:find.kind.assistant': Record<string, never>;
+  'session:find.kind.assistantDetail': Record<string, never>;
+  'session:find.kind.thinking': Record<string, never>;
+  'session:find.kind.toolInput': Record<string, never>;
+  'session:find.kind.toolOutput': Record<string, never>;
+  'session:find.onlyConversation': Record<string, never>;
+  'session:find.everything': Record<string, never>;
+  'session:find.partial': { count: number };
+  'session:find.earlier': Record<string, never>;
+  'session:find.earlierHint': Record<string, never>;
+  'session:find.seekingStart': Record<string, never>;
+  'session:find.seeking': { count: number };
+  'session:find.stopSeeking': Record<string, never>;
+  'session:find.reached': Record<string, never>;
+  'session:find.failed': Record<string, never>;
   'session:empty.title': Record<string, never>;
   'session:empty.create': Record<string, never>;
   'session:empty.suggestions': Record<string, never>;

@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { startBrowser, startSite } from './browser-helpers.ts';
+import { returned, startBrowser, startSite } from './browser-helpers.ts';
 import { connectionDirectory, send, settled } from './helpers.ts';
 import type { Browser, Site, ToolResult } from './browser-helpers.ts';
 
@@ -658,8 +658,8 @@ test('Claude’s click is seen to press where it lands, and is waited for only w
     address,
     `[0, 1, 2].map((step) => window.__ccdtPointer.press(200, 150, 'left', step === 2))`,
   );
-  expect(waits[0]).toBeGreaterThanOrEqual(70);
-  expect(waits[1]).toBeGreaterThanOrEqual(waits[0]! + 150);
+  expect(waits[0]).toBeGreaterThanOrEqual(80);
+  expect(waits[1]).toBeGreaterThanOrEqual(waits[0]! + 250);
   expect(waits[2]).toBe(0);
   await browser.run(`await emulate({ reducedMotion: 'reduce' });`, { tab: mine });
   await sleep(600);
@@ -731,6 +731,57 @@ test('Claude’s pictures leave its pointer out, and the user still sees it', as
   expect(await claudePixels(picture, { x: 0, y: 0, width: 2000, height: 2000 })).toBe(0);
   await browser.inTab(address, `fetch('/go'); 'asked'`);
   await again;
+});
+
+test('a page still loading is worked as quickly as a loaded one; Claude’s pointer comes once it has loaded', async () => {
+  // Electron runs nothing in a page that is still loading: a pointer waited for there held every click until
+  // the call was given up. The same steps on a page that has loaded, and on one a script of which never comes.
+  const worked = async (query: string) => {
+    const opened = await browser.claude('open', {
+      url: `${site.origin}/loading${query}`,
+      newTab: true,
+    });
+    const tab = /^Tab (\S+)/.exec(opened.text)![1]!;
+    await browser.user('select', tab);
+    const result = await browser.run(
+      `const start = Date.now();
+       await click('#press'); await hover('#press'); await page.click('#press'); await page.mouse.move(20, 20);
+       return [Date.now() - start, await page.evaluate(() => document.readyState), await text('#said')];`,
+      { tab, timeout: 15 },
+    );
+    expect(result.error, result.text).toBe(false);
+    const pictured = await browser.run(`await screenshot();`, { tab, timeout: 15 });
+    expect(pictured.pictures, pictured.text).toBe(1);
+    await browser.user('close', tab);
+    return returned<[number, string, string]>(result);
+  };
+  const [loaded, ...done] = await worked('');
+  expect(done).toEqual(['complete', 'pressed 2']);
+  const [loading, ...doneToo] = await worked('?hang');
+  expect(doneToo).toEqual(['interactive', 'pressed 2']);
+  expect(loading).toBeLessThan(loaded + 2000);
+
+  // A script that comes a few seconds late: clicked while the page loads, the pointer is drawn where Claude
+  // clicked once it has loaded.
+  const late = `${site.origin}/loading?late=5000`;
+  const opened = await browser.claude('open', { url: late, newTab: true });
+  const tab = /^Tab (\S+)/.exec(opened.text)![1]!;
+  await browser.user('select', tab);
+  const clicked = await browser.run(
+    `await click('#press');
+     const box = await (await page.$('#press')).boundingBox();
+     return [await page.evaluate(() => document.readyState), box];`,
+    { tab },
+  );
+  const [state, box] = returned<[string, Box]>(clicked);
+  expect(state).toBe('interactive');
+  const point = { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };
+  await expect
+    .poll(async () => claudePixels(await seenByUser(late), { ...point, width: 40, height: 40 }), {
+      timeout: 15_000,
+    })
+    .toBeGreaterThan(15);
+  await browser.user('close', tab);
 });
 
 // Pictures for a person to look at, kept on this machine, twice the size: a part of a picture of the page (page pixels), or the

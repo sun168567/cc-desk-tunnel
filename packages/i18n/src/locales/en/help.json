@@ -91,6 +91,9 @@
     "searchHint": "Try other words, such as “quota”, “other computer” or “can’t connect”."
   },
   "figures": {
+    "find": {
+      "reply": "Merged: {{branch}} went into main in #383, with no commits since."
+    },
     "queue": {
       "first": "Run the tests and fix any failures",
       "second": "Write up the changes as a commit message",
@@ -303,7 +306,7 @@
     "conversation": {
       "title": "Tips for talking to Claude",
       "lead": "Talk as you would to Claude Code; a few handy extras come on top.",
-      "words": "add instruction stop continue slash command skills attachment screenshot image paste model effort shortcuts find queue queued",
+      "words": "add instruction stop continue slash command skills attachment screenshot image paste model effort shortcuts find search regex case whole word queue queued",
       "blocks": {
         "list1": [
           "**Talk while it works**: send a message while Claude is busy and it joins the turn under way, to steer or add something.",
@@ -331,9 +334,18 @@
           ]
         },
         "actions1": ["Open CLI settings"],
+        "find": "Find in the conversation",
+        "findUsage": "Press [[find]] or click the magnifier at the top right of the conversation. Enter and Shift+Enter go to the next and previous match; each is scrolled into view, also inside boxes that scroll on their own, such as tool output.",
+        "findList": [
+          "**What is searched**: your messages and Claude’s replies by default. Click the filter icon to add thinking, tool input and tool output.",
+          "**How it matches**: the three toggles in the box are match case, whole word and regular expression (Alt+C, Alt+W, Alt+R). Chinese and Japanese don’t put spaces between words, so with whole word each of their characters counts as a word.",
+          "**Earlier history**: a long session loads only its latest part, and a “+” after the count means there may be more before it. Press ↑ on the first match, or click “Earlier history”, to load earlier pages one by one and keep looking; Esc stops. At the start it says “Searched the whole session”."
+        ],
+        "findActions": ["Open find in conversation"],
         "keys": "Keyboard shortcuts"
       },
       "news": {
+        "find": "Find in conversation can choose what to search, match case, whole words and regular expressions, and loads earlier history as it looks back.",
         "queue": "Queue messages and context compaction for separate turns.",
         "p2": "The task list shows above the message box"
       }

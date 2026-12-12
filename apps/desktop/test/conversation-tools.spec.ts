@@ -125,8 +125,16 @@ test('find opens folded tool details then restores folds, and never steals dialo
   await expect(page.locator('.turn-process')).not.toHaveAttribute('open');
   await page.keyboard.press('Control+f');
   await page.getByLabel('查找对话内容', { exact: true }).fill('Get-Location');
+  // A tool's input is searched once asked for; its fold opens for the match.
+  await expect(page.locator('.find-count')).toHaveText('0 / 0');
+  await expect(page.locator('.turn-process')).not.toHaveAttribute('open');
+  await page.getByRole('button', { name: '搜索范围', exact: true }).click();
+  await page.getByRole('menuitemcheckbox', { name: '工具输入', exact: true }).click();
+  await page.keyboard.press('Escape');
   await expect(page.locator('.find-count')).toHaveText('1 / 1');
   await expect(page.locator('.tool-input')).toBeVisible();
+  await page.getByRole('button', { name: /^搜索范围/ }).click();
+  await page.getByRole('menuitem', { name: '只搜对话正文', exact: true }).click();
   await page.getByLabel('查找对话内容', { exact: true }).press('Escape');
   await expect(page.locator('.turn-process')).not.toHaveAttribute('open');
   await page.getByRole('button', { name: '添加项目', exact: true }).click();
@@ -190,7 +198,8 @@ test('find covers the loaded part of a long session and follows it as earlier pa
   await expect(page.getByText('早期唯一词', { exact: true })).toHaveCount(0);
   await page.keyboard.press('Control+f');
   await page.getByLabel('查找对话内容', { exact: true }).fill('早期唯一词');
-  await expect(page.locator('.find-count')).toHaveText('0 / 0（仅已加载部分）');
+  await expect(page.locator('.find-count')).toHaveText('0 / 0');
+  await expect(page.getByRole('button', { name: '更早的记录', exact: true })).toBeVisible();
   await expect(page.getByText('早期唯一词', { exact: true })).toHaveCount(0);
   // Reading upwards to the start of what is loaded brings the earlier page without a click.
   await page.locator('.conversation').hover();
