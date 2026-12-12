@@ -571,6 +571,18 @@ test('small things that keep a call from going wrong: a date written its own way
   expect(returned(other)).toEqual(['Next page of Tools', 'Next page of Tools']);
   const wrong = await browser.run(`return await tab('t1').nothing();`);
   expect(wrong.text).toMatch(/tab\(\.\.\.\)\.nothing is not there before the tab is/);
+  // The page opened no tab: tab() is null, to go on without it; not awaited, the error says so.
+  expect((await browser.run(`return (await tab()) ?? 'no new tab';`)).text).toBe('no new tab');
+  const unawaited = await browser.run(`const other = tab() ?? null; return other.page.url();`);
+  expect(unawaited.text).toContain(
+    "Error (line 1, column 48): Cannot read properties of undefined (reading 'url') (tab(...) was not awaited: it is a promise, and its .page was read. Write (await tab(...)).page.)",
+  );
+  const helper = await browser.run(`const words = text('h1'); return words.trim();`);
+  expect(helper.text).toMatch(/words\.trim is not a function \(text\(\.\.\.\) was not awaited/);
+  // The page's own names, used in the code as if it ran in the page.
+  expect((await browser.run(`return document.title;`)).text).toMatch(
+    /^Error \(line 1, column \d+\): document is not defined \(document is only in the page: use it inside page\.evaluate\(\(\) => …\)\.\)/,
+  );
 });
 
 test('a long page is not read whole: found in, outlined, and read a section at a time', async () => {
@@ -890,6 +902,61 @@ test('an icon made to be clicked is called what its title says, and the row it i
      return out;`,
   );
   expect(returned(did)).toEqual(['did del', 'did refresh', 'did Older', 'Older']);
+});
+
+test('a row whose cells are wrapped in a link or in something listened to is one line, clicked by the row', async () => {
+  const opened = await browser.claude('open', { url: `${site.origin}/people` });
+  expect(opened.text).toMatch(/- row: Name \| Age\n/);
+  expect(opened.text).toMatch(/- row \[e\d+\]: Alice \| 30\n/);
+  expect(opened.text).toMatch(/- row \[e\d+\]: Bob \| 41\n/);
+  expect(opened.text).toMatch(/- row: Carol \| 52/);
+  const bob = refIn(opened.text, /- row \[e\d+\]: Bob/);
+  expect((await browser.run(`await click('${bob}'); return await text('#did');`)).text).toBe(
+    'opened Bob',
+  );
+});
+
+test('a field says the value it holds, where the page left aria-valuenow behind', async () => {
+  await browser.claude('open', { url: `${site.origin}/values` });
+  const read = await browser.run(
+    `await fill('#qty', '12');
+     await click('#up');
+     await click('#preset');
+     return 'set';`,
+  );
+  expect(read.text.split('\n\n')[0]).toBe('set');
+  expect(await inPage(`[qty.value, qty.getAttribute('aria-valuenow'), budget.value]`)).toEqual([
+    '13',
+    '12',
+    '4000',
+  ]);
+  const now = await browser.claude('snapshot');
+  expect(now.text).toMatch(/- spinbutton "Quantity" \[e\d+\][^\n]* value="13"/);
+  expect(now.text).toMatch(/- slider "Budget" \[e\d+\][^\n]* value="4000"/);
+});
+
+test('a part read by itself: one not shown now says so; a line longer than the limit is cut, not left out', async () => {
+  await browser.claude('open', { url: `${site.origin}/account` });
+  await browser.run(`await click('#menu-button');`);
+  const open = await browser.claude('snapshot');
+  const menu = refIn(open.text, /- navigation "Your account"/);
+  await browser.run(`await click('#menu-button');`);
+  const closed = await browser.claude('snapshot', { within: menu });
+  expect(closed.text).toContain(
+    `(${menu} is on the page but not shown now (hidden, or closed), so there is nothing of it to read.)`,
+  );
+  const bySelector = await browser.claude('snapshot', { within: '#account-menu' });
+  expect(bySelector.text).toContain('(#account-menu is on the page but not shown now');
+  // A section whose paragraph is longer than the limit, and the paragraph by itself.
+  const terms = refIn(open.text, /- heading "Terms"/);
+  const section = await browser.claude('snapshot', { within: terms, limit: 400 });
+  expect(section.text).toMatch(
+    /- heading "Terms" \[e\d+\] \[level=2\]\n- paragraph: By using this service .+ \(\+\d+ characters: find reads them\)$/,
+  );
+  const paragraph = await browser.claude('snapshot', { within: '#terms', limit: 400 });
+  expect(paragraph.text).toMatch(
+    /\n- paragraph: By using this service .+ \(\+\d+ characters: find reads them\)$/,
+  );
 });
 
 test('a link or button drawn by an icon font is called by its name, or by its icon’s class', async () => {

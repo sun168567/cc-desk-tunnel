@@ -84,3 +84,70 @@ test("what the model is told to call is there: a helper of run, or a method of P
   );
   assert.deepEqual(missing, []);
 });
+
+test('tab() of no new tab is null; a helper not awaited is named in the error it leads to', async () => {
+  const { explained } = await import('../electron/browser-toolbox.mjs');
+  const vm = await import('node:vm');
+  const deps = {
+    kept: {},
+    nameOf: (_session, what) => JSON.stringify(what),
+    otherSession: async () => null,
+    saveFile: async () => 'saved',
+  };
+  const run = async (code) => {
+    const out = { logs: [], images: [] };
+    const context = vm.createContext(
+      createToolbox(deps).toolbox({ page: {}, tab: { id: 't1' } }, out, {
+        cleanup: [],
+        under: [],
+      }),
+    );
+    try {
+      return await new vm.Script(`(async () => {\n${code}\n})()`).runInContext(context);
+    } catch (error) {
+      return explained(error, out).message;
+    }
+  };
+  assert.equal(await run(`return (await tab()) ?? 'none';`), 'none');
+  // Not awaited: a promise is never null, and what is read off it is not there.
+  assert.equal(
+    await run(`const other = tab() ?? 'none'; return other.page.url();`),
+    "Cannot read properties of undefined (reading 'url') (tab(...) was not awaited: it is a promise, and its .page was read. Write (await tab(...)).page.)",
+  );
+  assert.match(
+    await run(`const other = tab() ?? 'none'; await other.click('#go');`),
+    /^tab\(\.\.\.\)\.click: tab\(\) gave null: the page opened no new tab\. Await it to have the null: \(await tab\(\)\) \?\? /,
+  );
+  assert.match(
+    await run(`const where = save('a.txt', 'x'); return where.trim();`),
+    /where\.trim is not a function \(save\(\.\.\.\) was not awaited: it is a promise, and its \.trim was read\. Write \(await save\(\.\.\.\)\)\.trim\.\)$/,
+  );
+  // Awaited, nothing is added to an error of the code's own.
+  assert.equal(
+    await run(`const where = await save('a.txt', 'x'); return where.nothing();`),
+    'where.nothing is not a function',
+  );
+});
+
+test("what is the page's alone, used in the code of a run, is pointed to page.evaluate", async () => {
+  const { explained } = await import('../electron/browser-toolbox.mjs');
+  const vm = await import('node:vm');
+  const failed = (code) => {
+    try {
+      new vm.Script(code).runInContext(vm.createContext({}));
+    } catch (error) {
+      return explained(error, {}).message;
+    }
+  };
+  assert.equal(
+    failed(`document.title`),
+    'document is not defined (document is only in the page: use it inside page.evaluate(() => …).)',
+  );
+  assert.match(
+    failed(`localStorage.getItem('a')`),
+    /^localStorage is not defined \(localStorage is only in the page/,
+  );
+  assert.match(failed(`fetch('/api')`), /^fetch is not defined \(fetch is only in the page/);
+  // A name of the code's own is its own mistake.
+  assert.equal(failed(`counter + 1`), 'counter is not defined');
+});
