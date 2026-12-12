@@ -603,6 +603,13 @@ export function createBrowserAgent({
     );
   }
 
+  // Electron runs code in a page only once its document has stopped loading (`executeJavaScriptInIsolatedWorld`
+  // waits for `did-stop-loading` while `isLoadingMainFrame()`, in its lib/browser/api/web-contents.ts). A script
+  // of the page's that is slow to come, as third parties' often are for seconds, would hold the pointer that long,
+  // and every click that waits for it; one that never comes, until the call is given up. So the pointer is let be
+  // while a document loads, and drawn where Claude left it once it has (`did-stop-loading` in onTab).
+  const drawable = (contents) => !!contents?.getURL() && !contents.isLoadingMainFrame();
+
   // `step(instant)` is what the pointer is asked to do: the code of a call on it.
   async function showPointer(session, step) {
     const tab = session.tab;
@@ -610,7 +617,7 @@ export function createBrowserAgent({
     // moves, and is waited for, only while someone can watch it.
     const live = host.audience(tab.id) === 'live';
     const contents = host.contentsOf(tab.id);
-    if (!contents) return 0;
+    if (!drawable(contents)) return 0;
     try {
       const time = await contents.executeJavaScriptInIsolatedWorld(POINTER_WORLD, [
         {
@@ -625,7 +632,7 @@ export function createBrowserAgent({
   // Something asked of the pointer where it has been drawn already.
   function toPointer(tabId, code) {
     const contents = host.contentsOf(tabId);
-    if (!contents) return Promise.resolve(null);
+    if (!drawable(contents)) return Promise.resolve(null);
     return contents
       .executeJavaScriptInIsolatedWorld(POINTER_WORLD, [
         { code: `window.__ccdtPointer ? window.__ccdtPointer.${code} : null` },
@@ -648,10 +655,25 @@ export function createBrowserAgent({
   async function withoutPointer(tabId, take) {
     const hidden = await toPointer(tabId, 'hide()');
     try {
+      if (hidden) await shownAnew(tabId);
       return await take();
     } finally {
       if (hidden !== null) void toPointer(tabId, 'show()');
     }
+  }
+
+  // Until a frame of the page drawn since now has been shown. `capturePage` copies the frame last shown, and the
+  // pointer hidden by the page's script can be shown later than the script's two animation frames: on a busy
+  // computer, after the picture. Of the protocol only a screenshot has Chromium draw the page anew and waits
+  // until that is shown: a small one, thrown away. A page that draws nothing (its window out of sight) never
+  // answers, and is not waited for beyond a second; one that cannot be asked is taken as it is.
+  async function shownAnew(tabId) {
+    const wire = host.contentsOf(tabId)?.debugger;
+    if (!wire?.isAttached()) return;
+    const drawn = wire
+      .sendCommand('Page.captureScreenshot', { format: 'jpeg', quality: 0, optimizeForSpeed: true })
+      .catch(() => {});
+    await soon(drawn, 1000);
   }
 
   async function beforeInput(session, method, params) {
@@ -922,11 +944,6 @@ export function createBrowserAgent({
       session.page.on('framenavigated', (frame) => {
         if (frame === session.page.mainFrame()) session.recordedFrom = 'load';
       });
-      // A new document has none of the pointer: it is drawn again where it was once the page is there, while
-      // the tab is still Claude's and the user has not taken the browser.
-      session.page.on('domcontentloaded', () => {
-        if (tab.claude && !takeover) void pointerBack(session);
-      });
       // What this browser does not have, said where a page runs into it.
       session.page.on('pageerror', (error) => {
         const note =
@@ -1096,6 +1113,15 @@ export function createBrowserAgent({
       leave(...args);
     });
     contents.on('did-redirect-navigation', leave);
+    // A new document has none of the pointer, nor is it drawn while the document loads (`drawable`): it is drawn
+    // again where it was once the page has loaded, while the tab is still Claude's and the user has not taken the
+    // browser; at rest, unless a call of Claude's is at work on it.
+    contents.on('did-stop-loading', () => {
+      const session = sessions.get(tab.id)?.session;
+      if (!session || !tab.claude || takeover) return;
+      void pointerBack(session);
+      if (tab.busy <= 0) restPointer(session);
+    });
   });
 
   // The tab Claude works on: the one named, its own from before, the one in view, or a new one.

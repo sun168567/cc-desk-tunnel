@@ -223,6 +223,23 @@ export async function startSite(name: string, host = '127.0.0.1'): Promise<Site>
       case '/hang':
         // Never answered; ended with the server.
         return;
+      // A page still loading: a script of a third party's that never comes (`?hang`) or comes late (`?late=ms`),
+      // as a slow one keeps a page loading for seconds. The page is there to use all the while.
+      case '/loading': {
+        const late = url.searchParams.get('late');
+        const script = url.searchParams.has('hang') ? '/hang' : late ? `/late.js?ms=${late}` : '';
+        return html(
+          page(
+            name,
+            `<h1>Loading</h1>
+             <p><button id="press" style="margin:40px" onclick="this.dataset.times = +(this.dataset.times || 0) + 1; document.getElementById('said').textContent = 'pressed ' + this.dataset.times">Press</button> <span id="said"></span></p>`,
+            script ? `<script async src="${script}"></script>` : '',
+          ),
+        );
+      }
+      case '/late.js':
+        await new Promise((done) => setTimeout(done, Number(url.searchParams.get('ms')) || 0));
+        return send(200, 'text/javascript', '');
       // Things made of plain elements: a part with a role given to it, choices that only listen for a click (no
       // pointer over them, nothing in their markup), words across links.
       case '/plain':
