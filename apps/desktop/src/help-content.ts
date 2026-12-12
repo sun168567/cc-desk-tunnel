@@ -113,7 +113,8 @@ export type Figure =
   | 'browser-sites'
   | 'queue'
   | 'shared-memory'
-  | 'find';
+  | 'find'
+  | 'api-key';
 export type Article = {
   id: string;
   group: GroupId;
@@ -871,6 +872,17 @@ const shapes: ArticleShape[] = [
             settings: 'account',
           },
         ],
+      },
+      // Sources: authentication (credential precedence), settings (apiKeyHelper)
+      { kind: 'heading', id: 'api-key', since: '0.3.30', news: true },
+      { kind: 'p', key: 'apiKey', since: '0.3.30' },
+      { kind: 'figure', name: 'api-key', since: '0.3.30' },
+      { kind: 'list', key: 'apiKeyList', since: '0.3.30' },
+      {
+        kind: 'actions',
+        key: 'apiKeyActions',
+        since: '0.3.30',
+        targets: [{ settings: 'account' }, { article: 'ccdt' }],
       },
     ],
     related: ['quota', 'safety'],

@@ -131,6 +131,9 @@
       "double": "About 2×",
       "note": "The weekly quota is not affected."
     },
+    "apiKey": {
+      "session": "Beside the input box"
+    },
     "devices": {
       "heading": "Other computers",
       "folder": "Project folder",
@@ -1044,7 +1047,8 @@
           "**Quota beside the input box**: turn it on in [Appearance](settings:appearance). It shows the 5-hour and the whole account’s weekly use; when the model in use has a weekly limit of its own that is further used (such as Fable on Max), that one is shown instead, named after the model.",
           "**Fast mode doesn’t use the plan’s quota**: on a subscription it is charged straight to extra usage; see [Fast mode](#model-settings#fast).",
           "**The call log**: each request’s model, tokens and equivalent cost; the amounts are estimated at API prices, not a bill. With more than one computer in use, you can filter by computer and see what each accounts for.",
-          "**The quota is empty**: it comes from a run of Claude Code; send a message, or refresh on the account page."
+          "**The quota is empty**: it comes from a run of Claude Code; send a message, or refresh on the account page.",
+          "**No quota with an API key**: it is billed by usage and no plan quota applies; the quota’s place shows the estimated cost instead. See [paying by usage with an API key](#account#api-key)."
         ],
         "actions1": ["Account and quota"]
       }
@@ -1052,7 +1056,7 @@
     "account": {
       "title": "Claude account",
       "lead": "The account signs in on the server; every computer, browser and ccdt shares it.",
-      "words": "sign in sign out log in log out account setup token subscription authorize",
+      "words": "sign in sign out log in log out account setup token subscription authorize API key billed by usage switch",
       "blocks": {
         "list1": [
           "**Ordinary sign-in**: open the official authorization page and paste back the code it gives.",
@@ -1063,7 +1067,20 @@
           "title": "Where the server is, is where you use it from",
           "text": "Every request leaves from the server. Use a server in a supported region with an ordinary origin; see the [account notes](https://github.com/sun168567/cc-desk-tunnel/blob/main/docs/account.md)."
         },
-        "actions1": ["Account and quota"]
+        "actions1": ["Account and quota"],
+        "api-key": "Paying by usage with an API key",
+        "apiKey": "Paste an API key from the Claude Console (starting with `sk-ant-api`) in the API key section of “Account and quota”; it can be kept beside the subscription sign-in. “In use” at the top of the page switches between the two, signing out of neither.",
+        "apiKeyList": [
+          "**When it applies**: a switch affects conversations and terminals started afterwards; one already running keeps the credential it started with.",
+          "**How it is billed**: with an API key you pay by usage and no plan quota applies. The account page shows the estimated cost of today and the last 7 days, and the input box shows this session’s; the Claude Console’s bill is what counts.",
+          "**No question in the terminal**: a terminal opened by `ccdt` uses the key too, without asking whether to use this API key.",
+          "**Where it is kept**: on the server only; only its last 4 characters are shown. Removing it goes back to the subscription sign-in, and does not revoke it in the Claude Console.",
+          "**From a terminal**: `ccdt account` shows, adds, switches and removes it; see [ccdt](#ccdt)."
+        ],
+        "apiKeyActions": ["Open account and quota", "Using ccdt"]
+      },
+      "news": {
+        "api-key": "An API key, billed by usage, can be kept beside the subscription sign-in and switched to at any time."
       }
     },
     "settings": {

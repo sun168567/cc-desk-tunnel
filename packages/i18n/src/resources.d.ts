@@ -138,6 +138,7 @@ export type Resources = {
       none: '未登录';
       tokenSet: 'Setup token 已配置';
       noneDetail: '云端 Claude Code 还没有登录账号';
+      noneApiKey: '订阅未登录，正在使用 API key';
       tokenDetail: '令牌是否有效，以实际请求结果为准';
       notRead: '账号信息尚未读取';
       gettingLink: '获取链接…';
@@ -171,7 +172,36 @@ export type Resources = {
     usageTitle: '订阅用量';
     title: '账号与额度';
     infoTitle: '账号信息';
-    intro: '云端 Claude Code 登录的账号，与官方读取的订阅额度。';
+    intro: '云端 Claude Code 用的凭据（订阅账号或 API key），与官方读取的订阅额度。';
+    credential: {
+      use: '当前使用';
+      useDetail: '不用退出任何一方。切换对之后开始的对话和终端生效，正在运行的那一次继续用原来的。';
+      subscription: '订阅';
+      apiKey: 'API key';
+      apiKeyBilled: 'API key（按量计费）';
+      billed: '按量计费';
+    };
+    apiKey: {
+      intro: '用 Claude Console 的 API key 按用量付费。可以和上面的订阅登录同时保存，随时切换。';
+      add: '添加 API key';
+      replace: '更换';
+      remove: '删除';
+      inUse: '正在使用，按用量计费';
+      saved: '已保存，当前未使用';
+      kept: '只保存在服务端，界面上只显示末 4 位。';
+      confirmRemove: '确认删除 API key';
+      removeUsed: '删除后改用订阅登录（还没登录时要先登录）；正在运行的不受影响。这不会在 Claude Console 里吊销这个 key。';
+      removeKept: '删除服务端保存的 API key。这不会在 Claude Console 里吊销它。';
+      formTitle: '使用 API key';
+      where: '在 Claude Console 的 API Keys 页面创建，以 sk-ant-api 开头。保存后改用它，订阅登录保留。';
+    };
+    billing: {
+      title: '费用';
+      noQuota: '正在使用 API key：按用量计费，订阅额度不适用。';
+      today: '今天';
+      week: '最近 7 天';
+      estimate: 'Claude Code 按 API 价格估算的费用，以 Claude Console 的账单为准。调用日志不区分凭据，切换前用订阅的请求也算在内。';
+    };
     refreshUsage: '刷新订阅用量';
     refreshInfo: '刷新账号信息';
     info: {
@@ -1608,6 +1638,9 @@ export type Resources = {
         double: '约 2×';
         note: '每周额度不受影响。';
       };
+      apiKey: {
+        session: '输入框旁';
+      };
       devices: {
         heading: '其他设备';
         folder: '项目文件夹';
@@ -2511,6 +2544,7 @@ export type Resources = {
             '**快速模式不走套餐额度**：订阅账号开了它，直接从额外用量扣费，见[快速模式](#model-settings#fast)。',
             '**调用日志**：每次请求的模型、Token 和等价费用；金额按 API 价格估算，不是账单。用了不止一台电脑时，可以按电脑筛选，并看到每台电脑各占多少。',
             '**额度是空的**：它来自 Claude Code 的一次运行，发一条消息，或在账号页里刷新。',
+            '**用 API key 时没有额度**：按用量计费，订阅额度不适用；额度的位置改为显示估算费用，见[用 API key 按量计费](#account#api-key)。',
           ];
           actions1: readonly ['账号与额度'];
         };
@@ -2518,7 +2552,7 @@ export type Resources = {
       account: {
         title: 'Claude 账号';
         lead: '账号登录在服务端，所有电脑、浏览器和 ccdt 共用。';
-        words: '登录 退出 账号 setup token 订阅 授权';
+        words: '登录 退出 账号 setup token 订阅 授权 API key 按量计费 切换';
         blocks: {
           list1: readonly [
             '**普通登录**：打开官方授权页，把页面给出的代码粘贴回来。',
@@ -2530,6 +2564,19 @@ export type Resources = {
             text: '请求都从服务器发出。请用位于支持地区、来源正常的服务器，见[账号须知](https://github.com/sun168567/cc-desk-tunnel/blob/main/docs/account.md)。';
           };
           actions1: readonly ['账号与额度'];
+          'api-key': '用 API key 按量计费';
+          apiKey: '在“账号与额度”的 API key 一栏粘贴 Claude Console 的 API key（`sk-ant-api` 开头），它和订阅登录可以同时保存。页面顶上的“当前使用”在两者之间切换，不用退出任何一方。';
+          apiKeyList: readonly [
+            '**什么时候生效**：切换只影响之后开始的对话和终端；正在运行的那一次继续用它开始时的凭据。',
+            '**怎么计费**：用 API key 时按用量计费，订阅额度不适用。账号页显示今天和最近 7 天的估算费用，输入框旁显示本会话的估算费用；以 Claude Console 的账单为准。',
+            '**终端里不再问**：在 `ccdt` 打开的终端里也直接用这个 key，不会弹出“是否使用这个 API key”的确认。',
+            '**保存在哪**：只存在服务端，界面上只显示末 4 位。删除后改回订阅登录；删除不会在 Claude Console 里吊销它。',
+            '**在终端里管理**：`ccdt account` 查看、添加、切换和删除，见 [ccdt](#ccdt)。',
+          ];
+          apiKeyActions: readonly ['打开账号与额度', 'ccdt 的用法'];
+        };
+        news: {
+          'api-key': '可以用 API key 按量计费，和订阅登录同时保存、随时切换。';
         };
       };
       settings: {
@@ -4205,6 +4252,9 @@ export type Resources = {
       used: '{{label}}额度已用 {{used}}%';
       usedResets: '{{label}}额度已用 {{used}}%，{{time}} 重置';
       open: '点击查看账号与额度';
+      apiKeyLabel: 'API key 按量计费';
+      apiKeyTitle: '正在使用 API key，按用量计费；金额是本会话按 API 价格的估算。点击查看账号与额度';
+      apiKeyCost: 'API key · {{cost}}';
     };
     model: {
       label: '模型与推理强度';
@@ -5277,6 +5327,7 @@ export type Messages = {
   'account:login.none': Record<string, never>;
   'account:login.tokenSet': Record<string, never>;
   'account:login.noneDetail': Record<string, never>;
+  'account:login.noneApiKey': Record<string, never>;
   'account:login.tokenDetail': Record<string, never>;
   'account:login.notRead': Record<string, never>;
   'account:login.gettingLink': Record<string, never>;
@@ -5310,6 +5361,29 @@ export type Messages = {
   'account:title': Record<string, never>;
   'account:infoTitle': Record<string, never>;
   'account:intro': Record<string, never>;
+  'account:credential.use': Record<string, never>;
+  'account:credential.useDetail': Record<string, never>;
+  'account:credential.subscription': Record<string, never>;
+  'account:credential.apiKey': Record<string, never>;
+  'account:credential.apiKeyBilled': Record<string, never>;
+  'account:credential.billed': Record<string, never>;
+  'account:apiKey.intro': Record<string, never>;
+  'account:apiKey.add': Record<string, never>;
+  'account:apiKey.replace': Record<string, never>;
+  'account:apiKey.remove': Record<string, never>;
+  'account:apiKey.inUse': Record<string, never>;
+  'account:apiKey.saved': Record<string, never>;
+  'account:apiKey.kept': Record<string, never>;
+  'account:apiKey.confirmRemove': Record<string, never>;
+  'account:apiKey.removeUsed': Record<string, never>;
+  'account:apiKey.removeKept': Record<string, never>;
+  'account:apiKey.formTitle': Record<string, never>;
+  'account:apiKey.where': Record<string, never>;
+  'account:billing.title': Record<string, never>;
+  'account:billing.noQuota': Record<string, never>;
+  'account:billing.today': Record<string, never>;
+  'account:billing.week': Record<string, never>;
+  'account:billing.estimate': Record<string, never>;
   'account:refreshUsage': Record<string, never>;
   'account:refreshInfo': Record<string, never>;
   'account:info.method': Record<string, never>;
@@ -6417,6 +6491,7 @@ export type Messages = {
   'help:figures.quota.desktop': Record<string, never>;
   'help:figures.quota.double': Record<string, never>;
   'help:figures.quota.note': Record<string, never>;
+  'help:figures.apiKey.session': Record<string, never>;
   'help:figures.devices.heading': Record<string, never>;
   'help:figures.devices.folder': Record<string, never>;
   'help:figures.devices.session': Record<string, never>;
@@ -6909,6 +6984,7 @@ export type Messages = {
   'help:articles.quota.blocks.list1.2': Record<string, never>;
   'help:articles.quota.blocks.list1.3': Record<string, never>;
   'help:articles.quota.blocks.list1.4': Record<string, never>;
+  'help:articles.quota.blocks.list1.5': Record<string, never>;
   'help:articles.quota.blocks.actions1.0': Record<string, never>;
   'help:articles.account.title': Record<string, never>;
   'help:articles.account.lead': Record<string, never>;
@@ -6919,6 +6995,16 @@ export type Messages = {
   'help:articles.account.blocks.warn1.title': Record<string, never>;
   'help:articles.account.blocks.warn1.text': Record<string, never>;
   'help:articles.account.blocks.actions1.0': Record<string, never>;
+  'help:articles.account.blocks.api-key': Record<string, never>;
+  'help:articles.account.blocks.apiKey': Record<string, never>;
+  'help:articles.account.blocks.apiKeyList.0': Record<string, never>;
+  'help:articles.account.blocks.apiKeyList.1': Record<string, never>;
+  'help:articles.account.blocks.apiKeyList.2': Record<string, never>;
+  'help:articles.account.blocks.apiKeyList.3': Record<string, never>;
+  'help:articles.account.blocks.apiKeyList.4': Record<string, never>;
+  'help:articles.account.blocks.apiKeyActions.0': Record<string, never>;
+  'help:articles.account.blocks.apiKeyActions.1': Record<string, never>;
+  'help:articles.account.news.api-key': Record<string, never>;
   'help:articles.settings.title': Record<string, never>;
   'help:articles.settings.lead': Record<string, never>;
   'help:articles.settings.words': Record<string, never>;
@@ -8116,6 +8202,9 @@ export type Messages = {
   'session:quota.used': { label: Value; used: Value };
   'session:quota.usedResets': { label: Value; used: Value; time: Value };
   'session:quota.open': Record<string, never>;
+  'session:quota.apiKeyLabel': Record<string, never>;
+  'session:quota.apiKeyTitle': Record<string, never>;
+  'session:quota.apiKeyCost': { cost: Value };
   'session:model.label': Record<string, never>;
   'session:model.choose': Record<string, never>;
   'session:model.model': Record<string, never>;

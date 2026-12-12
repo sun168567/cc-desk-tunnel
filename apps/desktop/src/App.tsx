@@ -52,6 +52,7 @@ import type {
 } from '@cc-desk-tunnel/protocol';
 import {
   FORCED_UPGRADE_SINCE,
+  accountReady,
   isWindowsPath,
   platformOf,
   projectOf,
@@ -786,9 +787,11 @@ export function App({
     lastStatus?.type === 'run.status' &&
     lastStatus.surface !== 'terminal' &&
     (lastStatus.status === 'cancelled' || lastStatus.status === 'failed');
-  const signedOut = state.account?.loggedIn === false;
+  const signedOut = !!state.account && !accountReady(state.account);
+  // An API key is billed by usage: the plan quota does not apply to it.
+  const apiKeyUsed = state.account?.use === 'api-key';
   // The account's quota, as the service holds it; no session's figures carry it.
-  const quota = signedOut ? null : state.quota;
+  const quota = signedOut || apiKeyUsed ? null : state.quota;
   const quotaSession = selected ?? state.sessions[0];
   const actionError = error instanceof RequestInterruptedError ? error.describe(connected) : error;
   const currentError = actionError ?? state.error;
@@ -1055,6 +1058,7 @@ export function App({
       (selected && !accountOpen) ||
       !quotaSession ||
       state.account?.loggedIn !== true ||
+      apiKeyUsed ||
       quota?.rateLimits ||
       refreshing ||
       statusPending.current ||
@@ -1072,6 +1076,7 @@ export function App({
     accountOpen,
     quotaSession?.id,
     state.account?.loggedIn,
+    apiKeyUsed,
     !!quota?.rateLimits,
     refreshing,
   ]);
@@ -1091,13 +1096,14 @@ export function App({
       !nativeMode ||
       !connected ||
       state.capabilities ||
-      state.account?.loggedIn !== true ||
+      !state.account ||
+      signedOut ||
       refreshing ||
       anyChat
     )
       return;
     void refreshStatus();
-  }, [accountOpen, inBrowser, nativeMode, connected, state.capabilities, state.account?.loggedIn]);
+  }, [accountOpen, inBrowser, nativeMode, connected, state.capabilities, signedOut]);
 
   async function act(action: () => Promise<void>) {
     setError(null);
@@ -1370,7 +1376,7 @@ export function App({
   }
   // `quota`: read the plan quota anew (the refresh button); without it the service answers with what it holds.
   function refreshQuota(quota = true) {
-    if (!connected || signedOut || !quotaSession || statusPending.current) return;
+    if (!connected || signedOut || apiKeyUsed || !quotaSession || statusPending.current) return;
     setQuotaError(null);
     void refreshStatus(quotaSession.id, quota, (error) =>
       setQuotaError(
@@ -2152,9 +2158,11 @@ export function App({
             icon: <UserRound />,
             detail: signedOut
               ? t('nav:bar.signIn')
-              : (state.account?.subscriptionType ??
-                capabilities?.account.subscriptionType ??
-                t('nav:bar.accountQuota')),
+              : apiKeyUsed
+                ? t('account:credential.apiKeyBilled')
+                : (state.account?.subscriptionType ??
+                  capabilities?.account.subscriptionType ??
+                  t('nav:bar.accountQuota')),
             run: () => open('settings', 'account'),
           },
         ]
@@ -2531,6 +2539,7 @@ export function App({
         quota={quota}
         connected={connected}
         emptyMessage={signedOut ? t('nav:quota.signedOut') : undefined}
+        apiKey={apiKeyUsed}
         onOpen={() => open('settings', 'account')}
       />
     ) : undefined;
@@ -3031,6 +3040,7 @@ export function App({
                 nativeSession={nativeSession}
                 metrics={metrics}
                 quota={quota}
+                apiKey={apiKeyUsed}
                 tasks={tasks}
                 queueKey={prefs.shortcuts.enabled ? keyFor(prefs, 'queueSend') : ''}
                 enterQueues={prefs.enterQueues}
