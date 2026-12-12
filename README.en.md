@@ -187,6 +187,7 @@ Open Settings → Account and quota in the client, sign in to your Claude accoun
 
 - **Normal sign-in**: open the official authorization page and paste back the code it gives you, the same as the official `claude auth login`.
 - **Setup token sign-in**: the service runs the official command to create one and saves it after authorization; you can also paste a token you already have. The token is stored on the service only and shared by the desktop client and `ccdt`. Account details and the full quota are usually not visible this way; see [authentication details](docs/native-runtime.md#登录方式) (in Chinese).
+- **API key**: paste an API key from the Claude Console; it is billed by usage and no plan quota applies. It is stored on the service only, can be kept beside the subscription sign-in above, and is switched to under “In use” without signing out of either; a switch applies to conversations and terminals started afterwards. `ccdt account` shows, adds, switches and removes it too.
 
 ### 4. Add more computers
 
@@ -216,7 +217,7 @@ The full threat model, existing protections and how to report a vulnerability ar
 The project runs an official Claude Code on your server: signed in through the official flow, unmodified, with no handling or rewriting of its requests to the model service and no faked region, device or client identity. That describes the structure; **it is not a guarantee about your account**:
 
 - 📍 **The server's location is where you use Claude**: every request leaves from the server. Choose a server in one of [Anthropic's supported countries and regions](https://www.anthropic.com/supported-countries) with a clean history; an unsupported region or a heavily abused IP address may trip risk controls.
-- 📜 **The terms are yours to check**: how subscription sign-in and the Agent SDK may be used is set out in Anthropic's [legal and compliance notes](https://code.claude.com/docs/en/legal-and-compliance); when unsure, use an API key.
+- 📜 **The terms are yours to check**: how subscription sign-in and the Agent SDK may be used is set out in Anthropic's [legal and compliance notes](https://code.claude.com/docs/en/legal-and-compliance); when unsure, add an API key under “Account and quota” and switch to it, billed by usage.
 - ⏱️ **The 5-hour quota**: community tests ([#136](https://github.com/sun168567/cc-desk-tunnel/issues/136)) found that work run through the Agent SDK counts about twice as much toward the 5-hour quota as in the interactive CLI; the weekly quota is not affected. When it is tight, run long tasks in `ccdt`.
 - 👤 **Single user**: one service serves one person, and an account is for that person only, not to be shared or resold.
 

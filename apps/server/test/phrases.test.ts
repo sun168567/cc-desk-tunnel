@@ -58,6 +58,10 @@ const said: [ReturnType<typeof phrase>, string][] = [
     `令牌已生成但无法保存：${'EACCES'}`,
   ],
   [
+    phrase('service:account.apiKeySaveFailed', { detail: 'EACCES' }),
+    `无法保存 API key：${'EACCES'}`,
+  ],
+  [
     phrase('service:instructions.tooLong', { count: 64000 }),
     `全局说明超过 ${64000} 字，请在 ccdt 里用 /memory 编辑。`,
   ],

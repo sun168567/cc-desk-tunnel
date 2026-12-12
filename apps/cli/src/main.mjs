@@ -19,6 +19,7 @@ import { acquireMcpHub } from '../../desktop/electron/mcp-hub.mjs';
 import { BgServiceManager } from '../../desktop/electron/bg-manager.mjs';
 import { desktopCarries, markOnline, onlineAt, stayOnline } from './online.mjs';
 import { forwardCommand } from './forward.mjs';
+import { accountCommand } from './account.mjs';
 import { mcpCommand } from './mcp.mjs';
 import { memoryCommand, sessionMemoryLine } from './memory.mjs';
 import { FIRST_UPGRADABLE, download, install } from './upgrade.mjs';
@@ -1125,6 +1126,18 @@ export async function main(argv) {
     if (command === 'config') return await configure(config, values, rest);
     if (command === 'logout') return await logout(config, values);
     if (command === 'server') return await chooseServer(config, values);
+    if (command === 'account') {
+      // Managing the account runs no command on this computer.
+      service = await signIn(config, values, !!values.json, false);
+      const code = await accountCommand(service, rest, {
+        say,
+        out: (text) => process.stdout.write(text),
+        json: !!values.json,
+        readSecret,
+      });
+      await service.close();
+      return code;
+    }
     if (command === 'forward')
       return await forwardCommand(config.paths.desktop, (await target(config, values)).url, rest, {
         say,
@@ -1353,6 +1366,8 @@ export async function main(argv) {
       const response = await service.request({
         type: 'session.create',
         title: (rest.join(' ') || basename(here) || here).slice(0, 120),
+        // Not named by the user: the folder's name stands in until Claude Code gives the session a title.
+        ...(!rest.length && { autoTitle: true }),
         projectPath: here,
       });
       session = service.sessions.get(response.sessionId) ?? {

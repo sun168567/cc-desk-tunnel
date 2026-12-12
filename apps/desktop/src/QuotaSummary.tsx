@@ -9,11 +9,14 @@ export function QuotaSummary({
   quota,
   connected,
   emptyMessage,
+  apiKey = false,
   onOpen,
 }: {
   quota: AccountQuota | null;
   connected: boolean;
   emptyMessage?: string;
+  // The service uses an API key, billed by usage, to which no plan quota applies.
+  apiKey?: boolean;
   onOpen: () => void;
 }) {
   const t = useT();
@@ -28,20 +31,22 @@ export function QuotaSummary({
         onClick={onOpen}
       >
         <span className="quota-summary-heading">
-          {t('account:quota.used')}
+          {apiKey ? t('account:credential.apiKey') : t('account:quota.used')}
           <ChevronRight aria-hidden="true" />
         </span>
         <span className="quota-summary-values">
-          {figures.length
-            ? figures.map((figure, index) => (
-                <span key={figure.label} className={tone(figure.used)}>
-                  {index > 0 && <span className="quota-separator">·</span>}
-                  {figure.label} {figure.used}%
-                </span>
-              ))
-            : unavailable
-              ? t('account:quota.unavailable')
-              : (emptyMessage ?? t('account:quota.none'))}
+          {apiKey
+            ? t('account:credential.billed')
+            : figures.length
+              ? figures.map((figure, index) => (
+                  <span key={figure.label} className={tone(figure.used)}>
+                    {index > 0 && <span className="quota-separator">·</span>}
+                    {figure.label} {figure.used}%
+                  </span>
+                ))
+              : unavailable
+                ? t('account:quota.unavailable')
+                : (emptyMessage ?? t('account:quota.none'))}
         </span>
         {!connected && figures.length > 0 && (
           <span className="quota-summary-offline">{t('account:quota.stale')}</span>

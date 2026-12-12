@@ -11,7 +11,7 @@
 这只是对结构的说明，**不是对账号安全的保证**。请留意：
 
 - **服务器所在地就是你的使用地点。** Claude Code 的全部请求都从服务器发出。请选择位于 [Anthropic 支持的国家和地区](https://www.anthropic.com/supported-countries)、来源正常的服务器。即使你本人身处支持的地区，把服务端放在不支持的地区，或放在被大量滥用过的 IP 上，也可能触发风控而被误判。本项目不会、也不能改变或掩饰这一点。
-- **条款由你自己确认。** Anthropic 对订阅登录和 Agent SDK 的使用范围有明确规定（见其[法律与合规说明](https://code.claude.com/docs/en/legal-and-compliance)），其中限制第三方产品提供 Claude.ai 登录或代为使用订阅额度。技术上能用不代表你的用法获得了许可；拿不准时改用 API key（在数据目录的 `config/provider.json` 中配置）。
+- **条款由你自己确认。** Anthropic 对订阅登录和 Agent SDK 的使用范围有明确规定（见其[法律与合规说明](https://code.claude.com/docs/en/legal-and-compliance)），其中限制第三方产品提供 Claude.ai 登录或代为使用订阅额度。技术上能用不代表你的用法获得了许可；拿不准时改用 API key：在“设置 → 账号与额度”的 API key 一栏添加（或 `ccdt account api-key`），它与订阅登录可以同时保存，在“当前使用”里切换。用 API key 时按用量计费，订阅额度不适用。
 - **5 小时额度的计法可能不同。** 据社区实测（见 [#136](https://github.com/sun168567/cc-desk-tunnel/issues/136)），同样的用量，经 Agent SDK 运行时计入 5 小时额度的比例约为交互式 CLI 的两倍，每周额度不受影响。5 小时额度紧张时，在 `ccdt` 里做长任务。
 - **一个账号只给自己用。** 不要用它共享或转售账号；项目不提供、也不接受这类功能。
 - 项目不对账号状态、可用性或合规性作任何承诺。

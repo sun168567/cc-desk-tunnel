@@ -22,7 +22,7 @@ import {
   sectionOf,
   withoutIcons,
 } from './browser-snapshot.mjs';
-import { createToolbox, mockedSaid, pageError } from './browser-toolbox.mjs';
+import { createToolbox, explained, mockedSaid, pageError } from './browser-toolbox.mjs';
 import { DebuggerTransport } from './browser-transport.mjs';
 
 // Said to Claude as a tool's result, not a fault of the tool: the user has not allowed something, or is busy.
@@ -66,6 +66,8 @@ const SETTLE_MS = 10_000;
 const HOLDER_TAGS = new Set(['A', 'BUTTON', 'LABEL', 'SUMMARY', 'SELECT']);
 // Controls that are often an icon and nothing else, and the classes icons are drawn by.
 const UNNAMED_ROLES = new Set(['button', 'link', 'menuitem', 'tab']);
+// Fields whose value the tree reads from aria-valuenow before the field.
+const RANGED = new Set(['spinbutton', 'slider']);
 const ICON_CLASS =
   /^(?:fa[srlbd]?|bi|mdi|ti|ri|ion|pi|icon|ico|glyphicon|lucide|octicon|codicon|feather|anticon|el-icon|svg-icon)[-_][\w-]+$|[\w-]+[-_]icon$/i;
 const ICON_SIZE = /[-_](?:fw|lg|sm|xs|xl|\d+x|spin|pulse|solid|regular|light|fill|outline)$/i;
@@ -1440,6 +1442,15 @@ export function createBrowserAgent({
         else if (key === 'aria-sort' && /^(ascending|descending)$/.test(value)) node.sort = value;
       }
     });
+    // A number field or slider of the browser's own says the value it holds. The tree gives its aria-valuenow
+    // first, which pages leave behind the value: a component library's field moves it on commit, a script sets
+    // the value and not the attribute.
+    const held = nodes?.inputValue;
+    (held?.index ?? []).forEach((index, at) => {
+      const node = nodeOf.get(nodes.backendNodeId[index]);
+      if (node && RANGED.has(node.role) && strings[nodes.nodeName[index]] === 'INPUT')
+        node.value = strings[held.value[at]];
+    });
     const kids = kidsOfSnapshot(nodes);
     // A button or link that is only an icon, and named by nothing: what its markup calls it (its id, the
     // class of its icon), so that two of them are told apart.
@@ -1662,6 +1673,18 @@ export function createBrowserAgent({
     }
     let root;
     if (within) root = await tools.handleOf(session, within);
+    // A part that is not shown now (a menu closed again, a panel not chosen) has nothing in the tree: said as
+    // that, not as a part with nothing in it.
+    const hidden =
+      !!root &&
+      (await root
+        // A box of `display: contents` has no box of its own, and is shown as its children are.
+        .evaluate(
+          (el) =>
+            !el.checkVisibility({ visibilityProperty: true }) &&
+            getComputedStyle(el).display !== 'contents',
+        )
+        .catch(() => false));
     const { tree, framesLeftOut } = await treeOf(session, root).finally(() => {
       if (root && root !== within) void root.dispose().catch(() => {});
     });
@@ -1674,6 +1697,7 @@ export function createBrowserAgent({
       ...options,
     });
     rendered.framesLeftOut = framesLeftOut;
+    rendered.hidden = hidden;
     return { rendered, url };
   }
   const headOf = async (session, url) =>
@@ -1689,7 +1713,7 @@ export function createBrowserAgent({
       return `${head}\nThis address is a PDF file, shown in the browser's own viewer: its words cannot be read as text here (snapshot, find and text give nothing of it). A screenshot shows the part of it in view; in run, goto(address + "#page=4&navpanes=0&view=Fit") puts the whole of page 4 in one picture (view=FitH: as wide as the view, larger to read) and scroll(700) moves down. To have the file itself: await download() in run saves it on ${deviceName}, as the user's setting for downloads allows, and says where: a tool that reads files on that computer can read it there.`;
     if (!rendered.lines)
       return within
-        ? `${head}\n(Nothing readable in ${within}: it may be hidden or empty.)`
+        ? `${head}\n(${rendered.hidden ? `${within} is on the page but not shown now (hidden, or closed), so there is nothing of it to read.` : `Nothing readable in ${within}: no words or controls in it.`})`
         : `${head}\n(The page shows nothing readable yet.)`;
     // Asked for shortly, ended shortly: how much more there is, and the first headings of it.
     if (rendered.dropped && tight) {
@@ -1953,6 +1977,7 @@ export function createBrowserAgent({
         ].map((step) => Promise.resolve(step).catch(() => {})),
       );
       session.emulation = {};
+      await shownAnew(session.tab.id);
       return 'Emulation is off: the page is shown as this browser shows it.';
     }
     if (typeof options !== 'object')
@@ -1986,6 +2011,17 @@ export function createBrowserAgent({
     } else if (Object.hasOwn(options, 'device') || Object.hasOwn(options, 'width'))
       now.device = undefined;
     const has = (key) => Object.hasOwn(options, key);
+    // Whether how the page looks was changed: its size, or what its style sheets and scripts ask of the screen.
+    const looks = [
+      'width',
+      'height',
+      'mobile',
+      'touch',
+      'scale',
+      'colorScheme',
+      'reducedMotion',
+      'media',
+    ].some(has);
     if (has('width') || has('height') || has('mobile') || has('touch') || has('scale')) {
       const size = await page.evaluate(() => [window.innerWidth, window.innerHeight]);
       const viewport = {
@@ -2063,6 +2099,9 @@ export function createBrowserAgent({
       now.geolocation = options.geolocation || undefined;
     }
     session.emulation = now;
+    // The page hears of a look that changed (a media query's change, a resize) as it next draws, not as the
+    // setting is taken: read at once, it still says the old one. So it is drawn once before the code goes on.
+    if (looks) await shownAnew(session.tab.id);
     const said = emulationSaid(now);
     return said
       ? `Emulating: ${said}. It stays (the user sees it too) until emulate(null).`
@@ -2098,10 +2137,8 @@ export function createBrowserAgent({
       )
         await sleep(100);
       id = [...(session.openedNow ?? [])].reverse().find((one) => host.find(one));
-      if (!id)
-        throw new Error(
-          'tab() without a name is the tab this page opened last, and it has opened none. tab("t2") names one; the tabs tool lists them.',
-        );
+      // The page opened none: null, for the code to go on without it (`(await tab()) ?? page`).
+      if (!id) return null;
     }
     const tab = host.find(String(id));
     if (!tab) throw new Error(`There is no tab ${id}. The tabs tool lists them.`);
@@ -2574,7 +2611,7 @@ export function createBrowserAgent({
           }),
         ]);
       } catch (error) {
-        failure = error;
+        failure = explained(error, out);
       } finally {
         clearTimeout(timer);
         call.over = true;

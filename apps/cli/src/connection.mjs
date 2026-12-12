@@ -141,7 +141,10 @@ export class Service extends EventEmitter {
         } else if (message.type === 'session.updated')
           this.sessions.set(message.session.id, message.session);
         else if (message.type === 'identity.state') this.identity = message.identity ?? undefined;
-        else if (message.type === 'session.deleted') this.sessions.delete(message.sessionId);
+        else if (message.type === 'account.state') {
+          const { type: _type, ...account } = message;
+          this.account = account;
+        } else if (message.type === 'session.deleted') this.sessions.delete(message.sessionId);
         else if (message.type === 'devices') this.devices = message.devices;
         else if (message.type === 'projects') this.projects = message.projects;
         else if (message.type === 'service.update') {

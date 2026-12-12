@@ -28,6 +28,7 @@ import type { AutoModeRules } from './auto-mode.ts';
 import { removalHookCommand } from './removal-hook.ts';
 import { withHelpRead } from './session-prompt.ts';
 import { withMemory } from './shared-memory.ts';
+import { withSettings } from './credentials.ts';
 
 // Fields the CLI's record keeps beside the message, which `getSessionMessages` passes through. `compact` is what the
 // boundary before a compaction's summary says of it, which only the record itself has (see `RecordReader`).
@@ -388,6 +389,8 @@ export class RecordReader {
   // A prompt the CLI took up is not in the record yet (see `TerminalFollow.submitted`).
   awaiting = false;
   diverged = false;
+  // The record gained a title since this was last asked (`named`): one the CLI wrote, or one the user gave it there.
+  private title = false;
   ended: string | undefined;
   model: string | undefined;
   // The last entry of the conversation read, unknown until one is.
@@ -413,6 +416,13 @@ export class RecordReader {
     this.diverged = false;
     this.tip ??= lastEntry(this.path, this.offset);
   }
+  // Whether a title was read since this was last asked: the session's title is then read anew, without waiting
+  // for the turn to end, so that a /rename in the terminal shows everywhere at once.
+  named() {
+    const named = this.title;
+    this.title = false;
+    return named;
+  }
   read() {
     const { lines, next, rewritten } = appended(this.path, this.offset);
     this.offset = next;
@@ -432,6 +442,7 @@ export class RecordReader {
       if (!raw || typeof raw !== 'object') continue;
       if (raw.type === 'system' && raw.subtype === 'compact_boundary')
         this.boundaries.set(String(raw.uuid), raw.compactMetadata as Entry['compact']);
+      if (raw.type === 'custom-title' || raw.type === 'ai-title') this.title = true;
       this.join(raw);
       const queued = queuedPrompt(raw);
       if (queued && !handed.has(queued.uuid)) {
@@ -675,9 +686,14 @@ export function terminalSettings(
   help?: string,
   // The memory the session shares with other projects, if it does (see shared-memory.ts).
   memory?: string,
+  // The settings of the credential in use (see `credentialLaunch`).
+  credential?: Record<string, unknown>,
 ) {
   const read = settingsPath ? JSON.parse(readFileSync(settingsPath, 'utf8')) : {};
-  const settings = withMemory(withHelpRead(rules ? withAutoMode(read, rules) : read, help), memory);
+  const settings = withSettings(
+    withMemory(withHelpRead(rules ? withAutoMode(read, rules) : read, help), memory),
+    credential,
+  );
   const hooks = settings.hooks && typeof settings.hooks === 'object' ? settings.hooks : {};
   const quote = (text: string) => `'${text.replaceAll("'", "'\\''")}'`;
   for (const name of HOOKED)

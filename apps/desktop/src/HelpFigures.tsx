@@ -347,6 +347,30 @@ export default function Figure({
           <p className="fig-cache-note">{t('help:figures.cache.note')}</p>
         </div>
       );
+    // The account page with an API key kept beside the subscription, and the session showing what it costs.
+    case 'api-key':
+      return (
+        <div className="fig fig-export fig-api-key" aria-hidden="true">
+          <p className="fig-label">{t('account:credential.use')}</p>
+          <div className="segmented">
+            <button type="button" tabIndex={-1} aria-pressed={false}>
+              {t('account:credential.subscription')}
+            </button>
+            <button type="button" tabIndex={-1} aria-pressed>
+              {t('account:credential.apiKeyBilled')}
+            </button>
+          </div>
+          <p className="fig-label">
+            <KeyRound /> API key
+          </p>
+          <p>
+            <code>sk-ant-…a1B2</code> <small>{t('account:apiKey.inUse')}</small>
+          </p>
+          <p className="fig-label">{t('help:figures.apiKey.session')}</p>
+          <span className="quota-note">{t('session:quota.apiKeyCost', { cost: '$0.42' })}</span>
+          <p className="fig-quota-note">{t('account:credential.useDetail')}</p>
+        </div>
+      );
     case 'quota':
       return (
         <div className="fig fig-quota" aria-hidden="true">

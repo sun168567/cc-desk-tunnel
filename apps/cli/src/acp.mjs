@@ -810,6 +810,8 @@ export async function serveAcp(context, { input = process.stdin, output = proces
       const response = await made.request({
         type: 'session.create',
         title: (basename(cwd) || cwd).slice(0, 120),
+        // The folder's name stands in until Claude Code gives the session a title.
+        autoTitle: true,
         projectPath: cwd,
       });
       const session = made.sessions.get(response.sessionId) ?? { id: response.sessionId };

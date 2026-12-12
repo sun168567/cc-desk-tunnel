@@ -1319,3 +1319,62 @@ test('words in a row that are no cell stand as one; a row cut short is whole for
   const found = findInSnapshot(all, 'Why?', { context: 0 });
   assert.ok(found.text.includes(long), found.text);
 });
+
+test('a row is one line when its cells are wrapped in something to click, which says where it is clicked', () => {
+  const cell = (text) => node('cell', text, [words(text)]);
+  // A list of people built of `div`s: each row a link, or a `div` listened to around the cells, or around one.
+  const around = node('generic', '', [cell('Bob'), cell('41')]);
+  const one = node('generic', '', [cell('Dan')]);
+  const tree = page(
+    node('table', '', [
+      node('row', '', [
+        node('columnheader', 'Name', [words('Name')]),
+        node('columnheader', 'Age', [words('Age')]),
+      ]),
+      node('row', '', [
+        node('link', 'Alice 30', [cell('Alice'), cell('30')], { url: 'https://shop.test/u/1' }),
+      ]),
+      node('row', '', [around]),
+      node('row', '', [cell('Carol'), cell('52')]),
+      node('row', '', [one, cell('63')]),
+    ]),
+  );
+  const clickable = new Set([around.backendNodeId, one.backendNodeId]);
+  assert.equal(
+    render(tree, { clickable }).text,
+    lines(
+      '- table [e1]',
+      '  - row: Name | Age',
+      '  - row [e2]: Alice | 30',
+      '  - row [e3]: Bob | 41',
+      '  - row: Carol | 52',
+      '  - row: Dan [e4] | 63',
+    ),
+  );
+  // Rows are what can be acted on there.
+  assert.match(render(tree, { clickable, interactive: true }).text, /- row \[e\d+\]: Alice \| 30/);
+});
+
+test('a line longer than the room left is cut to it, and says so, not left out', () => {
+  const terms = 'By using this service you agree to tell us when your password is lost. '.repeat(
+    16,
+  );
+  const tree = page(
+    node('region', 'Terms', [
+      node('heading', 'Terms', [words('Terms')], { level: 2 }),
+      node('paragraph', '', [words(terms)]),
+    ]),
+  );
+  const cut = render(tree, { budget: 400 });
+  assert.equal(cut.dropped, 0);
+  assert.equal(cut.lines, 3);
+  assert.ok(cut.text.length <= 400, cut.text);
+  assert.match(
+    cut.text,
+    /\n {2}- paragraph: By using this service .+ \(\+\d+ characters: find reads them\)$/,
+  );
+  // The line by itself, longer than all the room there is.
+  const alone = render(node('paragraph', '', [words(terms)]), { budget: 300 });
+  assert.equal(alone.lines, 1);
+  assert.ok(alone.text.length <= 300, alone.text);
+});

@@ -357,6 +357,55 @@ run()</pre>
                document.addEventListener('click', (event) => { if (event.target.closest('#pager')) document.getElementById('did').textContent = 'did ' + event.target.textContent; });</script>`,
           ),
         );
+      // A table built of `div`s, as list pages of applications are: a row whose cells are in a link to the
+      // person's page, one whose cells are in a `div` that listens for clicks, and a plain one.
+      case '/people':
+        return html(
+          page(
+            name,
+            `<h1>People</h1><p id="did"></p>
+             <div role="table" aria-label="People">
+               <div role="row"><span role="columnheader">Name</span> <span role="columnheader">Age</span></div>
+               <div role="row"><a href="#alice" style="display:flex;gap:8px"><span role="cell">Alice</span><span role="cell">30</span></a></div>
+               <div role="row"><div id="bob" style="display:flex;gap:8px;cursor:pointer"><span role="cell">Bob</span><span role="cell">41</span></div></div>
+               <div role="row" style="display:flex;gap:8px"><span role="cell">Carol</span><span role="cell">52</span></div>
+             </div>
+             <script>document.getElementById('bob').addEventListener('click', () => { document.getElementById('did').textContent = 'opened Bob'; });</script>`,
+          ),
+        );
+      // Fields whose value the page sets apart from what assistive technology is told: a number field of a
+      // component library, whose aria-valuenow follows the value only when it is committed (on change), and a
+      // slider set by the page's script with its aria-valuenow left as the markup wrote it.
+      case '/values':
+        return html(
+          page(
+            name,
+            `<h1>Order</h1>
+             <p><label for="qty">Quantity</label> <input id="qty" role="spinbutton" autocomplete="off" aria-valuemin="0" aria-valuemax="99" aria-valuenow="0" value="0"> <button id="up" aria-label="Increase">+</button></p>
+             <p><label for="budget">Budget</label> <input id="budget" type="range" min="0" max="10000" step="500" value="1000" aria-valuenow="1000"> <button id="preset">Preset</button></p>
+             <script>
+               const qty = document.getElementById('qty'), budget = document.getElementById('budget');
+               qty.addEventListener('change', () => qty.setAttribute('aria-valuenow', qty.value));
+               document.getElementById('up').addEventListener('click', () => { qty.value = Number(qty.value) + 1; });
+               document.getElementById('preset').addEventListener('click', () => { budget.value = 4000; });
+             </script>`,
+          ),
+        );
+      // A menu that opens and closes, as a site's account menu does, and terms written as one long paragraph.
+      case '/account':
+        return html(
+          page(
+            name,
+            `<h1>Account</h1>
+             <button id="menu-button" aria-expanded="false" aria-controls="account-menu">Account menu</button>
+             <nav id="account-menu" aria-label="Your account" hidden><a href="#profile">Profile</a> <a href="#sign-out">Sign out</a></nav>
+             <section aria-labelledby="terms-title"><h2 id="terms-title">Terms</h2><p id="terms">${'By using this service you agree to keep your password to yourself and to tell us when it is lost. '.repeat(12)}</p></section>
+             <script>
+               const button = document.getElementById('menu-button'), menu = document.getElementById('account-menu');
+               button.addEventListener('click', () => { menu.hidden = !menu.hidden; button.setAttribute('aria-expanded', String(!menu.hidden)); });
+             </script>`,
+          ),
+        );
       // Controls drawn by an icon font, as a map's are: named by aria-label, or by nothing but the icon's class
       // (its picture is a character of the private use area, from the style sheet or in the markup).
       case '/glyphs':

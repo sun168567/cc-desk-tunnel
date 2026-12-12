@@ -79,6 +79,9 @@ import {
   prepareNativeDirectory,
   quotas,
   readNativeStatus,
+  givenTitle,
+  renamedInCli,
+  terminalTitle,
 } from './claude.ts';
 import type { ClaudeOptions, ClaudeRun, PlanDecision, Unanswered } from './claude.ts';
 import { Countdowns } from './approval-countdown.ts';
@@ -91,6 +94,14 @@ import { HistoryDelivery } from './history-delivery.ts';
 import type { NativeLogin } from './native-account.ts';
 import { IdleCompactions } from './idle-compaction.ts';
 import { readIdentity, writeIdentity } from './identity.ts';
+import {
+  credentialLaunch,
+  credentialState,
+  readCredentials,
+  removeApiKey,
+  saveApiKey,
+  useCredential,
+} from './credentials.ts';
 import { CLI_MEMORY, memoryFree, memoryTotal } from './memory.ts';
 import { NativeInput } from './native-input.ts';
 import { statusLineQuota } from './native-controls.ts';
@@ -358,7 +369,10 @@ export function createProxyServer(options: ServerOptions) {
   });
   const usageReceiver = options.claude ? createUsageReceiver(usage) : undefined;
   const peers = new Set<Peer>();
-  quotas.wanted = () => [...peers].some((peer) => peer.quotaWanted);
+  // An API key has no plan quota to read.
+  quotas.wanted = () =>
+    readCredentials(store.directory).use !== 'api-key' &&
+    [...peers].some((peer) => peer.quotaWanted);
   // The quota is the account's: every connection hears each change, and the usage periods follow it.
   quotas.changed = (quota) => {
     if (quota.rateLimits?.available) usage.observe(quota.rateLimits);
@@ -460,8 +474,20 @@ export function createProxyServer(options: ServerOptions) {
         publish: (state) => broadcast({ type: 'claude.versions', ...state }),
       })
     : undefined;
+  // The options a CLI starts with now: with the credential in use, read anew for each start.
+  const withCredential = (claude: ClaudeOptions): ClaudeOptions => {
+    const launch = credentialLaunch(store.directory);
+    return launch
+      ? {
+          ...claude,
+          environment: { ...claude.environment, ...launch.environment },
+          settings: launch.settings,
+        }
+      : claude;
+  };
   // The options a conversation's CLI starts with: the version chosen for conversations.
-  const chatClaude = () => ({ ...options.claude!, executable: versions!.executable('chat') });
+  const chatClaude = () =>
+    withCredential({ ...options.claude!, executable: versions!.executable('chat') });
   const throttle = new Throttle();
   const web = new WebAccess({
     database: store.database,
@@ -888,11 +914,7 @@ export function createProxyServer(options: ServerOptions) {
     }
     settle(run);
     record(run.sessionId, run.id, payload, { untold: run.unasked });
-    if (payload.type === 'native.title' && store.get(run.sessionId).session.autoTitle)
-      broadcast({
-        type: 'session.updated',
-        session: store.renameNative(run.sessionId, payload.title),
-      });
+    if (payload.type === 'native.title') retitled(run.sessionId, payload.title);
     if (payload.type === 'native.compact') store.compacted(run.sessionId);
     if (payload.type === 'native.mode')
       broadcast({
@@ -900,6 +922,11 @@ export function createProxyServer(options: ServerOptions) {
         session: store.adoptMode(run.sessionId, payload.permissionMode),
       });
     if (payload.type === 'run.status') updated(run.sessionId);
+  }
+  // The session takes the title its CLI gives it only while its title is automatic: a rename of the user's stays.
+  function retitled(sessionId: string, title: string) {
+    if (!store.get(sessionId).session.autoTitle) return;
+    broadcast({ type: 'session.updated', session: store.renameNative(sessionId, title) });
   }
   // The CLI reports its model requests a moment after the turn ends. Wait for as many as the turn made, then
   // record what they add up to; whatever has not come by then is left out and the figures are marked partial.
@@ -1057,6 +1084,7 @@ export function createProxyServer(options: ServerOptions) {
         turnEnded: (turn) => track(run.stats(() => turnStats(run, turn))),
         dataDir: store.directory,
         resume: store.hasNativeContext(run.sessionId),
+        title: givenTitle(store.get(run.sessionId).session),
         signal: run.controller.signal,
         ssh,
         emit: (event) => emit(run, event),
@@ -1130,6 +1158,7 @@ export function createProxyServer(options: ServerOptions) {
       notice:
         notice ??
         (savedTokenMalformed() ? phrase('service:account.savedTokenMalformed') : undefined),
+      ...credentialState(store.directory),
     };
     if (target) send(target, { type: 'account.state', ...state });
     else broadcast({ type: 'account.state', ...state });
@@ -1151,6 +1180,30 @@ export function createProxyServer(options: ServerOptions) {
     }
     if (command.type === 'account.cancel') {
       login?.process.cancel();
+      return;
+    }
+    // Which credential is used is read as each CLI starts, so these do not wait for runs and terminals to end: those
+    // going on keep the credential they started with.
+    if (
+      command.type === 'account.apiKey' ||
+      command.type === 'account.apiKey.remove' ||
+      command.type === 'account.use'
+    ) {
+      const before = readCredentials(store.directory).use;
+      try {
+        if (command.type === 'account.apiKey') saveApiKey(store.directory, command.key);
+        else if (command.type === 'account.apiKey.remove') removeApiKey(store.directory);
+        else useCredential(store.directory, command.use);
+      } catch (error) {
+        if (error instanceof DomainError) throw error;
+        throw new DomainError(
+          'credential_save_failed',
+          phrase('service:account.apiKeySaveFailed', { detail: wordsOf(error) }),
+        );
+      }
+      // The quota is the subscription's; an API key has none.
+      if (readCredentials(store.directory).use !== before) quotas.clear();
+      await publishAccount();
       return;
     }
     if (terminals.size || runs.size || mutations.size)
@@ -1234,11 +1287,13 @@ export function createProxyServer(options: ServerOptions) {
   async function readStatus(peer: Peer, command: CommandOf<'session.status'>) {
     if (!options.claude)
       throw new DomainError('native_unavailable', phrase('service:simulation.noAccountState'));
+    // An API key has no plan quota to read.
+    const quota = command.quota && readCredentials(store.directory).use !== 'api-key';
     // During a run its own CLI answers, so quota can be reread without waiting for the turn to end.
     const active =
       runs.get(command.sessionId) ?? [...runs.values()].find((run) => run.controls.refresh);
     if (active?.controls.refresh && !mutations.size) {
-      await active.controls.refresh(command.quota);
+      await active.controls.refresh(quota);
       return;
     }
     // A terminal's session is read by a CLI of its own that does not take it up (its figures stay as they were).
@@ -1257,7 +1312,7 @@ export function createProxyServer(options: ServerOptions) {
         nativeRoot(command.sessionId),
         command.sessionId,
         controller.signal,
-        { asked: command.quota, previous: store.lastMetrics(command.sessionId)?.usage, resume },
+        { asked: quota, previous: store.lastMetrics(command.sessionId)?.usage, resume },
       );
       for (const read of events) {
         const payload: EventPayload =
@@ -1365,6 +1420,7 @@ export function createProxyServer(options: ServerOptions) {
           ? store.execution(session.device?.id, platformOf(session.device))
           : undefined;
       const memory = store.memoryOf(session);
+      const claude = withCredential(options.claude);
       terminalSettings(
         current.continued.settingsPath,
         current.continued.hooksPath,
@@ -1376,6 +1432,7 @@ export function createProxyServer(options: ServerOptions) {
         execution ? session.projectPath : undefined,
         options.claude.help,
         memory?.directory,
+        claude.settings,
       );
       const mcp = sessionMcpInjection(device, session.id, session.projectPath);
       if (mcp) {
@@ -1410,7 +1467,7 @@ export function createProxyServer(options: ServerOptions) {
           cwd,
           cols: command.cols,
           rows: command.rows,
-          env: terminalEnvironment(options.claude, process.env, reach),
+          env: terminalEnvironment(claude, process.env, reach),
           status: (activity) => void heardTerminal(current, false, activity),
           screen: {
             detached: () => {
@@ -1597,6 +1654,7 @@ export function createProxyServer(options: ServerOptions) {
           if (!ended) await turnWritten(terminal);
           await settleTerminal(terminal);
           terminalTurnEnded(terminal);
+          await titleTerminal(terminal);
         }
         if (ended) return;
         const steps = activitySteps(continued.activity, said);
@@ -1642,6 +1700,8 @@ export function createProxyServer(options: ServerOptions) {
         continued.follow.take();
         // The CLI writes the end of a turn a moment after it says the turn is over.
         if (continued.activity === 'idle') terminalTurnEnded(terminal);
+        // A title written just now (the CLI's own, a /rename) is the session's at once.
+        if (continued.follow.reader?.named()) return titleTerminal(terminal);
       })
       .catch(() => {});
   }
@@ -1727,6 +1787,26 @@ export function createProxyServer(options: ServerOptions) {
       context,
       usage: store.lastMetrics(terminal.sessionId)?.usage ?? null,
     });
+  }
+  // The title the terminal's CLI gives the session, read from its record as a turn ends, as a chat run's is as the run
+  // ends (see `terminalTitle`). Without it a session used only in a terminal keeps its placeholder title.
+  async function titleTerminal(terminal: Terminal) {
+    const { sessionId } = terminal;
+    const info = await getSessionInfo(sessionId, {
+      dir: nativeDirectory(store.directory, nativeRoot(sessionId)),
+    }).catch(() => undefined);
+    const { session } = store.get(sessionId);
+    // A name given with /rename in the terminal is the user's, as one given in a window is.
+    const renamed = renamedInCli(session, info);
+    const title = renamed ?? terminalTitle(session, info);
+    if (!title) return;
+    record(sessionId, terminal.id, title);
+    if (renamed)
+      broadcast({
+        type: 'session.updated',
+        session: store.renameNative(sessionId, title.title, true),
+      });
+    else retitled(sessionId, title.title);
   }
   // A turn the user interrupts runs no hook and leaves nothing in the CLI's record (CLI 2.1.293). A key that
   // interrupts it, typed while the CLI works, with no hook after it in a while, is taken for the end of the turn:
@@ -2139,6 +2219,9 @@ export function createProxyServer(options: ServerOptions) {
       case 'account.code':
       case 'account.cancel':
       case 'account.logout':
+      case 'account.apiKey':
+      case 'account.apiKey.remove':
+      case 'account.use':
         await account(peer, command);
         return undefined;
       case 'settings.get':

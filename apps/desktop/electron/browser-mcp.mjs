@@ -146,7 +146,7 @@ const tools = [
   {
     name: 'run',
     title: 'Run code on the page',
-    description: `Run JavaScript (an async function body, top-level await) that works the page, several steps in one call. The code runs in the desktop app and drives the page through Puppeteer; it is not sandboxed from that computer. It is plain JavaScript with the helpers below: no require, process or fetch (a request is the page's to make: page.evaluate(() => fetch(...))).
+    description: `Run JavaScript (an async function body, top-level await) that works the page, several steps in one call. The code runs in the desktop app and drives the page through Puppeteer; it is not sandboxed from that computer. It is plain JavaScript with the helpers below: no require or process; document, window, fetch and localStorage are the page's: page.evaluate(() => ...).
 
 Returns what the code returns (as JSON) and what it console.logs. Code that returns and logs nothing is told what its own steps changed on the page (the page itself when they led to a new one), so no call is needed to look; return or log anything, and only that comes back (to act and see the page in one call: return await snapshot()). If the code throws, what it logged is still returned, and an error about the page comes with a little of it. Errors the page threw (with the line of source) and requests that failed while the code ran are added, once.
 
@@ -184,7 +184,7 @@ Debugging:
 Other:
   state  an object kept from one call to the next (listeners you add to page stay too)
   dialog.type / dialog.message / dialog.accept() / dialog.dismiss()   for a confirm: the click that opens one returns with it open, and the next line answers it (await click('e5'); await dialog.accept();). Alerts are accepted and reported by themselves. This browser has no prompt()
-  const other = await tab('t2') -> these same helpers on another tab (other.click, other.text ..., with .page and .id), to work on two in one call; tab() without a name is the tab this page has just opened     await openTab(url) -> the same on a new tab     closeTab('t2')
+  const other = await tab('t2') -> these same helpers on another tab (other.click, other.text ..., with .page and .id), to work on two in one call; tab() without a name is the tab this page has just opened, null if none     await openTab(url) -> the same on a new tab     closeTab('t2')
 A window a page opens (a sign-in pop-up, a link to a new tab) is a new tab, named in the result: work it in the same call with tab() (page.on('popup') does not tell of it); it closes when its page closes it.
 Not there: the system clipboard (it is the user's: move text with text() and fill()).
 

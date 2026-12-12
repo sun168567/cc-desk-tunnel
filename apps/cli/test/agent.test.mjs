@@ -128,6 +128,8 @@ test('ccdt -p starts a session of this directory, waits for the turn and prints 
   const session = service.sessions.get(result.session_id);
   assert.equal(session.projectPath, here);
   assert.equal(session.title, '看一下项目');
+  // Not named with --title: the start of the task stands in until Claude Code gives the session a title.
+  assert.equal(session.autoTitle, true);
   // -c continues it, text output being the reply alone; stream-json says what happens as it happens.
   const b = f.run();
   assert.equal(await printTask(b.context, { continue: true }, '接着做'), EXIT.done);
@@ -910,6 +912,8 @@ test('ccdt acp: editor MCP servers are registered locally per session, replaced 
     sessions: new Map(),
     async request(command) {
       if (command.type === 'session.create') {
+        // The folder's name stands in for a title.
+        assert.equal(command.autoTitle, true);
         const id = randomUUID();
         this.sessions.set(id, { id, device: { id: this.deviceId }, projectPath: here });
         return { sessionId: id };

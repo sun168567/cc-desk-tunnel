@@ -13,6 +13,7 @@ import type {
   NativeMetrics,
   PermissionMode,
   PlanMode,
+  Session,
 } from '@cc-desk-tunnel/protocol';
 import { phrase } from '@cc-desk-tunnel/i18n';
 import { said } from './errors.ts';
@@ -35,6 +36,7 @@ import { removalAsk } from './removal-hook.ts';
 import { countdownOff } from './approval-countdown.ts';
 import { children, expendable } from './memory.ts';
 import { failedInjectedMcps } from './mcp.ts';
+import { withSettings } from './credentials.ts';
 
 // Whether the native session is on record once a run or a terminal let it go, for the clients to offer compacting it.
 // It is recorded last, so that the page of history a client opens the session with holds it.
@@ -50,6 +52,40 @@ export function nativeContext(sessionId: string, info: SDKSessionInfo | undefine
     persisted: !!info,
     updatedAt: info ? new Date(info.lastModified).toISOString() : undefined,
   } satisfies EventPayload;
+}
+
+// The title the CLI gives a session (`summary`: one set with /rename, the one it wrote itself, or the first prompt),
+// which the session takes while its title is automatic.
+export function nativeTitle(info: SDKSessionInfo | undefined) {
+  const title = info?.summary?.trim().slice(0, 120);
+  return title ? ({ type: 'native.title', title } satisfies EventPayload) : undefined;
+}
+
+// What a terminal's turn tells of the session's title: a title the session does not have yet, only while its title is
+// automatic. A terminal stays open over many turns, so it is told as each ends, not once as a chat run ends.
+export function terminalTitle(
+  session: Pick<Session, 'title' | 'autoTitle'>,
+  info: SDKSessionInfo | undefined,
+) {
+  const title = session.autoTitle ? nativeTitle(info) : undefined;
+  return title && title.title !== session.title ? title : undefined;
+}
+
+// The name the user gave a session, none while its title is automatic. A session that starts with one tells its CLI
+// (the SDK's `title`, the terminal's --name), which writes it in its record as a /rename would: a session named in
+// a window before its first run would otherwise go by the CLI's own title there (its terminal's title, /resume).
+// Later renames in a window are written to the record as they are made.
+export const givenTitle = (session: Pick<Session, 'title' | 'autoTitle'>) =>
+  session.autoTitle ? undefined : session.title;
+
+// A name the user gave the session in the CLI itself (/rename). It is theirs as one given in a window is: the session
+// takes it whatever its title was, and its title is automatic no more. A window's rename is written to the CLI's
+// record too, so the two differ only when the CLI's is the later one.
+export function renamedInCli(session: Pick<Session, 'title'>, info: SDKSessionInfo | undefined) {
+  const title = info?.customTitle?.trim().slice(0, 120);
+  return title && title !== session.title
+    ? ({ type: 'native.title', title } satisfies EventPayload)
+    : undefined;
 }
 
 // Whether reasoning summaries are asked for: only when the setting is on, as in the interactive CLI, whose
@@ -68,8 +104,10 @@ export type ClaudeOptions = {
   settingsPath?: string;
   maxTurns?: number;
   contextRetentionDays?: number;
-  // Added to the CLI's inherited environment; set by the service for its usage collector.
+  // Added to the CLI's inherited environment; set by the service for its usage collector and the credential in use.
   environment?: Record<string, string>;
+  // Settings of the service's own over the provider's: those of the credential in use (credentials.ts).
+  settings?: Record<string, unknown>;
   // The help of CC Desk Tunnel as Markdown (scripts/help-markdown.mjs), where the build put it: the prompt points
   // Claude to it, and it may read it there without asking.
   help?: string;
@@ -79,18 +117,23 @@ export type ClaudeOptions = {
 };
 // The settings the CLI starts with: the provider's file, read here as a confined CLI cannot read it, and for a
 // session the rules that tell auto mode of the user's computers (see auto-mode.ts) and the rule that lets it read the
-// help (see `withHelpRead`), and the memory it shares with other projects, if it does (see shared-memory.ts).
+// help (see `withHelpRead`), the memory it shares with other projects, if it does (see shared-memory.ts), and the
+// settings of the credential in use (see `credentialLaunch`).
 export function cliSettings(
   settingsPath: string | undefined,
   rules?: AutoModeRules,
   help?: string,
   memory?: string,
+  credential?: Record<string, unknown>,
 ) {
-  if (!settingsPath && !rules && !help && !memory) return undefined;
+  if (!settingsPath && !rules && !help && !memory && !credential) return undefined;
   const settings: Record<string, unknown> = settingsPath
     ? JSON.parse(readFileSync(settingsPath, 'utf8'))
     : {};
-  return withMemory(withHelpRead(rules ? withAutoMode(settings, rules) : settings, help), memory);
+  return withSettings(
+    withMemory(withHelpRead(rules ? withAutoMode(settings, rules) : settings, help), memory),
+    credential,
+  );
 }
 
 // Device-local MCP servers coexist with the server's user/project/plugin MCPs (never set strictMcpConfig).
@@ -112,6 +155,8 @@ export type ClaudeRun = {
   input: NativeInput;
   dataDir: string;
   resume: boolean;
+  // The name the user gave the session, for a session that starts (see `givenTitle`).
+  title?: string;
   signal: AbortSignal;
   emit: (event: EventPayload) => void;
   // Asks the user about a tool call. A question Claude asks comes back with the answers chosen, or with how it went
@@ -358,7 +403,9 @@ export async function runClaude(
           ),
           snapshot: false,
         },
-        ...(run.resume ? { resume: run.sessionId } : { sessionId: run.sessionId }),
+        ...(run.resume
+          ? { resume: run.sessionId }
+          : { sessionId: run.sessionId, ...(run.title && { title: run.title }) }),
         model: run.model ?? options.model,
         effort: run.effort ?? undefined,
         // Newer models return no reasoning text unless a summary is asked for; headless runs ignore the
@@ -370,6 +417,7 @@ export async function runClaude(
           autoModeRules(run.projectPath, run.execution, cwd),
           options.help,
           run.memory?.directory,
+          options.settings,
         ),
         settingSources: ['user', 'project', 'local'],
         hooks: {
@@ -707,8 +755,8 @@ export async function runClaude(
   }
   const context = await getSessionInfo(run.sessionId, { dir: cwd });
   run.emit(nativeContext(run.sessionId, context));
-  if (context?.summary?.trim())
-    run.emit({ type: 'native.title', title: context.summary.trim().slice(0, 120) });
+  const title = nativeTitle(context);
+  if (title) run.emit(title);
   for (const tool of mapper.tools.values())
     if (!tool.finished) {
       const { message: output, phrase: note } = said(phrase('service:tool.endedUnknown'));
@@ -771,7 +819,13 @@ export async function readNativeStatus(
         pathToClaudeCodeExecutable: options.executable,
         ...(saved ? { resume: sessionId } : {}),
         abortController: controller,
-        settings: cliSettings(options.settingsPath),
+        settings: cliSettings(
+          options.settingsPath,
+          undefined,
+          undefined,
+          undefined,
+          options.settings,
+        ),
         settingSources: ['user', 'project', 'local'],
         env: { ...cliDefaults, ...globalThis.process.env, ...options.environment },
       },

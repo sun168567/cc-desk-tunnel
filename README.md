@@ -189,6 +189,7 @@ curl -fsSL https://github.com/sun168567/cc-desk-tunnel/releases/latest/download/
 
 - **普通登录**：打开官方授权页，把页面给出的代码粘贴回来，与官方 `claude auth login` 相同。
 - **Setup token 登录**：由服务端运行官方命令生成，授权后自动保存；已有令牌也可以直接粘贴。令牌只存在服务端，图形客户端与 `ccdt` 共用。这种方式通常看不到账号资料和完整额度，见[登录方式差异](docs/native-runtime.md#登录方式)。
+- **API key**：粘贴 Claude Console 的 API key，按用量计费，订阅额度不适用。它只存在服务端，可以和上面的订阅登录同时保存，在“当前使用”里切换，不用退出任何一方；切换对之后开始的对话和终端生效。`ccdt account` 也能查看、添加、切换和删除。
 
 ### 4. 接入更多电脑
 
@@ -220,7 +221,7 @@ curl -fsSL https://github.com/sun168567/cc-desk-tunnel/releases/latest/download/
 本项目运行的是你服务器上的官方 Claude Code：官方流程登录，不修改 Claude Code，不经手也不改写它与模型服务之间的请求，不伪造地区、设备或客户端身份。这是对结构的说明，**不是对账号安全的保证**：
 
 - 📍 **服务器所在地就是你的使用地点**：全部请求都从服务器发出。请选择位于 [Anthropic 支持的国家和地区](https://www.anthropic.com/supported-countries)、来源正常的服务器；放在不支持的地区或被滥用过的 IP 上，可能触发风控。
-- 📜 **条款由你自己确认**：订阅登录和 Agent SDK 的使用范围见 Anthropic 的[法律与合规说明](https://code.claude.com/docs/en/legal-and-compliance)；拿不准时改用 API key。
+- 📜 **条款由你自己确认**：订阅登录和 Agent SDK 的使用范围见 Anthropic 的[法律与合规说明](https://code.claude.com/docs/en/legal-and-compliance)；拿不准时在“账号与额度”里添加 API key 并切换过去，按用量计费。
 - ⏱️ **5 小时额度**：据社区实测（[#136](https://github.com/sun168567/cc-desk-tunnel/issues/136)），经 Agent SDK 运行时计入 5 小时额度的比例约为交互式 CLI 的两倍，每周额度不受影响；额度紧张时在 `ccdt` 里做长任务。
 - 👤 **单用户自用**：一个服务对应一个使用者，一个账号只给自己用，不共享、不转售。
 
