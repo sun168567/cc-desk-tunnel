@@ -1977,6 +1977,7 @@ export function createBrowserAgent({
         ].map((step) => Promise.resolve(step).catch(() => {})),
       );
       session.emulation = {};
+      await shownAnew(session.tab.id);
       return 'Emulation is off: the page is shown as this browser shows it.';
     }
     if (typeof options !== 'object')
@@ -2010,6 +2011,17 @@ export function createBrowserAgent({
     } else if (Object.hasOwn(options, 'device') || Object.hasOwn(options, 'width'))
       now.device = undefined;
     const has = (key) => Object.hasOwn(options, key);
+    // Whether how the page looks was changed: its size, or what its style sheets and scripts ask of the screen.
+    const looks = [
+      'width',
+      'height',
+      'mobile',
+      'touch',
+      'scale',
+      'colorScheme',
+      'reducedMotion',
+      'media',
+    ].some(has);
     if (has('width') || has('height') || has('mobile') || has('touch') || has('scale')) {
       const size = await page.evaluate(() => [window.innerWidth, window.innerHeight]);
       const viewport = {
@@ -2087,6 +2099,9 @@ export function createBrowserAgent({
       now.geolocation = options.geolocation || undefined;
     }
     session.emulation = now;
+    // The page hears of a look that changed (a media query's change, a resize) as it next draws, not as the
+    // setting is taken: read at once, it still says the old one. So it is drawn once before the code goes on.
+    if (looks) await shownAnew(session.tab.id);
     const said = emulationSaid(now);
     return said
       ? `Emulating: ${said}. It stays (the user sees it too) until emulate(null).`
