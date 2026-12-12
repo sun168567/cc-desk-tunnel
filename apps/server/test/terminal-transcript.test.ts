@@ -1006,8 +1006,14 @@ test('a change to a watched file is noticed, also in a folder not there yet and 
   const stop = watchPath(path, 60_000, () => changes++);
   t.after(stop);
   writeFileSync(path, '1');
-  appendFileSync(path, '2');
-  await until(() => changes > 0, 'the change of the file');
+  // Written again until one write is noticed: on macOS the system starts telling of changes a moment after it is
+  // asked to, and what is written before that goes untold.
+  await until(() => {
+    appendFileSync(path, '2');
+    return changes > 0;
+  }, 'the change of the file');
+  // What is still to be told of those writes comes first, so that what is counted next is the rename's.
+  await new Promise((resolve) => setTimeout(resolve, 200));
   const seen = changes;
   writeFileSync(`${path}.new`, '3');
   renameSync(`${path}.new`, path);
