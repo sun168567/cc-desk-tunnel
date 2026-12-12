@@ -60,7 +60,7 @@ Claude Code 原生存储是模型会话上下文的唯一权威，包含原生�
 
 ## 登录方式
 
-桌面「设置 → 账号与额度」提供普通登录与 Setup token 登录两个入口。后者可以让服务端运行官方 `claude setup-token`，通过现有授权链接与回填代码流程生成令牌并自动保存（官方命令显示令牌后还要上报用量才退出，网络受阻时会久等，所以令牌一出现就取用，3 秒内没退出便结束它），也可以通过 `account.token` 直接粘贴已有令牌。两条路径都写入官方用户 `settings.json` 的 `env.CLAUDE_CODE_OAUTH_TOKEN`，保留其他设置，不改 `.credentials.json`。配置目录遵循 `CLAUDE_CONFIG_DIR`，默认 `~/.claude/`。文件按原子替换保存，Linux 权限为 `0600`；令牌不回传到账号或常用设置接口，不持久保存在客户端。它与原生凭据一样属于服务端私有数据，包含它的备份也应按凭据保管。
+桌面「设置 → 账号与额度」提供普通登录与 Setup token 登录两个入口，另可保存一个 API key（见下面的 [API key](#api-key)）。后者可以让服务端运行官方 `claude setup-token`，通过现有授权链接与回填代码流程生成令牌并自动保存（官方命令显示令牌后还要上报用量才退出，网络受阻时会久等，所以令牌一出现就取用，3 秒内没退出便结束它），也可以通过 `account.token` 直接粘贴已有令牌。两条路径都写入官方用户 `settings.json` 的 `env.CLAUDE_CODE_OAUTH_TOKEN`，保留其他设置，不改 `.credentials.json`。配置目录遵循 `CLAUDE_CONFIG_DIR`，默认 `~/.claude/`。文件按原子替换保存，Linux 权限为 `0600`；令牌不回传到账号或常用设置接口，不持久保存在客户端。它与原生凭据一样属于服务端私有数据，包含它的备份也应按凭据保管。
 
 生成的令牌通过 `account.token.created` 只发给发起生成的连接，客户端展示一次并提供复制按钮，关闭弹窗或断线后清空，不写入客户端存储。其他连接、普通账号状态与设置查询都拿不到它；服务重启也不重放。生成后写入失败时，弹窗仍提供这次令牌，并明确显示保存错误，便于用户复制后处理。
 
@@ -80,6 +80,18 @@ OAuth 错误保留官方的具体说明，包括多行网络错误；设置保�
 账号变更沿用原有运行与终端互斥，浏览器授权进行中需先取消。更换令牌通过“退出登录 → 使用 setup token”，不引入独立账号库。退出先调用官方 `auth logout`，再移除设置中的 token，并清空额度缓存；会话记录保留，也不会撤销该令牌在其他地方的使用。在 `ccdt` 内单独执行官方 `/logout` 不会移除用户设置里的 token，请用桌面账号页退出。直接在部署环境或提供方配置中设置的认证仍由部署方管理。
 
 验证使用官方 CLI 2.1.321 与 SDK 0.3.321，在隔离 Linux 容器中对接本地模拟接口，分别装载合成的浏览器登录凭据与 setup token：两种方式的首轮、续聊、Bearer 认证、回复额度均正常；无效 token 的 401 正确导致失败。真实服务端的 WebSocket 保存、重启恢复、退出、浏览器授权链接与两种方式的终端启动均已检查。官方 `setup-token` 的授权链接（`user:inference`）和错误授权码已实测；成功签发输出用夹具模拟，再由真实服务端保存、官方 CLI 读取状态，并验证重启与退出。未使用真实账号，未验证真实授权兑换、订阅权益、服务端风控、实际令牌到期或长期续期。
+
+### API key
+
+账号页还可以保存一个 Anthropic API key（`account.apiKey`，`ccdt account api-key`），与上面的订阅登录并存；服务端级的“当前使用”（`account.use`）在两者之间切换，不退出任何一方。key 存在数据目录的 `credentials.json`（`0600`，与服务凭据同处，Landlock 下 CLI 读不到），客户端只拿到末 4 位。它不写进官方用户设置：写在那里就会一直生效，无法与订阅并存。
+
+服务端每启动一个 CLI（对话、状态读取、终端）时读一次当前选择。用 API key 时，给这个进程的环境加上 `CC_DESK_TUNNEL_API_KEY`，并在服务端为它准备的设置（SDK 的 `settings`、终端的 `--settings` 文件）里加官方的 `apiKeyHelper`，命令只是把这个变量原样输出（`printf '%s' "$CC_DESK_TUNNEL_API_KEY"`），设置里不含 key 本身。正在运行的那一次保留它启动时的凭据，所以切换、保存、删除都不必等运行和终端结束。
+
+为什么不用 `ANTHROPIC_API_KEY`：CLI 2.1.321 实测，交互式 CLI 在环境里看到它时先问一次“Detected a custom API key in your environment… Do you want to use this API key?”，默认选中“No (recommended)”，答案记在 CLI 自己的状态文件里；`ccdt` 的终端运行的就是交互式 CLI。`apiKeyHelper` 给出的 key 不问，经 SDK 和终端都直接使用，界面显示 “API Usage Billing”，`apiKeySource` 为 `apiKeyHelper`。按官方的认证优先级，它高于 `CLAUDE_CODE_OAUTH_TOKEN` 与已保存的订阅登录；但设置里同时有 setup token 时，交互式 CLI 会提示两者都已设置，所以用 API key 时，这一次启动的设置把 `CLAUDE_CODE_OAUTH_TOKEN` 置空。部署方在服务环境或提供方设置里直接给的 `ANTHROPIC_API_KEY`、`ANTHROPIC_AUTH_TOKEN` 和云厂商变量优先级更高，仍由部署方管理。
+
+`apiKeyHelper` 发出的请求同时带 `x-api-key` 和 `Authorization: Bearer`，值都是这个 key（官方行为）。用 API key 时订阅额度不适用：服务端不读额度，界面在额度的位置显示调用日志里按 API 价格估算的费用。只有 API key、没有订阅登录时，第一次打开终端会走一遍 CLI 自己的首次引导（主题、安全提示），之后不再出现；服务端不为它改 CLI 的状态文件。key 与 setup token 一样会出现在 CLI 进程的环境里，Claude 在服务器上运行的命令能读到。
+
+验证（CLI 2.1.321，隔离的 Linux 容器，开 Landlock，不联网，模型请求指向容器内的模拟接口）：保存 API key 后经 SDK 的对话与终端对话都成功，终端没有出现上述确认；服务进程重启后仍用 API key；与合成的 setup token 来回切换，模拟接口收到的请求在 API key 下带 `x-api-key`（及同值的 Bearer），在订阅下只有 setup token 的 Bearer，没有串用；终端开着时切到订阅，这个终端之后的请求仍用 API key，新开的终端用订阅；删除 key 后回到订阅，再退出登录回到未登录。key 只出现在 `credentials.json`，不在日志、会话记录和终端设置文件里。**没有用真实的 Anthropic API key 验证**：真实计费、Console 里吊销后的报错、额度相关提示都未经实测。
 
 ## 长期保存
 
