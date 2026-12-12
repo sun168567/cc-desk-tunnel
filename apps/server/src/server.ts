@@ -77,6 +77,7 @@ import {
   prepareNativeDirectory,
   quotas,
   readNativeStatus,
+  renamedInCli,
   terminalTitle,
 } from './claude.ts';
 import type { ClaudeOptions, ClaudeRun, PlanDecision, Unanswered } from './claude.ts';
@@ -1711,14 +1712,21 @@ export function createProxyServer(options: ServerOptions) {
   // ends (see `terminalTitle`). Without it a session used only in a terminal keeps its placeholder title.
   async function titleTerminal(terminal: Terminal) {
     const { sessionId } = terminal;
-    if (!store.get(sessionId).session.autoTitle) return;
     const info = await getSessionInfo(sessionId, {
       dir: nativeDirectory(store.directory, nativeRoot(sessionId)),
     }).catch(() => undefined);
-    const title = terminalTitle(store.get(sessionId).session, info);
+    const { session } = store.get(sessionId);
+    // A name given with /rename in the terminal is the user's, as one given in a window is.
+    const renamed = renamedInCli(session, info);
+    const title = renamed ?? terminalTitle(session, info);
     if (!title) return;
     record(sessionId, terminal.id, title);
-    retitled(sessionId, title.title);
+    if (renamed)
+      broadcast({
+        type: 'session.updated',
+        session: store.renameNative(sessionId, title.title, true),
+      });
+    else retitled(sessionId, title.title);
   }
   // A turn the user interrupts runs no hook and leaves nothing in the CLI's record (CLI 2.1.293). A key that
   // interrupts it, typed while the CLI works, with no hook after it in a while, is taken for the end of the turn:

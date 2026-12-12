@@ -69,6 +69,16 @@ export function terminalTitle(
   return title && title.title !== session.title ? title : undefined;
 }
 
+// A name the user gave the session in the CLI itself (/rename). It is theirs as one given in a window is: the session
+// takes it whatever its title was, and its title is automatic no more. A window's rename is written to the CLI's
+// record too, so the two differ only when the CLI's is the later one.
+export function renamedInCli(session: Pick<Session, 'title'>, info: SDKSessionInfo | undefined) {
+  const title = info?.customTitle?.trim().slice(0, 120);
+  return title && title !== session.title
+    ? ({ type: 'native.title', title } satisfies EventPayload)
+    : undefined;
+}
+
 // Whether reasoning summaries are asked for: only when the setting is on, as in the interactive CLI, whose
 // default is off. A settings file that cannot be read leaves them off.
 function thinkingShown() {

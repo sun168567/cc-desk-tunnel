@@ -1163,9 +1163,12 @@ export class SessionStore {
     this.save(session);
     return session;
   }
-  renameNative(sessionId: string, title: string) {
+  // The title the CLI gives the session: one it wrote itself, or (`byUser`) one the user gave it there, after which the
+  // title is automatic no more. Unlike a rename from a window, it comes while the session runs.
+  renameNative(sessionId: string, title: string, byUser = false) {
     const { session } = this.get(sessionId);
     session.title = title;
+    if (byUser) session.autoTitle = false;
     this.save(session);
     return session;
   }

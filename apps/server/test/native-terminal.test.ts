@@ -8,7 +8,7 @@ import {
   terminalEnvironment,
 } from '../src/native-terminal.ts';
 import { completeOnboarding } from '../src/native-onboarding.ts';
-import { nativeContext, nativeTitle, terminalTitle } from '../src/claude.ts';
+import { nativeContext, nativeTitle, renamedInCli, terminalTitle } from '../src/claude.ts';
 import { SessionStore } from '../src/store.ts';
 import { NativeLogin, parseAccountStatus } from '../src/native-account.ts';
 import { loginExpiryWarnings } from '../src/login-expiry.ts';
@@ -500,6 +500,50 @@ test("a terminal's turn gives the session the title its CLI wrote, while the tit
   assert.equal(terminalTitle(placeholder, undefined), undefined);
   // Read as a chat run's is, within the protocol's bound.
   assert.equal(nativeTitle(info('题'.repeat(200)))?.title.length, 120);
+});
+
+test("a name given with /rename in the terminal is the session's from then on, as one given in a window is", () => {
+  const info = (customTitle?: string) =>
+    ({
+      sessionId: randomUUID(),
+      summary: customTitle ?? '它自己写的标题',
+      lastModified: 0,
+      customTitle,
+    }) as never;
+  // Whatever the title was: one the user gave in a window too.
+  assert.deepEqual(renamedInCli({ title: '窗口里起的名字' }, info('  终端里起的名字  ')), {
+    type: 'native.title',
+    title: '终端里起的名字',
+  });
+  // A window's rename is written to the record: read back, it is no news. Nor is a record nobody named.
+  assert.equal(renamedInCli({ title: '窗口里起的名字' }, info('窗口里起的名字')), undefined);
+  assert.equal(renamedInCli({ title: '新会话' }, info()), undefined);
+  assert.equal(renamedInCli({ title: '新会话' }, undefined), undefined);
+
+  // The session keeps it: the title is automatic no more, so the CLI's own title does not take its place.
+  const directory = mkdtempSync(join(tmpdir(), 'cc-desk-tunnel-renamed-'));
+  const store = new SessionStore(directory);
+  try {
+    const session = store.create(
+      randomUUID(),
+      '新会话',
+      'D:\\项目',
+      {
+        id: randomUUID(),
+        name: '台式机',
+      },
+      false,
+      true,
+    );
+    assert.equal(store.renameNative(session.id, '它自己写的标题').autoTitle, true);
+    const renamed = store.renameNative(session.id, '终端里起的名字', true);
+    assert.equal(renamed.title, '终端里起的名字');
+    assert.equal(renamed.autoTitle, false);
+    assert.equal(terminalTitle(renamed, info()), undefined);
+  } finally {
+    store.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
 
 // As tried against CLI 2.1.321: a line written whole shows and is sent as one typed; several lines go in as a terminal
