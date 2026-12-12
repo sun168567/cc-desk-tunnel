@@ -1638,7 +1638,12 @@ export function createBrowserAgent({
     const hidden =
       !!root &&
       (await root
-        .evaluate((el) => !el.checkVisibility({ visibilityProperty: true }))
+        // A box of `display: contents` has no box of its own, and is shown as its children are.
+        .evaluate(
+          (el) =>
+            !el.checkVisibility({ visibilityProperty: true }) &&
+            getComputedStyle(el).display !== 'contents',
+        )
         .catch(() => false));
     const { tree, framesLeftOut } = await treeOf(session, root).finally(() => {
       if (root && root !== within) void root.dispose().catch(() => {});
