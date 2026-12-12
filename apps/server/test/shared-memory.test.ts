@@ -14,7 +14,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { normalizeRemote } from '@cc-desk-tunnel/protocol';
+import { normalizeRemote, reportedRemote } from '@cc-desk-tunnel/protocol';
 import { SessionStore } from '../src/store.ts';
 import { cliSettings } from '../src/claude.ts';
 import { terminalArguments } from '../src/native-terminal.ts';
@@ -90,6 +90,22 @@ test('remote addresses of one repository come to the same, credentials and all l
     'host:',
   ])
     assert.equal(normalizeRemote(local), undefined, local);
+});
+
+test('the service takes a remote as a device reports it: already normalized, or still as Git has it', () => {
+  // What a device sends is what `normalizeRemote` gave, which that would not read a second time.
+  for (const address of [
+    'git@github.com:Owner/Repo.git',
+    'https://me:secret@gitlab.example/组/项目/',
+  ]) {
+    const sent = normalizeRemote(address)!;
+    assert.equal(normalizeRemote(sent), undefined, sent);
+    assert.equal(reportedRemote(sent), sent);
+    assert.equal(reportedRemote(address), sent);
+  }
+  // Not what `normalizeRemote` gives, and no address either.
+  for (const not of ['GitHub.com/owner/repo', 'github.com/owner/repo.git', 'C:\\repos\\a', ''])
+    assert.equal(reportedRemote(not), undefined, not);
 });
 
 test('projects with the same remote come to share one memory; one alone or without a remote keeps its own', (t) => {
@@ -293,7 +309,7 @@ test('memories merge file by file: the newer keeps a name, the other is kept bes
   assert.equal(readFileSync(join(into, 'notes', 'deep.md'), 'utf8'), 'deep\n');
   assert.equal(
     index,
-    '# Memory\n- [风格](style.md) — 我们的写法\n- [构建](build.md) — 怎么构建\n' +
+    '# Memory\n- [风格](style.md) — 另一台的写法\n- [构建](build.md) — 怎么构建\n' +
       '- [测试](test.md) — 怎么测试\n- [同样](same.md)\n' +
       '- [构建](build-2.md) — 旧的构建\n- [plain-2.md](plain-2.md)\n- [风格](style-2.md) — 我们的写法\n',
   );

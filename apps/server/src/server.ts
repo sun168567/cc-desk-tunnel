@@ -36,7 +36,7 @@ import {
   forwardAnswerSchema,
   forwardRequestSchema,
   mcpOfferSchema,
-  normalizeRemote,
+  reportedRemote,
   projectRemotesSchema,
   bgOfferSchema,
   bgAnswerSchema,
@@ -656,7 +656,7 @@ export function createProxyServer(options: ServerOptions) {
     projectList = text;
     broadcast({ type: 'projects', projects });
   }
-  // What a computer says of the Git remotes of its own projects, read again here; projects with the same one come to
+  // What a computer says of the Git remotes of its own projects, checked again here; projects with the same one come to
   // share their memory (`SessionStore.remote`).
   function reportRemotes(peer: Peer, remotes: { path: string; remote: string | null }[]) {
     if (!peer.device) return;
@@ -666,7 +666,7 @@ export function createProxyServer(options: ServerOptions) {
         store.remote(
           peer.device.id,
           path,
-          remote === null ? null : (normalizeRemote(remote) ?? null),
+          remote === null ? null : (reportedRemote(remote) ?? null),
         ) || changed;
     if (changed) announceProjects();
   }
