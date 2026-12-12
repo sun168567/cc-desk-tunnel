@@ -6,6 +6,7 @@ import { type T, useT } from './i18n.ts';
 import { CopyButton } from './copy.tsx';
 import { IconButton, Modal } from './ui.tsx';
 import { modeDetail, modeName } from './modes.ts';
+import { useReveals } from './ConversationFind.tsx';
 
 const RichText = lazy(() => import('./RichText.tsx'));
 const Rich = ({ text }: { text: string }) => (
@@ -66,8 +67,12 @@ export default function PlanCard({
   folded?: boolean;
 }) {
   const t = useT();
-  const [open, setOpen] = useState(!folded);
-  const [whole, setWhole] = useState(false);
+  const [opened, setOpen] = useState(!folded);
+  const [wholeChosen, setWhole] = useState(false);
+  // A find that could match in the plan shows it whole, for the match to be seen.
+  const found = useReveals([['assistant', plan]]);
+  const open = opened || found;
+  const whole = wholeChosen || found;
   const [long, setLong] = useState(false);
   const [reading, setReading] = useState(false);
   // The mode chosen here; until then the one offered, which the session may report only after the card is shown.
@@ -138,11 +143,11 @@ export default function PlanCard({
             <div
               ref={body}
               className={`plan-body message-content${whole ? ' whole' : long ? ' clipped' : ''}`}
-              data-search-content
+              data-search-content="assistant"
             >
               <Rich text={plan} />
             </div>
-            {(long || whole) && (
+            {(long || whole) && !found && (
               <button
                 type="button"
                 className="plan-more"

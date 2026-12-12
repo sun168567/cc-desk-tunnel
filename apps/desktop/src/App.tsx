@@ -1266,6 +1266,9 @@ export function App({
       if (!prefs.filePanel.open) toggleFiles();
     } else if (target.doing === 'syncInstructions' && selectedSync) setSyncing(selectedSync);
     else if (target.doing === 'exportSession' && selected) setExporting(selected);
+    // Asked once the conversation is drawn again: a request it was drawn with counts as already handled.
+    else if (target.doing === 'find' && selected)
+      requestAnimationFrame(() => setFindRequest((value) => value + 1));
   };
   // They act on the session selected, which must allow them.
   const helpUnable = (target: Target) =>
@@ -1273,7 +1276,7 @@ export function App({
       ? undefined
       : target.doing === 'syncInstructions' && !selectedSync
         ? t('help:unable.sync')
-        : target.doing === 'exportSession' && !selected
+        : (target.doing === 'exportSession' || target.doing === 'find') && !selected
           ? t('help:unable.session')
           : undefined;
   // A new session with words put in its input box, for the user to change and send.

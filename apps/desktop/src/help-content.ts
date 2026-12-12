@@ -63,7 +63,8 @@ export type Doing =
   | 'browserSites'
   | 'chat'
   | 'syncInstructions'
-  | 'exportSession';
+  | 'exportSession'
+  | 'find';
 export type Target = { article: string } | { settings: Section } | { doing: Doing };
 export type Prompt = { text: string; note?: string };
 type Fresh = { since?: string; news?: string };
@@ -109,7 +110,8 @@ export type Figure =
   | 'bg-panel'
   | 'browser'
   | 'browser-sites'
-  | 'queue';
+  | 'queue'
+  | 'find';
 export type Article = {
   id: string;
   group: GroupId;
@@ -333,6 +335,21 @@ const shapes: ArticleShape[] = [
             settings: 'claude',
           },
         ],
+      },
+      {
+        kind: 'heading',
+        id: 'find',
+        since: '0.3.30',
+        news: true,
+      },
+      { kind: 'p', key: 'findUsage', since: '0.3.30' },
+      { kind: 'figure', name: 'find', since: '0.3.30' },
+      { kind: 'list', key: 'findList', since: '0.3.30' },
+      {
+        kind: 'actions',
+        key: 'findActions',
+        since: '0.3.30',
+        targets: [{ doing: 'find' }],
       },
       {
         kind: 'heading',

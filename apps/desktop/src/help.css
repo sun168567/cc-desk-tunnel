@@ -1168,6 +1168,63 @@
   flex: none;
   color: var(--accent);
 }
+/* The find bar in its own classes over a reply, the scope's menu laid beside it rather than floating. */
+.fig-find {
+  overflow: hidden;
+  padding: 0;
+  background: var(--surface);
+}
+.fig-find .conversation-find {
+  pointer-events: none;
+}
+.fig-find-query {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0 6px;
+  font-size: 13px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.fig-find-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 14px 16px 16px;
+}
+.fig-find .fig-find-menu {
+  position: static;
+  flex: none;
+  max-height: none;
+}
+.fig-find-kind {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+.fig-find-kind > svg {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+}
+.fig-find-kind .menu-check {
+  margin-left: auto;
+  color: var(--accent);
+}
+.fig-find-reply {
+  flex: 1 1 200px;
+  margin: 8px 0 0;
+  line-height: 1.7;
+}
+.fig-find-current {
+  background: var(--match-current);
+  color: var(--match-text);
+  text-decoration: underline 2px var(--match-current-line);
+  text-underline-offset: 3px;
+}
 /* The message box under the queue's tray, drawn plainly; it covers the tray's lower edge as the real one does. */
 .fig-queue {
   background: var(--surface);
@@ -1949,7 +2006,18 @@
   color: var(--claude);
 }
 .fig-browser-pointer svg {
+  width: 20px;
+  height: 21px;
+  margin: -3px 0 0 -3px;
+  /* As Claude's arrow rests on the page (POINTER_TILT in browser-agent.mjs), about its point. */
+  transform: rotate(-15deg);
+  transform-origin: 2.5px 2.5px;
   fill: var(--claude);
+  stroke: #fff;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 30%));
 }
 .fig-browser-pointer b {
   margin: 12px 0 0 -2px;
