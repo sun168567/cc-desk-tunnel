@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { baseName, previewOf, within } from './files.ts';
+import { baseName, imageType, previewOf, within } from './files.ts';
 import type { FilePlace, Preview } from './files.ts';
 import {
   activateTab,
@@ -170,7 +170,8 @@ export function useFileTabs(sessionKey: string, styleOf: (placeId: string) => Fi
       const targetSession = options.targetSession ?? latestSessionRef.current;
       const prevContent = contentsRef.current[tab.key];
       const full = options.full ?? Boolean(prevContent?.fullLoaded);
-      const limit = full ? FULL_READ_LIMIT : undefined;
+      // A picture read in part shows in part, and it has no “load all”: it is read up to the most the panel reads.
+      const limit = full || imageType(tab.path) ? FULL_READ_LIMIT : undefined;
       const seq = ++nextReadId;
       readSeqRef.current.set(tab.key, seq);
 
