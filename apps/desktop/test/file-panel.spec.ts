@@ -3,6 +3,7 @@ import type { ElectronApplication, Page } from '@playwright/test';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { crc32, deflateSync } from 'node:zlib';
 import { connectionArgs, signInWindow } from './helpers.ts';
 
 // Pictures of the panel for a review, when asked for.
@@ -45,6 +46,32 @@ async function setPanelWidth(page: Page, targetWidth: number) {
   await page.mouse.down();
   await page.mouse.move(box.x - delta, box.y + 200);
   await page.mouse.up();
+}
+
+// A picture past the 2MB the panel reads of other files: 1024×800, stored without compression.
+function largePng() {
+  const width = 1024;
+  const height = 800;
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const out = Buffer.alloc(body.length + 8);
+    out.writeUInt32BE(data.length, 0);
+    body.copy(out, 4);
+    out.writeUInt32BE(crc32(body), body.length + 4);
+    return out;
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header.set([8, 2], 8);
+  const rows = Buffer.alloc(height * (1 + width * 3), 0x60);
+  for (let row = 0; row < height; row++) rows[row * (1 + width * 3)] = 0;
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk('IHDR', header),
+    chunk('IDAT', deflateSync(rows, { level: 0 })),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
 }
 
 function makeSampleProject(base: string) {
@@ -105,6 +132,7 @@ function makeSampleProject(base: string) {
     join(project, 'docs', 'icon.png'),
     readFileSync(resolve('apps/desktop/electron/icon.png')),
   );
+  writeFileSync(join(project, 'docs', 'large.png'), largePng());
   const outside = join(base, 'outside');
   mkdirSync(outside);
   writeFileSync(join(outside, 'upload.txt'), 'uploaded');
@@ -179,6 +207,21 @@ test('Electron: the file panel shows the project, previews files and copies, ren
         preview.locator('img.file-image').evaluate((image: HTMLImageElement) => image.naturalWidth),
       )
       .toBeGreaterThan(0);
+    // A picture past 2MB shows to its last row: what is not read stays transparent.
+    await row('large.png').click();
+    await expect
+      .poll(() =>
+        preview.locator('img.file-image').evaluate((image: HTMLImageElement) => {
+          if (!image.complete || image.naturalWidth !== 1024) return -1;
+          const canvas = document.createElement('canvas');
+          canvas.width = image.naturalWidth;
+          canvas.height = image.naturalHeight;
+          const context = canvas.getContext('2d')!;
+          context.drawImage(image, 0, 0);
+          return context.getImageData(0, canvas.height - 1, 1, 1).data[3];
+        }),
+      )
+      .toBe(255);
     await row('data.bin').click();
     await expect(preview).toContainText('无法预览');
 
