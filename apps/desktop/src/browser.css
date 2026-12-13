@@ -207,22 +207,40 @@ svg.browser-favicon {
   border-radius: 50%;
   animation: browser-spin 0.8s linear infinite;
 }
+/* Claude at work in the browser: a still dot. Only as Claude starts (`fresh`, BusyDot in BrowserPanel.tsx) does a
+   ring spread from it, twice, in what the compositor draws by itself; a dot moving the whole time drew the window
+   again at every frame. */
 @keyframes browser-pulse {
-  0% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--claude) 55%, transparent);
+  from {
+    opacity: 0.55;
+    transform: scale(1);
   }
-  70%,
-  100% {
-    box-shadow: 0 0 0 6px transparent;
+  to {
+    opacity: 0;
+    transform: scale(2.5);
   }
 }
 .browser-pulse {
+  position: relative;
   width: 8px;
   height: 8px;
   flex: none;
   border-radius: 50%;
   background: var(--claude);
-  animation: browser-pulse 1.4s ease-out infinite;
+}
+.browser-pulse.fresh::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--claude);
+  opacity: 0;
+  animation: browser-pulse 1s ease-out 2;
+}
+@media (prefers-reduced-motion: reduce) {
+  .browser-pulse.fresh::after {
+    animation: none;
+  }
 }
 
 /* Back, forward, the address, and what else is done to the page. */
