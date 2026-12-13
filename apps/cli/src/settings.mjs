@@ -8,6 +8,7 @@ import {
 } from '../../desktop/src/setting-fields.ts';
 import { languageNames, languages } from '@cc-desk-tunnel/i18n';
 import { t, useLanguage, wordsOf } from './i18n.mjs';
+import { OPENERS } from './compose.mjs';
 
 // The settings ccdt changes, with the desktop client's words and choices: how this computer connects, which ccdt
 // keeps for itself, and the service's own and Claude Code's, which the service keeps for every client. Each has a
@@ -77,12 +78,13 @@ function settled(service, versions, ms) {
 }
 
 // Every setting with its current value. `waits`, `language` and `compose` are ccdt's own: the waits in seconds, a
-// missing one taking the default, the language it writes in, none for the system's, and false where the compose box
-// is off. A language is named in itself, as the desktop client's settings name it.
+// missing one taking the default, the language it writes in, none for the system's, `compose` false where the compose
+// box is off or the name of its key where that is not Ctrl+], and whether ccdt starts with it open. A language is named in itself, as the desktop client's settings name it.
 export function entries({
   waits = {},
   language,
   compose,
+  composeOpen,
   compaction,
   cli,
   web,
@@ -106,8 +108,21 @@ export function entries({
       group: t('cli:settings.here'),
       title: t('cli:settings.compose.title'),
       detail: t('cli:settings.compose.detail'),
+      kind: 'choice',
+      value: compose === false ? 'off' : (compose ?? 'ctrl+]'),
+      options: [
+        ...Object.entries(OPENERS).map(([name, { label }]) => [name, label]),
+        ['off', onOff(false)],
+      ],
+      read: String,
+    },
+    {
+      name: 'ccdt.composeOpen',
+      group: t('cli:settings.here'),
+      title: t('cli:settings.composeOpen.title'),
+      detail: t('cli:settings.composeOpen.detail'),
       kind: 'switch',
-      value: compose !== false,
+      value: composeOpen === true,
     },
     ...waitFields(t).map(({ step, title, detail }) => ({
       name: `connection.${step}`,
@@ -361,7 +376,9 @@ export async function save(entry, value, { config, service, tell = () => {} }) {
     entry.name.slice(entry.name.indexOf('.') + 1),
   ];
   if (scope === 'ccdt') {
-    if (key === 'compose') config.compose = value ? undefined : false;
+    if (key === 'compose')
+      config.compose = value === 'off' ? false : value && value !== 'ctrl+]' ? value : undefined;
+    else if (key === 'composeOpen') config.composeOpen = value ? true : undefined;
     else config.language = value ?? undefined;
     config.save();
     useLanguage(config.language);

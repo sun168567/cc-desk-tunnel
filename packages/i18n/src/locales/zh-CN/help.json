@@ -109,7 +109,7 @@
     "compose": {
       "claude": "登录页的测试补好了，全部通过。",
       "working": "✻ 你写的时候，Claude 在上方照常输出",
-      "hint": " ccdt 输入框 · Enter 发送 · Alt+Enter 换行 · Esc 清空 · Ctrl+] 收起 ",
+      "hint": " ccdt 输入框 · Enter 发送 · Ctrl+] 收起 · Alt+Enter 换行 · Esc 清空 ",
       "draft": "注册页也照这样补上"
     },
     "agents": {
@@ -948,7 +948,7 @@
         },
         "tip2": {
           "title": "在本机写好再发：Ctrl+]",
-          "text": "服务端离得远时，在 Claude Code 里每打一个字都要等一次往返，中文输入尤其明显。在 ccdt 里按 `Ctrl+]`，底部打开它自己的输入框：整条写好，Enter 发出，和这里的输入框一样。写的时候 Claude 在上方照常输出。再按 `Ctrl+]` 收起；不想要就运行 `ccdt config ccdt.compose off`。"
+          "text": "服务端离得远时，在 Claude Code 里每打一个字都要等一次往返，中文输入尤其明显。在 ccdt 里按 `Ctrl+]`，底部打开它自己的输入框：整条写好，Enter 发出，和这里的输入框一样。写的时候 Claude 在上方照常输出。再按 `Ctrl+]` 收起。在 `ccdt config` 里可以把打开键换成 `F2` 或关掉（`ccdt.compose`），也可以让 `ccdt` 一启动就带着输入框（`ccdt.composeOpen`）。"
         },
         "commands": "常用命令",
         "table1": {

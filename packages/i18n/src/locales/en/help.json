@@ -111,7 +111,7 @@
     "compose": {
       "claude": "The tests for the sign-in page are in place, all passing.",
       "working": "✻ Claude goes on up here while you write",
-      "hint": " ccdt compose · Enter send · Alt+Enter new line · Esc clear · Ctrl+] close ",
+      "hint": " ccdt compose · Enter send · Ctrl+] close · Alt+Enter new line · Esc clear ",
       "draft": "Now the sign-up page, the same way"
     },
     "agents": {
@@ -952,7 +952,7 @@
         },
         "tip2": {
           "title": "Write a message locally: Ctrl+]",
-          "text": "With the server far away, every key in Claude Code waits a round trip, Chinese input most of all. Press `Ctrl+]` in ccdt for its own box at the bottom: write the whole message there, then Enter sends it, as this window’s box does. Claude goes on above it meanwhile. `Ctrl+]` again closes it; `ccdt config ccdt.compose off` turns it off."
+          "text": "With the server far away, every key in Claude Code waits a round trip, Chinese input most of all. Press `Ctrl+]` in ccdt for its own box at the bottom: write the whole message there, then Enter sends it, as this window’s box does. Claude goes on above it meanwhile. `Ctrl+]` again closes it. `ccdt config` can make the key `F2` or turn the box off (`ccdt.compose`), and have ccdt start with the box open (`ccdt.composeOpen`)."
         },
         "commands": "Common commands",
         "table1": {

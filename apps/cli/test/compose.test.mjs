@@ -5,7 +5,8 @@ import { PassThrough } from 'node:stream';
 import test from 'node:test';
 import headless from '@xterm/headless';
 import { followLanguage } from '../../desktop/electron/words.mjs';
-import { Draft, isOpener, keyOf, stops } from '../src/compose.mjs';
+import { Draft, OPENERS, keyOf, stops } from '../src/compose.mjs';
+const isOpener = OPENERS['ctrl+]'].is;
 import { relay } from '../src/terminal.mjs';
 
 followLanguage('en');
@@ -14,6 +15,29 @@ test('Ctrl+] opens the box as terminals send it, plain or in the keyboard protoc
   for (const key of ['\x1d', '\x1b[93;5u', '\x1b[93;69u', '\x1b[93;5:1u', '\x1b[27;5;93~'])
     assert.ok(isOpener(key), JSON.stringify(key));
   for (const key of [']', '\x1b[93;5:3u', '\x1b[93;7u', 'x\x1d']) assert.ok(!isOpener(key));
+  // F2, where it is the key chosen: as xterm, the kitty protocol, older terminals and the Linux console send it.
+  for (const key of [
+    '\x1bOQ',
+    '\x1b[Q',
+    '\x1b[1;1Q',
+    '\x1b[1;65:1Q',
+    '\x1b[12~',
+    '\x1b[12;1~',
+    '\x1b[[B',
+  ])
+    assert.ok(OPENERS.f2.is(key), JSON.stringify(key));
+  // Not F2 with Shift or Ctrl held, its release, F1 or F3, or F2 among other input.
+  for (const key of [
+    '\x1b[1;2Q',
+    '\x1b[1;5Q',
+    '\x1b[1;1:3Q',
+    '\x1bOP',
+    '\x1bOR',
+    '\x1b[13~',
+    'a\x1bOQ',
+    '\x1d',
+  ])
+    assert.ok(!OPENERS.f2.is(key), JSON.stringify(key));
   assert.equal(keyOf('\x1b[97;5u'), 'home');
   assert.equal(keyOf('\x1b[27;5;106~'), 'newline');
   assert.equal(keyOf('\x1b[13;3u'), 'newline');
@@ -190,6 +214,52 @@ test('with the box switched off, Ctrl+] is passed on like any key', async () => 
     terminalId: 't',
     data: '\x1d',
   });
+  f.service.emit('message', { type: 'terminal.closed', sessionId: 's', terminalId: 't' });
+  await ended;
+});
+
+test('with F2 chosen it opens and closes the box, and Ctrl+] goes to Claude Code', async () => {
+  const f = fakes();
+  const ended = relay(f.service, 's', {}, f.input, f.output, { draft: new Draft(), key: 'f2' });
+  await tick();
+  f.service.emit('message', { type: 'terminal.opened', sessionId: 's', terminalId: 't' });
+  await press(f, '\x1d');
+  assert.equal(f.last('terminal.input').data, '\x1d');
+  assert.equal(f.last('terminal.resize'), undefined);
+  await press(f, '\x1bOQ', 'hi');
+  assert.equal(f.last('terminal.resize').rows, 8);
+  const screen = await f.lines();
+  assert.match(screen[8], /F2 close/);
+  assert.equal(screen[9], '> hi');
+  // In the open box Ctrl+] is no key of the draft's, and is not passed on.
+  await press(f, '\x1d', '\x1bOQ');
+  assert.equal(f.last('terminal.resize').rows, 12);
+  assert.equal(f.sent.filter((message) => message.type === 'terminal.input').length, 1);
+  f.service.emit('message', { type: 'terminal.closed', sessionId: 's', terminalId: 't' });
+  await ended;
+});
+
+test('opened from the start, the terminal is made with the rows the box leaves, and the key closes it', async () => {
+  const f = fakes();
+  const draft = new Draft();
+  const ended = relay(f.service, 's', {}, f.input, f.output, { draft, open: true });
+  await tick();
+  assert.deepEqual(f.requests[0], { type: 'terminal.open', sessionId: 's', cols: 40, rows: 8 });
+  // Nothing is said of a size before there is a terminal.
+  assert.equal(f.last('terminal.resize'), undefined);
+  f.service.emit('message', { type: 'terminal.opened', sessionId: 's', terminalId: 't' });
+  // What the service sends on showing a terminal: the screen cleared, then as it stands.
+  f.remote('\x1b[2J\x1b[H● ready\r\n> ');
+  await press(f, 'first');
+  let screen = await f.lines();
+  assert.deepEqual(screen.slice(0, 2), ['● ready', '>']);
+  assert.match(screen[8], /^ ccdt compose · Enter send/);
+  assert.equal(screen[9], '> first');
+  await press(f, '\x1d');
+  assert.equal(f.last('terminal.resize').rows, 12);
+  screen = await f.lines();
+  assert.deepEqual(screen.slice(8), ['', '', '', '']);
+  assert.equal(draft.text, 'first');
   f.service.emit('message', { type: 'terminal.closed', sessionId: 's', terminalId: 't' });
   await ended;
 });

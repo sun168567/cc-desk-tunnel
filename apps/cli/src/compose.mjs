@@ -1,6 +1,6 @@
 import { failureText, t } from './i18n.mjs';
 
-// The compose box: Ctrl+] opens a few rows at the bottom of the terminal where a message is written locally, without
+// The compose box: its key (Ctrl+], or the one chosen in `ccdt config`) opens a few rows at the bottom of the terminal where a message is written locally, without
 // a round trip per key, and Enter sends it with `terminal.send`. Claude Code goes on above it in a scroll region, its
 // terminal made as many rows shorter. The terminal itself keeps Claude Code's cursor meanwhile: saved (ESC 7) after
 // each piece of its output, restored (ESC 8) before the next, so that its output is written as it comes and never
@@ -71,8 +71,26 @@ export function keyOf(token) {
   if (modifiers === 4 && code >= 64 && code < 128) return KEYS.get(String.fromCharCode(code & 31));
   if (!modifiers) return KEYS.get(String.fromCharCode(code));
 }
-// Only a chunk of input that is Ctrl+] and nothing else opens the box.
-export const isOpener = (chunk) => keyOf(chunk) === 'toggle';
+// F2 as terminals send it: SS3 Q, CSI Q or CSI 12 ~, with the modifiers field the kitty protocol adds (nothing held but
+// a lock key, and not the key's release), and CSI [ B from the Linux console.
+const f2 = /^\x1b(?:OQ|\[\[B|\[(?:1;(\d+)(?::([123]))?)?Q|\[12(?:;(\d+)(?::([123]))?)?~)$/;
+// The keys that open and close the box, by the names `ccdt config` has for them, with how each reads on screen. Only a
+// chunk of input that is the key and nothing else counts. The key chosen is kept from Claude Code, the others go to it:
+// Ctrl+] is one of its own shortcuts (it opens the session's last artifact again), F2 is none.
+export const OPENERS = {
+  'ctrl+]': { label: 'Ctrl+]', is: (chunk) => keyOf(chunk) === 'toggle' },
+  f2: {
+    label: 'F2',
+    is: (chunk) => {
+      const found = f2.exec(chunk);
+      return (
+        Boolean(found) &&
+        !((Number(found[1] ?? found[3] ?? 1) - 1) & 15) &&
+        (found[2] ?? found[4]) !== '3'
+      );
+    },
+  },
+};
 
 // What is typed in the box, and where the cursor is in it; kept between openings.
 export class Draft {
@@ -182,7 +200,7 @@ const LINES = 3;
 // The rows the box takes: a line of hints and the draft's lines. Claude Code keeps at least five.
 export const HEIGHT = LINES + 1;
 
-// The box over the bottom rows of `output`. `send(text)` sends the draft, `pass(text)` passes input on to Claude Code,
+// The box over the bottom rows of `output`, opened and closed with `key` (see OPENERS). `send(text)` sends the draft, `pass(text)` passes input on to Claude Code,
 // `resized()` tells it of the rows it has, with the box open or closed.
 export class ComposeBox {
   open = false;
@@ -194,8 +212,9 @@ export class ComposeBox {
   state = 0;
   status = '';
 
-  constructor(draft, output, { send, pass, resized }) {
-    Object.assign(this, { draft, output, send, pass, resized });
+  constructor(draft, output, { send, pass, resized, key }) {
+    const opener = OPENERS[key] ?? OPENERS['ctrl+]'];
+    Object.assign(this, { draft, output, send, pass, resized, opener });
   }
 
   get rows() {
@@ -256,14 +275,16 @@ export class ComposeBox {
     const line = lines[row - 1];
     const under = graphemes.segment(line).containing(at)?.segment ?? ' ';
     lines[row - 1] = `${line.slice(0, at)}\x1b[7m${under}\x1b[27m${line.slice(at + under.length)}`;
-    const hint = this.status ? `${this.status} · ${t('cli:compose.hint')}` : t('cli:compose.hint');
-    text += `\x1b[1;${top - 1}r\x1b[${top};1H\x1b[2K\x1b[7m${fit(` ${hint}`, cols - 1)}\x1b[0m`;
+    const keys = t('cli:compose.hint', { key: this.opener.label });
+    const hint = this.status ? `${this.status} · ${keys}` : keys;
+    text += `\x1b[1;${top - 1}r\x1b[${top};1H\x1b[2K\x1b[0;7m${fit(` ${hint}`, cols - 1)}\x1b[0m`;
     for (let i = 0; i < LINES; i++) text += `\x1b[${top + 1 + i};1H\x1b[2K${lines[i] ?? ''}`;
     return `${text}\x1b[${top + row};${col}H`;
   }
 
   // A chunk of input while the box is open.
   key(chunk) {
+    if (!this.sending && this.pasted === undefined && this.opener.is(chunk)) return this.close();
     for (const [token] of chunk.matchAll(TOKEN)) {
       const key = keyOf(token);
       if (this.pasted !== undefined) {
@@ -275,7 +296,6 @@ export class ComposeBox {
       } else if (token === PASTE_START) this.pasted = '';
       else if (passed(token)) this.pass(token);
       else if (this.sending) continue;
-      else if (key === 'toggle') return this.close();
       // Esc empties the draft, and closes the box once it is empty.
       else if (key === 'escape') {
         if (!this.draft.text) return this.close();

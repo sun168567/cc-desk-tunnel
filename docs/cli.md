@@ -149,17 +149,25 @@ ccdt login
 ```text
   回复 1 第 23 行：Claude 正在输出，上方照常滚动。
   ⏸ manual mode on · ? for shortcuts
- ccdt 输入框 · Enter 发送 · Alt+Enter 或 Ctrl+J 换行 · Esc 清空 · Ctrl+] 收起
+ ccdt 输入框 · Enter 发送 · Ctrl+] 收起 · Alt+Enter 或 Ctrl+J 换行 · Esc 清空
 > 请把登录页的测试补上
   第二行
 ```
 
 - 字在本机编辑，不逐键等网络；中文、emoji 按显示宽度排版；终端的光标停在草稿的光标处，供输入法放候选窗。可用退格、左右、Home/End、`Ctrl+A/E/U/K/W`；`Alt+Enter` 或 `Ctrl+J` 换行，粘贴的多行原样放进来。草稿最多显示 3 行，更长时在框内滚动。
 - `Enter` 整条发出，和图形客户端的输入框一样经服务端送进 Claude Code（按粘贴送入再回车）；输入框留着，接着写下一条。Claude Code 在等确认、开着菜单或它自己的输入框里已有内容时不发，草稿留着，提示行写明原因。
-- `Esc` 清空草稿；`Ctrl+]` 收起，草稿留到下次打开（本次运行内）。
+- `Esc` 清空草稿，草稿空着时再按收起；`Ctrl+]` 收起，草稿留到下次打开（本次运行内）。
+- 输入框打开时，按键都进输入框。要操作 Claude Code 自己的界面（确认审批、按 `Esc` 打断、用 `@` 和 `/` 的补全），先收起。
 - 打开期间 Claude Code 在上方照常输出、滚动，它的终端相应少几行；鼠标滚轮等仍交给它。终端窗口太矮（放不下输入框和 5 行）时自动收起。
 
-不想要时：`ccdt --no-compose` 本次关闭，`ccdt config ccdt.compose off` 一直关闭；关闭后 `Ctrl+]` 和其他按键一样交给 Claude Code。
+设置（`ccdt config`，都存在本机）：
+
+| 设置 | 取值 | 说明 |
+| --- | --- | --- |
+| `ccdt.compose` 打开键 | `ctrl+]`（默认）、`f2`、`off` | 选中的键由 `ccdt` 留用，不再交给 Claude Code；`off` 不用输入框，按键全部交给 Claude Code。本次不用：`ccdt --no-compose` |
+| `ccdt.composeOpen` 启动时打开 | `off`（默认）、`on` | 打开会话的终端时就带着输入框，Claude Code 的终端从一开始就少那几行；之后仍用打开键收起和再打开。只这一次：`ccdt --compose` |
+
+`Ctrl+]` 在 Claude Code 里本身是一个快捷键（重新打开本会话最近的 artifact；按 2.1.321 的默认按键表），用它作打开键时这个快捷键在 `ccdt` 里按不到。`F2` 不在 Claude Code 的默认按键表里；它在 Windows 的终端层上能原样到达 `ccdt`（实测），其他终端是否把 `F2` 留给自己没有逐一核对。
 
 已知限制：打开和收起时 Claude Code 要按新的行数重画，之间的一次往返里可能短暂错位；打开期间上方用的是终端的滚动区域，滚出顶部的行是否进终端的回看取决于终端（xterm.js 做的终端，如 VS Code 的，会放进去；其他终端没有逐一核对）；Claude Code 若自己设滚动区域（它有一个默认关着的实验性绘制方式会这样做），两者会冲突。
 

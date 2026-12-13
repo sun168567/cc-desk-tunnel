@@ -1,4 +1,4 @@
-import { ComposeBox, HEIGHT, isOpener } from './compose.mjs';
+import { ComposeBox, HEIGHT } from './compose.mjs';
 import { titler } from './identity.mjs';
 
 // What a terminal program may have switched on in this terminal and not switched off when the connection ended:
@@ -19,14 +19,15 @@ const size = (output, spare = 0) => ({
 // Another connection that took or ended it comes as `by`. `shown.terminalId` is the terminal being shown, for ending
 // it when the window closes; while it is set, opening shows that terminal again or fails, and opens no other.
 // `name`: the service's, put in front of the title the CLI sets, to tell several services' terminals apart.
-// `draft`: where the compose box (see compose.mjs) keeps what is typed in it; without one, Ctrl+] is passed on.
+// `draft`: where the compose box (see compose.mjs) keeps what is typed in it; without one there is no box, and its
+// key is passed on. `key`: the key that opens it. `open`: the terminal is shown with the box open from the start.
 export async function relay(
   service,
   sessionId,
   shown = {},
   input = process.stdin,
   output = process.stdout,
-  { name, draft } = {},
+  { name, draft, key, open } = {},
 ) {
   const title = name ? titler(name) : (text) => text;
   if (name && output.isTTY) output.write(`\x1b]0;${name}\x07`);
@@ -55,7 +56,7 @@ export async function relay(
     if (!shown.terminalId) return;
     const text = String(data);
     if (box?.open) return box.key(text);
-    if (box && isOpener(text)) return box.show();
+    if (box?.opener.is(text)) return box.show();
     pass(text);
   };
   const pass = (text) => {
@@ -84,6 +85,7 @@ export async function relay(
         service.request({ type: 'terminal.send', sessionId, terminalId: shown.terminalId, text }),
       pass,
       resized: resize,
+      key,
     });
   const lost = () => finish({ how: 'lost' });
   service.on('message', listen);
@@ -94,11 +96,13 @@ export async function relay(
   input.on('data', type);
   input.resume();
   try {
+    // Open from the start, Claude Code's terminal is made with the rows the box leaves it.
+    if (open) box?.show();
     await service.request({
       type: 'terminal.open',
       sessionId,
       ...(shown.terminalId ? { terminalId: shown.terminalId } : {}),
-      ...size(output),
+      ...size(output, box?.open ? HEIGHT : 0),
     });
     return await done;
   } finally {
