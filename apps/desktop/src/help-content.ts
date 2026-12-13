@@ -95,6 +95,7 @@ export type Figure =
   | 'safety-approval'
   | 'modes'
   | 'terminal'
+  | 'compose'
   | 'agents'
   | 'cache'
   | 'quota'
@@ -739,6 +740,8 @@ const shapes: ArticleShape[] = [
         since: '0.3.27',
         news: true,
       },
+      { kind: 'figure', name: 'compose', since: '0.3.30' },
+      { kind: 'callout', key: 'tip2', tone: 'tip', since: '0.3.30', news: true },
       {
         kind: 'heading',
         id: 'commands',

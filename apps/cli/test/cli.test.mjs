@@ -674,6 +674,25 @@ test('ccdt’s settings: its own waits, the service’s and Claude Code’s with
   await save(named('ccdt.language'), null, { config, service });
   assert.equal(JSON.parse(readFileSync(config.path, 'utf8')).language, undefined);
   assert.equal(entries()[0].title, 'ccdt 的语言');
+  // The compose box is on until switched off, and only off is kept.
+  await save(named('ccdt.compose'), parse(named('ccdt.compose'), 'off'), { config, service });
+  assert.equal(new Config(config.paths).compose, false);
+  // Another key for it is kept by its name, Ctrl+] as nothing; and so is starting with the box open.
+  await save(named('ccdt.compose'), parse(named('ccdt.compose'), 'F2'), { config, service });
+  assert.equal(new Config(config.paths).compose, 'f2');
+  assert.equal(
+    shown(entries({ compose: 'f2' }).find((entry) => entry.name === 'ccdt.compose')),
+    'F2',
+  );
+  await save(named('ccdt.compose'), parse(named('ccdt.compose'), 'ctrl+]'), { config, service });
+  assert.equal(JSON.parse(readFileSync(config.path, 'utf8')).compose, undefined);
+  await save(named('ccdt.composeOpen'), parse(named('ccdt.composeOpen'), 'on'), {
+    config,
+    service,
+  });
+  assert.equal(new Config(config.paths).composeOpen, true);
+  await save(named('ccdt.composeOpen'), false, { config, service });
+  assert.equal(JSON.parse(readFileSync(config.path, 'utf8')).composeOpen, undefined);
   await save(named('compaction.afterMinutes'), 45, { config, service });
   await save(named('web.enabled'), false, { config, service });
   await save(named('cli.autoCompactEnabled'), null, { config, service });
@@ -687,7 +706,14 @@ test('ccdt’s settings: its own waits, the service’s and Claude Code’s with
     entries({})
       .filter((entry) => entry.kind !== 'pending')
       .map((entry) => entry.name),
-    ['ccdt.language', 'connection.connect', 'connection.ssh', 'connection.ready'],
+    [
+      'ccdt.language',
+      'ccdt.compose',
+      'ccdt.composeOpen',
+      'connection.connect',
+      'connection.ssh',
+      'connection.ready',
+    ],
   );
 });
 

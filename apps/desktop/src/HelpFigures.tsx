@@ -156,6 +156,28 @@ export default function Figure({
           </pre>
         </div>
       );
+    // ccdt's compose box under Claude Code, as the terminal draws it: a bar of hints in reverse video, the draft.
+    case 'compose':
+      return (
+        <div className="fig fig-terminal" aria-hidden="true">
+          <div className="fig-terminal-bar">
+            <i />
+            <i />
+            <i />
+            <span>{t('help:figures.terminal.title')}</span>
+          </div>
+          <pre>
+            <span className="t-accent">●</span> {t('help:figures.compose.claude')}
+            {'\n'}
+            <span className="t-dim">{t('help:figures.compose.working')}</span>
+            {'\n'}
+            <span className="t-bar">{t('help:figures.compose.hint')}</span>
+            {'\n> '}
+            {t('help:figures.compose.draft')}
+            <span className="t-bar"> </span>
+          </pre>
+        </div>
+      );
     // The find bar in its own classes, its scope opened beside a reply with the current match.
     case 'find': {
       const [before, after] = t('help:figures.find.reply', { branch: '\u0000' }).split('\u0000');

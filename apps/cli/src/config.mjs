@@ -80,8 +80,9 @@ export const hostOf = (url) => {
 
 // `servers` are the services signed in to, by address, each with when it was last connected to (`usedAt`); `current`
 // is the one used when none is named: the one connected to last. `waits` are the seconds each step of connecting may
-// take where they are not the defaults, `language` the one ccdt writes in where it is not the system's (see
-// `ccdt config`).
+// take where they are not the defaults, `language` the one ccdt writes in where it is not the system's, `compose`
+// false where the compose box is switched off or the name of the key that opens it where that is not Ctrl+],
+// `composeOpen` true where ccdt starts with the box open (see `ccdt config`).
 export class Config {
   constructor(paths = directories()) {
     this.paths = paths;
@@ -92,6 +93,9 @@ export class Config {
     this.deviceId = typeof value.deviceId === 'string' ? value.deviceId : undefined;
     this.waits = value.waits && typeof value.waits === 'object' ? value.waits : {};
     this.language = languages.includes(value.language) ? value.language : undefined;
+    this.compose =
+      value.compose === false || typeof value.compose === 'string' ? value.compose : undefined;
+    this.composeOpen = value.composeOpen === true ? true : undefined;
   }
   save() {
     writeJson(this.path, {
@@ -100,6 +104,8 @@ export class Config {
       deviceId: this.deviceId,
       ...(Object.keys(this.waits).length ? { waits: this.waits } : {}),
       ...(this.language ? { language: this.language } : {}),
+      ...(this.compose === undefined ? {} : { compose: this.compose }),
+      ...(this.composeOpen ? { composeOpen: true } : {}),
     });
   }
   server(url) {
