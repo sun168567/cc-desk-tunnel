@@ -35,7 +35,14 @@ import {
 } from 'lucide-react';
 import Favicon from './BrowserFavicon.tsx';
 import BrowserSitesDialog from './BrowserSites.tsx';
-import { browserCall, hostOf, shownAddress, siteOf, useBrowserState } from './browser.ts';
+import {
+  browserCall,
+  browserFreshStart,
+  hostOf,
+  shownAddress,
+  siteOf,
+  useBrowserState,
+} from './browser.ts';
 import type {
   BrowserAccess,
   BrowserAsk,
@@ -839,7 +846,7 @@ export default function BrowserPanel({
       <footer className={`browser-status ${agent.takeover ? 'mine' : active ? 'active' : ''}`}>
         {active || claudeElsewhere ? (
           <>
-            {agent.takeover ? <Hand /> : <span className="browser-pulse" aria-hidden="true" />}
+            {agent.takeover ? <Hand /> : <BusyDot />}
             <span className="browser-status-text" role="status">
               {statusText}
             </span>
@@ -891,6 +898,13 @@ export default function BrowserPanel({
       {dialog === 'history' && <HistoryDialog open={go} onClose={() => setDialog(null)} />}
     </div>
   );
+}
+
+// The dot that says Claude is at work in the browser: still, but for a ring spread from it as Claude starts after a
+// pause (browser.css).
+export function BusyDot() {
+  const [fresh] = useState(browserFreshStart);
+  return <span className={`browser-pulse ${fresh ? 'fresh' : ''}`} aria-hidden="true" />;
 }
 
 // One group of the tab strip, the user's or Claude's (`claude`), each in the order the tabs were opened. A
@@ -977,7 +991,7 @@ function TabButton({
         <Favicon tab={tab} />
       )}
       <span className="browser-tab-title">{title}</span>
-      {claude && <span className="browser-pulse" aria-hidden="true" />}
+      {claude && <BusyDot />}
       <button
         type="button"
         className="browser-tab-close"

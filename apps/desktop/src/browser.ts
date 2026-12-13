@@ -124,7 +124,15 @@ export const browserCall = <T = void>(method: string, ...args: unknown[]) =>
 let current: BrowserState | null = null;
 const listeners = new Set<() => void>();
 let listening = false;
+// Whether Claude's present work in the browser began after a pause (QUIET_MS), as against its next call of the
+// same task: only then do the dots that say it is at work draw the eye (BusyDot), not at each call.
+const QUIET_MS = 20_000;
+let idleSince = 0;
+let freshStart = false;
 const told = (next: BrowserState) => {
+  const was = !!current?.agent.busy;
+  if (was && !next.agent.busy) idleSince = Date.now();
+  if (!was && next.agent.busy) freshStart = Date.now() - idleSince >= QUIET_MS;
   current = next;
   for (const listener of listeners) listener();
 };
@@ -147,6 +155,7 @@ export const useBrowser = <T>(select: (state: BrowserState | null) => T): T =>
   useSyncExternalStore(subscribe, () => select(current));
 // The state as it is now, for what reads it at a moment (a click) rather than drawing it.
 export const browserState = () => current;
+export const browserFreshStart = () => freshStart;
 
 // The calls of a built-in browser among a session's events, and whether each has not ended yet: tools named
 // `mcp__<computer>-browser__<tool>`, as the service names a computer's MCP servers (apps/server/src/mcp.ts). The
