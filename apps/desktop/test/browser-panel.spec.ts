@@ -579,6 +579,45 @@ test('the browser comes into view when Claude of the session in view sets to wor
   await expect(panel).toBeVisible();
 });
 
+test('the dot that says Claude is at work stands still, but for a moment as it starts after a pause', async () => {
+  test.setTimeout(60_000);
+  const toggle = page.locator('.titlebar .files-toggle');
+  const dot = page.locator('.titlebar .browser-pulse');
+  const working = (ms: number) => browser.run(`await sleep(${ms}); return 'done';`);
+  // The dot's animations, its ring's among them: whether each is going on, and whether it would end.
+  const animations = () =>
+    dot.evaluate((element) =>
+      element.getAnimations({ subtree: true }).map((item) => ({
+        running: item.playState === 'running',
+        endless: item.effect?.getTiming().iterations === Infinity,
+      })),
+    );
+  await toggle.click();
+  await expect(page.locator('.browser-panel')).toBeHidden();
+  // Claude starts after a pause: a ring spreads from the dot, and stops.
+  await sleep(20_500);
+  const first = working(4000);
+  await expect(dot).toBeVisible();
+  await expect(dot).toHaveClass(/fresh/);
+  const ring = await animations();
+  expect(ring.length).toBeGreaterThan(0);
+  expect(ring.some((item) => item.endless)).toBe(false);
+  await expect
+    .poll(async () => (await animations()).filter((item) => item.running).length, { timeout: 3500 })
+    .toBe(0);
+  await expect(dot).toBeVisible();
+  await first;
+  await expect(dot).toHaveCount(0);
+  // Its next call soon after: the dot comes back still.
+  const next = working(1500);
+  await expect(dot).toBeVisible();
+  await expect(dot).not.toHaveClass(/fresh/);
+  expect(await animations()).toEqual([]);
+  await next;
+  await toggle.click();
+  await expect(page.locator('.browser-panel')).toBeVisible();
+});
+
 // The frames of the user's view of the page at `address` while `step` runs, as how many show Claude's colour in
 // `box` (page pixels), of how many.
 async function framesWith(address: string, box: Box, step: () => Promise<unknown>, ms = 900) {

@@ -3,6 +3,7 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -87,7 +88,7 @@ import { countRunningBgServices, sessionRunningBgServices, singleLineCommand } f
 import type { BgServiceTarget, SessionBgEntry } from './bgTasks.ts';
 import FilePanel from './FilePanel.tsx';
 import BrowserPanel from './BrowserPanel.tsx';
-import { browserCalls, browserState, useBrowser } from './browser.ts';
+import { browserCalls, browserState, onBrowserState, useBrowser } from './browser.ts';
 import type { BrowserPick } from './browser.ts';
 import { quote } from './attachments.ts';
 import { filePlaces, nativeLabels, serverFolders, sessionFolder, sftpPath } from './files.ts';
@@ -412,7 +413,6 @@ export function App({
   // browser's state itself). Of that state the window around it reads only what it uses: the whole is pushed many
   // times a second while Claude works or a file comes down, and is not a reason to draw the conversation again.
   const web = useBrowser((state) => !!state);
-  const webBusy = useBrowser((state) => !!state?.agent.busy);
   const [webViewOpen, setWebViewOpen] = useState(false);
   const [webOpening, setWebOpening] = useState<'sites' | null>(null);
   const webOpened = useCallback(() => setWebOpening(null), []);
@@ -437,7 +437,7 @@ export function App({
     setFilesPage(false);
     if (hasFiles) {
       // Opened while Claude is at work in the browser, the panel shows that.
-      if (!prefs.filePanel.open && webBusy) setWebViewOpen(true);
+      if (!prefs.filePanel.open && browserState()?.agent.busy) setWebViewOpen(true);
       setPrefs((current) => ({
         ...current,
         filePanel: { ...current.filePanel, open: !current.filePanel.open },
@@ -694,7 +694,9 @@ export function App({
     calls: new Set<string>(),
     turns: new Set<string>(),
   });
-  useEffect(() => {
+  // Whether the browser is at work is read as it is now, and its changes are told below: through a value drawn,
+  // the whole window would be drawn again as each call of Claude's starts and ends.
+  const webStart = useEffectEvent(() => {
     const seen = webSeen.current;
     const session = selected?.id ?? '';
     if (seen.session !== session || !historyHere || !seen.here) {
@@ -707,12 +709,24 @@ export function App({
     const started = webCalls.find(
       (call) => call.running && call.run === selected?.activeRun?.id && !seen.calls.has(call.tool),
     );
-    if (!started || !webBusy || !hasFiles) return;
+    if (!started || !browserState()?.agent.busy || !hasFiles) return;
     seen.calls.add(started.tool);
     if (seen.turns.has(started.run)) return;
     seen.turns.add(started.run);
     showWeb();
-  }, [selected?.id, selected?.activeRun?.id, historyHere, webCalls, webBusy, hasFiles, showWeb]);
+  });
+  useEffect(
+    () => webStart(),
+    [selected?.id, selected?.activeRun?.id, historyHere, webCalls, hasFiles, showWeb],
+  );
+  useEffect(() => {
+    let busy = !!browserState()?.agent.busy;
+    return onBrowserState(() => {
+      if (busy === !!browserState()?.agent.busy) return;
+      busy = !busy;
+      webStart();
+    });
+  }, []);
   const nativeSession = latest(events, 'native.session');
   // Each turn's report is a reason to ask for the session's figures again.
   const turnReports = useMemo(
@@ -2592,7 +2606,7 @@ export function App({
                 hint: filesAvailable ? hint('toggleFiles') : undefined,
                 bgOnly: !filesAvailable,
                 runningCount: runningBgCount,
-                webBusy: hasFiles && webBusy,
+                web: hasFiles && web,
               }
             : undefined
         }
@@ -3131,7 +3145,7 @@ export function App({
                     runningCount: runningBgCount,
                     request: bgRequest,
                   }}
-                  web={web ? { open: () => setWebViewOpen(true), busy: webBusy } : undefined}
+                  web={web ? { open: () => setWebViewOpen(true) } : undefined}
                 />
               ) : (
                 <BgTasksSidePanel

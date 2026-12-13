@@ -1950,7 +1950,6 @@
   flex: none;
   border-radius: 50%;
   background: var(--claude);
-  animation: fig-pulse 1.6s ease-in-out infinite;
 }
 .fig-browser-on {
   color: var(--accent);
