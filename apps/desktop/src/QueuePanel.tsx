@@ -38,6 +38,8 @@ function rowOffset({ from, target, pitch, dy }: Drag, index: number) {
 
 // On a touch screen a row's actions are in its menu, opened from the row.
 const touch = () => matchMedia('(pointer: coarse)').matches;
+// How long the mouse rests on a row before it opens out to its whole text; a keyboard focus opens it at once.
+const EXPAND_DELAY = 500;
 
 export default function QueuePanel({
   queue,
@@ -57,12 +59,16 @@ export default function QueuePanel({
   const [menu, setMenu] = useState<(MenuPosition & { id: string }) | null>(null);
   const [gesture, setGesture] = useState<Drag | null>(null);
   const [pending, setPending] = useState<PendingMove | null>(null);
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const hover = useRef<number>(undefined);
   // Rows hidden past an edge of the box, which then fades out there.
   const [hidden, setHidden] = useState({ above: false, below: false });
   const list = useRef<HTMLOListElement>(null);
   // Any new session.queue supersedes both the drag and a move awaiting its broadcast.
   const drag = !disabled && gesture?.queue === queue ? gesture : null;
   const pointerId = drag?.pointerId;
+  // The row shown whole: the one the mouse rests on or the keyboard is in, or the one whose menu is open.
+  const open = drag ? null : (expanded ?? menu?.id);
   let items = queue.items;
   if (pending?.queue === queue) {
     items = items.slice();
@@ -75,7 +81,41 @@ export default function QueuePanel({
     const below = rows.scrollTop + rows.clientHeight < rows.scrollHeight - 1;
     if (above !== hidden.above || below !== hidden.below) setHidden({ above, below });
   }
-  useLayoutEffect(measure, [items.length]);
+  useLayoutEffect(measure, [items.length, open]);
+  // The tray grows upwards as the row opens out: its menu moves up with the row's top, off the text.
+  useLayoutEffect(() => {
+    if (!menu) return;
+    const row = list.current!.children[items.findIndex((item) => item.id === menu.id)];
+    // Its top once it has opened out, whatever height its animation has got to.
+    const y = row && row.getBoundingClientRect().bottom - row.scrollHeight;
+    if (y != null && y !== menu.y) setMenu({ ...menu, y });
+  }, [menu, items]);
+  // A row opens out quickly from its one line; it closes at once.
+  useLayoutEffect(() => {
+    if (!open || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const row = list.current!.children[items.findIndex((item) => item.id === open)];
+    if (!(row instanceof HTMLElement)) return;
+    const from = parseFloat(getComputedStyle(row).minHeight);
+    const to = row.offsetHeight;
+    if (to > from)
+      row.animate(
+        [
+          { height: `${from}px`, overflow: 'hidden' },
+          { height: `${to}px`, overflow: 'hidden' },
+        ],
+        { duration: 120, easing: 'ease-out' },
+      );
+  }, [open]);
+  useEffect(() => () => clearTimeout(hover.current), []);
+  function enter(event: PointerEvent, id: string) {
+    if (event.pointerType !== 'mouse') return;
+    clearTimeout(hover.current);
+    hover.current = window.setTimeout(() => setExpanded(id), EXPAND_DELAY);
+  }
+  function leave() {
+    clearTimeout(hover.current);
+    setExpanded(null);
+  }
   useEffect(() => {
     if (pointerId == null) return;
     const captured = list.current!;
@@ -99,6 +139,7 @@ export default function QueuePanel({
     const rows = list.current!;
     rows.setPointerCapture(event.pointerId);
     setMenu(null);
+    leave();
     setGesture({
       queue,
       id,
@@ -185,8 +226,20 @@ export default function QueuePanel({
         {items.map((item, index) => (
           <li
             key={item.id}
-            className={drag?.from === index ? 'dragging' : undefined}
+            className={
+              drag?.from === index ? 'dragging' : open === item.id ? 'expanded' : undefined
+            }
             style={drag ? { transform: `translateY(${rowOffset(drag, index)}px)` } : undefined}
+            onPointerEnter={(event) => {
+              if (!drag) enter(event, item.id);
+            }}
+            onPointerLeave={leave}
+            onFocus={(event) => {
+              if (!drag && event.target.matches(':focus-visible')) setExpanded(item.id);
+            }}
+            onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget)) leave();
+            }}
             onClick={(event) => {
               if (!disabled && touch()) showMenu(event, item.id);
             }}
@@ -201,7 +254,11 @@ export default function QueuePanel({
             </span>
             {item.compact && <Shrink />}
             <span className="queue-preview">
-              {item.compact ? t('session:composer.compact') : item.text?.split(/\r\n?|\n/, 1)[0]}
+              {item.compact
+                ? t('session:composer.compact')
+                : open === item.id
+                  ? item.text
+                  : item.text?.split(/\r\n?|\n/, 1)[0]}
             </span>
             {!item.compact && (
               <>
