@@ -47,6 +47,25 @@ test('a session that never ran simply changes its project', (t) => {
   assert.equal(store.promptValues(session.id).projectPath, 'D:\\项目 乙');
 });
 
+test('native slash commands keep their arguments and leave a move notice for the next message', (t) => {
+  const { store, session } = fixture(t);
+  ran(store, session.id);
+  store.move(session.id, 'D:\\项目 乙', device);
+  assert.equal(
+    store.nativePrompt(
+      session.id,
+      server,
+      '  /project:release "release notes"\nkeep the second line',
+    ),
+    '/project:release "release notes"\nkeep the second line',
+  );
+  assert.equal(store.nativePrompt(session.id, server, '/compact'), '/compact');
+  const normal = store.nativePrompt(session.id, server, '  /project/readme.md has the details');
+  assert.match(normal, /now "D:\\\\项目 乙"/);
+  assert.ok(normal.endsWith('\n\n  /project/readme.md has the details'));
+  assert.equal(store.nativePrompt(session.id, server, '  continue'), '  continue');
+});
+
 test('a move is told once with the next message, and the system prompt keeps its path until a compaction', (t) => {
   const { store, session } = fixture(t);
   assert.equal(ran(store, session.id), 'D:\\项目 甲');

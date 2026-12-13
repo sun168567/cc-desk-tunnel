@@ -2026,7 +2026,7 @@ export function createProxyServer(options: ServerOptions) {
       emit(active, { type: 'message.user', messageId: command.requestId, text, scenario });
       active.input.submit(
         command.requestId,
-        store.notice(command.sessionId, serverDevice.id) + text,
+        store.nativePrompt(command.sessionId, serverDevice.id, text),
       );
       // A message sent while Claude waits on its question is the user's answer in the chat instead.
       for (const approvalId of [...active.questions])
@@ -2066,7 +2066,10 @@ export function createProxyServer(options: ServerOptions) {
     emit(run, { type: 'run.status', status: 'running', connectionId: run.connectionId });
     // What Claude's system prompt no longer has right is told to it with this message; the transcript shows the
     // user's own text.
-    run.input?.submit(command.requestId, store.notice(command.sessionId, serverDevice.id) + text);
+    run.input?.submit(
+      command.requestId,
+      store.nativePrompt(command.sessionId, serverDevice.id, text),
+    );
     track(
       options.claude
         ? native(run)
