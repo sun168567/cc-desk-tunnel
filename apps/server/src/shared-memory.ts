@@ -66,7 +66,8 @@ export function copyMemory(from: string, into: string) {
 // content already there, under any name, is skipped; one whose name is taken by other content goes to whichever is
 // newer by the `modified` time Claude Code writes in it (or the file's own), the other kept beside it under a new
 // name and added to the index. The index takes the lines of `from` that link to a file it does not link to yet, and
-// those without a link it lacks: so doing it again changes nothing.
+// those without a link it lacks; where a file of `from` took a name, the line `from` had for it takes the place of the
+// one here, which is of the file now beside it. Doing it again changes nothing.
 export function mergeMemory(from: string, into: string) {
   let names: string[];
   try {
@@ -80,6 +81,8 @@ export function mergeMemory(from: string, into: string) {
   const theirs = read(join(from, INDEX));
   // Index lines for the copies kept under another name.
   const beside: string[] = [];
+  // The lines of `from` for its files that took a name here.
+  const taken = new Map<string, string>();
   for (const name of names) {
     if (name === INDEX) continue;
     const source = join(from, name);
@@ -97,13 +100,17 @@ export function mergeMemory(from: string, into: string) {
       renameSync(target, join(into, aside));
       cpSync(source, target, { preserveTimestamps: true });
       beside.push(indexLine(ours, name, aside, join(into, aside)));
+      const line = linesOf(theirs ?? '').find((each) => links(each).includes(name));
+      if (line) taken.set(name, line);
     } else {
       cpSync(source, join(into, aside), { preserveTimestamps: true });
       beside.push(indexLine(theirs, name, aside, join(into, aside)));
     }
   }
   // Without an index of its own, the group takes that of `from` as it is.
-  const lines = linesOf(ours ?? theirs ?? '');
+  const lines = linesOf(ours ?? theirs ?? '').map(
+    (line) => links(line).flatMap((name) => taken.get(name) ?? [])[0] ?? line,
+  );
   const linked = new Set(lines.flatMap(links));
   const present = new Set(lines.map((line) => line.trim()));
   const before = lines.length;
@@ -119,7 +126,7 @@ export function mergeMemory(from: string, into: string) {
     for (const target of targets) linked.add(target);
     present.add(line.trim());
   }
-  if (lines.length !== before || (ours === undefined && theirs !== undefined))
+  if (taken.size || lines.length !== before || (ours === undefined && theirs !== undefined))
     writeFileSync(join(into, INDEX), `${lines.join('\n')}\n`, { mode: 0o600 });
 }
 
