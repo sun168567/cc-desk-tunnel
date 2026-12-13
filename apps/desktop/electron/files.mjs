@@ -117,6 +117,21 @@ export async function sftpRead(sftp, file, limit) {
     throw info.reason;
   }
   const { size } = info.value;
+  // What the system makes up as it is read (a file in /proc) says it is empty: it is read piece after piece to its end.
+  if (!size) {
+    const pieces = [];
+    let length = 0;
+    try {
+      for (let count = 1; count && length < limit; length += count) {
+        const piece = Buffer.allocUnsafe(Math.min(READ_PIECE, limit - length));
+        count = await call((done) => sftp.read(opened.value, piece, 0, piece.length, length, done));
+        pieces.push(piece.subarray(0, count));
+      }
+    } finally {
+      close();
+    }
+    return { bytes: Buffer.concat(pieces), size };
+  }
   const bytes = Buffer.allocUnsafe(Math.min(size, limit));
   let end = bytes.length;
   try {

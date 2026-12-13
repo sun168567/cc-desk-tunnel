@@ -185,6 +185,15 @@ test('reads over SFTP all at once, asking again for what a short read left and e
     [0, 32768],
     [32768, 50000 - 32768],
   ]);
+  // One the system makes up as it is read says it is empty, and is read to its end all the same.
+  const made = fakeSftp(content.subarray(0, 40000), { size: 0 });
+  const madeUp = await sftpRead(made, '/proc/f', 10 * 1024 * 1024);
+  assert.ok(madeUp.bytes.equals(content.subarray(0, 40000)));
+  assert.deepEqual(
+    made.asked.map(([position]) => position),
+    [0, 32768, 40000],
+  );
+  assert.equal(made.closed, 1);
   // A file that opens but cannot be looked at is closed again.
   const unseen = fakeSftp(content);
   unseen.stat = (_file, done) =>
