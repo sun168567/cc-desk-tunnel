@@ -83,18 +83,89 @@ const localFiles = {
     };
   },
   async read(file, limit) {
+    const { size } = await stat(file);
     const chunks = [];
-    let size = 0;
+    let length = 0;
     for await (const chunk of createReadStream(file, { end: limit - 1 })) {
       chunks.push(chunk);
-      size += chunk.length;
+      length += chunk.length;
     }
-    return Buffer.concat(chunks, size);
+    return { bytes: Buffer.concat(chunks, length), size };
   },
   mkdir: (directory) => mkdir(directory),
   rename: (from, to) => rename(from, to),
   remove: (file) => rm(file, { recursive: true, force: false }),
 };
+
+// A file is read over SFTP in pieces asked for all at once, each put where it belongs: one after another, every
+// piece would wait for a round trip. 2MB on the way fills the windows of the SSH connections between, and more is no
+// faster; the pieces are as big as OpenSSH's sftp and ssh2's fastGet ask for, under the least any server takes.
+const READ_PIECE = 32 * 1024;
+const READS_AT_ONCE = 64;
+
+// Up to `limit` bytes from the start of a file, with its size. A file that turns out shorter than it was ends there.
+export async function sftpRead(sftp, file, limit) {
+  const [info, opened] = await Promise.allSettled([
+    call((done) => sftp.stat(file, done)),
+    call((done) => sftp.open(file, 'r', done)),
+  ]);
+  if (opened.status === 'rejected') throw opened.reason;
+  // Closing is not waited for: its answer tells the read nothing, and may never come if the connection goes.
+  const close = () => sftp.close(opened.value, () => {});
+  if (info.status === 'rejected') {
+    close();
+    throw info.reason;
+  }
+  const { size } = info.value;
+  // What the system makes up as it is read (a file in /proc) says it is empty: it is read piece after piece to its end.
+  if (!size) {
+    const pieces = [];
+    let length = 0;
+    try {
+      for (let count = 1; count && length < limit; length += count) {
+        const piece = Buffer.allocUnsafe(Math.min(READ_PIECE, limit - length));
+        count = await call((done) => sftp.read(opened.value, piece, 0, piece.length, length, done));
+        pieces.push(piece.subarray(0, count));
+      }
+    } finally {
+      close();
+    }
+    return { bytes: Buffer.concat(pieces), size };
+  }
+  const bytes = Buffer.allocUnsafe(Math.min(size, limit));
+  let end = bytes.length;
+  try {
+    await new Promise((resolve, reject) => {
+      let next = 0;
+      let waiting = 0;
+      let failed = false;
+      const ask = (at, length) => {
+        waiting++;
+        sftp.read(opened.value, bytes, at, length, at, (error, count) => {
+          waiting--;
+          if (failed) return;
+          if (error) {
+            failed = true;
+            return reject(error);
+          }
+          // Nothing there: the file ends here. Less than asked for: the rest is asked for again.
+          if (count === 0) end = Math.min(end, at);
+          else if (count < length && at + count < end) ask(at + count, length - count);
+          more();
+        });
+      };
+      const more = () => {
+        for (; waiting < READS_AT_ONCE && next < end; next += READ_PIECE)
+          ask(next, Math.min(READ_PIECE, end - next));
+        if (!waiting) resolve();
+      };
+      more();
+    });
+  } finally {
+    close();
+  }
+  return { bytes: bytes.subarray(0, end), size };
+}
 
 function sftpFiles(sftp) {
   const files = {
@@ -127,15 +198,7 @@ function sftpFiles(sftp) {
         mtime: info.mtime * 1000,
       };
     },
-    async read(file, limit) {
-      const chunks = [];
-      let size = 0;
-      for await (const chunk of sftp.createReadStream(file, { start: 0, end: limit - 1 })) {
-        chunks.push(chunk);
-        size += chunk.length;
-      }
-      return Buffer.concat(chunks, size);
-    },
+    read: (file, limit) => sftpRead(sftp, file, limit),
     mkdir: (directory) => call((done) => sftp.mkdir(directory, done)),
     rename: (from, to) => call((done) => sftp.rename(from, to, done)),
     // SFTP removes one entry at a time: a directory goes after what is in it.
@@ -236,9 +299,7 @@ export function createFiles({ open }) {
     list: async (target, directory) => (await on(target)).list(directory),
     stat: async (target, file) => (await on(target)).stat(file),
     read: async (target, file, limit = PREVIEW_LIMIT) => {
-      const files = await on(target);
-      const { size } = await files.stat(file);
-      const bytes = await files.read(file, Math.min(limit, IMAGE_LIMIT));
+      const { bytes, size } = await (await on(target)).read(file, Math.min(limit, IMAGE_LIMIT));
       return { bytes, size, truncated: size > bytes.length };
     },
     // Where a target starts: the home directory of the user it runs as.
