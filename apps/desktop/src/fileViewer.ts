@@ -401,7 +401,8 @@ export function fileBreadcrumbs(
     }
     return steps;
   }
-  const all = crumbs(style, filePath);
+  // From the drive on: the list of drives above it is the file panel's.
+  const all = crumbs(style, filePath).filter((step) => style !== 'windows' || step.path !== '\\');
   return all.map((step, index) => ({
     label: step.label,
     path: step.path,
