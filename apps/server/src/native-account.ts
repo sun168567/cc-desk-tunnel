@@ -228,10 +228,11 @@ export class NativeLogin {
         // Only redact secrets; preserve the CLI's explanation, including multiline network and policy errors.
         let output = this.output
           .replace(controlSequences, '')
-          .replace(/sk-ant-oat01-[A-Za-z0-9_-]+/g, '[token]');
+          .replace(new RegExp(tokenText, 'g'), '[token]');
         if (this.submitted?.code) output = output.replaceAll(this.submitted.code, '[code]');
         const errorAt = output.lastIndexOf('OAuth error:');
-        if (errorAt >= 0) output = output.slice(errorAt).split('Press Enter to retry.')[0];
+        // "Press Enter to retry." up to CLI 2.1.321, without the stop in 2.1.346.
+        if (errorAt >= 0) output = output.slice(errorAt).split(/\s*Press Enter to retry/)[0];
         this.error =
           exitCode === 0
             ? phrase('service:account.tokenUnread')
@@ -279,7 +280,7 @@ export class NativeLogin {
         .join(' ')
         .replace(/https:\/\/\S+/g, '[link]')
         .replaceAll(code, '[code]')
-        .replace(/sk-ant-oat01-[A-Za-z0-9_-]+/g, '[token]');
+        .replace(new RegExp(tokenText, 'g'), '[token]');
       const count = Math.round(this.answerMs / 1000);
       this.error = shown
         ? phrase('service:account.noTokenSaid', { count, said: shown.slice(0, 300) })

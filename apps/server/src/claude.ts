@@ -136,11 +136,18 @@ export function cliSettings(
   );
 }
 
-// Device-local MCP servers coexist with the server's user/project/plugin MCPs (never set strictMcpConfig).
+// Device-local MCP servers coexist with the server's user/project/plugin MCPs (never set strictMcpConfig). They go on
+// the command line, which every CLI reads: the SDK's default sends them over stdin, which a CLI older than 2.1.326 the
+// user may have chosen cannot read, and the session does not start. They hold loopback addresses, the project's path
+// and the session's ID, no credential.
 export function sdkMcpOptions(
   mcpServers?: Record<string, McpHttpServerConfig>,
-): { mcpServers: Record<string, McpHttpServerConfig> } | Record<string, never> {
-  return mcpServers && Object.keys(mcpServers).length ? { mcpServers } : {};
+):
+  | { mcpServers: Record<string, McpHttpServerConfig>; mcpServersDelivery: 'argv' }
+  | Record<string, never> {
+  return mcpServers && Object.keys(mcpServers).length
+    ? { mcpServers, mcpServersDelivery: 'argv' }
+    : {};
 }
 export type ClaudeRun = {
   sessionId: string;
@@ -419,6 +426,10 @@ export async function runClaude(
           run.memory?.directory,
           options.settings,
         ),
+        // On the command line, as every CLI reads them; over stdin needs CLI 2.1.327 or later, and an older one the
+        // user may have chosen would not start. The service's own hold no credential: an API key reaches the CLI in
+        // its environment (see `credentialLaunch`). Said, it also keeps the SDK from warning that the default changes.
+        settingsDelivery: 'argv',
         settingSources: ['user', 'project', 'local'],
         hooks: {
           // Claude Code asks about a removal of a drive, a home folder or the project in any permission mode, but sees
@@ -826,6 +837,7 @@ export async function readNativeStatus(
           undefined,
           options.settings,
         ),
+        settingsDelivery: 'argv',
         settingSources: ['user', 'project', 'local'],
         env: { ...cliDefaults, ...globalThis.process.env, ...options.environment },
       },

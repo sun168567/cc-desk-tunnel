@@ -155,6 +155,26 @@ test('setup-token uses the official command, extracts its successful output and 
   );
   assert.equal(notices.length, 0);
 
+  // As CLI 2.1.346 says it, offline: no stop after the retry hint. A token of any oat generation is hidden.
+  const offline = reported<{ succeeded: boolean }>();
+  const unreached = new NativeLogin(
+    'claude',
+    (succeeded) => offline.report({ succeeded }),
+    () => {},
+    { method: 'setup-token', spawn },
+  );
+  data('https://claude.ai/oauth/authorize?Ab12\r\n');
+  await unreached.url;
+  unreached.submit('code#state');
+  data(
+    "OAuth error: Couldn't get an answer from the sign-in service (EAI_AGAIN) for sk-ant-oat02-x_y.\r\n\r\n Press Enter to retry\r\n",
+  );
+  assert.deepEqual(await offline.value, { succeeded: false });
+  assert.equal(
+    unreached.error,
+    "OAuth error: Couldn't get an answer from the sign-in service (EAI_AGAIN) for [token].",
+  );
+
   // A code that gets neither a token nor an error ends the command, telling what it last showed.
   const waited = reported<{ succeeded: boolean }>();
   const waiting = new NativeLogin(

@@ -1023,7 +1023,7 @@ test('sdkMcpOptions passes device MCPs through Agent SDK without strictMcpConfig
   assert.deepEqual(sdkMcpOptions(undefined), {});
   assert.deepEqual(sdkMcpOptions({}), {});
   const optionFragment = sdkMcpOptions(injection.servers);
-  assert.deepEqual(optionFragment, { mcpServers: injection.servers });
+  assert.deepEqual(optionFragment, { mcpServers: injection.servers, mcpServersDelivery: 'argv' });
   assert.equal('strictMcpConfig' in optionFragment, false);
 
   // Verify the real Agent SDK serializes `sdkMcpOptions(...)` into `--mcp-config` without `--strict-mcp-config`.

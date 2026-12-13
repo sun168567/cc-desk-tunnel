@@ -4,9 +4,11 @@
 
 ## 本体与外层
 
-本项目按固定版本从官方 npm 安装 `@anthropic-ai/claude-code`（当前 2.1.321）。不改写 CLI、替换内部工具或注入代码；自动与手动审批均交给原生处理。
+本项目按固定版本从官方 npm 安装 `@anthropic-ai/claude-code`（当前 2.1.346）。不改写 CLI、替换内部工具或注入代码；自动与手动审批均交给原生处理。
 
-外层采用官方 Agent SDK 0.3.321，指定 `pathToClaudeCodeExecutable`，经官方双向 stream-json / stdio 控制接口传递用户输入、公开事件、审批与取消。SDK 自身使用真实 `CLAUDE_CODE_ENTRYPOINT=sdk-ts`、版本标记与 `--permission-prompt-tool stdio`；这是原生 stdio 请求 / 回复入口，不是 MCP 工具。没有伪装成交互式终端，也没有覆盖官方标记。
+外层采用官方 Agent SDK 0.3.346，指定 `pathToClaudeCodeExecutable`，经官方双向 stream-json / stdio 控制接口传递用户输入、公开事件、审批与取消。SDK 自身使用真实 `CLAUDE_CODE_ENTRYPOINT=sdk-ts`、版本标记与 `--permission-prompt-tool stdio`；这是原生 stdio 请求 / 回复入口，不是 MCP 工具。没有伪装成交互式终端，也没有覆盖官方标记。
+
+给 CLI 的设置和设备上的 MCP 服务器都经命令行（`--settings`、`--mcp-config`）交给它，显式设 `settingsDelivery` 与 `mcpServersDelivery` 为 `argv`。SDK 0.3.346 默认把 MCP 服务器经 stdin 交给 CLI，设置将来也会默认改走 stdin，而这要求 CLI 2.1.326 / 2.1.327 及以后；用户在“自定义 Claude Code 版本”里装的更旧版本收到这种方式会起不来（2.1.321 实测：带 MCP 的会话报 “too old to read MCP servers over stdin” 后结束）。命令行上的内容同机的其他系统用户可以读到：服务端自己放进去的设置不含凭据（API key 经环境变量交给 CLI，见 [API key](#api-key)），MCP 部分只有回环地址、项目路径和会话 ID；提供方配置文件（`CLAUDE_SETTINGS_PATH`）里写的东西会原样上命令行，与之前相同。
 
 模型列表来自 CLI 初始化，桌面端不维护型号名单。CLI 按账号和提供方使用官方动态目录或内置目录；SDK 的 `supportedModels()` 返回初始化快照。空闲时“刷新模型列表”启动新的 CLI 读取状态。动态目录可带来新型号，内置目录和能力支持仍随 CLI 版本更新。
 
@@ -64,7 +66,7 @@ Claude Code 原生存储是模型会话上下文的唯一权威，包含原生�
 
 生成的令牌通过 `account.token.created` 只发给发起生成的连接，客户端展示一次并提供复制按钮，关闭弹窗或断线后清空，不写入客户端存储。其他连接、普通账号状态与设置查询都拿不到它；服务重启也不重放。生成后写入失败时，弹窗仍提供这次令牌，并明确显示保存错误，便于用户复制后处理。
 
-`NativeLogin` 按登录方式启动 `auth login` 或 `setup-token`，复用原有进程、超时与取消管理。核对固定 CLI 2.1.321 的命令注册与 SDK 0.3.321：没有 token 生成的结构化输出接口。`setup-token` 使用 Ink 局部重绘，直接删除 ANSI 控制符会丢空格或字母，已在官方错误输出中复现。因此复用项目已有的 `@xterm/headless` 还原屏幕文字，再读取官方成功标记下的令牌；退出前等待屏幕写入完成，清屏不会丢失已经读取的结果，不增加依赖或自建 OAuth。普通 `auth login` 的文本读取保持原样。升级 CLI 时需要复核授权链接、成功文案与错误输出。
+`NativeLogin` 按登录方式启动 `auth login` 或 `setup-token`，复用原有进程、超时与取消管理。核对固定 CLI 2.1.321 的命令注册与 SDK 0.3.321：没有 token 生成的结构化输出接口。`setup-token` 使用 Ink 局部重绘，直接删除 ANSI 控制符会丢空格或字母，已在官方错误输出中复现。因此复用项目已有的 `@xterm/headless` 还原屏幕文字，再读取官方成功标记下的令牌；退出前等待屏幕写入完成，清屏不会丢失已经读取的结果，不增加依赖或自建 OAuth。普通 `auth login` 的文本读取保持原样。升级 CLI 时需要复核授权链接、成功文案与错误输出。2.1.346 复核（隔离容器，不联网）：两条命令都给出缩短后的授权链接（`https://claude.ai/oauth/authorize?<短码>`，链接里不再看得到 scope），服务端照常取到；`auth login` 仍以 `Paste code here if prompted >` 等授权码；提交授权码后因无网络报 `EAI_AGAIN`，`setup-token` 的报错末尾 “Press Enter to retry” 不再带句点，已按新写法截掉。成功签发的文案（`Your OAuth token (valid for …)`、`Store this token securely`）只在程序文本里核对过，没有真实签发验证。
 
 OAuth 错误保留官方的具体说明，包括多行网络错误；设置保存、退出失败保留底层错误，超时与成功退出但没有读到令牌分别说明原因。需要按键重试的官方错误界面结束本次尝试，用户重新获取链接。令牌和回填授权码不混入错误提示。
 
@@ -92,6 +94,8 @@ OAuth 错误保留官方的具体说明，包括多行网络错误；设置保�
 `apiKeyHelper` 发出的请求同时带 `x-api-key` 和 `Authorization: Bearer`，值都是这个 key（官方行为）。用 API key 时订阅额度不适用：服务端不读额度，界面在额度的位置显示调用日志里按 API 价格估算的费用。只有 API key、没有订阅登录时，第一次打开终端会走一遍 CLI 自己的首次引导（主题、安全提示），之后不再出现；服务端不为它改 CLI 的状态文件。key 与 setup token 一样会出现在 CLI 进程的环境里，Claude 在服务器上运行的命令能读到。
 
 验证（CLI 2.1.321，隔离的 Linux 容器，开 Landlock，不联网，模型请求指向容器内的模拟接口）：保存 API key 后经 SDK 的对话与终端对话都成功，终端没有出现上述确认；服务进程重启后仍用 API key；与合成的 setup token 来回切换，模拟接口收到的请求在 API key 下带 `x-api-key`（及同值的 Bearer），在订阅下只有 setup token 的 Bearer，没有串用；终端开着时切到订阅，这个终端之后的请求仍用 API key，新开的终端用订阅；删除 key 后回到订阅，再退出登录回到未登录。key 只出现在 `credentials.json`，不在日志、会话记录和终端设置文件里。**没有用真实的 Anthropic API key 验证**：真实计费、Console 里吊销后的报错、额度相关提示都未经实测。
+
+CLI 2.1.339 起，交互式 CLI 在会话换了账号或组织继续时会先问（退出 / 换登录 / 在副本里继续），2.1.341 起 `-p` 与 SDK 在继续另一个账号或 API key 的会话前可能直接停下（官方注明灰度中），`CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1` 关掉这两处。2.1.346 在同样的隔离容器里实测：订阅开始的会话切到 API key 后、API key 开始的会话切回 setup token 后，经 SDK 和经终端续聊都直接继续，模拟接口收到的凭据随之切换，没有出现这个确认，也没有停下。这个结论有限：请求指向模拟接口时 CLI 把它当作自定义端点（会话记录里 `api-request-route` 的 `provider` 为 `customEndpoint`），也拿不到账号与组织的资料，可能根本不做这项比较；真实账号之间切换是否出现，**没有验证**。服务端没有设这个变量。
 
 ## 长期保存
 
