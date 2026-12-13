@@ -234,9 +234,49 @@
 }
 .file-crumb-list {
   display: flex;
+  flex: 1 1 auto;
   min-width: 0;
   overflow-x: auto;
   scrollbar-width: none;
+  /* The empty part of the bar takes a path typed in. */
+  cursor: text;
+}
+.file-crumb-list button {
+  cursor: default;
+}
+.file-path-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-s);
+  outline: none;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+.file-path-input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+.file-path-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  padding: 6px 10px;
+  box-shadow: inset 0 -1px 0 var(--line-soft);
+  background: var(--side);
+  color: var(--danger-text);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.file-path-error svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 1px;
 }
 .file-crumb-list::-webkit-scrollbar {
   display: none;

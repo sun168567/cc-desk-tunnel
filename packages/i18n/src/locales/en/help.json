@@ -416,6 +416,12 @@
           "The numbered folders on the server are the sessions’ working folders; each is marked with the project or session it belongs to.",
           "On the server, the two buttons at the end of the path open the session’s working folder, and the memory and conversation records Claude keeps for it."
         ],
+        "list3": [
+          "**Type a path**: click the empty part of the path bar or the type button at its end, and the bar becomes a box. Type or paste a full path, press Enter to go, Esc to go back. A file opens; if the path doesn’t exist or can’t be read, the box says why.",
+          "**Other drives**: on a Windows computer (this one or another), go up once more from a drive’s root to “This PC”, which lists the drives; click one to open it, or type `D:\\` directly."
+        ],
+        "pathFigure": "The path bar: “This PC” first lists the drives, and the button at its end turns the bar into a box.",
+        "pathActions": ["Try typing a path"],
         "prompts1": {
           "title": "Or just have Claude move them",
           "items": [
@@ -427,7 +433,8 @@
       },
       "news": {
         "list1": "Click a file path in a reply to open it in the file panel’s tabbed viewer",
-        "list2": "Open a server session’s working folder and records in one click"
+        "list2": "Open a server session’s working folder and records in one click",
+        "list3": "Type a path in the file panel, and reach other drives on Windows"
       }
     },
     "schedules": {

@@ -1629,6 +1629,49 @@
   background: var(--selected);
   color: var(--accent-strong);
 }
+.fig-file-path {
+  display: grid;
+  gap: 8px;
+}
+.fig-file-path svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+.fig-path-up {
+  color: var(--faint);
+}
+.fig-file-path .fig-crumb b {
+  display: inline-block;
+  color: var(--text);
+  font-weight: 500;
+}
+.fig-path-box {
+  border-color: var(--accent);
+}
+.fig-path-box span {
+  color: var(--text);
+}
+.fig-path-drives {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  padding: 0 8px;
+  list-style: none;
+  color: var(--muted);
+  font-size: 12px;
+}
+.fig-path-drives li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: var(--radius-s);
+}
+.fig-path-drives li.current {
+  background: var(--selected);
+  color: var(--text);
+}
 .fig-folders-legend {
   display: flex;
   flex-wrap: wrap;

@@ -31,6 +31,7 @@ import {
   FolderPlus,
   FolderSearch,
   Globe,
+  HardDrive,
   LoaderCircle,
   Maximize2,
   Minimize2,
@@ -41,6 +42,7 @@ import {
   ShieldAlert,
   SquareArrowOutUpRight,
   SquareTerminal,
+  TextCursorInput,
   Trash2,
   Upload,
   X,
@@ -60,8 +62,11 @@ import {
   formatSize,
   formatTime,
   isDirectory,
+  isDrives,
   joinPath,
   parentOf,
+  pathFromTyped,
+  typedPath,
   within,
 } from './files.ts';
 import type { FileEntry, FilePlace, FilesInfo } from './files.ts';
@@ -121,6 +126,8 @@ const samePath = (style: FilePlace['style'], left: string | null, right: string 
 type TreeRowContextValue = {
   style: FilePlace['style'];
   placeKind: FilePlace['kind'];
+  // The tree is the list of a Windows computer's drives.
+  drives: boolean;
   selected: string | null;
   viewerVisible: boolean;
   changed: Map<string, string>;
@@ -204,7 +211,11 @@ function TreeRow({ node, style: position }: NodeRendererProps<Node>) {
       ) : (
         <span className="file-chevron" />
       )}
-      {iconOf(node.data.name, directory, node.isOpen)}
+      {ctx.drives && node.level === 0 ? (
+        <HardDrive className="file-icon folder" />
+      ) : (
+        iconOf(node.data.name, directory, node.isOpen)
+      )}
       <span className="file-name">{node.data.name}</span>
       {directory && ctx.aliasMark(node.data.name)}
       {directory && node.isOpen && folder?.error && (
@@ -238,6 +249,7 @@ export default function FilePanel({
   sessionFolders,
   bg,
   web,
+  typeAt,
 }: {
   places: FilePlace[];
   start: (place: FilePlace) => string | null;
@@ -264,6 +276,8 @@ export default function FilePanel({
   };
   // The built-in browser, which takes the panel's place: the way to it, marked while Claude is at work there.
   web?: { open: () => void };
+  // A time the help asked for the path to be typed in: the bar becomes a box once for each.
+  typeAt?: number;
 }) {
   const t = useT();
   const [placeId, setPlaceId] = useState(() => places.find((place) => start(place))?.id ?? 'local');
@@ -328,6 +342,17 @@ export default function FilePanel({
     () => localStorage.getItem(`files-notice:${noticeKey}`) === 'closed',
   );
   const [crumbScrolled, setCrumbScrolled] = useState(false);
+  // The path being typed in the bar, with why the last one could not be gone to.
+  const [typing, setTyping] = useState<{ value: string; error?: string } | null>(null);
+  const typingAt = useRef(0);
+  const crumbBar = useRef<HTMLElement>(null);
+  const focusTypeButton = useCallback(
+    () =>
+      requestAnimationFrame(() =>
+        crumbBar.current?.querySelector<HTMLButtonElement>('.file-path-open')?.focus(),
+      ),
+    [],
+  );
 
   const generation = useRef(0);
   const treeRef = useRef<TreeApi<Node> | null>(null);
@@ -355,6 +380,7 @@ export default function FilePanel({
       setCurrent(null);
       setSelected(null);
       setMessage(null);
+      setTyping(null);
     },
     [placeId],
   );
@@ -525,6 +551,43 @@ export default function FilePanel({
     },
     [placeId, reveal, switchPlace],
   );
+
+  // Goes where the bar's box says: into a folder, or to a file in its folder, opened. What cannot be gone to says why
+  // under the box and stays in it. The folder is read before it is gone to: the service's protected folders can be
+  // looked at but not read.
+  const goTyped = useCallback(
+    async (value: string) => {
+      const at = ++typingAt.current;
+      const path = pathFromTyped(place, value);
+      const fail = (error: string) => at === typingAt.current && setTyping({ value, error });
+      if (path === null)
+        return fail(t(place.drives ? 'files:pathBox.wholeWindows' : 'files:pathBox.whole'));
+      try {
+        const directory =
+          isDrives(place, path) || (await api().stat(place.id, path)).kind === 'directory';
+        if (directory) await api().list(place.id, path);
+        if (at !== typingAt.current) return;
+        setTyping(null);
+        if (directory) await go(path);
+        else await reveal(path);
+        focusTypeButton();
+      } catch (error) {
+        fail((error as Error).message);
+      }
+    },
+    [focusTypeButton, go, place, reveal, t],
+  );
+  const startTyping = useCallback(() => {
+    if (!root) return;
+    typingAt.current++;
+    setTyping({ value: typedPath(place, root) });
+  }, [place, root]);
+  const handledTypeAt = useRef(typeAt);
+  useEffect(() => {
+    if (!typeAt || handledTypeAt.current === typeAt || !root) return;
+    handledTypeAt.current = typeAt;
+    startTyping();
+  }, [root, startTyping, typeAt]);
 
   // Handles conversation path-link requests once per unique `request.at`.
   useEffect(() => {
@@ -794,6 +857,7 @@ export default function FilePanel({
     (event: DragEvent, directory: string) => {
       event.preventDefault();
       event.stopPropagation();
+      if (isDrives(place, directory)) return;
       const paths = [...event.dataTransfer.files]
         .map((file) => window.desktop!.pathForFile(file))
         .filter(Boolean);
@@ -808,6 +872,8 @@ export default function FilePanel({
       event.stopPropagation();
       const into = directory ? path : parentOf(style, path);
       const local = place.kind === 'local';
+      // A whole drive is not copied, renamed or removed from here.
+      const drive = isDrives(place, parentOf(style, path));
       setMenu({
         x: event.clientX,
         y: event.clientY,
@@ -835,19 +901,25 @@ export default function FilePanel({
                   run: () => void window.desktop!.actOnPath('reveal', path),
                 },
               ]
+            : drive
+              ? []
+              : [
+                  {
+                    label: t('files:download'),
+                    icon: <Download />,
+                    run: () => void downloadFrom(place.id, [path]),
+                  },
+                ]),
+          ...(drive
+            ? []
             : [
                 {
-                  label: t('files:download'),
-                  icon: <Download />,
-                  run: () => void downloadFrom(place.id, [path]),
+                  label: t('files:copy'),
+                  icon: <Files />,
+                  separated: true,
+                  run: () => setClipboard({ place: place.id, paths: [path] }),
                 },
               ]),
-          {
-            label: t('files:copy'),
-            icon: <Files />,
-            separated: true,
-            run: () => setClipboard({ place: place.id, paths: [path] }),
-          },
           ...(clipboard && directory
             ? [
                 {
@@ -865,18 +937,22 @@ export default function FilePanel({
             run: () => void upload(into),
           },
           { label: t('files:newFolder'), icon: <FolderPlus />, run: () => void makeFolder(into) },
-          {
-            label: t('files:rename'),
-            icon: <Pencil />,
-            separated: true,
-            run: () => void renameEntry(path),
-          },
-          {
-            label: t('files:delete.title'),
-            icon: <Trash2 />,
-            danger: true,
-            run: () => void removeEntries([path]),
-          },
+          ...(drive
+            ? []
+            : [
+                {
+                  label: t('files:rename'),
+                  icon: <Pencil />,
+                  separated: true,
+                  run: () => void renameEntry(path),
+                },
+                {
+                  label: t('files:delete.title'),
+                  icon: <Trash2 />,
+                  danger: true,
+                  run: () => void removeEntries([path]),
+                },
+              ]),
         ],
       });
     },
@@ -897,6 +973,13 @@ export default function FilePanel({
 
   function blankMenu(event: ReactMouseEvent, directory: string) {
     event.preventDefault();
+    // Nothing is put beside the drives.
+    if (isDrives(place, directory))
+      return setMenu({
+        x: event.clientX,
+        y: event.clientY,
+        items: [{ label: t('files:refresh'), icon: <RefreshCw />, run: refresh }],
+      });
     setMenu({
       x: event.clientX,
       y: event.clientY,
@@ -990,6 +1073,7 @@ export default function FilePanel({
     () => ({
       style,
       placeKind: place.kind,
+      drives: isDrives(place, root),
       selected,
       viewerVisible,
       changed,
@@ -1009,7 +1093,8 @@ export default function FilePanel({
       folders,
       openTabPaths,
       pinTreeFile,
-      place.kind,
+      place,
+      root,
       selectFolder,
       selected,
       style,
@@ -1100,7 +1185,7 @@ export default function FilePanel({
   );
 
   const treeLocationBar = root && (
-    <nav className="file-crumbs" aria-label={t('files:current')}>
+    <nav className="file-crumbs" aria-label={t('files:current')} ref={crumbBar}>
       <IconButton
         title={t('files:up')}
         disabled={parentOf(style, root) === root}
@@ -1108,23 +1193,65 @@ export default function FilePanel({
       >
         <ArrowUp />
       </IconButton>
-      <span
-        className={`file-crumb-list ${crumbScrolled ? 'is-scrolled' : ''}`}
-        ref={crumbList}
-        onScroll={(event) => setCrumbScrolled(event.currentTarget.scrollLeft > 2)}
-      >
-        {crumbs(style, root).map((step, index, all) => (
-          <button
-            type="button"
-            key={step.path}
-            className={index === all.length - 1 ? 'current' : ''}
-            onClick={() => index < all.length - 1 && void go(step.path)}
+      {typing ? (
+        <input
+          className="file-path-input"
+          autoFocus
+          aria-label={t('files:pathBox.label')}
+          aria-invalid={!!typing.error}
+          aria-describedby={typing.error ? 'file-path-error' : undefined}
+          placeholder={t(place.drives ? 'files:pathBox.hintWindows' : 'files:pathBox.hint')}
+          spellCheck={false}
+          value={typing.value}
+          onFocus={(event) => event.currentTarget.select()}
+          onChange={(event) => setTyping({ value: event.target.value })}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault();
+              void goTyped(typing.value);
+            } else if (event.key === 'Escape') {
+              event.preventDefault();
+              event.stopPropagation();
+              typingAt.current++;
+              setTyping(null);
+              focusTypeButton();
+            }
+          }}
+          onBlur={() => {
+            typingAt.current++;
+            setTyping(null);
+          }}
+        />
+      ) : (
+        <>
+          <span
+            className={`file-crumb-list ${crumbScrolled ? 'is-scrolled' : ''}`}
+            ref={crumbList}
+            onScroll={(event) => setCrumbScrolled(event.currentTarget.scrollLeft > 2)}
+            // The bar's empty part is where a path is typed, as in a file manager.
+            onClick={(event) => event.target === event.currentTarget && startTyping()}
           >
-            <span>{step.label}</span>
-            {aliasMark(step.label)}
-          </button>
-        ))}
-      </span>
+            {crumbs(style, root).map((step, index, all) => (
+              <button
+                type="button"
+                key={step.path}
+                className={index === all.length - 1 ? 'current' : ''}
+                onClick={() => index < all.length - 1 && void go(step.path)}
+              >
+                <span>{isDrives(place, step.path) ? t('files:drives') : step.label}</span>
+                {aliasMark(step.label)}
+              </button>
+            ))}
+          </span>
+          <IconButton
+            className="file-path-open"
+            title={t('files:pathBox.open')}
+            onClick={startTyping}
+          >
+            <TextCursorInput />
+          </IconButton>
+        </>
+      )}
       {place.kind === 'server' && sessionFolders && (
         <span className="file-crumb-folders">
           <IconButton
@@ -1147,6 +1274,12 @@ export default function FilePanel({
   const tree = (
     <div className="file-tree-pane">
       {treeLocationBar}
+      {typing?.error && (
+        <p id="file-path-error" className="file-path-error" role="alert">
+          <AlertCircle />
+          <span>{typing.error}</span>
+        </p>
+      )}
       <div className="file-filter-row">
         <label className="file-filter">
           <Search className="file-filter-icon" />
@@ -1544,14 +1677,14 @@ export default function FilePanel({
           <>
             <IconButton
               title={t('files:uploadFiles')}
-              disabled={!root}
+              disabled={!root || isDrives(place, current ?? root)}
               onClick={() => root && void upload(current ?? root)}
             >
               <Upload />
             </IconButton>
             <IconButton
               title={t('files:newFolder')}
-              disabled={!root}
+              disabled={!root || isDrives(place, current ?? root)}
               onClick={() => root && void makeFolder(current ?? root)}
             >
               <FolderPlus />

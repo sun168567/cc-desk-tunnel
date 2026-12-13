@@ -26,6 +26,7 @@ import {
   FolderOpen,
   Globe,
   GripVertical,
+  HardDrive,
   Import,
   KeyRound,
   ListFilter,
@@ -47,6 +48,7 @@ import {
   Square,
   SquareDashedMousePointer,
   SquareTerminal,
+  TextCursorInput,
   Timer,
   Trash2,
   User,
@@ -522,6 +524,33 @@ export default function Figure({
             <span>
               <Brain /> {t('help:figures.folders.records')}
             </span>
+          </div>
+        </div>
+      );
+    case 'file-path':
+      return (
+        <div className="fig fig-folders fig-file-path" aria-hidden="true">
+          <div className="fig-crumb">
+            <ArrowUp className="fig-path-up" />
+            <span>
+              <b className="fig-pulse">{t('files:drives')}</b> › D: › projects
+            </span>
+            <i className="fig-pulse">
+              <TextCursorInput />
+            </i>
+          </div>
+          <ul className="fig-path-drives">
+            <li>
+              <HardDrive /> C:
+            </li>
+            <li className="current">
+              <HardDrive /> D:
+            </li>
+          </ul>
+          <div className="fig-crumb fig-path-box">
+            <ArrowUp className="fig-path-up" />
+            <span>D:\projects\app\README.md</span>
+            <CornerDownLeft />
           </div>
         </div>
       );

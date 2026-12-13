@@ -85,7 +85,7 @@ Electron 选择“远程代理”，输入可信 WSS 地址、代理 token；自
 | `src/QuestionCard.tsx`、`PlanCard.tsx`、`ComposerControls.tsx`、`PermissionMenu.tsx`、`modes.ts`、`AccountPanel.tsx`、`UsagePanel.tsx`、`CcdtDialog.tsx` | Claude 提问的作答卡片、Claude 计划的阅读与批准卡片、模型 / effort / 上下文、审批模式菜单与模式名称、账号页、调用日志、在 ccdt 中打开时的安装提示 |
 | `src/drafts.ts`、`prefs.ts`、`schedules.ts`、`SchedulePanel.tsx` | 只属于这台电脑的数据：未发送的草稿；置顶与折叠、通知开关与快捷键；定时任务的格式、到点判断与面板 |
 | `src/notifications.ts`、`NoticeBell.tsx`、`exportSession.ts` | 从会话运行状态的变化得出通知，及其列表；把会话导出为 Markdown |
-| `src/FilePanel.tsx`、`files.ts`、`file-panel.css` | 右侧文件面板：本机、服务端与在线设备的目录树（react-arborist）、查看区、整页时的列表，菜单与拖放，传输列表；窄栏时预览代替目录树，宽时并排；服务端以编号命名的工作目录（`native/<编号>`、CLI 的 `…-native-<编号>`）旁标出它属于哪个项目或会话（`nativeLabels`） |
+| `src/FilePanel.tsx`、`files.ts`、`file-panel.css` | 右侧文件面板：本机、服务端与在线设备的目录树（react-arborist）、查看区、整页时的列表，菜单与拖放，传输列表；窄栏时预览代替目录树，宽时并排；服务端以编号命名的工作目录（`native/<编号>`、CLI 的 `…-native-<编号>`）旁标出它属于哪个项目或会话（`nativeLabels`）；路径栏可切换成输入框（`pathFromTyped` / `typedPath`）；Windows 电脑的盘根之上是列出各盘的“此电脑”（本机 `\`，经 SFTP 为 `/`，`isDrives`） |
 | `src/FileTabs.tsx`、`FileHeader.tsx`、`FileViewerBody.tsx`、`useFileTabs.ts`、`fileViewer.ts`、`CodeViewer.tsx`、`fileIcons.tsx` | 文件面板查看区：多标签（预览标签与固定标签）、面包屑、CodeMirror 只读查看器（行号、语法高亮、折叠、查找、行区间高亮、跟随尾部输出） |
 | `src/links.ts`、`linkActions.ts`、`pathCode.ts` | 回复里的文件路径与网址：识别本机、其他电脑（`device-<名字>:`）和服务端（`server:`）的路径，点击在文件面板打开，悬停卡片与右键菜单 |
 | `src/BgTasksPane.tsx`、`bgTasks.ts` | 右侧面板的“后台任务”视图与辅助函数：按电脑分组显示后台服务状态、退出码与时长，复用 `CodeViewer` 查看并自动跟随尾部输出，停止、手动重启与移除已结束记录；浏览器与手机复用同一视图（仅查看与停止） |
@@ -102,7 +102,7 @@ Electron 选择“远程代理”，输入可信 WSS 地址、代理 token；自
 | `electron/project-remotes.mjs` | 每条连接把这台电脑上各项目的远端地址（规范化后，不含用户名和密码）与服务端所记不同的报给服务端（`project.remotes`），桌面客户端和 `ccdt` 共用；服务端据此让同一仓库的项目共用一份记忆 |
 | `electron/client-log.cjs` | 连接日志：每次连接的建立、断开与原因，写在用户配置目录的 `logs/` 下，不含凭据和内容 |
 | `electron/proxy-bridge.mjs`、`windows-ssh.mjs`、`tunnel-carrier.mjs` | 主进程连接桥：校验服务证书后转发 WSS；启动本机 sshd；另开一条到同一地址的承载连接，其上每个 HTTP/2 CONNECT 流接到本机 sshd |
-| `electron/files.mjs` | 文件面板的主进程部分：本机文件与 SFTP 同一套操作（列目录、读、建、改名、删除），ssh2 客户端经 `files.attach` 连接取得服务端与其他设备的 SFTP；传输（并行分块、同名时替换 / 跳过 / 续传、取消保留已写部分、两台远端之间经临时文件）；项目的 git 改动 |
+| `electron/files.mjs` | 文件面板的主进程部分：本机文件与 SFTP 同一套操作（列目录、读、建、改名、删除；本机 Windows 列 `\` 时并发询问各盘根，答就绪的列出，久不回答的照样列出），ssh2 客户端经 `files.attach` 连接取得服务端与其他设备的 SFTP；传输（并行分块、同名时替换 / 跳过 / 续传、取消保留已写部分、两台远端之间经临时文件）；项目的 git 改动 |
 | `electron/system-proxy.mjs` | 读出系统代理中的 HTTP 代理，并经它建立到服务端的 TCP 连接 |
 | `electron/prepare-ssh.ps1`、`component-host.ps1`、`job-object.ps1` | 生成临时 SSH 配置；用共用的 Job Object 定义托管 sshd |
 | `electron/bg-manager.mjs`、`bg-host.ps1` | 电脑端持有的后台服务：日志与轮转、Windows 独立 Job 宿主、POSIX 进程组与崩溃孤儿身份校验 |

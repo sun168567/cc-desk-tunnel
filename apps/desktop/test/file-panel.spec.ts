@@ -652,3 +652,142 @@ test('Electron: tabs, breadcrumbs, syntax highlighting and in-file search work a
     rmSync(base, { recursive: true, force: true });
   }
 });
+
+// The path bar as a box: a folder or a file typed or pasted is gone to, and what cannot be says why and stays. On
+// Windows, above a drive's root are the drives. FILE_SHOTS_BASE puts the folders where the pictures may show them.
+test('Electron: a path typed in the bar is gone to, and on Windows the drives are above their roots', async () => {
+  test.setTimeout(150_000);
+  const profile = resolve('.local/ui-test/profile-files-path');
+  rmSync(profile, { recursive: true, force: true });
+  const shotsBase = process.env.FILE_SHOTS_BASE;
+  if (shotsBase) mkdirSync(shotsBase, { recursive: true });
+  const base = mkdtempSync(join(shotsBase ?? tmpdir(), 'cc-file-path-'));
+  const { project, outside } = makeSampleProject(base);
+  const application = await _electron.launch({
+    args: [resolve('apps/desktop'), '--smoke-test', '--lang=zh-CN', ...connectionArgs(profile)],
+    env: launchEnv(),
+  });
+  try {
+    const page = await signInWindow(application);
+    await application.evaluate(({ BrowserWindow }) => {
+      const win =
+        BrowserWindow.getAllWindows().find((entry) => entry.isVisible()) ??
+        BrowserWindow.getAllWindows()[0];
+      win?.setContentSize(1440, 900);
+    });
+    await application.evaluate(
+      ({ dialog }, { project }) => {
+        dialog.showOpenDialog = (async () => ({
+          canceled: false,
+          filePaths: [project],
+        })) as typeof dialog.showOpenDialog;
+      },
+      { project },
+    );
+    await page.getByRole('button', { name: '添加项目', exact: true }).click();
+    await page.getByRole('button', { name: `新建会话 · ${project}`, exact: true }).click();
+    await page.getByRole('button', { name: '收起侧栏', exact: true }).click();
+    await page.getByRole('button', { name: /打开文件面板/ }).click();
+    const panel = page.getByRole('complementary', { name: '文件' });
+    const panelShot = async (name: string) => {
+      if (!process.env.FILE_SHOTS) return;
+      mkdirSync(resolve(process.env.FILE_SHOTS), { recursive: true });
+      await page.mouse.move(5, 5);
+      await panel.screenshot({ path: join(resolve(process.env.FILE_SHOTS), `${name}.png`) });
+    };
+    await setPanelWidth(page, 560);
+    const current = panel.locator('.file-crumb-list .current');
+    await expect(current).toHaveText('示例项目');
+    const box = panel.getByRole('textbox', { name: '要前往的路径' });
+
+    // The bar's button turns it into a box holding where the panel is; Esc goes back to the bar and its button.
+    await panel.getByRole('button', { name: '输入路径', exact: true }).click();
+    await expect(box).toBeFocused();
+    await expect(box).toHaveValue(project);
+    await page.keyboard.press('Escape');
+    await expect(box).toHaveCount(0);
+    await expect(panel.getByRole('button', { name: '输入路径', exact: true })).toBeFocused();
+
+    // A folder, pasted in quotes with the other slash: the panel goes there.
+    await panel.getByRole('button', { name: '输入路径', exact: true }).click();
+    await box.fill(`"${outside.replaceAll('\\', '/')}"`);
+    await box.press('Enter');
+    await expect(current).toHaveText('outside');
+    await expect(box).toHaveCount(0);
+
+    // A file: its folder, and the file opened in it.
+    await panel.getByRole('button', { name: '输入路径', exact: true }).click();
+    await box.fill(join(project, 'docs', 'notes.txt'));
+    await box.press('Enter');
+    await expect(panel.locator('.file-tab', { hasText: 'notes.txt' })).toBeVisible();
+    await expect(panel.getByRole('region', { name: '文件预览' })).toContainText('开发笔记');
+
+    // What is not there, or not a whole path, says why under the box, which keeps what was typed.
+    await panel.getByRole('button', { name: '返回目录', exact: true }).click();
+    await expect(
+      panel.locator('.file-tree .file-row.selected', { hasText: 'notes.txt' }),
+    ).toHaveCount(1);
+    await panel.getByRole('button', { name: '输入路径', exact: true }).click();
+    const missing = join(project, '不存在的文件夹');
+    await box.fill(missing);
+    await box.press('Enter');
+    await expect(panel.getByRole('alert')).toContainText('不存在');
+    await expect(box).toHaveValue(missing);
+    await expect(box).toBeFocused();
+    await expect(box).toHaveAttribute('aria-invalid', 'true');
+    await panelShot('亮色-3-路径不存在');
+    await box.fill('docs');
+    await box.press('Enter');
+    await expect(panel.getByRole('alert')).toContainText('完整路径');
+    // Leaving the box goes back to the bar.
+    await panel.locator('.file-tree').click({ position: { x: 40, y: 300 } });
+    await expect(box).toHaveCount(0);
+    // The file was shown in the session's project, where it is.
+    await expect(current).toHaveText('示例项目');
+
+    if (process.platform !== 'win32') return;
+    // Up from a drive's root: the drives of this computer, first in the bar, each opening its root.
+    const drive = project.slice(0, 2).toUpperCase();
+    await panel.getByRole('button', { name: '输入路径', exact: true }).click();
+    await box.fill(`${drive}\\`);
+    await box.press('Enter');
+    await expect(current).toHaveText(drive);
+    await panel.getByRole('button', { name: '上一级', exact: true }).click();
+    await expect(current).toHaveText('此电脑');
+    const driveRow = panel.locator('.file-tree .file-row', { hasText: drive }).first();
+    await expect(driveRow).toBeVisible();
+    await expect(panel.getByRole('button', { name: '新建文件夹', exact: true })).toBeDisabled();
+    // A whole drive is neither renamed nor removed from the panel.
+    await driveRow.click({ button: 'right' });
+    await expect(page.getByRole('menuitem', { name: '新建文件夹' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: '删除' })).toHaveCount(0);
+    await expect(page.getByRole('menuitem', { name: '重命名' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await panelShot('亮色-1-此电脑');
+    // The bar's empty part takes a path too; the drives are written as nothing.
+    await panel.locator('.file-crumb-list').click({ position: { x: 300, y: 10 } });
+    await expect(box).toBeFocused();
+    await expect(box).toHaveValue('');
+    await box.fill(base);
+    await panelShot('亮色-2-输入路径');
+    await box.press('Enter');
+    await expect(current).toHaveText(base.split('\\').pop()!);
+    await expect(panel.locator('.file-crumb-list button').first()).toHaveText('此电脑');
+    await panel.locator('.file-crumb-list button').first().click();
+    await expect(current).toHaveText('此电脑');
+
+    if (!process.env.FILE_SHOTS) return;
+    await setTheme(application, page, 'dark');
+    await panelShot('暗色-1-此电脑');
+    await panel.getByRole('button', { name: '输入路径', exact: true }).click();
+    await box.fill(base);
+    await panelShot('暗色-2-输入路径');
+    await box.fill(missing);
+    await box.press('Enter');
+    await expect(panel.getByRole('alert')).toContainText('不存在');
+    await panelShot('暗色-3-路径不存在');
+  } finally {
+    await application.close();
+    rmSync(base, { recursive: true, force: true });
+  }
+});

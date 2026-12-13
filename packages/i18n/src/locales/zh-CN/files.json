@@ -77,6 +77,15 @@
   "close": "关闭文件面板",
   "current": "当前位置",
   "up": "上一级",
+  "drives": "此电脑",
+  "pathBox": {
+    "open": "输入路径",
+    "label": "要前往的路径",
+    "hint": "输入完整路径，如 /home/me/project",
+    "hintWindows": "输入完整路径，如 D:\\projects",
+    "whole": "需要从 / 开始的完整路径。",
+    "wholeWindows": "需要带盘符的完整路径，如 D:\\projects；暂不支持网络路径（\\\\服务器\\共享）。"
+  },
   "folders": {
     "work": "会话在服务端的工作目录",
     "records": "Claude 在服务端记下的：记忆、对话记录",
