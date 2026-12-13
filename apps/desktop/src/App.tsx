@@ -3075,7 +3075,8 @@ export function App({
                 }}
               />
             )}
-            {selected && (!away || (browser && remote)) && (
+            {/* Of any computer's session, worked on from here or only read. */}
+            {selected && (
               <SessionBar
                 client={client}
                 sessionId={selected.id}
