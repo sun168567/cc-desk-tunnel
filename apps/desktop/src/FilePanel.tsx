@@ -49,7 +49,7 @@ import type { Session } from '@cc-desk-tunnel/protocol';
 import './file-panel.css';
 import { BgTasksPane } from './BgTasksPane.tsx';
 import type { BgServiceTarget } from './bgTasks.ts';
-import { BusyDot } from './BrowserPanel.tsx';
+import { BrowserBusyDot } from './BrowserPanel.tsx';
 import type { ConnectedDevice, ProxyClient } from './client.ts';
 import { copyText } from './copy.tsx';
 import FileHeader from './FileHeader.tsx';
@@ -263,7 +263,7 @@ export default function FilePanel({
     request?: (BgServiceTarget & { at: number }) | null;
   };
   // The built-in browser, which takes the panel's place: the way to it, marked while Claude is at work there.
-  web?: { open: () => void; busy: boolean };
+  web?: { open: () => void };
 }) {
   const t = useT();
   const [placeId, setPlaceId] = useState(() => places.find((place) => start(place))?.id ?? 'local');
@@ -1518,7 +1518,7 @@ export default function FilePanel({
         {web && (
           <IconButton className="browser-mode-toggle" title={t('browser:title')} onClick={web.open}>
             <Globe />
-            {web.busy && <BusyDot />}
+            <BrowserBusyDot />
           </IconButton>
         )}
         {bg && (

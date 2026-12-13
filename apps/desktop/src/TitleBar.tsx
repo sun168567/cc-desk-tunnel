@@ -1,5 +1,5 @@
 import { ArrowLeft, ArrowRight, PanelLeft, PanelRight, SquareTerminal } from 'lucide-react';
-import { BusyDot } from './BrowserPanel.tsx';
+import { BrowserBusyDot } from './BrowserPanel.tsx';
 import { useT } from './i18n.ts';
 import { useConnectionName } from './shared.ts';
 import { IconButton } from './ui.tsx';
@@ -38,8 +38,8 @@ export default function TitleBar({
     hint?: string;
     bgOnly?: boolean;
     runningCount?: number;
-    // Claude is at work in the built-in browser, which the panel shows.
-    webBusy?: boolean;
+    // The panel shows the built-in browser: the button says when Claude is at work in it.
+    web?: boolean;
   };
 }) {
   const t = useT();
@@ -96,7 +96,7 @@ export default function TitleBar({
           onClick={files.toggle}
         >
           {files.bgOnly ? <SquareTerminal /> : <PanelRight />}
-          {!files.open && files.webBusy && <BusyDot />}
+          {!files.open && files.web && <BrowserBusyDot />}
           {!files.open && (files.runningCount ?? 0) > 0 && (
             <span className="panel-count-badge" aria-hidden="true">
               {files.runningCount! > 9 ? '9+' : files.runningCount}

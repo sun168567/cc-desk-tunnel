@@ -155,6 +155,8 @@ export const useBrowser = <T>(select: (state: BrowserState | null) => T): T =>
   useSyncExternalStore(subscribe, () => select(current));
 // The state as it is now, for what reads it at a moment (a click) rather than drawing it.
 export const browserState = () => current;
+// Told of each change of the state as it comes, for what acts on it rather than draws it.
+export const onBrowserState = subscribe;
 export const browserFreshStart = () => freshStart;
 
 // The calls of a built-in browser among a session's events, and whether each has not ended yet: tools named

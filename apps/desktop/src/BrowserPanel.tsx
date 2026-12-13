@@ -41,6 +41,7 @@ import {
   hostOf,
   shownAddress,
   siteOf,
+  useBrowser,
   useBrowserState,
 } from './browser.ts';
 import type {
@@ -902,9 +903,14 @@ export default function BrowserPanel({
 
 // The dot that says Claude is at work in the browser: still, but for a ring spread from it as Claude starts after a
 // pause (browser.css).
-export function BusyDot() {
+function BusyDot() {
   const [fresh] = useState(browserFreshStart);
   return <span className={`browser-pulse ${fresh ? 'fresh' : ''}`} aria-hidden="true" />;
+}
+// The same where the browser is not in view (the title bar, the files' panel), drawn again by itself as Claude
+// starts and ends each call, not with what is around it.
+export function BrowserBusyDot() {
+  return useBrowser((state) => !!state?.agent.busy) ? <BusyDot /> : null;
 }
 
 // One group of the tab strip, the user's or Claude's (`claude`), each in the order the tabs were opened. A
