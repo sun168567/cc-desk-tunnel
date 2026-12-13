@@ -77,3 +77,22 @@ test('a stopped turn pauses the queue: the tray and the session list say so, and
   await expect(row.getByRole('img')).toHaveCount(0);
   await expect(input).toHaveValue('a draft kept');
 });
+
+test('a queued message shows its first line, and all of it while the mouse rests on it', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await login(page);
+  await createSession(page, '展开');
+  await send(page, 'first turn', 'tool');
+  await expect(page.getByRole('button', { name: '允许', exact: true })).toBeVisible();
+  const input = page.getByRole('textbox', { name: '消息' });
+  await input.fill('first line\nsecond line');
+  await input.press('Alt+Enter');
+  const item = page.getByRole('region', { name: '排队消息' }).getByRole('listitem');
+  await expect(item).toHaveText('first line');
+  await item.hover();
+  await expect(item).toHaveText('first line\nsecond line');
+  await input.hover();
+  await expect(item).toHaveText('first line');
+});

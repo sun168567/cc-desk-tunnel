@@ -2984,6 +2984,21 @@ details[open] > summary > .fold-chevron {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.queue-panel li.expanded {
+  align-items: flex-start;
+}
+.queue-panel li.expanded .queue-preview {
+  padding-block: calc((var(--queue-row) - 1lh) / 2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.queue-panel li.expanded .queue-grip {
+  align-self: auto;
+  height: var(--queue-row);
+}
+.queue-panel li.expanded > svg {
+  margin-top: calc((var(--queue-row) - 14px) / 2);
+}
 .queue-grip {
   display: inline-flex;
   align-items: center;
