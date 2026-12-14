@@ -314,6 +314,34 @@ test('the page let back while its picture is still being taken stays in view', a
   assert.equal(fake.shown.size, 1);
 });
 
+test('a tab gone to another site with the same picture keeps it; one whose picture cannot be had loses it', async (t) => {
+  const fake = fakeElectron();
+  fake.session.fetch = async (url) =>
+    url.endsWith('/icon.ico')
+      ? new Response(Buffer.from('icon'), { headers: { 'content-type': 'image/x-icon' } })
+      : new Response('missing', { status: 404, headers: { 'content-type': 'text/html' } });
+  const host = makeHost(t, fake);
+  t.after(() => host.dispose());
+  host.setPanel({ visible: true, x: 0, y: 0, width: 400, height: 300 });
+  const tab = host.open('https://a.cloud.test/');
+  const contents = tab.view.webContents;
+  Object.assign(contents.navigationHistory, { length: () => 1, getActiveIndex: () => 0 });
+  const told = async (urls) => {
+    contents.emit('page-favicon-updated', {}, urls);
+    await new Promise((done) => setTimeout(done, 20));
+  };
+  contents.emit('did-navigate', {}, 'https://a.cloud.test/');
+  await told(['https://cdn.test/icon.ico']);
+  const picture = tab.favicon;
+  assert.match(picture, /^data:image\/x-icon;base64,/);
+  // Chromium says nothing of the next page's pictures: they are the same.
+  contents.emit('did-navigate', {}, 'https://b.cloud.test/');
+  assert.equal(tab.favicon, picture);
+  contents.emit('did-navigate', {}, 'https://plain.test/');
+  await told(['https://plain.test/favicon.ico']);
+  assert.equal(tab.favicon, null);
+});
+
 test('sign-ins brought over for a host of plain http are listed under its http site', async () => {
   const session = { cookies: { set: async () => {}, flushStore: async () => {} } };
   const cookie = (domain, more) => ({

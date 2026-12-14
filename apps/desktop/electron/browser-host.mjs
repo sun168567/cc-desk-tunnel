@@ -422,23 +422,31 @@ export function createBrowserHost({
       if (watched === window) watched = null;
     });
   }
+  // Chromium tells of a page's pictures only when they differ from the page before's: one site may go to
+  // another with the same picture (the consoles of a cloud, all on one CDN), and nothing is told. So the picture
+  // a tab has stays until it is told of others, and is taken away only when those cannot be had.
   async function loadFavicon(tab, urls) {
     const url = urls.find((item) => /^https?:|^data:image\//.test(item));
-    if (!url) return;
-    if (url.startsWith('data:')) {
-      if (url.length <= FAVICON_LIMIT * 1.4) tab.favicon = url;
-      return changed();
-    }
+    // A picture that comes once the tab has gone to another site is that of the page left.
+    const site = siteOf(tab.url);
+    const shown = (favicon) => {
+      if (siteOf(tab.url) !== site) return;
+      tab.favicon = favicon;
+      changed();
+      save();
+    };
+    if (!url) return shown(null);
+    if (url.startsWith('data:')) return shown(url.length <= FAVICON_LIMIT * 1.4 ? url : null);
     try {
       const response = await browserSession.fetch(url, { signal: AbortSignal.timeout(8000) });
       const type = response.headers.get('content-type')?.split(';')[0] ?? '';
       const bytes = Buffer.from(await response.arrayBuffer());
-      if (!response.ok || !type.startsWith('image/') || bytes.length > FAVICON_LIMIT) return;
-      tab.favicon = `data:${type};base64,${bytes.toString('base64')}`;
-      changed();
-      save();
+      if (!response.ok || !type.startsWith('image/') || bytes.length > FAVICON_LIMIT)
+        return shown(null);
+      shown(`data:${type};base64,${bytes.toString('base64')}`);
     } catch {
       /* A page without a picture of its own shows the globe. */
+      shown(null);
     }
   }
 
@@ -531,7 +539,6 @@ export function createBrowserHost({
     const navigated = (_event, url) => {
       // The empty page an empty tab is given so that it has a page at all (see `realize`).
       if (url === 'about:blank' && !tab.url) return;
-      if (tab.url !== url) tab.favicon = siteOf(tab.url) === siteOf(url) ? tab.favicon : null;
       tab.url = url;
       tab.title = contents.getTitle() || url;
       // Going back from the first page of a tab that began empty does not lead to the empty page.
