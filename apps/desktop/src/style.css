@@ -925,6 +925,38 @@ dialog:has(.release-notes) {
 .project-group > h2:hover {
   background: var(--hover);
 }
+.project-group {
+  position: relative;
+}
+.project-group.dragging > h2 {
+  opacity: 0.45;
+}
+/* A layer of its own, or Chrome's picture of it shows the row behind in the rounded corners. */
+.project-toggle.drag-image {
+  padding: 0 10px;
+  border-radius: var(--radius-s);
+  background: var(--raised);
+  transform: translate(0, 0);
+}
+/* Where a dragged project lands: a line between projects, with a dot at its start. */
+.project-group.drop-before::before,
+.project-group.drop-after::after {
+  position: absolute;
+  right: 4px;
+  left: 4px;
+  height: 6px;
+  background:
+    radial-gradient(circle at 3px 3px, var(--accent) 3px, transparent 3.5px),
+    linear-gradient(var(--accent), var(--accent)) 0 2px / 100% 2px no-repeat;
+  content: '';
+  pointer-events: none;
+}
+.project-group.drop-before::before {
+  top: -4px;
+}
+.project-group.drop-after::after {
+  bottom: -4px;
+}
 .project-toggle {
   display: flex;
   flex: 1;
