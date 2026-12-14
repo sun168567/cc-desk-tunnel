@@ -3629,6 +3629,19 @@ div.message-input:not([aria-disabled]) .path-chip:hover .path-chip-remove {
   background: var(--ink-hover);
   color: var(--ink-text);
 }
+/* The quota is used up: the button sends once it is back, by a scheduled task, as its mark says. */
+.send-button .send-later {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  width: 20px;
+  height: 20px;
+  padding: 2px;
+  border-radius: 50%;
+  background: var(--raised);
+  color: var(--text);
+  stroke-width: 2.2;
+}
 .send-button:disabled {
   background: var(--ink-off);
   opacity: 1;

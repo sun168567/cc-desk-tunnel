@@ -445,6 +445,15 @@
     "plan": "Plan",
     "upstreamError": "Upstream error"
   },
+  "quotaOut": {
+    "when": "{{label}} quota used up, back at {{time}}",
+    "whenUnknown": "{{label}} quota used up",
+    "send": "{{when}}. Click to send it once the quota is back",
+    "resume": "{{when}}. Click to continue once the quota is back",
+    "name": "Send when the quota is back",
+    "continueName": "Continue when the quota is back",
+    "continue": "Continue"
+  },
   "quota": {
     "label": "Quota used",
     "used": "{{label}} quota {{used}}% used",

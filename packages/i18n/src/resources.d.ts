@@ -4295,6 +4295,15 @@ export type Resources = {
       plan: '计划';
       upstreamError: '上游错误';
     };
+    quotaOut: {
+      when: '{{label}}额度已用完，{{time}} 恢复';
+      whenUnknown: '{{label}}额度已用完';
+      send: '{{when}}。点击安排恢复后发送';
+      resume: '{{when}}。点击安排恢复后继续';
+      name: '额度恢复后发送';
+      continueName: '额度恢复后继续';
+      continue: '继续';
+    };
     quota: {
       label: '额度已用';
       used: '{{label}}额度已用 {{used}}%';
@@ -8282,6 +8291,13 @@ export type Messages = {
   'session:simulation.question': Record<string, never>;
   'session:simulation.plan': Record<string, never>;
   'session:simulation.upstreamError': Record<string, never>;
+  'session:quotaOut.when': { label: Value; time: Value };
+  'session:quotaOut.whenUnknown': { label: Value };
+  'session:quotaOut.send': { when: Value };
+  'session:quotaOut.resume': { when: Value };
+  'session:quotaOut.name': Record<string, never>;
+  'session:quotaOut.continueName': Record<string, never>;
+  'session:quotaOut.continue': Record<string, never>;
   'session:quota.label': Record<string, never>;
   'session:quota.used': { label: Value; used: Value };
   'session:quota.usedResets': { label: Value; used: Value; time: Value };

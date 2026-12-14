@@ -68,6 +68,7 @@ import { QuotaSummary } from './QuotaSummary.tsx';
 import { ProxyClient, RequestInterruptedError } from './client.ts';
 import { Trans } from 'react-i18next';
 import { say, useT } from './i18n.ts';
+import { quotaFigures } from './quota.ts';
 import Composer from './Composer.tsx';
 import SessionBar from './SessionBar.tsx';
 import { deviceName, isHere, thisDevice } from './device.ts';
@@ -80,7 +81,8 @@ import { useDrawerSwipe } from './useDrawerSwipe.ts';
 import { useWebNavigation } from './useWebNavigation.ts';
 import type { Place } from './useWebNavigation.ts';
 import SchedulePanel from './SchedulePanel.tsx';
-import { outcomeText, taskMessage, typeIntoTerminal, useSchedules } from './schedules.ts';
+import { outcomeText, stamp, taskMessage, typeIntoTerminal, useSchedules } from './schedules.ts';
+import type { Task } from './schedules.ts';
 import type { Scenario } from './Composer.tsx';
 import Conversation from './Conversation.tsx';
 import { BgTasksSidePanel } from './BgTasksPane.tsx';
@@ -806,6 +808,19 @@ export function App({
   const apiKeyUsed = state.account?.use === 'api-key';
   // The account's quota, as the service holds it; no session's figures carry it.
   const quota = signedOut || apiKeyUsed ? null : state.quota;
+  // A window of the quota is used up: what is sent waits for it in a scheduled task, until the last window is back.
+  const quotaOut = quotaFigures(
+    t,
+    quota?.rateLimits,
+    `${selected?.model ?? ''} ${nativeSession?.model ?? ''}`,
+  )
+    .filter((figure) => figure.used >= 100)
+    .toSorted(
+      (a, b) => (Date.parse(b.resetsAt ?? '') || 0) - (Date.parse(a.resetsAt ?? '') || 0),
+    )[0];
+  // A new task filled in for the schedules page to open with; going anywhere else drops it.
+  // What was typed goes once the task is saved.
+  const [scheduleDraft, setScheduleDraft] = useState<{ task: Task; saved: () => void }>();
   const quotaSession = selected ?? state.sessions[0];
   const actionError = error instanceof RequestInterruptedError ? error.describe(connected) : error;
   const currentError = actionError ?? state.error;
@@ -1348,6 +1363,7 @@ export function App({
       (section === 'connection' && !window.desktop)
     )
       section = 'general';
+    setScheduleDraft(undefined);
     visit({ page, section, sessionId: client.state.selectedId });
   };
   // The session in ccdt, signed in as this window is; the window says how to install ccdt where it is missing.
@@ -2701,6 +2717,7 @@ export function App({
       ) : place.page === 'schedules' ? (
         <SchedulePanel
           schedules={schedules}
+          draft={scheduleDraft}
           sessions={sessions}
           projects={projects.map((entry) => entry.path)}
           capabilities={capabilities}
@@ -3054,6 +3071,41 @@ export function App({
                 nativeSession={nativeSession}
                 metrics={metrics}
                 quota={quota}
+                later={
+                  quotaOut && host.schedules && !selected.activeRun
+                    ? {
+                        label: quotaOut.label,
+                        at: quotaOut.resetsAt,
+                        schedule: (text) => {
+                          const back =
+                            Date.parse(quotaOut.resetsAt ?? '') || Date.now() + 5 * 3_600_000;
+                          open('schedules');
+                          const sessionId = selected.id;
+                          setScheduleDraft({
+                            saved: () => text && setDraft(sessionId, ''),
+                            task: {
+                              id: crypto.randomUUID(),
+                              name: t(
+                                text === null
+                                  ? 'session:quotaOut.continueName'
+                                  : 'session:quotaOut.name',
+                              ),
+                              enabled: true,
+                              prompt: text ?? t('session:quotaOut.continue'),
+                              // A little after the reset, for the message not to meet the quota still used up.
+                              schedule: {
+                                type: 'once',
+                                at: stamp(back + 2 * 60_000).replace(' ', 'T'),
+                              },
+                              target: { type: 'session', sessionId },
+                              model: null,
+                              effort: null,
+                            },
+                          });
+                        },
+                      }
+                    : undefined
+                }
                 apiKey={apiKeyUsed}
                 tasks={tasks}
                 queueKey={prefs.shortcuts.enabled ? keyFor(prefs, 'queueSend') : ''}

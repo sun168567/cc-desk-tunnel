@@ -431,6 +431,15 @@
     "plan": "计划",
     "upstreamError": "上游错误"
   },
+  "quotaOut": {
+    "when": "{{label}}额度已用完，{{time}} 恢复",
+    "whenUnknown": "{{label}}额度已用完",
+    "send": "{{when}}。点击安排恢复后发送",
+    "resume": "{{when}}。点击安排恢复后继续",
+    "name": "额度恢复后发送",
+    "continueName": "额度恢复后继续",
+    "continue": "继续"
+  },
   "quota": {
     "label": "额度已用",
     "used": "{{label}}额度已用 {{used}}%",
