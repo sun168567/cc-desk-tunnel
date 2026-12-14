@@ -24,7 +24,7 @@ export type BrowserTab = {
   secure: boolean;
   // The page's alert or confirm waiting for an answer, and the site of the frame that shows it (null for a page
   // that has none, such as a file's).
-  dialog: { type: 'alert' | 'confirm'; message: string; site: string | null } | null;
+  dialog: { id: number; type: 'alert' | 'confirm'; message: string; site: string | null } | null;
 };
 export type BrowserDownload = {
   id: string;

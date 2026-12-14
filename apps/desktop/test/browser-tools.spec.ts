@@ -527,20 +527,33 @@ test("a page's alert or confirm waits in its tab, for the user or for Claude", a
   await browser.inTab(address, `setTimeout(() => document.getElementById('confirm').click()); 0`);
   await expect
     .poll(async () => (await tabOf())?.dialog)
-    .toEqual({ type: 'confirm', message: 'Delete it?', site: site.origin });
-  expect(await browser.user('dialog', (await tabOf()).id, false)).toBe(true);
+    .toMatchObject({ type: 'confirm', message: 'Delete it?', site: site.origin });
+  const { id, dialog } = await tabOf();
+  expect(await browser.user('dialog', id, dialog.id, false)).toBe(true);
+  // An answer to it given again, as Claude's might come late, is not given to anything else.
+  expect(await browser.user('dialog', id, dialog.id, true)).toBe(false);
   const told = await browser.run(`return await text('#answer');`);
   expect(told.text).toMatch(/^kept/);
   expect(told.text).toContain(`The user answered the page's confirm "Delete it?": Cancel.`);
   // An alert the user leaves open is closed by Claude's next call.
   await browser.inTab(address, `setTimeout(() => document.getElementById('alert').click()); 0`);
   await expect.poll(async () => (await tabOf())?.dialog?.message).toBe('Saved!');
-  // Claude's session hears of it a moment after the tab shows it: a call in that moment would take it for its own.
-  await new Promise((done) => setTimeout(done, 300));
+
   expect((await browser.claude('snapshot')).text).toContain(
     'Since your last step the page showed an alert: "Saved!". It was closed.',
   );
   expect((await tabOf()).dialog).toBeNull();
+  // One shown before Claude's session is on the page holds nothing up, and is closed the same way.
+  const other = `${site.origin}/widgets?again`;
+  const tab = await browser.user<string>('open', other);
+  await browser.inTab(other, `setTimeout(() => document.getElementById('alert').click()); 0`);
+  await expect
+    .poll(async () => (await browser.state()).tabs.find((item: any) => item.id === tab)?.dialog)
+    .toBeTruthy();
+  expect((await browser.claude('snapshot', { tab })).text).toContain(
+    'Since your last step the page showed an alert: "Saved!". It was closed.',
+  );
+  await browser.user('close', tab);
 });
 
 test('a dialog over the page: given first, and named to the step it bars', async () => {

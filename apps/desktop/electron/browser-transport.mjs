@@ -57,7 +57,7 @@ export class DebuggerTransport {
   // navigation to a site the user has not opened to Claude); the refusal is the command's error.
   // `filter(method, params)`, when given, sees each event of the page first and returns what is passed on.
   // `answer(method, params)`, when given, may answer a command itself, which is then not sent to the page: it
-  // returns a promise of the result then, or of undefined to send it after all.
+  // returns a promise of the result then (rejected: the command's error).
   constructor(contents, { intercept, filter, answer } = {}) {
     this.#debugger = contents.debugger;
     this.#intercept = intercept;
@@ -193,20 +193,18 @@ export class DebuggerTransport {
       if (this.#closed) return fail(new Error('The page was closed'));
       this.#debugger.sendCommand(parsed.method, parsed.params, sessionId).then(reply, fail);
     };
-    const send = () => {
-      if (!this.#intercept) return forward();
-      let held;
-      try {
-        held = this.#intercept(parsed.method, parsed.params);
-      } catch (error) {
-        return fail(error);
-      }
-      if (held && typeof held.then === 'function') held.then(forward, fail);
-      else forward();
-    };
+
     const own = this.#answer?.(parsed.method, parsed.params);
-    if (!own) return send();
-    own.then((result) => (result === undefined ? send() : reply(result)), fail);
+    if (own) return void own.then(reply, fail);
+    if (!this.#intercept) return forward();
+    let held;
+    try {
+      held = this.#intercept(parsed.method, parsed.params);
+    } catch (error) {
+      return fail(error);
+    }
+    if (held && typeof held.then === 'function') held.then(forward, fail);
+    else forward();
   }
 
   close() {

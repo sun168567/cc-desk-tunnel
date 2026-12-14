@@ -300,7 +300,8 @@ export function createBrowser({
     takeover: (on) => agent.setTakeover(on === true),
     handoff: (id, answer) => agent.answerHandoff(String(id), answer === 'done' ? 'done' : 'cancel'),
     // The user's answer to a page's alert or confirm, shown in its tab.
-    dialog: (id, accept) => host.answerDialog(String(id), accept === true),
+    dialog: (id, dialog, accept) =>
+      host.answerDialog(String(id), Number(dialog), accept === true, 'user'),
     // The user's answer to what the panel asks: to a site, or (ids of `a…`) to a file going down or up.
     decide: (id, answer) =>
       String(id).startsWith('a')
