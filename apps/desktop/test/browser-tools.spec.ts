@@ -515,6 +515,34 @@ test('what a page asks: an alert is read and accepted, a confirm is left for the
   );
 });
 
+test("a page's alert or confirm waits in its tab, for the user or for Claude", async () => {
+  const address = `${site.origin}/widgets`;
+  await browser.claude('open', { url: address });
+  const tabOf = async () =>
+    (await browser.state()).tabs.find((tab: any) => tab.url.startsWith(address));
+  // One Claude's step opened and answered is not left in the tab.
+  await browser.run(`await click('#alert');`);
+  expect((await tabOf()).dialog).toBeNull();
+  // One the page opens later is shown there, and the user answers it; Claude is told how.
+  await browser.inTab(address, `setTimeout(() => document.getElementById('confirm').click()); 0`);
+  await expect
+    .poll(async () => (await tabOf())?.dialog)
+    .toEqual({ type: 'confirm', message: 'Delete it?', site: site.origin });
+  expect(await browser.user('dialog', (await tabOf()).id, false)).toBe(true);
+  const told = await browser.run(`return await text('#answer');`);
+  expect(told.text).toMatch(/^kept/);
+  expect(told.text).toContain(`The user answered the page's confirm "Delete it?": Cancel.`);
+  // An alert the user leaves open is closed by Claude's next call.
+  await browser.inTab(address, `setTimeout(() => document.getElementById('alert').click()); 0`);
+  await expect.poll(async () => (await tabOf())?.dialog?.message).toBe('Saved!');
+  // Claude's session hears of it a moment after the tab shows it: a call in that moment would take it for its own.
+  await new Promise((done) => setTimeout(done, 300));
+  expect((await browser.claude('snapshot')).text).toContain(
+    'Since your last step the page showed an alert: "Saved!". It was closed.',
+  );
+  expect((await tabOf()).dialog).toBeNull();
+});
+
 test('a dialog over the page: given first, and named to the step it bars', async () => {
   await browser.claude('open', { url: `${site.origin}/dialog` });
   await browser.run(`await click('#show'); return 'shown';`);

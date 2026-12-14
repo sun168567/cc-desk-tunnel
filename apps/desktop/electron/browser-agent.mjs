@@ -871,6 +871,19 @@ export function createBrowserAgent({
       );
   }
 
+  // An alert the page showed between Claude's calls, which the user has not closed: Claude's next use of the page
+  // closes it, and is told what it said.
+  async function caughtUp(session) {
+    const open = session.dialog;
+    if (open?.type() !== 'alert') return session;
+    session.dialog = null;
+    session.notes.push(
+      `Since your last step the page showed an alert: ${JSON.stringify(open.message())}. It was closed.`,
+    );
+    await open.accept().catch(() => {});
+    return session;
+  }
+
   // Claude's session on a tab's page, made on first use.
   async function sessionOf(tab) {
     // A call still at work when the user closed the browser to Claude does not begin a new one.
@@ -880,7 +893,7 @@ export function createBrowserAgent({
       );
     take(tab);
     const known = sessions.get(tab.id);
-    if (known) return known.ready;
+    if (known) return known.ready.then(caughtUp);
     const entry = {};
     entry.ready = (async () => {
       host.realize(tab);
@@ -966,7 +979,7 @@ export function createBrowserAgent({
       // The page's alert or confirm is shown to the user in its tab (browser-host.mjs), and is Claude's to answer
       // as well. One that Claude's step opens: an alert is only read; a question is left open for Claude's code
       // to answer. One that opens between Claude's steps (the page answered later) waits for the user, or for
-      // Claude's code.
+      // Claude's next call (`caughtUp`).
       session.page.on('dialog', (dialog) => {
         const type = dialog.type();
         if (type === 'beforeunload') return void dialog.accept().catch(() => {});
@@ -977,9 +990,14 @@ export function createBrowserAgent({
         session.dialog = dialog;
         for (const waiter of session.dialogWaiters.splice(0)) waiter();
       });
-      // One the user answered in the panel is answered.
-      session.cdp?.on('Page.javascriptDialogClosed', () => {
+      // One the user answered in the panel: Claude is told how.
+      session.cdp?.on('Page.javascriptDialogClosed', ({ result }) => {
+        const open = session.dialog;
+        if (!open) return;
         session.dialog = null;
+        session.notes.push(
+          `The user answered the page's ${open.type()} ${JSON.stringify(open.message())}: ${result ? 'OK' : 'Cancel'}.`,
+        );
       });
       entry.session = session;
       return session;
