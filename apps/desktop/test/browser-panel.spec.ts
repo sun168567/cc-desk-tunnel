@@ -1,10 +1,14 @@
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { once } from 'node:events';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:https';
+import type { AddressInfo } from 'node:net';
 import { resolve } from 'node:path';
 import { returned, startBrowser, startSite } from './browser-helpers.ts';
 import { connectionDirectory, send, settled } from './helpers.ts';
 import type { Browser, Site, ToolResult } from './browser-helpers.ts';
+import { defaultCertificate } from '../../server/test/fixtures/web-certificates.ts';
 
 // The built-in browser as the user has it: the panel beside the conversation. Its address bar, tabs and menus,
 // the questions Claude's use of it puts to the user there, and the settings page. What is checked is that each
@@ -343,6 +347,24 @@ test('the words found in a page are let go when the user turns to another tab', 
   await expect.poll(() => foundOn(searched)).toBeNull();
   await browser.user('close', other);
   await expect.poll(async () => (await activeTab()).id).toBe(searched);
+});
+
+test('a page whose certificate is not trusted is gone on to when the user says so', async () => {
+  const server = createServer(defaultCertificate, (_request, response) =>
+    response.end('<title>Untrusted</title>'),
+  ).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  try {
+    await go(`https://127.0.0.1:${(server.address() as AddressInfo).port}/`);
+    const message = page.locator('.browser-message');
+    await expect(message).toContainText('证书不受信任');
+    await message.getByRole('button', { name: '仍然前往' }).click();
+    await expect(message).toHaveCount(0);
+    await expect.poll(async () => (await activeTab()).title).toBe('Untrusted');
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
 });
 
 test('a page that cannot be opened says so, and a typed address leads on from there', async () => {
