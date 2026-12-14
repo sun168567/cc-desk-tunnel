@@ -13,6 +13,8 @@ export type BrowserTab = {
   canGoForward: boolean;
   error: { code: number; description: string; url: string } | null;
   crashed: boolean;
+  // Refused for a certificate the browser does not trust: the user may go on.
+  untrusted: boolean;
   zoom: number;
   found: { current: number; total: number } | null;
   // Where the link under the pointer goes.
