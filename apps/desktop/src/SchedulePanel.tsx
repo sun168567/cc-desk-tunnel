@@ -332,15 +332,18 @@ export default function SchedulePanel({
   sessions,
   projects,
   capabilities,
+  draft,
 }: {
   schedules: Schedules;
   sessions: Session[];
   projects: string[];
   capabilities: NativeCapabilities | null;
+  // A new task filled in elsewhere, to open with, and what to do once it is saved.
+  draft?: { task: Task; saved: () => void };
 }) {
   const t = useT();
   // `null` is a new task; `undefined` shows the overview.
-  const [editing, setEditing] = useState<Task | null | undefined>(undefined);
+  const [editing, setEditing] = useState<Task | null | undefined>(draft?.task);
   const [removing, setRemoving] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const { tasks } = schedules;
@@ -444,7 +447,11 @@ export default function SchedulePanel({
         <section className="page" aria-label={t('schedules:title')}>
           {editing !== undefined ? (
             <div className="page-body">
-              <h1 className="page-title">{editing ? t('schedules:edit') : t('schedules:new')}</h1>
+              <h1 className="page-title">
+                {editing && tasks.some((item) => item.id === editing.id)
+                  ? t('schedules:edit')
+                  : t('schedules:new')}
+              </h1>
               <div className="card">
                 <Editor
                   key={editing?.id ?? 'new'}
@@ -459,6 +466,7 @@ export default function SchedulePanel({
                         ? tasks.map((item) => (item.id === task.id ? task : item))
                         : [...tasks, task],
                     );
+                    if (task.id === draft?.task.id) draft.saved();
                     setEditing(undefined);
                   }}
                 />
