@@ -2472,6 +2472,10 @@ export function createProxyServer(options: ServerOptions) {
         store.unregister(command.deviceId ?? deviceOf(peer).id, command.path);
         announceProjects();
         return undefined;
+      case 'project.order':
+        store.orderProjects(command.deviceId ?? deviceOf(peer).id, command.paths);
+        announceProjects();
+        return undefined;
       case 'project.rename':
         store.renameProject(command.deviceId ?? deviceOf(peer).id, command.path, command.name);
         announceProjects();

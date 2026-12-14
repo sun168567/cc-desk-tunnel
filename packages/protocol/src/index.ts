@@ -1074,6 +1074,15 @@ export const commandSchema = z.discriminatedUnion('type', [
         .nullable(),
     })
     .strict(),
+  // Puts the projects of a computer in this order, for every window; one not named comes after them.
+  z
+    .object({
+      type: z.literal('project.order'),
+      ...request,
+      deviceId: id.optional(),
+      paths: z.array(z.string().trim().min(1).max(2048)).max(1000),
+    })
+    .strict(),
   // An empty name gives the project back the folder's own.
   z
     .object({
