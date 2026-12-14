@@ -841,6 +841,7 @@ export default function BrowserPanel({
           ) : (
             frozen && <img className="browser-frozen" src={frozen} alt="" />
           )}
+          {tab?.dialog && <PageDialog tab={tab.id} dialog={tab.dialog} />}
         </div>
       </div>
 
@@ -911,6 +912,40 @@ function BusyDot() {
 // starts and ends each call, not with what is around it.
 export function BrowserBusyDot() {
   return useBrowser((state) => !!state?.agent.busy) ? <BusyDot /> : null;
+}
+
+// A page's alert or confirm, at the top of the page as a browser shows it. The page runs nothing until it is
+// answered, and meanwhile is drawn as a picture of itself (`frozen`), which this lies over.
+function PageDialog({ tab, dialog }: { tab: string; dialog: NonNullable<BrowserTab['dialog']> }) {
+  const t = useT();
+  const answer = (accept: boolean) => void browserCall('dialog', tab, accept);
+  const from =
+    dialog.site && dialog.site !== 'file://'
+      ? t('browser:dialog.says', { host: hostOf(dialog.site) })
+      : t('browser:dialog.page');
+  return (
+    <div
+      className="browser-page-dialog browser-over"
+      role="alertdialog"
+      aria-label={from}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') answer(dialog.type === 'alert');
+      }}
+    >
+      <b>{from}</b>
+      <p>{dialog.message}</p>
+      <div className="dialog-actions">
+        {dialog.type === 'confirm' && (
+          <button type="button" className="button" onClick={() => answer(false)}>
+            {t('common:cancel')}
+          </button>
+        )}
+        <button type="button" className="button primary" onClick={() => answer(true)}>
+          {t('browser:dialog.ok')}
+        </button>
+      </div>
+    </div>
+  );
 }
 
 // One group of the tab strip, the user's or Claude's (`claude`), each in the order the tabs were opened. A
@@ -997,6 +1032,9 @@ function TabButton({
         <Favicon tab={tab} />
       )}
       <span className="browser-tab-title">{title}</span>
+      {tab.dialog && !active && (
+        <span className="browser-dialog-dot" title={t('browser:dialog.waiting')} />
+      )}
       {claude && <BusyDot />}
       <button
         type="button"
