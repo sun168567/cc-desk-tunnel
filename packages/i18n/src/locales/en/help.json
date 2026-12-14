@@ -1285,7 +1285,7 @@
         },
         "p2": "In `ccdt` there is also the CLI setting “When a question goes unanswered”: after a while it carries on by itself with the options chosen.",
         "limit": "The quota runs out",
-        "p3": "In the desktop client, the turn ends when the quota runs out. To have it carry on after the quota resets, tell Claude, and it sets up a [scheduled task](#schedules):",
+        "p3": "In the desktop client, the turn ends when the quota runs out. To have it carry on after the quota resets, click Continue or Send (with the quota used up they carry the scheduled tasks icon) and save the [scheduled task](#schedules) they fill in, or tell Claude:",
         "prompts2": {
           "items": [
             {
