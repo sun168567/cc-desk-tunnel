@@ -913,6 +913,13 @@ function BusyDot() {
 export function BrowserBusyDot() {
   return useBrowser((state) => !!state?.agent.busy) ? <BusyDot /> : null;
 }
+// A page waits for the user's answer to its alert or confirm, said there as well.
+export function BrowserDialogDot() {
+  const t = useT();
+  return useBrowser((state) => !!state?.tabs.some((tab) => tab.dialog)) ? (
+    <span className="browser-dialog-dot" title={t('browser:dialog.waiting')} />
+  ) : null;
+}
 
 // A page's alert or confirm, at the top of the page as a browser shows it. The page runs nothing until it is
 // answered, and meanwhile is drawn as a picture of itself (`frozen`), which this lies over.

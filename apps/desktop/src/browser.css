@@ -237,6 +237,13 @@ svg.browser-favicon {
   opacity: 0;
   animation: browser-pulse 1s ease-out 2;
 }
+/* A page waits for an answer while the panel shows something else. */
+.browser-mode-toggle .browser-dialog-dot,
+.titlebar .browser-dialog-dot {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+}
 @media (prefers-reduced-motion: reduce) {
   .browser-pulse.fresh::after {
     animation: none;
