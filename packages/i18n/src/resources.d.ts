@@ -331,6 +331,8 @@ export type Resources = {
     error: {
       title: '打不开这个网页';
       crashed: '这个网页崩溃了';
+      untrusted: '这个网站的证书不受信任，可能有人冒充它。只在确定是自己的设备或内网时继续。';
+      proceed: '仍然前往';
     };
     start: {
       try: '试试对 Claude 说';
@@ -5524,6 +5526,8 @@ export type Messages = {
   'browser:handoff.cancel': Record<string, never>;
   'browser:error.title': Record<string, never>;
   'browser:error.crashed': Record<string, never>;
+  'browser:error.untrusted': Record<string, never>;
+  'browser:error.proceed': Record<string, never>;
   'browser:start.try': Record<string, never>;
   'browser:start.prompt.read': Record<string, never>;
   'browser:start.prompt.test': Record<string, never>;
