@@ -989,7 +989,7 @@ export function createBrowserAgent({
 
   // While Claude holds a page, a click of Claude's that would leave for a site it has not been let into goes
   // nowhere: the user is asked, and Claude told.
-  host.onTab(({ type, tab, from, name, file, state, url }) => {
+  host.onTab(({ type, tab, from, name, file, state, url, error }) => {
     if (type === 'closed') {
       const entry = sessions.get(tab.id);
       sessions.delete(tab.id);
@@ -1005,6 +1005,12 @@ export function createBrowserAgent({
       if (handoff?.tab === tab.id) answerHandoff(handoff.id, 'cancel');
       changed();
     }
+    // A page of Claude's step refused for its certificate: going on past it is the user's to choose, in the panel.
+    if (type === 'certificate' && tab.busy > 0)
+      noteTo(
+        tab.id,
+        `The page's certificate is not trusted (${error}): the browser shows a warning instead of the page. Only the user can choose to go on past it, in the browser panel on ${deviceName}, where a browser lets them; ask them if the task needs the page.`,
+      );
     if (type === 'popup-refused')
       noteTo(
         tab.id,

@@ -299,6 +299,8 @@ export function createBrowser({
     forward: (id) => host.forward(String(id)),
     reload: (id) => host.reload(String(id)),
     proceed: (id) => host.proceed(String(id)),
+    warnAgain: (id) => host.warnAgain(String(id)),
+    certificate: (id) => host.certificateOf(String(id)),
     stop: (id) => host.stop(String(id)),
     zoom: (id, direction) => host.zoom(String(id), Number(direction)),
     find: (id, text, options) => host.findInPage(String(id), String(text ?? ''), options ?? {}),
