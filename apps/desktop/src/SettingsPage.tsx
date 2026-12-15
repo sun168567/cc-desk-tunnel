@@ -13,6 +13,7 @@ import {
   Globe,
   Hourglass,
   Tag,
+  Laptop,
   Info,
   Keyboard,
   LogOut,
@@ -43,6 +44,7 @@ import { selfUpdating, updatePolicy } from './client-update-policy.ts';
 import GlobalInstructions from './GlobalInstructions.tsx';
 import IdleCompactionSettings from './IdleCompactionSettings.tsx';
 import IdentitySettings from './IdentitySettings.tsx';
+import DeviceSettings from './DeviceNames.tsx';
 import PluginSettings, { pluginEventName } from './PluginSettings.tsx';
 import SettingsPanel from './SettingsPanel.tsx';
 import { useShared } from './shared.ts';
@@ -68,6 +70,7 @@ export type Section =
   | 'notifications'
   | 'shortcuts'
   | 'identity'
+  | 'devices'
   | 'context'
   | 'shell'
   | 'web'
@@ -91,6 +94,7 @@ export const sections: { id: Section; group: Group; icon: typeof Bell }[] = [
   { id: 'notifications', group: 'local', icon: Bell },
   { id: 'shortcuts', group: 'local', icon: Keyboard },
   { id: 'identity', group: 'server', icon: Tag },
+  { id: 'devices', group: 'server', icon: Laptop },
   { id: 'context', group: 'server', icon: Hourglass },
   { id: 'shell', group: 'server', icon: SquareTerminal },
   { id: 'web', group: 'server', icon: Globe },
@@ -117,6 +121,7 @@ const pageHelp: Partial<Record<Section, string>> = {
   notifications: 'background',
   shortcuts: 'conversation',
   identity: 'background#identity',
+  devices: 'devices#names',
   context: 'context',
   shell: 'execution#shell',
   web: 'browser',
@@ -1317,6 +1322,10 @@ export default function SettingsPage({
           ) : section === 'identity' ? (
             <Page title={sectionName(t, 'identity')} intro={t('settings:scope.everyDevice')}>
               <IdentitySettings client={client} />
+            </Page>
+          ) : section === 'devices' ? (
+            <Page title={sectionName(t, 'devices')} intro={t('settings:scope.everyDevice')}>
+              <DeviceSettings client={client} browser={browser} />
             </Page>
           ) : section === 'context' ? (
             <Page title={sectionName(t, 'context')} intro={t('settings:scope.everyDevice')}>

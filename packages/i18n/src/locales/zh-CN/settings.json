@@ -316,6 +316,10 @@
     "identity": {
       "name": "服务端标识",
       "words": "名称 颜色 图标 头像 标识 区分 多个服务端 多开 容器 窗口 标题 ccdt 终端 标签页"
+    },
+    "devices": {
+      "name": "电脑",
+      "words": "电脑 名字 别名 重命名 改名 主机名 设备 区分 Claude ssh"
     }
   },
   "scope": {
@@ -804,5 +808,16 @@
     "previewWhere": "窗口左上角",
     "save": "保存",
     "clear": "清除标识"
+  },
+  "devices": {
+    "intro": "给电脑起个好认的名字，各个窗口、ccdt 和 Claude 都用它。主机名照旧显示在旁边，Claude 连接它用的主机名不变。",
+    "thisComputer": "{{name}}（这台电脑）",
+    "hostname": "主机名 {{name}}",
+    "host": "Claude 用 {{host}} 连接",
+    "rename": "重命名",
+    "renameOf": "重命名“{{name}}”",
+    "renameTitle": "电脑的名字",
+    "name": "名字",
+    "renameHint": "留空恢复为主机名 {{hostname}}。Claude 连接它用的主机名不变，以前对话里写的照样有效。"
   }
 }
