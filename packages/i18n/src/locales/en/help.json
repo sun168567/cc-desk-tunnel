@@ -498,7 +498,7 @@
         },
         "names": "Naming computers",
         "namesList": [
-          "**Where**: right-click the computer in the sidebar (or its ⋯) and choose Rename, or use Settings → Service and devices; in a terminal, `ccdt devices rename <computer> <name>`. Leave the name empty to go back to the host name.",
+          "**Where**: right-click the computer in the sidebar (or its ⋯) and choose Rename, or use Settings → Device names; in a terminal, `ccdt devices rename <computer> <name>`. Leave the name empty to go back to the host name.",
           "**What follows**: every window, phone and `ccdt` show the name, and hovering the computer’s name in the sidebar shows its host name. Claude knows the name too: “run the tests on the study computer” is enough.",
           "**What stays**: the host name Claude reaches it by (`device-laptop-7q2`, say) is set when it first connects and stays through renaming and a new host name, so paths written in earlier conversations still open. No two computers share a name; the server’s own is named under [service identity](#background)."
         ]
@@ -1613,7 +1613,7 @@
           "**Several servers**: one window each, with their own credentials, drafts and scheduled tasks."
         ],
         "identity": "Telling servers apart",
-        "p3": "In [Settings › Service and devices](settings:identity), give a server a name, a colour and an icon. They are kept on the server, so every client (browsers and phones too) and ccdt show the same: a strip of its colour along the top of the window, its icon at the top of the left bar, and its name before the title of ccdt terminal tabs. Click the icon in the left bar to go to another server’s window, or sign in to a new one.",
+        "p3": "In [Settings › Device names](settings:identity), give a server a name, a colour and an icon. They are kept on the server, so every client (browsers and phones too) and ccdt show the same: a strip of its colour along the top of the window, its icon at the top of the left bar, and its name before the title of ccdt terminal tabs. Click the icon in the left bar to go to another server’s window, or sign in to a new one.",
         "actions1": ["Notification settings", "Plugin settings"],
         "push": "Push to your phone",
         "p1": "Away from the computer, a [plugin](#plugins) pushes approvals, questions and finished tasks to your phone. Plugins run on the server and are shared by every device; a session you’re looking at on the computer isn’t pushed. What each plugin pushes can be switched off event by event in its settings.",

@@ -79,7 +79,7 @@ test('a computer is named from its menu or the settings, called so everywhere wi
     // The settings list every computer: the name, the host name beside a name given, online, the host for Claude.
     await page.getByRole('button', { name: '设置与账号', exact: true }).click();
     await page.getByRole('menuitem', { name: '设置', exact: true }).click();
-    await page.getByRole('button', { name: '服务端与设备', exact: true }).click();
+    await page.getByRole('button', { name: '设备名称', exact: true }).click();
     const row = (name: string) => page.locator('.setting-row').filter({ hasText: name });
     await expect(row('书房笔记本')).toContainText(
       '主机名 LAPTOP-7Q2 · 在线 · Claude 用 device-laptop-7q2 连接',
