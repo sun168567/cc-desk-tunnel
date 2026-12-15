@@ -103,9 +103,7 @@
   },
   "error": {
     "title": "打不开这个网页",
-    "crashed": "这个网页崩溃了",
-    "untrusted": "这个网站的证书不受信任，可能有人冒充它。只在确定是自己的设备或内网时继续。",
-    "proceed": "仍然前往"
+    "crashed": "这个网页崩溃了"
   },
   "start": {
     "try": "试试对 Claude 说",
@@ -203,5 +201,44 @@
     "fullProtocol": "完整调试协议",
     "fullProtocolDetail": "让 Claude 的代码读写所有站点的 Cookie、改浏览器的安全开关",
     "risk": "风险升高"
+  },
+  "security": {
+    "secure": "连接是安全的",
+    "secureDetail": "查看证书",
+    "plain": "连接不安全",
+    "plainDetail": "这个网页没有加密，不要在这里输入密码等敏感信息",
+    "refused": "连接不安全",
+    "refusedDetail": "这个网站的证书不受信任；点击查看证书",
+    "passed": "连接不安全",
+    "passedDetail": "你已停用这个网站的安全警告；点击查看证书",
+    "warnAgain": "重新启用警告",
+    "notSecure": "不安全"
+  },
+  "certificate": {
+    "title": "你的连接不是私密连接",
+    "risk": "有人可能在冒充 {{host}}，想窃取你的信息（如密码、消息或银行卡号）。",
+    "advanced": "高级",
+    "hide": "隐藏详情",
+    "back": "返回安全的网页",
+    "why": {
+      "authority": "这台电脑不信任 {{host}} 的证书，无法证明这个服务器就是 {{host}}。自签证书的内网设备常见这种情况。",
+      "name": "这个证书不是给 {{host}} 的：服务器可能配置有误，也可能有人在冒充它。",
+      "date": "{{host}} 的证书已过期或尚未生效，也可能是这台电脑的时间不对。",
+      "other": "{{host}} 的证书有问题，无法证明这个服务器就是 {{host}}。"
+    },
+    "proceed": "继续前往 {{host}}（不安全）",
+    "strict": "{{host}} 要求始终使用安全连接（HSTS），所以现在无法访问。这通常说明网络在拦截或篡改连接，稍后再试。",
+    "invalid": "这类证书错误（如证书已被吊销）不能跳过。",
+    "dialog": "{{host}} 的证书",
+    "unknown": "没有这个网页的证书记录，刷新网页后再看。",
+    "valid": "证书有效，这台电脑信任它。",
+    "notTrusted": "这台电脑不信任这个证书。",
+    "notTrustedPassed": "这台电脑不信任这个证书，你已选择继续前往。",
+    "subject": "颁发给",
+    "issuer": "颁发者",
+    "validity": "有效期",
+    "names": "适用于",
+    "fingerprint": "SHA-256 指纹",
+    "named": "{{name}}（{{organization}}）"
   }
 }

@@ -655,6 +655,8 @@ const shapes: ArticleShape[] = [
       { kind: 'figure', name: 'browser-sites', key: 'fig2' },
       { kind: 'list', key: 'list2' },
       { kind: 'actions', key: 'actions1', targets: [{ doing: 'browserSites' }] },
+      { kind: 'heading', id: 'certificates', since: '0.3.31', news: true },
+      { kind: 'list', key: 'certificatesList', since: '0.3.31' },
       { kind: 'heading', id: 'import' },
       { kind: 'steps', key: 'steps2', targets: [{ doing: 'browserSites' }, null, null] },
       { kind: 'callout', key: 'note1', tone: 'note' },

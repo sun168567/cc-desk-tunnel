@@ -760,7 +760,7 @@
     "built-in-browser": {
       "title": "Built-in browser (experimental)",
       "lead": "A full browser in the side panel: yours to use, and Claude can open pages, click and fill in forms there too. You watch it work and take over whenever you like.",
-      "words": "browser web page site built-in browser click screenshot sign in cookie import Chrome sites access take over hand back pointer pick element automation MCP local development localhost",
+      "words": "browser web page site built-in browser click screenshot sign in cookie import Chrome sites access take over hand back pointer pick element automation MCP local development localhost certificate HTTPS not secure self-signed private connection HSTS proceed",
       "blocks": {
         "fig1": "While Claude works: its tabs are a group of their own with a robot mark, the one it works on and the bar below take Claude’s colour, and its pointer is on the page; take over at the bottom right.",
         "steps1": [
@@ -810,6 +810,13 @@
           "**Kept on this computer only**: sign-ins, history and these choices are not sent to the service; each service connection has its own, apart from the browser you normally use."
         ],
         "actions1": ["Open Sites and data"],
+        "certificates": "Secure connections and certificates",
+        "certificatesList": [
+          "**The address bar**: a page that is not encrypted shows a grey “Not secure” beside its address; one with a certificate problem, a red one. Click the shield left of the address: its first line says whether the connection is secure, and opens the certificate: who it was issued to and by, until when, and its fingerprint.",
+          "**A certificate not trusted**: as in Chrome, the page is stopped first with “Your connection is not private”. Devices on a local network and jump hosts often use a self-signed certificate: once you are sure it is your own device, choose “Proceed” under “Advanced”. That lets in only this site’s certificate, until the program quits; “Turn on warnings” in the shield’s menu takes it back at any time.",
+          "**When there is no going on**: errors such as a revoked certificate, and sites that must always be reached securely (HSTS), cannot be gone past, as in Chrome.",
+          "**Only you can let it in**: when a page Claude opens is stopped, it asks you; it cannot proceed by itself."
+        ],
         "import": "Import sign-ins from Chrome",
         "steps2": [
           {
@@ -866,6 +873,9 @@
           "**The built-in one wins a shared name**: a server named `browser` set up under “MCP (this computer)” is not connected while the built-in browser is on.",
           "**It says what it is**: by default the browser does not pass itself off as another one; a few sites may refuse a sign-in here because of that. Having Claude emulate another device while debugging a page affects that page only."
         ]
+      },
+      "news": {
+        "certificates": "A certificate problem is warned of as in Chrome, and you can proceed once you are sure; the address bar shows whether the connection is secure, and the certificate"
       }
     },
     "always-online": {
