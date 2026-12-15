@@ -288,11 +288,11 @@
       "words": "project folder fork edit and resend pin rename export remove plain session recent",
       "blocks": {
         "list1": [
-          "**Projects**: click + next to “Projects” in the left column to add one; you can rename it. Starting a session in `ccdt` also adds its folder as a project.",
+          "**Projects**: click + next to “Projects” in the left column to add one; you can rename it. Starting a session in `ccdt` also adds its folder as a project. Drag a project by its row to put it before or after another.",
           "**Plain sessions**: “New session” gives you one. It belongs to no project and is listed under “Recent”. Its working folder is under “Documents\\CC Desk Tunnel” unless you change it in [General](settings:general)."
         ],
         "list2": [
-          "**The same projects everywhere**: the server keeps the list of projects, so every computer, browser and `ccdt` sees the same one, offline computers’ projects included; a new name shows everywhere.",
+          "**The same projects everywhere**: the server keeps the list of projects, so every computer, browser and `ccdt` sees the same one, offline computers’ projects included; a new name or order shows everywhere.",
           "**Removing a project** only takes it off the list. The folder, its sessions and the project’s memory stay; its sessions become plain sessions. Add the same folder again and they’re all back."
         ],
         "list3": [

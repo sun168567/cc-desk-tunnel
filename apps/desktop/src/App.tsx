@@ -2757,6 +2757,11 @@ export function App({
             createInProject={(path) => {
               void createInProject(path);
             }}
+            orderProjects={(paths) => {
+              void act(async () => {
+                await client.request({ type: 'project.order', deviceId: state.device?.id, paths });
+              });
+            }}
             hereId={state.device?.id}
             createElsewhere={(deviceId, path) => {
               void createElsewhere(deviceId, path);

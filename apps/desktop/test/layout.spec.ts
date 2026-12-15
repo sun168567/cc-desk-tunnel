@@ -318,6 +318,34 @@ test('a project lists its latest five sessions until it is listed in full', asyn
   await expect(rows).toHaveCount(12);
   await expect(group.locator('.project-more')).toHaveCount(0);
 });
+test('a project dragged above another stays there', async ({ page }) => {
+  await page.goto('/');
+  await login(page);
+  const stamp = Date.now();
+  const folders = [`D:\\排序 ${stamp}\\先`, `D:\\排序 ${stamp}\\后`];
+  for (const folder of folders) {
+    await page.getByRole('button', { name: '添加项目', exact: true }).click();
+    await page.getByLabel('本机项目目录').fill(folder);
+    await page.getByRole('button', { name: '添加', exact: true }).click();
+  }
+  const row = (folder: string) =>
+    page.locator(`.project-group > h2[title="${folder.replaceAll('\\', '\\\\')}"]`);
+  const order = () =>
+    page
+      .locator('.project-group > h2')
+      .evaluateAll(
+        (rows, ours) =>
+          rows.map((row) => row.getAttribute('title')!).filter((title) => ours.includes(title)),
+        folders,
+      );
+  await expect.poll(order).toEqual(folders);
+  await row(folders[1]).dragTo(row(folders[0]), { targetPosition: { x: 40, y: 4 } });
+  await expect.poll(order).toEqual([folders[1], folders[0]]);
+  await page.reload();
+  await login(page);
+  await expect.poll(order).toEqual([folders[1], folders[0]]);
+});
+
 test('a question is answered with its choices, and a session or a whole project moves to another folder', async ({
   page,
 }) => {

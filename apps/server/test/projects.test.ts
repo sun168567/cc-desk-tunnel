@@ -112,6 +112,19 @@ test('a project moved to another folder keeps its place and name, or joins the p
   ]);
 });
 
+test('the projects are listed in the order they were put in, one left out or added after coming last', (t) => {
+  const made = fixture(t);
+  const { store } = made;
+  for (const path of ['D:\\甲', 'D:\\乙', 'D:\\丙']) create(store, path);
+  store.orderProjects(desktop.id, ['D:\\丙', 'd:\\甲']);
+  create(store, 'D:\\丁');
+  const paths = (list: ReturnType<typeof listed>) => list.map(([, path]) => path);
+  assert.deepEqual(paths(listed(store)), ['D:\\丙', 'D:\\甲', 'D:\\乙', 'D:\\丁']);
+  // A library from before projects had an order lists them as they were made.
+  store.database.exec('ALTER TABLE projects DROP COLUMN position');
+  assert.deepEqual(paths(listed(made.reopen())), ['D:\\甲', 'D:\\乙', 'D:\\丙', 'D:\\丁']);
+});
+
 test('a computer signing in under a new name renames it in its projects', (t) => {
   const { store } = fixture(t);
   create(store, 'D:\\项目\\甲');
