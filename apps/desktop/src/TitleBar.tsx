@@ -1,5 +1,5 @@
 import { ArrowLeft, ArrowRight, PanelLeft, PanelRight, SquareTerminal } from 'lucide-react';
-import { BrowserBusyDot } from './BrowserPanel.tsx';
+import { BrowserBusyDot, BrowserDialogDot } from './BrowserPanel.tsx';
 import { useT } from './i18n.ts';
 import { useConnectionName } from './shared.ts';
 import { IconButton } from './ui.tsx';
@@ -97,6 +97,7 @@ export default function TitleBar({
         >
           {files.bgOnly ? <SquareTerminal /> : <PanelRight />}
           {!files.open && files.web && <BrowserBusyDot />}
+          {!files.open && files.web && <BrowserDialogDot />}
           {!files.open && (files.runningCount ?? 0) > 0 && (
             <span className="panel-count-badge" aria-hidden="true">
               {files.runningCount! > 9 ? '9+' : files.runningCount}

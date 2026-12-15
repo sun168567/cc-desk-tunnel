@@ -51,7 +51,7 @@ import type { Session } from '@cc-desk-tunnel/protocol';
 import './file-panel.css';
 import { BgTasksPane } from './BgTasksPane.tsx';
 import type { BgServiceTarget } from './bgTasks.ts';
-import { BrowserBusyDot } from './BrowserPanel.tsx';
+import { BrowserBusyDot, BrowserDialogDot } from './BrowserPanel.tsx';
 import type { ConnectedDevice, ProxyClient } from './client.ts';
 import { copyText } from './copy.tsx';
 import FileHeader from './FileHeader.tsx';
@@ -1652,6 +1652,7 @@ export default function FilePanel({
           <IconButton className="browser-mode-toggle" title={t('browser:title')} onClick={web.open}>
             <Globe />
             <BrowserBusyDot />
+            <BrowserDialogDot />
           </IconButton>
         )}
         {bg && (

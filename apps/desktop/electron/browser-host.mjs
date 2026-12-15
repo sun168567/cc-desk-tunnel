@@ -276,6 +276,13 @@ export function createBrowserHost({
       // Claude has used the tab (browser-agent.mjs says when): it is shown among Claude's.
       claude: tab.claude,
       secure: tab.url.startsWith('https:'),
+      // The page's alert or confirm waiting for an answer, and the site of the frame that shows it.
+      dialog: tab.dialog && {
+        id: tab.dialog.id,
+        type: tab.dialog.type,
+        message: tab.dialog.message,
+        site: tab.dialog.site,
+      },
     };
   }
   function state() {
@@ -612,6 +619,34 @@ export function createBrowserHost({
       tab.loading = false;
       changed();
     });
+    // A page's alert or confirm is shown in its tab, over the page, as a browser shows it: not as a box of the
+    // system's over the whole window, which is what Electron's own is (on its internal `-run-dialog`, taken over
+    // here). The user answers it there, or Claude does (`answerDialog`). prompt() Electron does not have at all.
+    contents.removeAllListeners('-run-dialog');
+    contents.on('-run-dialog', ({ frame, dialogType, messageText }, callback) => {
+      if (dialogType !== 'alert' && dialogType !== 'confirm') return void callback(false, '');
+      let url = '';
+      try {
+        url = frame?.url ?? '';
+      } catch {
+        // The frame is gone.
+      }
+      tab.dialog = {
+        id: ++tab.dialogs,
+        type: dialogType,
+        message: String(messageText ?? ''),
+        site: siteOf(url || tab.url),
+        answer: callback,
+      };
+      for (const waiter of tab.dialogWaiters.splice(0)) waiter();
+      changed();
+    });
+    // The page went on without an answer: it was left, or closed.
+    contents.on('-cancel-dialogs', () => {
+      if (!tab.dialog) return;
+      tab.dialog = null;
+      changed();
+    });
     contents.on('destroyed', () => {
       tab.view = null;
       tab.where = null;
@@ -766,6 +801,10 @@ export function createBrowserHost({
       target: '',
       busy: 0,
       claude: false,
+      dialog: null,
+      // How many the page has shown: each is known by its number.
+      dialogs: 0,
+      dialogWaiters: [],
       kept: 0,
       warmUntil: 0,
       picking: false,
@@ -924,6 +963,38 @@ export function createBrowserHost({
     watchWindow();
     place();
   }
+  // The answer to a page's alert or confirm (`dialog`, its number), the user's or Claude's (`by`): false when it is
+  // not open, answered already by the other of the two. Claude's can come before the dialog does here (the
+  // protocol tells of it first), and waits a moment for it.
+  async function answerDialog(id, dialog, accept, by) {
+    const tab = find(id);
+    if (!tab) return false;
+    if (tab.dialogs < dialog)
+      await new Promise((resolve) => {
+        const arrived = () => {
+          clearTimeout(timer);
+          resolve();
+        };
+        const timer = setTimeout(() => {
+          tab.dialogWaiters = tab.dialogWaiters.filter((waiter) => waiter !== arrived);
+          resolve();
+        }, 1000);
+        tab.dialogWaiters.push(arrived);
+      });
+    const open = tab.dialog;
+    if (open?.id !== dialog) return false;
+    tab.dialog = null;
+    open.answer(accept === true, '');
+    for (const listener of tabListeners)
+      listener({ type: 'dialog', tab, dialog: open, accept: accept === true, by });
+    changed();
+    return true;
+  }
+  // The number the dialog the protocol tells of now has here, or will have once it is here.
+  const nextDialog = (id) => {
+    const tab = find(id);
+    return tab ? (tab.dialog?.id ?? tab.dialogs + 1) : 0;
+  };
   // While something of the window lies over the page's place (a menu, a dialog), the page gives way to a picture
   // of itself the window draws there: a page is a view of its own above the window's, and nothing of the window
   // can be drawn over it.
@@ -1092,6 +1163,8 @@ export function createBrowserHost({
     findInPage,
     setPanel,
     freeze,
+    answerDialog,
+    nextDialog,
     capture,
     audience,
     hold,

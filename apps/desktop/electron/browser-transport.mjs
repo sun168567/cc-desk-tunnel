@@ -42,6 +42,7 @@ export class DebuggerTransport {
   #debugger;
   #intercept;
   #filter;
+  #answer;
   #closed = false;
   // Further sessions on the page that code asked for (`page.createCDPSession()`). The debugger has one session
   // with the page: each of these is a name for it, with its own life in Puppeteer, so that ending one ends
@@ -55,10 +56,13 @@ export class DebuggerTransport {
   // promise the command waits for (the pointer is shown arriving before a click lands), or throw to refuse it (a
   // navigation to a site the user has not opened to Claude); the refusal is the command's error.
   // `filter(method, params)`, when given, sees each event of the page first and returns what is passed on.
-  constructor(contents, { intercept, filter } = {}) {
+  // `answer(method, params)`, when given, may answer a command itself, which is then not sent to the page: it
+  // returns a promise of the result then (rejected: the command's error).
+  constructor(contents, { intercept, filter, answer } = {}) {
     this.#debugger = contents.debugger;
     this.#intercept = intercept;
     this.#filter = filter;
+    this.#answer = answer;
     if (!this.#debugger.isAttached()) this.#debugger.attach('1.3');
     this.#debugger.on('message', this.#onEvent);
     this.#debugger.on('detach', this.#onDetach);
@@ -189,6 +193,9 @@ export class DebuggerTransport {
       if (this.#closed) return fail(new Error('The page was closed'));
       this.#debugger.sendCommand(parsed.method, parsed.params, sessionId).then(reply, fail);
     };
+
+    const own = this.#answer?.(parsed.method, parsed.params);
+    if (own) return void own.then(reply, fail);
     if (!this.#intercept) return forward();
     let held;
     try {
