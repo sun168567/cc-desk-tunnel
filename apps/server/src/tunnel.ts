@@ -9,12 +9,7 @@ import type { ClientHttp2Session, ClientHttp2Stream } from 'node:http2';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createWebSocketStream } from 'ws';
 import type { WebSocket } from 'ws';
-import {
-  TUNNEL_TARGETS,
-  TUNNEL_WINDOWS,
-  deviceHosts,
-  forwardTarget,
-} from '@cc-desk-tunnel/protocol';
+import { TUNNEL_TARGETS, TUNNEL_WINDOWS, forwardTarget } from '@cc-desk-tunnel/protocol';
 import type {
   BgServiceSummary,
   DevicePlatform,
@@ -116,33 +111,36 @@ function devicesScript(list: string, device = '') {
     '  state = $4 == "ready" ? "" : ", reconnecting: a command waits up to a minute for it"',
     '  f = ""; m = split($6, fw, " ")',
     '  for (i = 1; i <= m; i++) { split(fw[i], p, ":"); f = f (i > 1 ? ", " : "") "127.0.0.1:" p[1] " (" p[2] ")" }',
-    '  print $2 " \\"" $3 "\\"" mark state "\\n  hosts: " $5 (f == "" ? "" : "\\n  forwards, on this server\'s loopback: " f) }',
+    '  own = $7 == "" ? "" : " (named so by the user; its own name is \\"" $7 "\\")"',
+    '  print $2 " \\"" $3 "\\"" own mark state "\\n  hosts: " $5 (f == "" ? "" : "\\n  forwards, on this server\'s loopback: " f) }',
     'END { if (!n) print "None of the user\'s computers is online." }',
   ].join('\n');
   return `#!/bin/sh\n# The user's computers online now and the host names that reach each, used as device's are.\ncat ${quote(list)} 2>/dev/null | awk -v me=${quote(device)} ${quote(program)}\n`;
 }
 
-// The host names, `deviceHosts`, are of the protocol: a window reads them in replies by the same rule.
-export { deviceHosts };
+// A computer online as the service calls it (see device-names.ts): `hostname` the name it gives itself, where the user
+// named it otherwise, and `host` the host name it was given once (`deviceHost`).
 export type OnlineDevice = {
   id: string;
   name: string;
+  hostname?: string;
+  host: string;
   platform: DevicePlatform;
   ready: boolean;
   door: Door;
 };
 // What every session's `ssh` and `devices` read of the user's computers online: `hosts`, the configuration that
-// reaches each by its door under the names of `deviceHosts`, and `list`, a line for each. Rewritten whenever one
-// comes, goes or changes, so that neither a session's configuration nor its prompt changes with them.
+// reaches each by its door under its host name, and `list`, a line for each. Rewritten whenever one comes, goes or
+// changes, so that neither a session's configuration nor its prompt changes with them.
 export function writeDevices(dataDir: string, devices: OnlineDevice[]) {
   const directory = join(dataDir, 'devices');
   mkdirSync(directory, { recursive: true, mode: 0o700 });
-  const names = deviceHosts(devices);
   const config: string[] = [];
   const list: string[] = [];
   const system = { win32: 'Windows', darwin: 'macOS', linux: 'Linux' };
+  const plain = (text: string) => text.replace(/[\t\r\n"]+/g, ' ');
   for (const device of devices) {
-    const name = names.get(device.id)!;
+    const name = device.host;
     const hosts = device.door.hosts(name);
     if (!hosts) continue;
     config.push(hosts.config);
@@ -152,10 +150,13 @@ export function writeDevices(dataDir: string, devices: OnlineDevice[]) {
       [
         device.id,
         system[device.platform],
-        device.name.replace(/[\t\r\n"]+/g, ' '),
+        plain(device.name),
         device.ready ? 'ready' : 'away',
         [name, ...hosts.shells.map((shell) => `${name}-${shell}`)].join(' '),
-        ...(forwards.length ? [forwards.join(' ')] : []),
+        // The forwards, then the name the computer gives itself where the user named it otherwise: each only
+        // where there is one or one after it.
+        ...(forwards.length || device.hostname ? [forwards.join(' ')] : []),
+        ...(device.hostname ? [plain(device.hostname)] : []),
       ].join('\t'),
     );
   }
