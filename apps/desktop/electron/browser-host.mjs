@@ -147,6 +147,9 @@ export function createBrowserHost({
   let stateTimer = null;
   let watched = null;
   const downloads = [];
+  // The certificates the user went on past (`proceed`), each for its site, until the program quits: the same site
+  // showing another certificate is refused again.
+  const passed = new Set();
 
   const browserSession = session.fromPartition(partition);
   // A site asks for the camera, the microphone, the place, notifications: none is given yet. The clipboard a page
@@ -267,6 +270,8 @@ export function createBrowserHost({
       canGoForward: tab.canGoForward,
       error: tab.error,
       crashed: tab.crashed,
+      // The page was refused for a certificate the browser does not trust.
+      untrusted: !!tab.certificate,
       zoom: tab.zoom,
       found: tab.found,
       // Where the link under the pointer goes.
@@ -523,6 +528,7 @@ export function createBrowserHost({
     contents.on('did-start-navigation', (_event, url, inPlace, mainFrame) => {
       if (!mainFrame || inPlace) return;
       tab.error = null;
+      tab.certificate = null;
       tab.crashed = false;
       tab.found = null;
       tab.finding = null;
@@ -549,6 +555,16 @@ export function createBrowserHost({
     contents.on('did-navigate', navigated);
     contents.on('did-navigate-in-page', (event, url, mainFrame) => {
       if (mainFrame) navigated(event, url);
+    });
+    // Comes before `did-fail-load`: the page's own certificate is kept so that the error page can offer to go on.
+    contents.on('certificate-error', (event, url, _error, certificate, callback, mainFrame) => {
+      const key = `${siteOf(url)} ${certificate.fingerprint}`;
+      if (!passed.has(key)) {
+        if (mainFrame) tab.certificate = key;
+        return callback(false);
+      }
+      event.preventDefault();
+      callback(true);
     });
     contents.on('did-fail-load', (_event, code, description, url, mainFrame) => {
       // -3 is a load given up for another, as a click on a second link while the first loads.
@@ -891,6 +907,13 @@ export function createBrowserHost({
     if (tab.error || tab.crashed || !tab.view) return load(tab);
     tab.view.webContents.reload();
   }
+  // The user's choice alone: Claude's tools have no way to it.
+  function proceed(id) {
+    const tab = find(id);
+    if (!tab?.certificate) return;
+    passed.add(tab.certificate);
+    load(tab);
+  }
   function stop(id) {
     contentsOf(id)?.stop();
   }
@@ -1087,6 +1110,7 @@ export function createBrowserHost({
     back,
     forward,
     reload,
+    proceed,
     stop,
     zoom,
     findInPage,

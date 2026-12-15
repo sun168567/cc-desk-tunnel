@@ -104,7 +104,9 @@
   },
   "error": {
     "title": "This page cannot be opened",
-    "crashed": "This page crashed"
+    "crashed": "This page crashed",
+    "untrusted": "This site's certificate is not trusted: someone may be posing as it. Go on only for your own device or network.",
+    "proceed": "Go on anyway"
   },
   "start": {
     "try": "Try asking Claude",

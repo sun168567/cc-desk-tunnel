@@ -829,14 +829,26 @@ export default function BrowserPanel({
                   ? hostOf(tab.url)
                   : `${hostOf(tab.error.url)} · ${tab.error.description}`}
               </small>
-              <button
-                type="button"
-                className="button compact"
-                onClick={() => void browserCall('reload', tab.id)}
-              >
-                <RotateCw />
-                {t('common:retry')}
-              </button>
+              {tab.untrusted && <small>{t('browser:error.untrusted')}</small>}
+              <div className="browser-message-actions">
+                <button
+                  type="button"
+                  className="button compact"
+                  onClick={() => void browserCall('reload', tab.id)}
+                >
+                  <RotateCw />
+                  {t('common:retry')}
+                </button>
+                {tab.untrusted && (
+                  <button
+                    type="button"
+                    className="button compact"
+                    onClick={() => void browserCall('proceed', tab.id)}
+                  >
+                    {t('browser:error.proceed')}
+                  </button>
+                )}
+              </div>
             </div>
           ) : (
             frozen && <img className="browser-frozen" src={frozen} alt="" />

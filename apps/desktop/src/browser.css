@@ -506,8 +506,13 @@ button.browser-site-chip:hover {
 .browser-message small {
   max-width: 100%;
   overflow-wrap: anywhere;
+  text-align: center;
 }
-.browser-message .button {
+.browser-message-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
   margin-top: 6px;
 }
 .browser-start {
