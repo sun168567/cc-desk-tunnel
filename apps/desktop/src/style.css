@@ -1462,6 +1462,10 @@ dialog:has(.release-notes) {
   flex-shrink: 0;
   white-space: nowrap;
 }
+/* A group of controls too wide to share the line gives way too: its buttons wrap, so the words keep room. */
+.setting-row > .setting-actions {
+  flex-shrink: 1;
+}
 .setting-row small,
 .settings-list small {
   font-weight: 400;
