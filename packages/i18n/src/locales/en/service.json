@@ -29,7 +29,7 @@
     "otherNotReady": "The execution channel of “{{name}}” is not ready yet. Try again in a moment.",
     "nameTaken": "Another computer is already called “{{name}}”. Choose another name.",
     "notKnown": "The service does not know that computer.",
-    "serverName": "The server’s name cannot be changed; name the service under “Service identity” instead."
+    "serverName": "The server’s name cannot be changed; name the service under “Settings › Service and devices” instead."
   },
   "capacity_one": "The service runs at most {{count}} run or terminal at a time (estimated from the server’s memory; set PROXY_MAX_RUNS to change it). Try again when other work has finished.",
   "capacity_other": "The server runs at most {{count}} runs or terminals at a time (estimated from the server’s memory; set PROXY_MAX_RUNS to change it). Try again when other work has finished.",

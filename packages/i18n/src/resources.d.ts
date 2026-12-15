@@ -2054,7 +2054,7 @@ export type Resources = {
           };
           names: '给电脑起名';
           namesList: readonly [
-            '**在哪里改**：在侧栏里右键那台电脑（或点它的 ⋯）选“重命名”，或在“设置 → 电脑”里改；终端里用 `ccdt devices rename <电脑> <名字>`。留空恢复为主机名。',
+            '**在哪里改**：在侧栏里右键那台电脑（或点它的 ⋯）选“重命名”，或在“设置 → 服务端与设备”里改；终端里用 `ccdt devices rename <电脑> <名字>`。留空恢复为主机名。',
             '**谁跟着改**：各个窗口、手机和 `ccdt` 都显示这个名字，鼠标停在侧栏的电脑名上能看到它的主机名。Claude 也知道这个名字，说“在书房那台上跑一下测试”就行。',
             '**不变的**：Claude 连接它用的主机名（如 `device-laptop-7q2`）在它第一次连上时定下，改名、换主机名都不变，以前对话里写下的路径照样能打开。名字不能和别的电脑重复；服务器本身的名字在[服务端标识](#background)里改。',
           ];
@@ -3145,7 +3145,7 @@ export type Resources = {
             '**多个服务端**：每个服务端一个窗口，凭据、草稿和定时任务各自保存。',
           ];
           identity: '分清几个服务端';
-          p3: '在[设置 › 服务端标识](settings:identity)给服务端起名、选颜色和图标。标识存在服务端，所有客户端（包括浏览器和手机）和 ccdt 显示的都一样：窗口顶上一条它的颜色，左栏最上面是它的图标，ccdt 终端的标签页标题前带上它的名字。点左栏的图标，可以切到其他服务端的窗口，或登录新的服务端。';
+          p3: '在[设置 › 服务端与设备](settings:identity)给服务端起名、选颜色和图标。标识存在服务端，所有客户端（包括浏览器和手机）和 ccdt 显示的都一样：窗口顶上一条它的颜色，左栏最上面是它的图标，ccdt 终端的标签页标题前带上它的名字。点左栏的图标，可以切到其他服务端的窗口，或登录新的服务端。';
           actions1: readonly ['通知设置', '插件设置'];
           push: '推送到手机';
           p1: '不在电脑前时，用[插件](#plugins)把审批、提问、完成推送到手机。插件在服务端运行，所有设备共用；你正在电脑前看着的会话不推送。每个插件推哪些事，可在它的设置里逐个关掉。';
@@ -3643,7 +3643,7 @@ export type Resources = {
       otherNotReady: '设备“{{name}}”的执行通道尚未就绪，请稍候再试。';
       nameTaken: '已有电脑叫“{{name}}”，换一个名字。';
       notKnown: '服务端不知道这台电脑。';
-      serverName: '服务器的名字不能改，可以在“服务端标识”里给服务端起名。';
+      serverName: '服务器的名字不能改，可以在“设置 › 服务端与设备”里给服务端起名。';
     };
     capacity_other: '服务端同时最多进行 {{count}} 个运行或终端（按服务器内存估算，可用 PROXY_MAX_RUNS 调整）。请等其他任务结束后再试。';
     memory: '服务器可用内存只剩 {{free}} MB，不够再开一个 Claude Code。请等其他任务结束后再试。';
@@ -4790,12 +4790,8 @@ export type Resources = {
         words: '订阅 用量 额度 周期统计 重置 自动读取额度';
       };
       identity: {
-        name: '服务端标识';
-        words: '名称 颜色 图标 头像 标识 区分 多个服务端 多开 容器 窗口 标题 ccdt 终端 标签页';
-      };
-      devices: {
-        name: '电脑';
-        words: '电脑 名字 别名 重命名 改名 主机名 设备 区分 Claude ssh';
+        name: '服务端与设备';
+        words: '服务端标识 名称 颜色 图标 头像 标识 区分 多个服务端 多开 容器 窗口 标题 ccdt 终端 标签页 设备名称 电脑 名字 别名 重命名 改名 主机名 Claude ssh';
       };
     };
     scope: {
@@ -5263,6 +5259,7 @@ export type Resources = {
       badgeHint: '最多 3 个字符';
     };
     identity: {
+      heading: '服务端标识';
       intro: '同时用着几个服务端时，用名称、颜色和图标区分它们：窗口左上角、顶部色条、窗口标题和 ccdt 终端的标签页都会显示。';
       name: '名称';
       namePlaceholder: '如：M2-开发';
@@ -5286,13 +5283,14 @@ export type Resources = {
       clear: '清除标识';
     };
     devices: {
+      heading: '设备名称';
       intro: '给电脑起个好认的名字，各个窗口、ccdt 和 Claude 都用它。主机名照旧显示在旁边，Claude 连接它用的主机名不变。';
       thisComputer: '{{name}}（这台电脑）';
       hostname: '主机名 {{name}}';
       host: 'Claude 用 {{host}} 连接';
       rename: '重命名';
       renameOf: '重命名“{{name}}”';
-      renameTitle: '电脑的名字';
+      renameTitle: '设备名称';
       name: '名字';
       renameHint: '留空恢复为主机名 {{hostname}}。Claude 连接它用的主机名不变，以前对话里写的照样有效。';
     };
@@ -8660,8 +8658,6 @@ export type Messages = {
   'settings:section.usage.words': Record<string, never>;
   'settings:section.identity.name': Record<string, never>;
   'settings:section.identity.words': Record<string, never>;
-  'settings:section.devices.name': Record<string, never>;
-  'settings:section.devices.words': Record<string, never>;
   'settings:scope.browser': Record<string, never>;
   'settings:scope.local': Record<string, never>;
   'settings:scope.everyDevice': Record<string, never>;
@@ -9032,6 +9028,7 @@ export type Messages = {
   'settings:install.badge': Record<string, never>;
   'settings:install.badgeText': Record<string, never>;
   'settings:install.badgeHint': Record<string, never>;
+  'settings:identity.heading': Record<string, never>;
   'settings:identity.intro': Record<string, never>;
   'settings:identity.name': Record<string, never>;
   'settings:identity.namePlaceholder': Record<string, never>;
@@ -9051,6 +9048,7 @@ export type Messages = {
   'settings:identity.previewWhere': Record<string, never>;
   'settings:identity.save': Record<string, never>;
   'settings:identity.clear': Record<string, never>;
+  'settings:devices.heading': Record<string, never>;
   'settings:devices.intro': Record<string, never>;
   'settings:devices.thisComputer': { name: Value };
   'settings:devices.hostname': { name: Value };

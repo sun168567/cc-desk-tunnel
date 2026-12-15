@@ -13,7 +13,6 @@ import {
   Globe,
   Hourglass,
   Tag,
-  Laptop,
   Info,
   Keyboard,
   LogOut,
@@ -70,7 +69,6 @@ export type Section =
   | 'notifications'
   | 'shortcuts'
   | 'identity'
-  | 'devices'
   | 'context'
   | 'shell'
   | 'web'
@@ -94,7 +92,6 @@ export const sections: { id: Section; group: Group; icon: typeof Bell }[] = [
   { id: 'notifications', group: 'local', icon: Bell },
   { id: 'shortcuts', group: 'local', icon: Keyboard },
   { id: 'identity', group: 'server', icon: Tag },
-  { id: 'devices', group: 'server', icon: Laptop },
   { id: 'context', group: 'server', icon: Hourglass },
   { id: 'shell', group: 'server', icon: SquareTerminal },
   { id: 'web', group: 'server', icon: Globe },
@@ -120,8 +117,6 @@ const pageHelp: Partial<Record<Section, string>> = {
   browser: 'built-in-browser',
   notifications: 'background',
   shortcuts: 'conversation',
-  identity: 'background#identity',
-  devices: 'devices#names',
   context: 'context',
   shell: 'execution#shell',
   web: 'browser',
@@ -1321,10 +1316,13 @@ export default function SettingsPage({
             )
           ) : section === 'identity' ? (
             <Page title={sectionName(t, 'identity')} intro={t('settings:scope.everyDevice')}>
+              <SettingsHeading help="background#identity">
+                {t('settings:identity.heading')}
+              </SettingsHeading>
               <IdentitySettings client={client} />
-            </Page>
-          ) : section === 'devices' ? (
-            <Page title={sectionName(t, 'devices')} intro={t('settings:scope.everyDevice')}>
+              <SettingsHeading help="devices#names">
+                {t('settings:devices.heading')}
+              </SettingsHeading>
               <DeviceSettings client={client} browser={browser} />
             </Page>
           ) : section === 'context' ? (

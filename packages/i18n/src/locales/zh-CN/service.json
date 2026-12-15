@@ -29,7 +29,7 @@
     "otherNotReady": "设备“{{name}}”的执行通道尚未就绪，请稍候再试。",
     "nameTaken": "已有电脑叫“{{name}}”，换一个名字。",
     "notKnown": "服务端不知道这台电脑。",
-    "serverName": "服务器的名字不能改，可以在“服务端标识”里给服务端起名。"
+    "serverName": "服务器的名字不能改，可以在“设置 › 服务端与设备”里给服务端起名。"
   },
   "capacity_other": "服务端同时最多进行 {{count}} 个运行或终端（按服务器内存估算，可用 PROXY_MAX_RUNS 调整）。请等其他任务结束后再试。",
   "memory": "服务器可用内存只剩 {{free}} MB，不够再开一个 Claude Code。请等其他任务结束后再试。",
