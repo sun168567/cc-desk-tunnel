@@ -1,31 +1,28 @@
-// The host names of the user's computers online, as a session's ssh, scp and sftp know them and its replies write
-// them: `device-<its name>`, and that with each of its shells after it, as `device` has. Where its name gives
-// nothing to make one of, or it would be taken already, by `device` and its shells' or by another computer's, the
-// start of the computer's ID tells it apart. The service names the hosts (tunnel.ts) and a window reads them in
-// replies with the same rule, over the same computers.
+// The host name of one of the user's computers, as a session's ssh, scp and sftp know it and its replies write it:
+// `device-<its name>`, and that with each of its shells after it, as `device` has. Where its name gives nothing to
+// make one of, or it would be taken already, by `device` and its shells' or by another computer's (`taken`), the
+// start of the computer's ID tells it apart. The service gives a computer its host name the first time it meets it
+// and keeps it, whatever the computer or the user names it later (see `SessionStore.seeDevice`): what Claude
+// wrote of it before still reaches it. Windows read the host names from the service's list of computers.
 export const SHELL_NAMES = ['pwsh', 'bash', 'zsh'];
-export function deviceHosts(devices: { id: string; name: string }[]) {
-  const taken = new Set(['device', ...SHELL_NAMES.map((shell) => `device-${shell}`)]);
-  const all = (name: string) => [name, ...SHELL_NAMES.map((shell) => `${name}-${shell}`)];
-  const hosts = new Map<string, string>();
-  for (const device of [...devices].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
-    const slug = device.name
-      .normalize('NFKD')
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .slice(0, 24)
-      .replace(/^-+|-+$/g, '');
-    const tail = device.id.replaceAll('-', '').slice(0, 6);
-    let name = `device-${slug || tail}`;
-    if (
-      all(name).some((host) => taken.has(host)) ||
-      SHELL_NAMES.some((shell) => name.endsWith(`-${shell}`))
-    )
-      name = `device-${slug ? `${slug}-` : ''}${tail}`;
-    for (const host of all(name)) taken.add(host);
-    hosts.set(device.id, name);
-  }
-  return hosts;
+const variants = (name: string) => [name, ...SHELL_NAMES.map((shell) => `${name}-${shell}`)];
+export function deviceHost(device: { id: string; name: string }, taken: Iterable<string> = []) {
+  const used = new Set(variants('device'));
+  for (const host of taken) for (const variant of variants(host)) used.add(variant);
+  const slug = device.name
+    .normalize('NFKD')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .slice(0, 24)
+    .replace(/^-+|-+$/g, '');
+  const tail = device.id.replaceAll('-', '').slice(0, 6);
+  const name = `device-${slug || tail}`;
+  if (
+    variants(name).some((host) => used.has(host)) ||
+    SHELL_NAMES.some((shell) => name.endsWith(`-${shell}`))
+  )
+    return `device-${slug ? `${slug}-` : ''}${tail}`;
+  return name;
 }
 
 // A path written after the host it is on, as scp writes it: device-laptop:/D:/notes/a.md, device:D:\x, server:/srv/x.

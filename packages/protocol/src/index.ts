@@ -19,7 +19,7 @@ export * from './pictures.ts';
 export * from './hosts.ts';
 export * from './remote.ts';
 
-export const PROTOCOL_VERSION = 36;
+export const PROTOCOL_VERSION = 37;
 // The release each protocol version began with, from 0.2.4 on: a client newer than its service signs in with
 // the service's number to have it upgrade (see the README). A new number adds its line here.
 export const PROTOCOL_HISTORY: Readonly<Record<string, number>> = {
@@ -50,6 +50,7 @@ export const PROTOCOL_HISTORY: Readonly<Record<string, number>> = {
   '0.3.28': 34,
   '0.3.29': 35,
   '0.3.30': 36,
+  '0.3.31': 37,
 };
 export const MAX_FRAME_BYTES = 256 * 1024;
 // The longest chat or terminal message in characters; keeps every control frame within MAX_FRAME_BYTES.
@@ -580,11 +581,21 @@ export const deviceShellSchema = z.enum(['pwsh', 'bash', 'zsh']);
 export type DeviceShell = z.infer<typeof deviceShellSchema>;
 // One of the user's computers: the client there makes the ID once and keeps it. Its system is recorded
 // unless it is Windows, which is what every computer was before others were supported.
+// `name` is what the service calls it: the name the user gave it (`device.rename`), else the one it gives itself, its
+// host name; `hostname` is that host name, given when the user named the computer otherwise. A record keeps the name
+// the computer had then; the service names it afresh on its way out (see device-names.ts).
 export const deviceSchema = z.object({
   id,
   name: z.string().trim().min(1).max(120),
+  hostname: z.string().trim().min(1).max(120).optional(),
   platform: devicePlatformSchema.optional(),
 });
+// What the user may call one of their computers: a name of its own, which no other computer has.
+export const deviceAliasSchema = z
+  .string()
+  .regex(/^[^\u0000-\u001f\u007f-\u009f]*$/)
+  .trim()
+  .max(40);
 export const platformOf = (device?: { platform?: DevicePlatform } | null): DevicePlatform =>
   device?.platform ?? 'win32';
 export type Device = z.infer<typeof deviceSchema>;
@@ -1082,6 +1093,15 @@ export const commandSchema = z.discriminatedUnion('type', [
       deviceId: id.optional(),
       path: z.string().trim().min(1).max(2048),
       name: z.string().trim().max(60),
+    })
+    .strict(),
+  // Names one of the user's computers for every window, ccdt and Claude; an empty name gives it back its host name.
+  z
+    .object({
+      type: z.literal('device.rename'),
+      ...request,
+      deviceId: id,
+      name: deviceAliasSchema,
     })
     .strict(),
   z.object({ type: z.literal('session.compact'), ...request, sessionId: id }).strict(),
@@ -1620,6 +1640,8 @@ export const serverMessageSchema = z.discriminatedUnion('type', [
       deviceSchema.extend({
         ready: z.boolean(),
         server: z.literal(true).optional(),
+        // The host name sessions reach it by (`deviceHost`), which stays whatever it is named.
+        host: z.string().optional(),
         // The shells the computer runs scripts in, and the one its user prefers, if any; none for the service.
         shells: z.array(deviceShellSchema).optional(),
         shell: deviceShellSchema.optional(),
