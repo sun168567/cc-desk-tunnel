@@ -437,7 +437,6 @@ test('a certificate warning is gone past only where a browser lets it, said in t
   const facts = host.certificateOf(tab.id);
   assert.equal(facts.subject, 'CC Desk Tunnel TEST ONLY default');
   assert.equal(facts.trusted, false);
-  assert.equal(facts.passed, true);
   // Turned on again: the connections that went past it are closed, and it is refused as at first.
   await host.warnAgain(tab.id);
   assert.equal(closed, 1);
@@ -475,10 +474,9 @@ test('a certificate warning is gone past only where a browser lets it, said in t
   assert.equal(shown().security, null);
 });
 
-test('a certificate says whose it is, who vouched for it, until when, for what names, and its fingerprint', () => {
+test('a certificate says whose it is, who vouched for it, until when, and its fingerprint', () => {
   const facts = certificateFacts(defaultCertificate.cert);
   assert.equal(facts.subject, 'CC Desk Tunnel TEST ONLY default');
   assert.equal(facts.validTo, '2120-01-01T00:00:00.000Z');
-  assert.deepEqual(facts.names, ['default.example.test']);
   assert.match(facts.fingerprint, /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/);
 });

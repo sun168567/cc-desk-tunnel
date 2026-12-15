@@ -812,10 +812,9 @@
         "actions1": ["Open Sites and data"],
         "certificates": "Secure connections and certificates",
         "certificatesList": [
-          "**The address bar**: a page that is not encrypted shows a grey “Not secure” beside its address; one with a certificate problem, a red one. Click the shield left of the address: its first line says whether the connection is secure, and opens the certificate: who it was issued to and by, until when, and its fingerprint.",
-          "**A certificate not trusted**: as in Chrome, the page is stopped first with “Your connection is not private”. Devices on a local network and jump hosts often use a self-signed certificate: once you are sure it is your own device, choose “Proceed” under “Advanced”. That lets in only this site’s certificate, until the program quits; “Turn on warnings” in the shield’s menu takes it back at any time.",
-          "**When there is no going on**: errors such as a revoked certificate, and sites that must always be reached securely (HSTS), cannot be gone past, as in Chrome.",
-          "**Only you can let it in**: when a page Claude opens is stopped, it asks you; it cannot proceed by itself."
+          "**The address bar**: a page that is not encrypted shows a grey “Not secure”; one with a certificate problem, a red one. The shield left of the address shows whether the connection is secure, and the certificate.",
+          "**A certificate not trusted**: the page is stopped first, as in Chrome. Once you are sure it is your own device (a self-signed certificate on your network), choose “Proceed” under “Advanced”; it holds until the program quits, and “Turn on warnings” in the shield’s menu takes it back. A revoked certificate, or a site that uses HSTS, cannot be gone past.",
+          "**Only you can let it in**: Claude cannot open a page that is stopped; it asks you."
         ],
         "import": "Import sign-ins from Chrome",
         "steps2": [

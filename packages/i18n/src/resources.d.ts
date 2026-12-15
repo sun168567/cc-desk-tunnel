@@ -431,40 +431,35 @@ export type Resources = {
     };
     security: {
       secure: '连接是安全的';
-      secureDetail: '查看证书';
       plain: '连接不安全';
-      plainDetail: '这个网页没有加密，不要在这里输入密码等敏感信息';
       refused: '连接不安全';
-      refusedDetail: '这个网站的证书不受信任；点击查看证书';
       passed: '连接不安全';
-      passedDetail: '你已停用这个网站的安全警告；点击查看证书';
       warnAgain: '重新启用警告';
       notSecure: '不安全';
     };
     certificate: {
       title: '你的连接不是私密连接';
-      risk: '有人可能在冒充 {{host}}，想窃取你的信息（如密码、消息或银行卡号）。';
+      risk: '攻击者可能会试图从 {{host}} 窃取你的信息（例如：密码、消息或信用卡信息）。';
       advanced: '高级';
       hide: '隐藏详情';
-      back: '返回安全的网页';
+      back: '返回安全连接';
+      reload: '重新加载';
       why: {
-        authority: '这台电脑不信任 {{host}} 的证书，无法证明这个服务器就是 {{host}}。自签证书的内网设备常见这种情况。';
-        name: '这个证书不是给 {{host}} 的：服务器可能配置有误，也可能有人在冒充它。';
-        date: '{{host}} 的证书已过期或尚未生效，也可能是这台电脑的时间不对。';
-        other: '{{host}} 的证书有问题，无法证明这个服务器就是 {{host}}。';
+        authority: '此服务器无法证明其所在网域是 {{host}}，因为它使用的安全证书不受信任。出现此问题的原因可能是配置有误，或是有攻击者拦截你的连接。';
+        name: '此服务器无法证明其所在网域是 {{host}}，因为它的安全证书不是颁发给这个网域的。出现此问题的原因可能是配置有误，或是有攻击者拦截你的连接。';
+        date: '此服务器无法证明其所在网域是 {{host}}，因为它的安全证书已过期或尚未生效。出现此问题的原因可能是配置有误，或是有攻击者拦截你的连接。';
+        revoked: '此服务器无法证明其所在网域是 {{host}}，因为它的安全证书已被吊销。';
+        other: '此服务器无法证明其所在网域是 {{host}}。出现此问题的原因可能是配置有误，或是有攻击者拦截你的连接。';
       };
       proceed: '继续前往 {{host}}（不安全）';
-      strict: '{{host}} 要求始终使用安全连接（HSTS），所以现在无法访问。这通常说明网络在拦截或篡改连接，稍后再试。';
-      invalid: '这类证书错误（如证书已被吊销）不能跳过。';
+      strict: '你目前无法访问 {{host}}，因为此网站使用了 HSTS。网络错误和攻击通常是暂时的，因此，此网页稍后可能会恢复正常。';
       dialog: '{{host}} 的证书';
-      unknown: '没有这个网页的证书记录，刷新网页后再看。';
-      valid: '证书有效，这台电脑信任它。';
-      notTrusted: '这台电脑不信任这个证书。';
-      notTrustedPassed: '这台电脑不信任这个证书，你已选择继续前往。';
-      subject: '颁发给';
+      unknown: '没有这个网页的证书信息。';
+      valid: '证书有效';
+      invalid: '证书无效';
+      subject: '颁发对象';
       issuer: '颁发者';
       validity: '有效期';
-      names: '适用于';
       fingerprint: 'SHA-256 指纹';
       named: '{{name}}（{{organization}}）';
     };
@@ -2416,10 +2411,9 @@ export type Resources = {
           actions1: readonly ['打开站点与数据'];
           certificates: '安全连接与证书';
           certificatesList: readonly [
-            '**地址栏**：没有加密的网页，地址旁显示灰色的“不安全”；证书有问题的显示红色。点地址栏左边的盾牌，最上面一行说明连接是否安全，点开可以查看证书：颁发给谁、谁颁发的、有效期和指纹。',
-            '**证书不受信任时**：和 Chrome 一样先拦下，显示“你的连接不是私密连接”。内网设备、堡垒机常用自签证书，确认是自己的设备后，点“高级”里的“继续前往”。放行只对这个网站的这张证书有效，到程序退出为止；盾牌菜单里的“重新启用警告”随时可以收回。',
-            '**不能继续的情况**：证书已被吊销这类错误，以及要求始终使用安全连接（HSTS）的网站，和 Chrome 一样不能继续。',
-            '**只有你能放行**：Claude 打开的页面被拦下时，它会请你决定，自己点不了继续。',
+            '**地址栏**：没有加密的网页显示灰色“不安全”，证书有问题的显示红色。点地址栏左边的盾牌，可以看连接是否安全和证书。',
+            '**证书不受信任时**：和 Chrome 一样先拦下。确认是自己的设备（如内网的自签证书）后，点“高级”里的“继续前往”，到程序退出为止有效，盾牌菜单里可以“重新启用警告”。证书被吊销、网站使用 HSTS 时不能继续。',
+            '**只有你能放行**：Claude 打不开被拦下的网页，会请你决定。',
           ];
           import: '从 Chrome 导入登录状态';
           steps2: readonly [
@@ -2479,7 +2473,7 @@ export type Resources = {
           ];
         };
         news: {
-          certificates: '证书有问题时像 Chrome 一样警告，确认后可以继续前往；地址栏能看出连接是否安全，还能查看证书';
+          certificates: '证书有问题时和 Chrome 一样警告，确认后可以继续前往；地址栏可以看连接是否安全和证书';
         };
       };
       'always-online': {
@@ -5701,13 +5695,9 @@ export type Messages = {
   'browser:settings.fullProtocolDetail': Record<string, never>;
   'browser:settings.risk': Record<string, never>;
   'browser:security.secure': Record<string, never>;
-  'browser:security.secureDetail': Record<string, never>;
   'browser:security.plain': Record<string, never>;
-  'browser:security.plainDetail': Record<string, never>;
   'browser:security.refused': Record<string, never>;
-  'browser:security.refusedDetail': Record<string, never>;
   'browser:security.passed': Record<string, never>;
-  'browser:security.passedDetail': Record<string, never>;
   'browser:security.warnAgain': Record<string, never>;
   'browser:security.notSecure': Record<string, never>;
   'browser:certificate.title': Record<string, never>;
@@ -5715,22 +5705,21 @@ export type Messages = {
   'browser:certificate.advanced': Record<string, never>;
   'browser:certificate.hide': Record<string, never>;
   'browser:certificate.back': Record<string, never>;
+  'browser:certificate.reload': Record<string, never>;
   'browser:certificate.why.authority': { host: Value };
   'browser:certificate.why.name': { host: Value };
   'browser:certificate.why.date': { host: Value };
+  'browser:certificate.why.revoked': { host: Value };
   'browser:certificate.why.other': { host: Value };
   'browser:certificate.proceed': { host: Value };
   'browser:certificate.strict': { host: Value };
-  'browser:certificate.invalid': Record<string, never>;
   'browser:certificate.dialog': { host: Value };
   'browser:certificate.unknown': Record<string, never>;
   'browser:certificate.valid': Record<string, never>;
-  'browser:certificate.notTrusted': Record<string, never>;
-  'browser:certificate.notTrustedPassed': Record<string, never>;
+  'browser:certificate.invalid': Record<string, never>;
   'browser:certificate.subject': Record<string, never>;
   'browser:certificate.issuer': Record<string, never>;
   'browser:certificate.validity': Record<string, never>;
-  'browser:certificate.names': Record<string, never>;
   'browser:certificate.fingerprint': Record<string, never>;
   'browser:certificate.named': { name: Value; organization: Value };
   'cli:help.main': Record<string, never>;
@@ -7090,7 +7079,6 @@ export type Messages = {
   'help:articles.built-in-browser.blocks.certificatesList.0': Record<string, never>;
   'help:articles.built-in-browser.blocks.certificatesList.1': Record<string, never>;
   'help:articles.built-in-browser.blocks.certificatesList.2': Record<string, never>;
-  'help:articles.built-in-browser.blocks.certificatesList.3': Record<string, never>;
   'help:articles.built-in-browser.blocks.import': Record<string, never>;
   'help:articles.built-in-browser.blocks.steps2.0.title': Record<string, never>;
   'help:articles.built-in-browser.blocks.steps2.0.text': Record<string, never>;

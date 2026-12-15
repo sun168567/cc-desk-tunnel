@@ -368,10 +368,10 @@ test('a page whose certificate is not trusted is warned of as a browser does, go
     // The warning, its error, and behind “Advanced” the way on: the address is of this network's own.
     const message = page.locator('.browser-certificate-warning');
     await expect(message).toContainText('你的连接不是私密连接');
-    await expect(message).toContainText('NET::ERR_CERT_AUTHORITY_INVALID');
     await expect(page.locator('.browser-not-secure.refused')).toHaveText('不安全');
     await shoot('1-warning');
     await message.getByRole('button', { name: '高级', exact: true }).click();
+    await expect(message).toContainText('NET::ERR_CERT_AUTHORITY_INVALID');
     const proceed = message.getByRole('button', { name: /^继续前往 .*（不安全）$/ });
     await expect(proceed).toBeVisible();
     await shoot('2-advanced');
@@ -384,16 +384,13 @@ test('a page whose certificate is not trusted is warned of as a browser does, go
     await shoot('3-address', page.locator('.browser-address'));
     await notSecure.click();
     const menu = page.getByRole('menu');
-    await expect(menu.getByRole('menuitem', { name: /连接不安全/ })).toContainText(
-      '你已停用这个网站的安全警告',
-    );
+    await expect(menu.getByRole('menuitem', { name: '连接不安全' })).toBeVisible();
     await expect(menu.getByRole('menuitem', { name: '重新启用警告' })).toBeVisible();
     await shoot('4-menu');
     await menu.getByRole('menuitem', { name: /连接不安全/ }).click();
     const dialog = page.getByRole('dialog');
-    await expect(dialog).toContainText('这台电脑不信任这个证书，你已选择继续前往。');
+    await expect(dialog).toContainText('证书无效');
     await expect(dialog).toContainText('CC Desk Tunnel TEST ONLY default');
-    await expect(dialog).toContainText('default.example.test');
     await shoot('5-certificate', dialog);
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);

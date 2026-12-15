@@ -340,7 +340,6 @@ export default function BrowserPanel({
           ? [
               {
                 label: t(`browser:security.${security}`),
-                detail: t(`browser:security.${security}Detail`),
                 icon: security === 'secure' ? <Lock /> : <LockOpen />,
                 danger: security === 'passed' || security === 'refused',
                 run: security === 'plain' ? () => {} : showCertificate,
@@ -1137,19 +1136,23 @@ function CertificateWarning({
   const t = useT();
   const host = hostOf(tab.error?.url ?? tab.url);
   const { error, passable, why } = certificate;
+  // As a browser: back to the page before, or where there is none, or the site is to be reached securely only,
+  // loaded again.
+  const leave = tab.canGoBack && why !== 'strict';
   const kind = /COMMON_NAME/.test(error)
     ? 'name'
     : /DATE_INVALID/.test(error)
       ? 'date'
       : /AUTHORITY_INVALID/.test(error)
         ? 'authority'
-        : 'other';
+        : /REVOKED/.test(error)
+          ? 'revoked'
+          : 'other';
   return (
     <div className="browser-message browser-certificate-warning" role="alert">
       <ShieldAlert />
       <b>{t('browser:certificate.title')}</b>
       <small>{t('browser:certificate.risk', { host })}</small>
-      <code>{error.replace(/^net::/, 'NET::')}</code>
       <div className="browser-message-actions">
         <button
           type="button"
@@ -1162,15 +1165,20 @@ function CertificateWarning({
         <button
           type="button"
           className="button compact primary"
-          onClick={tab.canGoBack ? back : () => void browserCall('reload', tab.id)}
+          onClick={leave ? back : () => void browserCall('reload', tab.id)}
         >
-          {tab.canGoBack ? t('browser:certificate.back') : t('common:retry')}
+          {leave ? t('browser:certificate.back') : t('browser:certificate.reload')}
         </button>
       </div>
       {advanced && (
         <div className="browser-certificate-advanced">
-          <small>{t(`browser:certificate.why.${kind}`, { host })}</small>
-          {passable ? (
+          <code>{error.replace(/^net::/, 'NET::')}</code>
+          <small>
+            {why === 'strict'
+              ? t('browser:certificate.strict', { host })
+              : t(`browser:certificate.why.${kind}`, { host })}
+          </small>
+          {passable && (
             <button
               type="button"
               className="browser-certificate-proceed"
@@ -1178,13 +1186,7 @@ function CertificateWarning({
             >
               {t('browser:certificate.proceed', { host })}
             </button>
-          ) : passable === false ? (
-            <small>
-              {t(why === 'strict' ? 'browser:certificate.strict' : 'browser:certificate.invalid', {
-                host,
-              })}
-            </small>
-          ) : null}
+          )}
         </div>
       )}
     </div>
@@ -1215,13 +1217,7 @@ function CertificateDialog({
         ) : (
           <>
             <p className={certificate.trusted ? 'muted' : 'error-text'}>
-              {t(
-                certificate.trusted
-                  ? 'browser:certificate.valid'
-                  : certificate.passed
-                    ? 'browser:certificate.notTrustedPassed'
-                    : 'browser:certificate.notTrusted',
-              )}
+              {t(certificate.trusted ? 'browser:certificate.valid' : 'browser:certificate.invalid')}
             </p>
             <dl>
               <dt>{t('browser:certificate.subject')}</dt>
@@ -1232,12 +1228,6 @@ function CertificateDialog({
               <dd>
                 {day(certificate.validFrom)} – {day(certificate.validTo)}
               </dd>
-              {certificate.names.length > 0 && (
-                <>
-                  <dt>{t('browser:certificate.names')}</dt>
-                  <dd>{certificate.names.join(', ')}</dd>
-                </>
-              )}
               <dt>{t('browser:certificate.fingerprint')}</dt>
               <dd>
                 {/* In two halves, as a browser shows it, not broken inside a pair. */}

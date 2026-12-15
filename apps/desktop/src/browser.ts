@@ -38,10 +38,8 @@ export type BrowserCertificate = {
   validFrom: string;
   validTo: string;
   fingerprint: string;
-  names: string[];
-  // The browser trusted it; `passed`: the user went on past the warning.
+  // The browser trusted it.
   trusted: boolean;
-  passed: boolean;
 };
 export type BrowserDownload = {
   id: string;

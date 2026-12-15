@@ -61,10 +61,6 @@ export function certificateFacts(pem) {
     validFrom: new Date(certificate.validFrom).toISOString(),
     validTo: new Date(certificate.validTo).toISOString(),
     fingerprint: certificate.fingerprint256,
-    names: (certificate.subjectAltName ?? '')
-      .split(', ')
-      .filter((name) => name.startsWith('DNS:') || name.startsWith('IP Address:'))
-      .map((name) => name.slice(name.indexOf(':') + 1)),
   };
 }
 
@@ -1066,7 +1062,6 @@ export function createBrowserHost({
       return {
         ...certificateFacts(known.pem),
         trusted: known.result === 'net::OK',
-        passed: passedSite(siteOf(tab.url)),
       };
     } catch {
       return null;
