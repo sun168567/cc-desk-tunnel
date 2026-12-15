@@ -472,7 +472,7 @@
     "devices": {
       "title": "Several computers",
       "lead": "Every computer signed in to the same server is listed under “Other computers”.",
-      "words": "other computers several another computer move offline online fork new project",
+      "words": "other computers several another computer move offline online fork new project name rename alias host name",
       "blocks": {
         "list1": [
           "**Joining**: install the desktop client on the other computer and sign in to the same server. A machine without a desktop uses [ccdt online](#always-online).",
@@ -495,10 +495,17 @@
               "text": "See which projects there are under D:\\work on {device}, and run the tests of the one changed most recently"
             }
           ]
-        }
+        },
+        "names": "Naming computers",
+        "namesList": [
+          "**Where**: right-click the computer in the sidebar (or its ⋯) and choose Rename, or use Settings → Computers; in a terminal, `ccdt devices rename <computer> <name>`. Leave the name empty to go back to the host name.",
+          "**What follows**: every window, phone and `ccdt` show the name, and hovering the computer’s name in the sidebar shows its host name. Claude knows the name too: “run the tests on the study computer” is enough.",
+          "**What stays**: the host name Claude reaches it by (`device-laptop-7q2`, say) is set when it first connects and stays through renaming and a new host name, so paths written in earlier conversations still open. No two computers share a name; the server’s own is named under [service identity](#background)."
+        ]
       },
       "news": {
-        "list2": "Start a session in another computer’s project, or move a session there"
+        "list2": "Start a session in another computer’s project, or move a session there",
+        "names": "Give computers names you recognize: every window, ccdt and Claude use them"
       }
     },
     "remote-ops": {
@@ -962,6 +969,7 @@
             ["`ccdt -r`", "Pick one of this project’s sessions"],
             ["`ccdt new`", "Start a session"],
             ["`ccdt usage`", "Quota and usage figures; `--here` for this computer’s alone"],
+            ["`ccdt devices`", "Your computers’ names and host names; `rename` names one"],
             ["`ccdt config`", "View and change settings"],
             ["`ccdt upgrade`", "Upgrade the server and ccdt"]
           ]
