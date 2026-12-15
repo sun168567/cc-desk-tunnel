@@ -1483,6 +1483,15 @@ export type Resources = {
     close: '关闭文件面板';
     current: '当前位置';
     up: '上一级';
+    drives: '此电脑';
+    pathBox: {
+      open: '输入路径';
+      label: '要前往的路径';
+      hint: '输入完整路径，如 /home/me/project';
+      hintWindows: '输入完整路径，如 D:\\projects';
+      whole: '需要从 / 开始的完整路径。';
+      wholeWindows: '需要带盘符的完整路径，如 D:\\projects；暂不支持网络路径（\\\\服务器\\共享）。';
+    };
     folders: {
       work: '会话在服务端的工作目录';
       records: 'Claude 在服务端记下的：记忆、对话记录';
@@ -1958,6 +1967,12 @@ export type Resources = {
             '服务端上以编号命名的文件夹是会话的工作目录，旁边标出它属于哪个项目或会话。',
             '在服务端时，路径栏右端的两个按钮分别打开会话的工作目录，和 Claude 为它记下的记忆、对话记录。',
           ];
+          list3: readonly [
+            '**输入路径**：点路径栏的空白处或它右端的输入按钮，路径栏变成输入框，直接输入或粘贴完整路径，Enter 前往，Esc 退回。是文件就打开它；不存在或没有权限时，框下会说明原因。',
+            '**别的盘**：在 Windows 电脑上（本机或其他电脑），从盘的根目录再点“上一级”，就到了“此电脑”，列出各个盘，点一个进入；也可以直接输入 `D:\\`。',
+          ];
+          pathFigure: '路径栏：第一格“此电脑”列出各个盘，右端的按钮切换成输入框。';
+          pathActions: readonly ['试试输入路径'];
           prompts1: {
             title: '也可以直接让 Claude 搬';
             items: readonly [
@@ -1970,6 +1985,7 @@ export type Resources = {
         news: {
           list1: '回复里的文件路径点一下，就在文件面板的多标签查看器里打开';
           list2: '一键打开服务端会话的工作目录和记录';
+          list3: '文件面板可以输入路径前往，Windows 上能进其他盘';
         };
       };
       schedules: {
@@ -6427,6 +6443,13 @@ export type Messages = {
   'files:close': Record<string, never>;
   'files:current': Record<string, never>;
   'files:up': Record<string, never>;
+  'files:drives': Record<string, never>;
+  'files:pathBox.open': Record<string, never>;
+  'files:pathBox.label': Record<string, never>;
+  'files:pathBox.hint': Record<string, never>;
+  'files:pathBox.hintWindows': Record<string, never>;
+  'files:pathBox.whole': Record<string, never>;
+  'files:pathBox.wholeWindows': Record<string, never>;
   'files:folders.work': Record<string, never>;
   'files:folders.records': Record<string, never>;
   'files:folders.noRecords': Record<string, never>;
@@ -6730,10 +6753,15 @@ export type Messages = {
   'help:articles.files.blocks.list1.2': Record<string, never>;
   'help:articles.files.blocks.list2.0': Record<string, never>;
   'help:articles.files.blocks.list2.1': Record<string, never>;
+  'help:articles.files.blocks.list3.0': Record<string, never>;
+  'help:articles.files.blocks.list3.1': Record<string, never>;
+  'help:articles.files.blocks.pathFigure': Record<string, never>;
+  'help:articles.files.blocks.pathActions.0': Record<string, never>;
   'help:articles.files.blocks.prompts1.title': Record<string, never>;
   'help:articles.files.blocks.prompts1.items.0.text': Record<string, never>;
   'help:articles.files.news.list1': Record<string, never>;
   'help:articles.files.news.list2': Record<string, never>;
+  'help:articles.files.news.list3': Record<string, never>;
   'help:articles.schedules.title': Record<string, never>;
   'help:articles.schedules.lead': Record<string, never>;
   'help:articles.schedules.words': Record<string, never>;

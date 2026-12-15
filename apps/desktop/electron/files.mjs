@@ -97,6 +97,31 @@ const localFiles = {
   remove: (file) => rm(file, { recursive: true, force: false }),
 };
 
+// The drives of this Windows computer, which the panel shows above their roots as `\`: each letter asked about at
+// once, those that answer ready. A drive that has not answered in a while (a network drive gone away) is shown all
+// the same, and says why when opened; one that answers it is not ready (a card reader without a card) is left out.
+const DRIVE_WAIT_MS = 1500;
+export async function drives(look = stat) {
+  const letters = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
+  const found = await Promise.all(
+    letters.map((letter) => {
+      let timer;
+      const waited = new Promise((resolve) => {
+        timer = setTimeout(resolve, DRIVE_WAIT_MS, { mtimeMs: 0 });
+      });
+      return Promise.race([look(`${letter}:\\`), waited])
+        .then(
+          (info) => ({ name: `${letter}:`, kind: 'directory', size: 0, mtime: info.mtimeMs }),
+          () => null,
+        )
+        .finally(() => clearTimeout(timer));
+    }),
+  );
+  return found.filter(Boolean);
+}
+const isDriveList = (target, directory) =>
+  target === 'local' && process.platform === 'win32' && /^[\\/]$/.test(directory);
+
 // A file is read over SFTP in pieces asked for all at once, each put where it belongs: one after another, every
 // piece would wait for a round trip. 2MB on the way fills the windows of the SSH connections between, and more is no
 // faster; the pieces are as big as OpenSSH's sftp and ssh2's fastGet ask for, under the least any server takes.
@@ -296,7 +321,8 @@ export function createFiles({ open }) {
     return target === 'local' ? localFiles : sftpFiles(await session(target));
   }
   const operations = {
-    list: async (target, directory) => (await on(target)).list(directory),
+    list: async (target, directory) =>
+      isDriveList(target, directory) ? drives() : (await on(target)).list(directory),
     stat: async (target, file) => (await on(target)).stat(file),
     read: async (target, file, limit = PREVIEW_LIMIT) => {
       const { bytes, size } = await (await on(target)).read(file, Math.min(limit, IMAGE_LIMIT));

@@ -58,6 +58,7 @@ export type Doing =
   | 'newSession'
   | 'schedules'
   | 'files'
+  | 'filesPath'
   | 'bg'
   | 'browser'
   | 'browserSites'
@@ -103,6 +104,7 @@ export type Figure =
   | 'sync'
   | 'export'
   | 'folders'
+  | 'file-path'
   | 'tasks'
   | 'notify'
   | 'forward'
@@ -439,6 +441,28 @@ const shapes: ArticleShape[] = [
         kind: 'figure',
         name: 'folders',
         since: '0.3.22',
+      },
+      {
+        kind: 'list',
+        key: 'list3',
+        since: '0.3.31',
+        news: true,
+      },
+      {
+        kind: 'figure',
+        name: 'file-path',
+        key: 'pathFigure',
+        since: '0.3.31',
+      },
+      {
+        kind: 'actions',
+        key: 'pathActions',
+        since: '0.3.31',
+        targets: [
+          {
+            doing: 'filesPath',
+          },
+        ],
       },
       {
         kind: 'prompts',

@@ -21,6 +21,9 @@ export type FilePlace = {
   kind: 'local' | 'server' | 'device';
   // Windows paths here are written as Windows writes them; over SFTP a Windows computer's are `/C:/...`.
   style: 'windows' | 'posix';
+  // A Windows computer, whose drives are one level above their roots: `\` here, `/` over SFTP (its OpenSSH lists
+  // the drives that are ready there).
+  drives?: boolean;
 };
 // What the service offers the file panel; `server` is false where its image has no SFTP server.
 export type FilesInfo = {
@@ -36,16 +39,19 @@ export const isDirectory = (entry: FileEntry) =>
 
 const separator = (style: FilePlace['style']) => (style === 'windows' ? '\\' : '/');
 export function joinPath(style: FilePlace['style'], directory: string, name: string) {
+  // A drive in the list of this Windows computer's drives.
+  if (style === 'windows' && directory === '\\') return name + '\\';
   const mark = separator(style);
   return directory.endsWith(mark) || (style === 'posix' && directory.endsWith('/'))
     ? directory + name
     : directory + mark + name;
 }
-// The directory a path is in; a root is its own.
+// The directory a path is in; a root is its own. Above a Windows drive's root is the list of drives, `\` (over SFTP a
+// Windows computer's drive is `/C:`, under `/`).
 export function parentOf(style: FilePlace['style'], path: string) {
   if (style === 'windows') {
     const trimmed = path.replace(/\\+$/, '');
-    if (/^[A-Za-z]:$/.test(trimmed)) return trimmed + '\\';
+    if (/^[A-Za-z]:$/.test(trimmed)) return '\\';
     const at = trimmed.lastIndexOf('\\');
     return at < 0
       ? path
@@ -54,12 +60,12 @@ export function parentOf(style: FilePlace['style'], path: string) {
         : trimmed.slice(0, at);
   }
   const trimmed = path.replace(/\/+$/, '');
-  if (!trimmed) return '/';
   const at = trimmed.lastIndexOf('/');
-  const up = at <= 0 ? '/' : trimmed.slice(0, at);
-  // A Windows computer's drive over SFTP, `/C:`, is a root too.
-  return /^\/[A-Za-z]:$/.test(trimmed) ? trimmed + '/' : /^\/[A-Za-z]:$/.test(up) ? up + '/' : up;
+  return at <= 0 ? '/' : trimmed.slice(0, at);
 }
+// Whether a path is the list of a Windows computer's drives.
+export const isDrives = (place: Pick<FilePlace, 'style' | 'drives'>, path: string | null) =>
+  !!place.drives && path === (place.style === 'windows' ? '\\' : '/');
 export const baseName = (style: FilePlace['style'], path: string) =>
   path
     .replace(style === 'windows' ? /\\+$/ : /\/+$/, '')
@@ -83,8 +89,39 @@ export const within = (style: FilePlace['style'], path: string, directory: strin
   const fold = (value: string) => (style === 'windows' ? value.toLowerCase() : value);
   const base = fold(directory).replace(/[\\/]+$/, '');
   const inner = fold(path);
-  return inner === base || inner.startsWith(base + separator(style));
+  // Everything is within a root: `/`, or the list of a Windows computer's drives.
+  return !base || inner === base || inner.startsWith(base + separator(style));
 };
+
+// A path as the user writes it in the panel's bar, and back: a Windows computer's as Windows writes them, over SFTP
+// too, the list of its drives as nothing. What is typed may be pasted from anywhere: in quotes, with either slash on
+// Windows, with `.` and `..`. Only a whole path is taken (null otherwise): a drive's on Windows, from `/` elsewhere.
+export function typedPath(place: Pick<FilePlace, 'style' | 'drives'>, path: string) {
+  if (isDrives(place, path)) return '';
+  if (place.style === 'windows' || !place.drives) return path;
+  const windows = path.slice(1).replaceAll('/', '\\');
+  return /^[A-Za-z]:$/.test(windows) ? windows + '\\' : windows;
+}
+export function pathFromTyped(place: Pick<FilePlace, 'style' | 'drives'>, typed: string) {
+  let text = typed.trim();
+  if (/^(["']).*\1$/.test(text) && text.length > 1) text = text.slice(1, -1).trim();
+  if (place.drives) text = text.replaceAll('\\', '/');
+  // A drive as Windows writes it, and over SFTP: `D:/x` or `/D:/x`.
+  const drive = place.drives ? /^\/?([A-Za-z]:)(?=\/|$)/.exec(text) : null;
+  if (drive) text = text.slice(drive[0].length);
+  else if (!text.startsWith('/')) return null;
+  const parts: string[] = [];
+  for (const part of text.split('/'))
+    if (part === '..') parts.pop();
+    else if (part && part !== '.') parts.push(part);
+  // On a Windows computer only the list of drives is at `/`.
+  if (place.drives && !drive && parts.length) return null;
+  if (place.style === 'windows')
+    return drive ? `${drive[1]!.toUpperCase()}\\${parts.join('\\')}` : '\\';
+  return drive
+    ? `/${drive[1]!.toUpperCase()}${parts.map((part) => '/' + part).join('')}`
+    : '/' + parts.join('/');
+}
 
 // A Windows path as a Windows computer's OpenSSH names it over SFTP.
 export const sftpPath = (path: string, platform: string) =>
@@ -100,7 +137,13 @@ export function filePlaces(
 ): FilePlace[] {
   const local = platformOf(here) === 'win32' ? 'windows' : 'posix';
   return [
-    { id: 'local', label: t('files:place.local'), kind: 'local', style: local },
+    {
+      id: 'local',
+      label: t('files:place.local'),
+      kind: 'local',
+      style: local,
+      drives: local === 'windows',
+    },
     // Shown without an SFTP server too, where the panel says what the service lacks.
     ...(files
       ? [
@@ -120,6 +163,7 @@ export function filePlaces(
         label: device.name,
         kind: 'device' as const,
         style: 'posix' as const,
+        drives: platformOf(device) === 'win32',
       })),
   ];
 }

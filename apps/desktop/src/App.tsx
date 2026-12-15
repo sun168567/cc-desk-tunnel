@@ -534,6 +534,8 @@ export function App({
     endLine?: number;
     at: number;
   } | null>(null);
+  // When the help last asked for a path to be typed in the file panel's bar.
+  const [filesTypeAt, setFilesTypeAt] = useState(0);
   // Which computer a host a reply writes before a path is, for the selected session.
   const hosts = useMemo(
     () => hostTargets(state.devices, state.device?.id, selected?.device?.id),
@@ -1281,8 +1283,12 @@ export function App({
     open('chat');
     if (target.doing === 'addProject') void addProject();
     else if (target.doing === 'newSession') void newSession();
-    else if (target.doing === 'files') {
+    else if (target.doing === 'files' || target.doing === 'filesPath') {
       setBgViewOpen(false);
+      if (target.doing === 'filesPath') {
+        setWebViewOpen(false);
+        setFilesTypeAt(Date.now());
+      }
       if (!prefs.filePanel.open) toggleFiles();
     } else if (target.doing === 'bg') {
       openBgService();
@@ -3146,6 +3152,7 @@ export function App({
                     request: bgRequest,
                   }}
                   web={web ? { open: () => setWebViewOpen(true) } : undefined}
+                  typeAt={filesTypeAt}
                 />
               ) : (
                 <BgTasksSidePanel
