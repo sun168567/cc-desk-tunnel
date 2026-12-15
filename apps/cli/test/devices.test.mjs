@@ -72,6 +72,7 @@ test('ccdt devices: lists the computers, names one by any of its names, and give
   const f = await fixture(t);
   const laptopId = randomUUID();
   await f.computer(laptopId, 'LAPTOP-7Q2');
+  await f.computer(randomUUID(), 'BUILD-01');
   let result = await f.devices({ json: true }, []);
   assert.equal(result.code, 0);
   let list = JSON.parse(result.out);
@@ -103,7 +104,7 @@ test('ccdt devices: lists the computers, names one by any of its names, and give
   assert.match(result.out, /书房 笔记本 +主机名 LAPTOP-7Q2 · 在线 · device-laptop-7q2/);
 
   // A name another computer has is refused; one that names nothing, or a subcommand there is none of, is told so.
-  await assert.rejects(f.devices({}, ['rename', 'laptop-7q2', hostname()]), /已有电脑叫/);
+  await assert.rejects(f.devices({}, ['rename', 'laptop-7q2', 'build-01']), /已有电脑叫“build-01”/);
   await assert.rejects(
     f.devices({}, ['rename', 'desktop-x', '书房']),
     (error) => error.exit === 2 && /没有找到电脑“desktop-x”/.test(error.message),
