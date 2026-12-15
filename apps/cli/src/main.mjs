@@ -22,6 +22,7 @@ import { forwardCommand } from './forward.mjs';
 import { accountCommand } from './account.mjs';
 import { mcpCommand } from './mcp.mjs';
 import { memoryCommand, sessionMemoryLine } from './memory.mjs';
+import { devicesCommand } from './devices.mjs';
 import { FIRST_UPGRADABLE, download, install } from './upgrade.mjs';
 import { EXIT } from './agent.mjs';
 import { serveAcp } from './acp.mjs';
@@ -1286,6 +1287,18 @@ export async function main(argv) {
           err: say,
           input: process.stdin,
           output: process.stderr,
+          tty: process.stdout.isTTY,
+        },
+        values,
+        rest,
+      );
+    if (command === 'devices')
+      return await devicesCommand(
+        {
+          deviceId: config.device(),
+          connect: () => signIn(config, values, !!values.json, false),
+          out: (text) => process.stdout.write(`${text}\n`),
+          err: say,
           tty: process.stdout.isTTY,
         },
         values,

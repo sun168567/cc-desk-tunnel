@@ -56,6 +56,7 @@ export function projectsNamed(projects, ref, { here, deviceId, serverDeviceId })
     const on = projects.filter(
       (project) =>
         project.device.name.toLowerCase() === computer ||
+        project.device.hostname?.toLowerCase() === computer ||
         computerOf(project.device, serverDeviceId).toLowerCase() === computer,
     );
     // A drive letter is no computer, unless one is called so.
