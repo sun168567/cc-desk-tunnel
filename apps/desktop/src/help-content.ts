@@ -536,6 +536,8 @@ const shapes: ArticleShape[] = [
         key: 'prompts1',
         since: '0.3.19',
       },
+      { kind: 'heading', id: 'names', since: '0.3.31', news: true },
+      { kind: 'list', key: 'namesList', since: '0.3.31' },
     ],
     related: ['remote-ops', 'always-online', 'browser'],
   },

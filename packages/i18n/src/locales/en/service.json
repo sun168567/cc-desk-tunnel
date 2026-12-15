@@ -26,7 +26,10 @@
     "notReady": "This computer’s execution channel is not ready yet. Wait a moment; the client is connecting or reconnecting.",
     "notReadyShort": "This computer’s execution channel is not ready yet.",
     "otherOffline": "“{{name}}” is offline. Its sessions can be worked on here once it connects to the service; you can also move the session to this computer or fork it here.",
-    "otherNotReady": "The execution channel of “{{name}}” is not ready yet. Try again in a moment."
+    "otherNotReady": "The execution channel of “{{name}}” is not ready yet. Try again in a moment.",
+    "nameTaken": "Another computer is already called “{{name}}”. Choose another name.",
+    "notKnown": "The service does not know that computer.",
+    "serverName": "The server is not renamed here; set the service’s name, colour and icon under “Settings › Device names”, in Service."
   },
   "capacity_one": "The service runs at most {{count}} run or terminal at a time (estimated from the server’s memory; set PROXY_MAX_RUNS to change it). Try again when other work has finished.",
   "capacity_other": "The server runs at most {{count}} runs or terminals at a time (estimated from the server’s memory; set PROXY_MAX_RUNS to change it). Try again when other work has finished.",

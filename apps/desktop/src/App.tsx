@@ -122,6 +122,7 @@ import {
   RenameProjectDialog,
   RenameSessionDialog,
 } from './SessionDialogs.tsx';
+import { RenameDeviceDialog } from './DeviceNames.tsx';
 import SettingsPage, { sectionName } from './SettingsPage.tsx';
 import type { Section } from './SettingsPage.tsx';
 import Sidebar from './Sidebar.tsx';
@@ -152,7 +153,7 @@ type OpenMenu = MenuPosition &
   (
     | { kind: 'session'; sessionId: string }
     | { kind: 'project'; deviceId: string; path: string }
-    | { kind: 'device'; deviceId: string; name: string }
+    | { kind: 'device'; deviceId: string; name: string; hostname?: string }
     | { kind: 'move'; sessionId: string }
     | { kind: 'bgSession'; entries: readonly SessionBgEntry[] }
     | { kind: 'settings' }
@@ -327,6 +328,11 @@ export function App({
   const [deleteSession, setDeleteSession] = useState<Session | null>(null);
   const [renameSession, setRenameSession] = useState<Session | null>(null);
   const [renameProject, setRenameProject] = useState<Project | null>(null);
+  const [renameDevice, setRenameDevice] = useState<{
+    id: string;
+    name: string;
+    hostname?: string;
+  } | null>(null);
   const [repointProject, setRepointProject] = useState<string | null>(null);
   // The project whose memory is shown, and the session whose memory is chosen (MemoryDialog.tsx).
   const [memoryProject, setMemoryProject] = useState<{ deviceId: string; path: string } | null>(
@@ -1728,13 +1734,19 @@ export function App({
         setError(error instanceof Error ? error.message : t('common:failed')),
       );
   }
-  function deviceMenu(deviceId: string): MenuItem[] {
-    const quiet = prefs.notify.quietDevices.includes(deviceId);
+  function deviceMenu(device: { id: string; name: string; hostname?: string }): MenuItem[] {
+    const quiet = prefs.notify.quietDevices.includes(device.id);
     return [
+      {
+        label: t('settings:devices.rename'),
+        icon: <Pencil />,
+        disabled: !connected,
+        run: () => setRenameDevice(device),
+      },
       {
         label: quiet ? t('nav:unquietThisDevice') : t('nav:quietThisDevice'),
         icon: quiet ? <Bell /> : <BellOff />,
-        run: () => setQuietDevice(deviceId, !quiet),
+        run: () => setQuietDevice(device.id, !quiet),
       },
     ];
   }
@@ -2521,7 +2533,7 @@ export function App({
           : menu.kind === 'device'
             ? {
                 label: t('nav:deviceActions', { name: menu.name }),
-                items: deviceMenu(menu.deviceId),
+                items: deviceMenu({ id: menu.deviceId, name: menu.name, hostname: menu.hostname }),
               }
             : menu.kind === 'move'
               ? {
@@ -2694,7 +2706,11 @@ export function App({
         <Suspense fallback={null}>
           <HelpCenter
             article={place.article}
-            here={state.device?.name ?? t('common:device.here')}
+            here={
+              state.devices.find((device) => device.id === state.device?.id)?.name ??
+              state.device?.name ??
+              t('common:device.here')
+            }
             others={onlineOthers}
             browser={!!browser}
             version={version || state.service || ''}
@@ -2760,7 +2776,13 @@ export function App({
                     })
             }
             deviceMenu={(device, position) =>
-              setMenu({ kind: 'device', deviceId: device.id, name: device.name, ...position })
+              setMenu({
+                kind: 'device',
+                deviceId: device.id,
+                name: device.name,
+                ...(device.hostname ? { hostname: device.hostname } : {}),
+                ...position,
+              })
             }
             footer={quotaFooter}
           />
@@ -3267,6 +3289,13 @@ export function App({
               setDeleteSession(null);
             });
           }}
+        />
+      )}
+      {renameDevice && (
+        <RenameDeviceDialog
+          client={client}
+          device={renameDevice}
+          close={() => setRenameDevice(null)}
         />
       )}
       {renameProject && (

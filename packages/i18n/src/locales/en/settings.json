@@ -316,8 +316,8 @@
       "words": "subscription usage quota period stats reset auto read quota"
     },
     "identity": {
-      "name": "Service identity",
-      "words": "name colour color icon avatar mark tell apart several services containers window title ccdt terminal tab"
+      "name": "Device names",
+      "words": "service identity name colour color icon avatar mark tell apart several services containers window title ccdt terminal tab device names computer alias rename host name Claude ssh"
     }
   },
   "scope": {
@@ -788,6 +788,7 @@
     "badgeHint": "Up to 3 characters"
   },
   "identity": {
+    "heading": "Service",
     "intro": "With several services in use at once, a name, colour and icon tell them apart: at the top left of the window, in a strip along its top, in its title and in the tab of a ccdt terminal.",
     "name": "Name",
     "namePlaceholder": "e.g. M2-dev",
@@ -809,5 +810,17 @@
     "previewWhere": "Top left of the window",
     "save": "Save",
     "clear": "Remove identity"
+  },
+  "devices": {
+    "heading": "Computers",
+    "intro": "Give a computer a name you recognize: every window, ccdt and Claude use it. Its host name still shows beside it, and the host name Claude reaches it by stays the same.",
+    "thisComputer": "{{name}} (this computer)",
+    "hostname": "host name {{name}}",
+    "host": "Claude reaches it as {{host}}",
+    "rename": "Rename",
+    "renameOf": "Rename “{{name}}”",
+    "renameTitle": "Device name",
+    "name": "Name",
+    "renameHint": "Leave empty to use the host name {{hostname}} again. The host name Claude reaches it by stays the same, so what earlier conversations wrote still works."
   }
 }

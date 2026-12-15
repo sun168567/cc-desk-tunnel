@@ -148,10 +148,27 @@ test('a path is looked at in the file panel of the computer it is on, its line k
 // A reply writes a path on another computer, or on the service, after its host as scp does; the host names are
 // those the service gives the computers online, and the session's own computer is as if no host were written.
 test('a path after its host is on that computer, the service, or none online', () => {
+  // Each by the host name the service gave it; the studio has since been named otherwise, and keeps it.
   const devices = [
-    { id: 'a1000000-0000-4000-8000-000000000000', name: 'Laptop', platform: 'win32' },
-    { id: 'b2000000-0000-4000-8000-000000000000', name: 'Studio', platform: 'darwin' },
-    { id: 'c3000000-0000-4000-8000-000000000000', name: 'Desk', platform: 'win32' },
+    {
+      id: 'a1000000-0000-4000-8000-000000000000',
+      name: 'Laptop',
+      host: 'device-laptop',
+      platform: 'win32',
+    },
+    {
+      id: 'b2000000-0000-4000-8000-000000000000',
+      name: '书房',
+      hostname: 'Studio',
+      host: 'device-studio',
+      platform: 'darwin',
+    },
+    {
+      id: 'c3000000-0000-4000-8000-000000000000',
+      name: 'Desk',
+      host: 'device-desk',
+      platform: 'win32',
+    },
     { id: 'f0000000-0000-4000-8000-000000000000', name: 'Server', platform: 'linux', server: true },
   ];
   const [laptop, studio, desk] = devices.map((device) => device.id);
@@ -168,7 +185,7 @@ test('a path after its host is on that computer, the service, or none online', (
     path: '/Users/me/notes.md',
     reason: 'other',
     line: 3,
-    device: { id: studio, name: 'Studio' },
+    device: { id: studio, name: '书房' },
   });
   assert.deepEqual(filesWhere(studioLink), { device: studio });
   // This window's own computer opens it; scp's /D:/ is the drive's, a shell's host name the computer's.

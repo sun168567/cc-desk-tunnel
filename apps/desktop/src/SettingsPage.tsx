@@ -43,6 +43,7 @@ import { selfUpdating, updatePolicy } from './client-update-policy.ts';
 import GlobalInstructions from './GlobalInstructions.tsx';
 import IdleCompactionSettings from './IdleCompactionSettings.tsx';
 import IdentitySettings from './IdentitySettings.tsx';
+import DeviceSettings from './DeviceNames.tsx';
 import PluginSettings, { pluginEventName } from './PluginSettings.tsx';
 import SettingsPanel from './SettingsPanel.tsx';
 import { useShared } from './shared.ts';
@@ -116,7 +117,6 @@ const pageHelp: Partial<Record<Section, string>> = {
   browser: 'built-in-browser',
   notifications: 'background',
   shortcuts: 'conversation',
-  identity: 'background#identity',
   context: 'context',
   shell: 'execution#shell',
   web: 'browser',
@@ -1316,7 +1316,14 @@ export default function SettingsPage({
             )
           ) : section === 'identity' ? (
             <Page title={sectionName(t, 'identity')} intro={t('settings:scope.everyDevice')}>
+              <SettingsHeading help="background#identity">
+                {t('settings:identity.heading')}
+              </SettingsHeading>
               <IdentitySettings client={client} />
+              <SettingsHeading help="devices#names">
+                {t('settings:devices.heading')}
+              </SettingsHeading>
+              <DeviceSettings client={client} browser={browser} />
             </Page>
           ) : section === 'context' ? (
             <Page title={sectionName(t, 'context')} intro={t('settings:scope.everyDevice')}>

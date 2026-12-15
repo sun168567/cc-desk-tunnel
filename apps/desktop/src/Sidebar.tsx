@@ -52,6 +52,8 @@ const PAGE = 5;
 // Another computer's projects with their sessions, and its plain sessions.
 type Elsewhere = {
   name: string;
+  // The name it gives itself, where the user named it otherwise.
+  hostname?: string;
   // Connected, and its commands reach it: its sessions can be worked on from here.
   online: boolean;
   projects: Map<string, { project: Project; sessions: Session[] }>;
@@ -114,7 +116,10 @@ export default function Sidebar({
   // Absent where projects are not managed.
   projectMenu?: (project: Project, position: MenuPosition) => void;
   // Opens actions for another computer listed in the sidebar.
-  deviceMenu?: (device: { id: string; name: string }, position: MenuPosition) => void;
+  deviceMenu?: (
+    device: { id: string; name: string; hostname?: string },
+    position: MenuPosition,
+  ) => void;
   footer?: ReactNode;
 }) {
   const t = useT();
@@ -166,9 +171,10 @@ export default function Sidebar({
   const others = useMemo(() => {
     const term = search.trim().toLowerCase();
     const groups = new Map<string, Elsewhere>();
-    const entryOf = (device: { id: string; name: string }) => {
+    const entryOf = (device: { id: string; name: string; hostname?: string }) => {
       const entry: Elsewhere = groups.get(device.id) ?? {
         name: deviceName(t, device, serverDeviceId),
+        ...(device.hostname ? { hostname: device.hostname } : {}),
         online: devices.some((item) => item.id === device.id && item.ready),
         projects: new Map(),
         plain: [],
@@ -513,11 +519,16 @@ export default function Sidebar({
                   <Fragment key={id}>
                     <div
                       className="list-heading elsewhere-device"
+                      title={
+                        device.hostname
+                          ? t('settings:devices.hostname', { name: device.hostname })
+                          : undefined
+                      }
                       onContextMenu={(event) => {
                         if (!id || !deviceMenu) return;
                         event.preventDefault();
                         deviceMenu(
-                          { id, name: device.name },
+                          { id, name: device.name, hostname: device.hostname },
                           { x: event.clientX, y: event.clientY },
                         );
                       }}
@@ -554,7 +565,7 @@ export default function Sidebar({
                           onClick={(event) => {
                             const box = event.currentTarget.getBoundingClientRect();
                             deviceMenu(
-                              { id, name: device.name },
+                              { id, name: device.name, hostname: device.hostname },
                               { x: box.left, y: box.bottom + 4 },
                             );
                           }}

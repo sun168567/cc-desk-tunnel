@@ -314,8 +314,8 @@
       "words": "订阅 用量 额度 周期统计 重置 自动读取额度"
     },
     "identity": {
-      "name": "服务端标识",
-      "words": "名称 颜色 图标 头像 标识 区分 多个服务端 多开 容器 窗口 标题 ccdt 终端 标签页"
+      "name": "设备名称",
+      "words": "服务端标识 名称 颜色 图标 头像 标识 区分 多个服务端 多开 容器 窗口 标题 ccdt 终端 标签页 设备名称 电脑 名字 别名 重命名 改名 主机名 Claude ssh"
     }
   },
   "scope": {
@@ -783,6 +783,7 @@
     "badgeHint": "最多 3 个字符"
   },
   "identity": {
+    "heading": "服务端",
     "intro": "同时用着几个服务端时，用名称、颜色和图标区分它们：窗口左上角、顶部色条、窗口标题和 ccdt 终端的标签页都会显示。",
     "name": "名称",
     "namePlaceholder": "如：M2-开发",
@@ -804,5 +805,17 @@
     "previewWhere": "窗口左上角",
     "save": "保存",
     "clear": "清除标识"
+  },
+  "devices": {
+    "heading": "电脑",
+    "intro": "给电脑起个好认的名字，各个窗口、ccdt 和 Claude 都用它。主机名照旧显示在旁边，Claude 连接它用的主机名不变。",
+    "thisComputer": "{{name}}（这台电脑）",
+    "hostname": "主机名 {{name}}",
+    "host": "Claude 用 {{host}} 连接",
+    "rename": "重命名",
+    "renameOf": "重命名“{{name}}”",
+    "renameTitle": "设备名称",
+    "name": "名字",
+    "renameHint": "留空恢复为主机名 {{hostname}}。Claude 连接它用的主机名不变，以前对话里写的照样有效。"
   }
 }

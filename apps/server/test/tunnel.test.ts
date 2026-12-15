@@ -3,7 +3,6 @@ import { test } from 'node:test';
 import {
   DEVICE_FILES,
   Door,
-  deviceHosts,
   probeOutput,
   shellCommand,
   shellsOf,
@@ -22,6 +21,7 @@ import { once } from 'node:events';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { WebSocket, WebSocketServer } from 'ws';
+import { deviceHost } from '@cc-desk-tunnel/protocol';
 import http2 from 'node:http2';
 import { until } from './fixtures/wait.ts';
 import { TUNNEL_TARGETS, forwardTarget } from '@cc-desk-tunnel/protocol';
@@ -258,14 +258,26 @@ test('a session reaches its device by ssh, scp and sftp of its own, and every ot
 });
 test("the user's computers online are hosts of every session, each by a name of its own", (t) => {
   // A name gives the host name; a name with nothing to give, one taken already, or one a shell would end, the
-  // start of the computer's ID.
-  const hosts = deviceHosts([
-    { id: 'b2000000-0000-4000-8000-000000000000', name: 'MacBook Pro' },
-    { id: 'a1000000-0000-4000-8000-000000000000', name: '工作站' },
-    { id: 'c3000000-0000-4000-8000-000000000000', name: 'macbook pro!' },
-    { id: 'd4000000-0000-4000-8000-000000000000', name: 'pwsh' },
-    { id: 'e5000000-0000-4000-8000-000000000000', name: 'build-zsh' },
-  ]);
+  // start of the computer's ID. Each is given in turn, against those given before.
+  const taken: string[] = [];
+  const hosts = new Map(
+    [
+      { id: 'a1000000-0000-4000-8000-000000000000', name: '工作站' },
+      { id: 'b2000000-0000-4000-8000-000000000000', name: 'MacBook Pro' },
+      { id: 'c3000000-0000-4000-8000-000000000000', name: 'macbook pro!' },
+      { id: 'd4000000-0000-4000-8000-000000000000', name: 'pwsh' },
+      { id: 'e5000000-0000-4000-8000-000000000000', name: 'build-zsh' },
+    ].map((device) => {
+      const host = deviceHost(device, taken);
+      taken.push(host);
+      return [device.id, host];
+    }),
+  );
+  // A name whose host would be a shell's of one given before.
+  assert.equal(
+    deviceHost({ id: 'f6000000-0000-4000-8000-000000000000', name: 'MacBook Pro bash' }, taken),
+    'device-macbook-pro-bash-f60000',
+  );
   assert.deepEqual(Object.fromEntries(hosts), {
     'b2000000-0000-4000-8000-000000000000': 'device-macbook-pro',
     'a1000000-0000-4000-8000-000000000000': 'device-a10000',
@@ -304,6 +316,7 @@ test("the user's computers online are hosts of every session, each by a name of 
     {
       id: mine,
       name: '工作站',
+      host: 'device-a10000',
       platform: 'win32',
       ready: true,
       door: door(
@@ -316,9 +329,12 @@ test("the user's computers online are hosts of every session, each by a name of 
         ],
       ),
     },
+    // Named by the user: its own name follows, the host name it was given stays.
     {
       id: 'b2000000-0000-4000-8000-000000000000',
-      name: 'MacBook\t"Pro"',
+      name: '书房的 Mac',
+      hostname: 'MacBook\t"Pro"',
+      host: 'device-macbook-pro',
       platform: 'darwin',
       ready: false,
       door: door(32002, 'darwin', ['zsh']),
@@ -327,6 +343,7 @@ test("the user's computers online are hosts of every session, each by a name of 
     {
       id: 'c3000000-0000-4000-8000-000000000000',
       name: 'new',
+      host: 'device-new',
       platform: 'win32',
       ready: false,
       door: { hosts: () => undefined } as unknown as Door,
@@ -335,7 +352,7 @@ test("the user's computers online are hosts of every session, each by a name of 
   assert.equal(
     readFileSync(join(directory, 'devices', 'list'), 'utf8'),
     `${mine}\tWindows\t工作站\tready\tdevice-a10000 device-a10000-pwsh device-a10000-bash\t8080:web 15432:db\n` +
-      'b2000000-0000-4000-8000-000000000000\tmacOS\tMacBook Pro \taway\tdevice-macbook-pro device-macbook-pro-zsh\n',
+      'b2000000-0000-4000-8000-000000000000\tmacOS\t书房的 Mac\taway\tdevice-macbook-pro device-macbook-pro-zsh\t\tMacBook Pro \n',
   );
   const config = readFileSync(join(directory, 'devices', 'hosts'), 'utf8');
   assert.match(config, /^Host device-a10000 device-a10000-pwsh device-a10000-bash$/m);
@@ -361,7 +378,7 @@ test("the user's computers online are hosts of every session, each by a name of 
     'Windows "工作站", this session\'s own computer, also reached as device\n' +
       '  hosts: device-a10000 device-a10000-pwsh device-a10000-bash\n' +
       "  forwards, on this server's loopback: 127.0.0.1:8080 (web), 127.0.0.1:15432 (db)\n" +
-      'macOS "MacBook Pro ", reconnecting: a command waits up to a minute for it\n' +
+      'macOS "书房的 Mac" (named so by the user; its own name is "MacBook Pro "), reconnecting: a command waits up to a minute for it\n' +
       '  hosts: device-macbook-pro device-macbook-pro-zsh\n',
   );
   // A session the service owns reaches them by the same names, with none of them its own and no device.

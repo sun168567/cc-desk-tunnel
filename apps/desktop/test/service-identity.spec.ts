@@ -16,7 +16,7 @@ test('the service is named, coloured and marked for every window, and the identi
   await expect(page.locator('.identity-strip')).toHaveCount(0);
   await page.getByRole('button', { name: '设置与账号', exact: true }).click();
   await page.getByRole('menuitem', { name: '设置', exact: true }).click();
-  await page.getByRole('button', { name: '服务端标识', exact: true }).click();
+  await page.getByRole('button', { name: '设备名称', exact: true }).click();
   const save = page.getByRole('button', { name: '保存', exact: true });
   await expect(save).toBeDisabled();
   await page.getByRole('textbox', { name: '名称' }).fill('M2-开发');

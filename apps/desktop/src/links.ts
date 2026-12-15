@@ -1,5 +1,5 @@
 import { createContext } from 'react';
-import { deviceHosts, hostPath, isWindowsPath, platformOf } from '@cc-desk-tunnel/protocol';
+import { hostPath, isWindowsPath, platformOf } from '@cc-desk-tunnel/protocol';
 import type { DevicePlatform } from '@cc-desk-tunnel/protocol';
 import type { T } from './i18n.ts';
 
@@ -144,17 +144,23 @@ export function linkTarget(href: string, place: Place | null): Link | null {
   return { kind: 'path', path, line, column, ...(endLine ? { endLine } : {}) };
 }
 
-// The hosts a reply may write before a path, by the computers online as the service names them (`deviceHosts`):
-// `server` is the service's, and the session's own computer is marked, its path being one without a host.
+// The hosts a reply may write before a path, by the computers online and the host names the service gave them
+// (`deviceHost`): `server` is the service's, and the session's own computer is marked, its path being one without a
+// host.
 export function hostTargets(
-  devices: { id: string; name: string; platform?: DevicePlatform; server?: boolean }[],
+  devices: {
+    id: string;
+    name: string;
+    host?: string;
+    platform?: DevicePlatform;
+    server?: boolean;
+  }[],
   here: string | undefined,
   session: string | undefined,
 ) {
-  const names = deviceHosts(devices.filter((device) => !device.server));
   return (host: string): HostTarget | undefined => {
     if (host === 'server') return { id: 'server', name: host, platform: 'linux' };
-    const device = devices.find((entry) => !entry.server && names.get(entry.id) === host);
+    const device = devices.find((entry) => !entry.server && entry.host === host);
     if (!device) return undefined;
     return {
       id: device.id,

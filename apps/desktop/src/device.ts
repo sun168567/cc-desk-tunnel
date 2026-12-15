@@ -32,9 +32,13 @@ export function isHere(session: Session, device: Device | null, absent?: Readonl
   return session.device.id === device?.id;
 }
 
+// `hostname`: the name the computer gives itself, where the user named it otherwise; `host`: the host name Claude
+// reaches it by, known of the computers online.
 export type KnownDevice = {
   id: string;
   name: string;
+  hostname?: string;
+  host?: string;
   here: boolean;
   online: boolean;
 };
@@ -73,6 +77,8 @@ export function knownDevices(
     byId.set(device.id, {
       id: device.id,
       name: deviceName(t, device, serverDeviceId),
+      ...(device.hostname ? { hostname: device.hostname } : {}),
+      ...(device.host ? { host: device.host } : {}),
       here: isSelf,
       online: device.ready || isSelf,
     });
@@ -82,6 +88,7 @@ export function knownDevices(
     byId.set(device.id, {
       id: device.id,
       name: deviceName(t, device, serverDeviceId),
+      ...(device.hostname ? { hostname: device.hostname } : {}),
       here: device.id === selfId,
       online: false,
     });
