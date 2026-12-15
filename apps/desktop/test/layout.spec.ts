@@ -318,6 +318,80 @@ test('a project lists its latest five sessions until it is listed in full', asyn
   await expect(rows).toHaveCount(12);
   await expect(group.locator('.project-more')).toHaveCount(0);
 });
+test('a project dragged above another stays there', async ({ page }) => {
+  await page.goto('/');
+  await login(page);
+  const stamp = Date.now();
+  const folders = [`D:\\排序 ${stamp}\\先`, `D:\\排序 ${stamp}\\后`];
+  for (const folder of folders) {
+    await page.getByRole('button', { name: '添加项目', exact: true }).click();
+    await page.getByLabel('本机项目目录').fill(folder);
+    await page.getByRole('button', { name: '添加', exact: true }).click();
+  }
+  const row = (folder: string) =>
+    page.locator(`.project-group > h2[title="${folder.replaceAll('\\', '\\\\')}"]`);
+  const order = () =>
+    page
+      .locator('.project-group > h2')
+      .evaluateAll(
+        (rows, ours) =>
+          rows.map((row) => row.getAttribute('title')!).filter((title) => ours.includes(title)),
+        folders,
+      );
+  await expect.poll(order).toEqual(folders);
+  await row(folders[1]).dragTo(row(folders[0]), { targetPosition: { x: 40, y: 4 } });
+  await expect.poll(order).toEqual([folders[1], folders[0]]);
+  await page.reload();
+  await login(page);
+  await expect.poll(order).toEqual([folders[1], folders[0]]);
+});
+
+test('a project moves up and down from its menu, and pinned ones lead the order kept for every window', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await login(page);
+  const stamp = Date.now();
+  const folders = ['甲', '乙', '丙'].map((name) => `D:\\菜单排序 ${stamp}\\${name}`);
+  const [first, second, third] = folders as [string, string, string];
+  for (const folder of folders) {
+    await page.getByRole('button', { name: '添加项目', exact: true }).click();
+    await page.getByLabel('本机项目目录').fill(folder);
+    await page.getByRole('button', { name: '添加', exact: true }).click();
+  }
+  const order = () =>
+    page
+      .locator('.project-group > h2')
+      .evaluateAll(
+        (rows, ours) =>
+          rows.map((row) => row.getAttribute('title')!).filter((title) => ours.includes(title)),
+        folders,
+      );
+  const item = async (folder: string, name: string) => {
+    await page
+      .locator(`.project-group > h2[title="${folder.replaceAll('\\', '\\\\')}"]`)
+      .click({ button: 'right' });
+    return page.getByRole('menuitem', { name, exact: true });
+  };
+  await expect.poll(order).toEqual([first, second, third]);
+  // The last one goes no further down.
+  await expect(await item(third, '下移')).toBeDisabled();
+  await (await item(third, '上移')).click();
+  await expect.poll(order).toEqual([first, third, second]);
+  // Pinned, it leads, and moves only among the pinned.
+  await (await item(second, '置顶')).click();
+  await expect.poll(order).toEqual([second, first, third]);
+  await expect(await item(second, '上移')).toBeDisabled();
+  await expect(page.getByRole('menuitem', { name: '下移', exact: true })).toBeDisabled();
+  await page.keyboard.press('Escape');
+  // The service was told the order with it leading: unpinned, it stays there, and after a reload too.
+  await (await item(second, '取消置顶')).click();
+  await expect.poll(order).toEqual([second, first, third]);
+  await page.reload();
+  await login(page);
+  await expect.poll(order).toEqual([second, first, third]);
+});
+
 test('a question is answered with its choices, and a session or a whole project moves to another folder', async ({
   page,
 }) => {

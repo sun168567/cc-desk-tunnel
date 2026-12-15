@@ -157,7 +157,7 @@ export class SessionStore {
       );
       CREATE TABLE IF NOT EXISTS projects (
         device_id TEXT NOT NULL, path_key TEXT NOT NULL, path TEXT NOT NULL, device TEXT NOT NULL,
-        name TEXT, created_at TEXT NOT NULL,
+        name TEXT, created_at TEXT NOT NULL, position INTEGER,
         PRIMARY KEY (device_id, path_key)
       );
       -- The memory of a folder of a computer, kept like its native root after it is no project any more: its Git
@@ -169,6 +169,13 @@ export class SessionStore {
         PRIMARY KEY (device_id, path_key)
       );
     `);
+    // A database from before projects could be put in order has no place for it.
+    if (
+      !this.database
+        .prepare("SELECT 1 FROM pragma_table_info('projects') WHERE name = 'position'")
+        .get()
+    )
+      this.database.exec('ALTER TABLE projects ADD COLUMN position INTEGER');
     this.database.prepare("INSERT OR IGNORE INTO history_meta VALUES ('id', ?)").run(randomUUID());
     try {
       this.importJson();
@@ -417,7 +424,7 @@ export class SessionStore {
           project_memory.remote, project_memory.memory, project_memory.manual
         FROM projects JOIN native_roots USING (device_id, path_key)
         LEFT JOIN project_memory USING (device_id, path_key)
-        ORDER BY projects.created_at, projects.rowid`,
+        ORDER BY projects.position IS NULL, projects.position, projects.created_at, projects.rowid`,
       )
       .all()
       .map((row) => ({
@@ -633,7 +640,7 @@ export class SessionStore {
     this.rootFor(device, path);
     this.database
       .prepare(
-        `INSERT INTO projects VALUES (?, ?, ?, ?, ?, ?)
+        `INSERT INTO projects (device_id, path_key, path, device, name, created_at) VALUES (?, ?, ?, ?, ?, ?)
         ON CONFLICT(device_id, path_key) DO UPDATE SET name = COALESCE(excluded.name, projects.name)`,
       )
       .run(device.id, pathKey(path), path, JSON.stringify(device), name ?? null, createdAt);
@@ -645,6 +652,23 @@ export class SessionStore {
       .prepare('DELETE FROM projects WHERE device_id = ? AND path_key = ?')
       .run(deviceId, pathKey(path));
     if (!removed.changes) throw new DomainError('not_found', phrase('service:project.notFound'));
+  }
+  // The computer's projects in the order given; one left out comes after them, as it was made.
+  orderProjects(deviceId: string, paths: string[]) {
+    const place = this.database.prepare(
+      'UPDATE projects SET position = ? WHERE device_id = ? AND path_key = ?',
+    );
+    this.database.exec('BEGIN');
+    try {
+      this.database
+        .prepare('UPDATE projects SET position = NULL WHERE device_id = ?')
+        .run(deviceId);
+      paths.forEach((path, index) => place.run(index, deviceId, pathKey(path)));
+      this.database.exec('COMMIT');
+    } catch (error) {
+      this.database.exec('ROLLBACK');
+      throw error;
+    }
   }
   renameProject(deviceId: string, path: string, name: string) {
     const renamed = this.database

@@ -28,6 +28,8 @@ import {
   Laptop,
   LogOut,
   Pencil,
+  ArrowDown,
+  ArrowUp,
   Pin,
   PinOff,
   Plus,
@@ -1931,11 +1933,36 @@ export function App({
       ? placeOf(selected)
       : null;
   const syncSides = syncing && sidesOf(syncing, state.device, state.devices, state.files);
+  // This computer's projects as the sidebar lists them: those pinned in this window (`pins`) first, each part in the
+  // service's order.
+  const projectOrder = (pins: string[]) => {
+    const first = (path: string) => (pins.includes(pathKey(path)) ? 0 : 1);
+    return projects.map((entry) => entry.path).toSorted((a, b) => first(a) - first(b));
+  };
+  // Every window and computer lists this computer's projects in this order; the pinned ones lead it, so that the
+  // others show them first too.
+  function orderProjects(paths: string[]) {
+    void act(async () => {
+      await client.request({ type: 'project.order', deviceId: state.device?.id, paths });
+    });
+  }
   function projectMenu(entry: Project): MenuItem[] {
     const { path } = entry;
     const here = entry.device.id === state.device?.id;
     const key = pathKey(path);
     const pinned = prefs.pinnedProjects.includes(key);
+    // A project moves up or down among this computer's, within the pinned ones or the rest.
+    const order = here ? projectOrder(prefs.pinnedProjects) : [];
+    const at = order.findIndex((item) => pathKey(item) === key);
+    const beside = (step: number) => {
+      const other = order[at + step];
+      return other !== undefined && prefs.pinnedProjects.includes(pathKey(other)) === pinned;
+    };
+    const move = (step: number) => {
+      const next = order.filter((item) => pathKey(item) !== key);
+      next.splice(at + step, 0, path);
+      orderProjects(next);
+    };
     const reached = state.devices.some((device) => device.id === entry.device.id && device.ready);
     return [
       {
@@ -1951,11 +1978,23 @@ export function App({
             {
               label: pinned ? t('nav:unpin') : t('nav:pin'),
               icon: pinned ? <PinOff /> : <Pin />,
-              run: () =>
-                setPrefs((value) => ({
-                  ...value,
-                  pinnedProjects: toggled(value.pinnedProjects, key),
-                })),
+              run: () => {
+                const pins = toggled(prefs.pinnedProjects, key);
+                setPrefs((value) => ({ ...value, pinnedProjects: pins }));
+                if (connected) orderProjects(projectOrder(pins));
+              },
+            },
+            {
+              label: t('session:project.moveUp'),
+              icon: <ArrowUp />,
+              disabled: !connected || !beside(-1),
+              run: () => move(-1),
+            },
+            {
+              label: t('session:project.moveDown'),
+              icon: <ArrowDown />,
+              disabled: !connected || !beside(1),
+              run: () => move(1),
             },
           ]
         : []),
@@ -2757,6 +2796,7 @@ export function App({
             createInProject={(path) => {
               void createInProject(path);
             }}
+            orderProjects={orderProjects}
             hereId={state.device?.id}
             createElsewhere={(deviceId, path) => {
               void createElsewhere(deviceId, path);

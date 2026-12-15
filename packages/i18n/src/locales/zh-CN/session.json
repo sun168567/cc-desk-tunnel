@@ -346,6 +346,8 @@
     "renameHint": "只改名字，不改动文件夹 <code>{{path}}</code>；留空恢复文件夹名。",
     "pathHere": "这台电脑上的项目目录",
     "rename": "修改显示名称",
+    "moveUp": "上移",
+    "moveDown": "下移",
     "changeFolder": "更改文件夹…",
     "openFolder": "打开文件夹",
     "remove": "移除项目",
