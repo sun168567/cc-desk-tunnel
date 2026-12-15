@@ -360,6 +360,8 @@
     "renameHint": "Changes only the name, not the folder <code>{{path}}</code>; leave it empty for the folder’s name.",
     "pathHere": "Project folder on this computer",
     "rename": "Change display name",
+    "moveUp": "Move up",
+    "moveDown": "Move down",
     "changeFolder": "Change folder…",
     "openFolder": "Open folder",
     "remove": "Remove project",
