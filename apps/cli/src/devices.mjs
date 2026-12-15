@@ -2,7 +2,7 @@ import { said } from './agent.mjs';
 import { pad, widthOf } from './picker.mjs';
 import { t } from './i18n.mjs';
 
-// `ccdt devices`: the user's computers as the service names them, as the desktop client's “Computers” settings show
+// `ccdt devices`: the user's computers as the service names them, as the desktop client's “Device names” settings show
 // them, and the same change: give one a name of its own, or its host name back. The service keeps the names (see
 // device-names.ts there); this reads its lists and asks it.
 
@@ -62,9 +62,11 @@ function listText(computers, tty) {
     .join('\n');
 }
 
-// The service tells a connection its computers just after it signs in: waited for, briefly, where not told yet.
-function told(service, ms = 3000) {
-  if (service.devices.length) return Promise.resolve();
+// The service tells a connection its computers after it signs in, and again once this computer is among them: a list
+// told before then leaves this one out. Waited for, briefly, until this computer is in it.
+function told(service, deviceId, ms = 3000) {
+  const here = () => service.devices.some((device) => device.id === deviceId);
+  if (here()) return Promise.resolve();
   return new Promise((resolve) => {
     const done = () => {
       clearTimeout(timer);
@@ -72,7 +74,7 @@ function told(service, ms = 3000) {
       resolve();
     };
     const heard = (message) => {
-      if (message.type === 'devices') done();
+      if (message.type === 'devices' && here()) done();
     };
     const timer = setTimeout(done, ms);
     service.on('message', heard);
@@ -87,7 +89,7 @@ export async function devicesCommand(context, values, [action, ...words]) {
     return (err(`${t('cli:devices.unknown', { action })}\n\n${t('cli:devices.usage')}`), 2);
   const service = await context.connect();
   try {
-    await told(service);
+    await told(service, deviceId);
     const computers = knownComputers(service, deviceId);
     if (!action) {
       if (values.json) out(JSON.stringify(computers));
