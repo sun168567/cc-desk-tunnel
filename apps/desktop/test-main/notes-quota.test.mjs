@@ -85,4 +85,19 @@ test('the quota beside the message box is the five hours and the week, the model
   assert.deepEqual(quotaFigures(t, { available: true, windows: [window('seven_day', 0)] }), [
     { label: '每周', used: 0, resetsAt: null },
   ]);
+  // The five hours also say when they reset, as the local time alone; the week does not.
+  const resetsAt = new Date(2026, 11, 16, 15, 5).toISOString();
+  assert.deepEqual(
+    quotaFigures(t, {
+      available: true,
+      windows: [
+        { name: 'five_hour', utilization: 7, resetsAt },
+        { name: 'seven_day', utilization: 41, resetsAt },
+      ],
+    }),
+    [
+      { label: '5 小时', used: 7, resetsAt, clock: 'T15:05' },
+      { label: '每周', used: 41, resetsAt },
+    ],
+  );
 });

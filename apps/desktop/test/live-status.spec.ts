@@ -197,7 +197,8 @@ test('a run tells what it is doing, background tasks tell they are alive, and th
     .fill('test-only-status-token-with-enough-length');
   await page.getByRole('button', { name: '连接', exact: true }).click();
   await open(waiting);
-  await expect(quota).toHaveText('5 小时 7% · 每周 78%');
+  // The five hours say when they reset, as the local time alone.
+  await expect(quota).toHaveText(/^5 小时 7% T\d\d:\d\d · 每周 78%$/);
   await expect(quota).toHaveClass(/warn/);
   await expect(quota).toHaveAttribute('title', /每周额度已用 78%/);
   await page.waitForTimeout(400);
