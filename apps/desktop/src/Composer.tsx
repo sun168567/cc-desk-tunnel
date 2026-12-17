@@ -100,6 +100,8 @@ export default function Composer({
   queueKey,
   enterQueues,
   queuePanel,
+  pending,
+  takeBack,
   resume,
   compact,
   refresh,
@@ -123,6 +125,9 @@ export default function Composer({
   elsewhere?: { name: string; show: () => void };
   draft: string;
   setDraft: (text: string) => void;
+  // Messages sent while Claude works wait for it to take them; ↑ in an empty box takes them back to be changed.
+  pending?: boolean;
+  takeBack?: () => void;
   native: boolean;
   connected: boolean;
   busy: boolean;
@@ -453,11 +458,13 @@ export default function Composer({
           ref={input}
           windows={isWindowsPath(session.projectPath)}
           placeholder={
-            session.activeRun?.surface !== 'terminal'
-              ? t('session:composer.placeholder')
-              : session.activeRun.activity === 'waiting'
-                ? t('session:composer.terminalWaiting')
-                : t('session:composer.toTerminal')
+            pending && takeBack
+              ? t('session:composer.pendingHint')
+              : session.activeRun?.surface !== 'terminal'
+                ? t('session:composer.placeholder')
+                : session.activeRun.activity === 'waiting'
+                  ? t('session:composer.terminalWaiting')
+                  : t('session:composer.toTerminal')
           }
           value={draft}
           disabled={inputDisabled}
@@ -492,6 +499,11 @@ export default function Composer({
             if (menuShown && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
               event.preventDefault();
               setPick((at + (event.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length);
+              return;
+            }
+            if (event.key === 'ArrowUp' && !draft && pending && takeBack && !menuShown) {
+              event.preventDefault();
+              takeBack();
               return;
             }
             if (menuShown && event.key === 'Tab' && !event.shiftKey) {

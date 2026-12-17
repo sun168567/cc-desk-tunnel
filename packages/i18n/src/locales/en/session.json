@@ -199,11 +199,15 @@
   },
   "simulated": "Simulated",
   "delivery": {
-    "submitted": "Submitted",
-    "queued": "Waiting for Claude Code",
-    "received": "Received by Claude Code",
-    "not_sent": "Not delivered to Claude Code",
-    "unconfirmed": "Receipt unconfirmed"
+    "not_sent": "Not sent",
+    "unconfirmed": "Unconfirmed"
+  },
+  "pending": {
+    "state": "Pending: Claude reads it at its next step",
+    "now": "Apply now",
+    "nowHint": "Apply now: the command goes on in the background and Claude reads this at once",
+    "edit": "Edit",
+    "editHint": "Edit: take it back into the input box (or press ↑)"
   },
   "compact": {
     "before": "{{tokens}} tokens before",
@@ -244,7 +248,7 @@
     "terminalHint": "Asked in a terminal; recorded in this session as the terminal goes on",
     "terminal": "Terminal",
     "edit": "Edit and resend",
-    "editUnsent": "Edit and resend: this message never reached Claude Code, so it goes back into this session’s input box, without a fork",
+    "editUnsent": "Edit and resend: this message was not sent, so it goes back into this session’s input box, without a fork",
     "editFork": "Edit and resend: forks a new session from before this message; this one is kept",
     "draftFirst": "There’s a draft in the input box; send or clear it before editing this undelivered message."
   },
@@ -330,6 +334,7 @@
     "toTerminal": "Send to the terminal",
     "terminalWaiting": "The terminal is waiting for a choice",
     "placeholder": "Ask anything…",
+    "pendingHint": "Press ↑ to edit pending messages",
     "addFiles": "Add files: put their paths in the message",
     "stop": "Stop",
     "continue": "Continue",

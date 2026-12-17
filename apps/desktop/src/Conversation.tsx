@@ -11,6 +11,7 @@ import {
 } from 'react';
 import {
   ArrowDown,
+  ArrowUp,
   ArrowUpToLine,
   Bot,
   Brain,
@@ -681,8 +682,8 @@ function Message({
               {t('session:message.terminal')}
             </span>
           )}
-          {item.delivery && (
-            <span className={`message-delivery${item.delivery === 'received' ? '' : ' unsettled'}`}>
+          {(item.delivery === 'not_sent' || item.delivery === 'unconfirmed') && (
+            <span className="message-delivery unsettled">
               {t(`session:delivery.${item.delivery}`)}
             </span>
           )}
@@ -713,6 +714,63 @@ function Message({
         </div>
       )}
     </article>
+  );
+}
+
+// Messages sent while Claude works, waiting for its next step to take them: below the conversation, lighter, as
+// Claude Code shows the ones it queued, until Claude has them and they take their place in it.
+function PendingMessages({
+  messages,
+  now,
+  takeBack,
+}: {
+  messages: { id: string; text: string }[];
+  now?: { sent: boolean; run: () => void };
+  takeBack?: () => void;
+}) {
+  const t = useT();
+  // What the lighter colour means is said on hover, as are the buttons.
+  return (
+    <div className="pending-messages">
+      {messages.map((message) => (
+        <article
+          key={message.id}
+          className="message user joined pending"
+          title={t('session:pending.state')}
+        >
+          <div className="message-content" data-search-content="user" data-copy-text={message.text}>
+            <Question text={message.text} />
+          </div>
+        </article>
+      ))}
+      {(now || takeBack) && (
+        <div className="message-footer pending-footer">
+          {now && (
+            <button
+              type="button"
+              className="message-action"
+              aria-label={t('session:pending.now')}
+              title={t('session:pending.nowHint')}
+              disabled={now.sent}
+              onClick={now.run}
+            >
+              <ArrowUp />
+            </button>
+          )}
+          {takeBack && (
+            <button
+              type="button"
+              className="message-action"
+              aria-label={t('session:pending.edit')}
+              title={t('session:pending.editHint')}
+              onClick={takeBack}
+            >
+              <Pencil />
+            </button>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -934,6 +992,8 @@ export default function Conversation({
   stop,
   continueHere,
   edit,
+  pending = [],
+  takeBack,
   findRequest,
   here,
   hosts,
@@ -946,6 +1006,9 @@ export default function Conversation({
   // This window can open the files of the session's project: a desktop on the computer they are on.
   here: boolean;
   events: SessionEvent[];
+  // Sent while Claude works and not taken yet (see `pendingMessages`), and taking them back into the input box.
+  pending?: { id: string; text: string }[];
+  takeBack?: () => void;
   history: HistoryState | undefined;
   connected: boolean;
   native: boolean;
@@ -991,7 +1054,8 @@ export default function Conversation({
   ) => void;
 }) {
   const t = useT();
-  const turns = useMemo(() => conversation(events, t), [events, t]);
+  const hidden = useMemo(() => new Set(pending.map((message) => message.id)), [pending]);
+  const turns = useMemo(() => conversation(events, t, hidden), [events, t, hidden]);
   const shownSession = useRef(session?.id);
   shownSession.current = session?.id;
   // A compaction under way counts its time in its own line, as a tool does.
@@ -1168,6 +1232,15 @@ export default function Conversation({
         ? Math.min(COUNTDOWN_MS, Math.max(0, Date.parse(tool.deadline) - clock.now()))
         : undefined,
     hold: (tool) => holdApproval(tool.runId, tool.approvalId!),
+  };
+  // The command Claude waits on, which "now" sends to the background for Claude to read what was sent meanwhile at
+  // once, as Claude Code's own ctrl+x ctrl+s does.
+  const waitedOn = steps
+    .flatMap((step) => (step.kind === 'work' ? step.items : step.kind === 'tool' ? [step] : []))
+    .find((item): item is Tool => item.kind === 'tool' && !!live.taskControl(item));
+  const sendNow = waitedOn && {
+    sent: live.taskControl(waitedOn) === 'sent',
+    run: () => live.backgroundTool(waitedOn),
   };
   const scroll = useRef<HTMLDivElement>(null);
   const pullStart = useRef<{ x: number; y: number } | null>(null);
@@ -1552,6 +1625,9 @@ export default function Conversation({
                 />
               ))}
             </LinkPlace.Provider>
+            {pending.length > 0 && (
+              <PendingMessages messages={pending} now={sendNow} takeBack={takeBack} />
+            )}
             {session.activeRun && background && (
               <div className="background-tasks">
                 <div className="run-indicator" role="status">

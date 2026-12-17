@@ -106,7 +106,8 @@
     "adapterFailed": "The native process adapter failed. Check the service configuration and the CLI version.",
     "contextMissing": "Claude Code’s native context does not exist. Nothing is faked from the window’s record and no new session is started. Check the native storage and backups.",
     "finishing": "The native run is finishing. Send once it has ended.",
-    "inputBusy": "Many messages are already waiting for the native run. Send again shortly."
+    "inputBusy": "Too many messages are pending. Send again shortly.",
+    "messageTaken": "Claude already has this message; it can't be taken back."
   },
   "approval": {
     "answered": "This has already been answered, perhaps on another computer.",

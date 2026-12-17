@@ -1039,6 +1039,29 @@ export function createProxyServer(options: ServerOptions) {
       return;
     }
     run.cancelReason = reason;
+    end(run);
+  }
+  // The user's stop, as the CLI's Esc: the turn under way stops, and what was sent meanwhile goes on (see
+  // `controls.interrupt`). A run that only waits on its background tasks has no turn to stop, and ends with them;
+  // so does one whose CLI does not take the request.
+  function stopTurn(run: Run, reason: Words) {
+    const interrupt = run.controls.interrupt;
+    if (
+      !options.claude ||
+      !interrupt ||
+      store.get(run.sessionId).session.activeRun?.waiting === 'background'
+    ) {
+      cancel(run, reason);
+      return;
+    }
+    run.cancelReason = reason;
+    for (const decide of run.approvals.values()) decide(false);
+    run.approvals.clear();
+    void interrupt().catch(() => {
+      if (runs.get(run.sessionId) === run) end(run);
+    });
+  }
+  function end(run: Run) {
     run.input?.close();
     run.controller.abort();
     for (const decide of run.approvals.values()) decide(false);
@@ -1184,7 +1207,8 @@ export function createProxyServer(options: ServerOptions) {
           });
         },
       });
-      finish(run, status, run.cancelReason);
+      // A stop the run went on after, with what the user sent meanwhile, is no reason for how it ended.
+      finish(run, status, status === 'cancelled' ? run.cancelReason : undefined);
     } catch {
       emit(run, {
         type: 'run.error',
@@ -2181,7 +2205,7 @@ export function createProxyServer(options: ServerOptions) {
       return;
     }
     if (command.type === 'run.cancel') {
-      cancel(run, phrase(options.claude ? 'service:stopped.userNative' : 'service:stopped.user'));
+      stopTurn(run, phrase(options.claude ? 'service:stopped.userNative' : 'service:stopped.user'));
       return;
     }
     if (options.claude) {
@@ -2718,6 +2742,12 @@ export function createProxyServer(options: ServerOptions) {
       case 'run.continue':
         submit(peer, command, session);
         break;
+      case 'message.withdraw': {
+        const input = runs.get(command.sessionId)?.input;
+        if (!(await input?.withdraw(command.messageId)))
+          throw new DomainError('message_taken', phrase('service:run.messageTaken'));
+        break;
+      }
     }
     return command.sessionId;
   }

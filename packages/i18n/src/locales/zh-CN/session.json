@@ -191,11 +191,15 @@
   },
   "simulated": "模拟",
   "delivery": {
-    "submitted": "已提交",
-    "queued": "等待原生处理",
-    "received": "原生已接收",
-    "not_sent": "未送达原生",
-    "unconfirmed": "接收未确认"
+    "not_sent": "未发送",
+    "unconfirmed": "未确认"
+  },
+  "pending": {
+    "state": "待生效：Claude 下一步时读到",
+    "now": "立即生效",
+    "nowHint": "立即生效：命令转到后台继续运行，Claude 马上读到",
+    "edit": "编辑",
+    "editHint": "编辑：撤回到输入框修改（也可按 ↑）"
   },
   "compact": {
     "before": "压缩前 {{tokens}} tokens",
@@ -233,7 +237,7 @@
     "terminalHint": "在终端里问的，随终端的进展记入这个会话",
     "terminal": "终端",
     "edit": "编辑重发",
-    "editUnsent": "编辑重发：这条消息未送达原生，放回当前会话的输入框，不创建分叉",
+    "editUnsent": "编辑重发：这条消息没发出去，放回当前会话的输入框，不创建分叉",
     "editFork": "编辑重发：从这条消息之前分叉出新会话，原会话保留",
     "draftFirst": "输入框里还有草稿，请先发送或清空，再编辑这条未送达的消息。"
   },
@@ -317,6 +321,7 @@
     "toTerminal": "发到终端",
     "terminalWaiting": "终端在等确认",
     "placeholder": "随心输入…",
+    "pendingHint": "按 ↑ 编辑待生效的消息",
     "addFiles": "添加文件：把文件的路径放进消息",
     "stop": "停止运行",
     "continue": "继续",

@@ -1282,7 +1282,7 @@ test('offline mode cannot open a native terminal or accept unauthenticated termi
   assert.ok(error.type === 'connection.error' && error.code === 'terminal_inactive');
 });
 
-test('restart marks pending native sends unconfirmed and never queues them again', (t) => {
+test('restart marks native sends Claude had not taken as not sent and never queues them again', (t) => {
   const directory = mkdtempSync(join(tmpdir(), 'cc-desk-tunnel-input-recovery-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const store = new SessionStore(directory);
@@ -1314,7 +1314,7 @@ test('restart marks pending native sends unconfirmed and never queues them again
       .map((event) => event.payload),
     [
       { type: 'message.delivery', messageId: ids[0], status: 'not_sent' },
-      { type: 'message.delivery', messageId: ids[1], status: 'unconfirmed' },
+      { type: 'message.delivery', messageId: ids[1], status: 'not_sent' },
     ],
   );
   assert.equal(restarted.get(session.id).session.activeRun, null);

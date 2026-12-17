@@ -164,12 +164,11 @@ test('a question has no heading either; its line is under it at the right', asyn
   await expect(second).toHaveClass(/joined/);
   await expect(second.getByRole('button', { name: '编辑重发', exact: true })).toHaveCount(0);
   await page.mouse.move(2, 2);
-  // Plainly received is quiet; a delivery left unconfirmed stays in sight without the pointer.
-  await expect(line.locator('.message-delivery')).toHaveText('原生已接收');
-  await expect(line.locator('.message-delivery')).toHaveCSS('opacity', '0');
+  // Received says nothing; a delivery left unconfirmed stays in sight without the pointer.
+  await expect(line.locator('.message-delivery')).toHaveCount(0);
   await expect(line.locator('.copy-button')).toHaveCSS('opacity', '0');
   const unconfirmed = second.locator('.message-delivery');
-  await expect(unconfirmed).toHaveText('接收未确认');
+  await expect(unconfirmed).toHaveText('未确认');
   await expect(unconfirmed).toHaveCSS('opacity', '1');
   await expect(second.locator('.copy-button')).toHaveCSS('opacity', '0');
   await first.locator('.message-content').hover();

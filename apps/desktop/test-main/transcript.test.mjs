@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { conversation as convert } from '../src/transcript.ts';
+import { conversation as convert, pendingMessages } from '../src/transcript.ts';
 import { t } from '../src/i18n.ts';
 
 const conversation = (events) => convert(events, t);
@@ -126,4 +126,77 @@ test("a terminal's turns are marked, and each ends with the last thing recorded 
       [false, undefined, undefined],
     ],
   );
+});
+
+// A reply is the turn's answer once the turn is over, and one of its steps before.
+const replied = (turn, text) =>
+  [...turn.steps, turn.answer].some((step) => step?.kind === 'assistant' && step.text === text);
+
+test('messages sent while Claude works wait out of the conversation, and take their place where Claude took them', () => {
+  const delivery = (second, messageId, status, here) =>
+    event('run', second, {
+      type: 'message.delivery',
+      messageId,
+      status,
+      ...(here ? { here } : {}),
+    });
+  const sent = [
+    event('run', 0, { type: 'message.user', messageId: 'question', text: '跑测试' }),
+    delivery(0, 'question', 'received', true),
+    event('run', 1, { type: 'tool.requested', toolId: 't1', name: 'Bash', input: '{}' }),
+    event('run', 2, { type: 'message.user', messageId: 'joined', text: '先看日志' }),
+    delivery(2, 'joined', 'queued'),
+    event('run', 3, { type: 'message.user', messageId: 'gone', text: '算了' }),
+    delivery(3, 'gone', 'queued'),
+  ];
+  // The question that began the run is not waiting; the two sent after it are.
+  assert.deepEqual(
+    pendingMessages(sent, 'run').map((message) => message.id),
+    ['joined', 'gone'],
+  );
+  assert.deepEqual(pendingMessages(sent, undefined), []);
+  const waiting = convert(sent, t, new Set(['joined', 'gone']));
+  assert.deepEqual(
+    waiting.map((turn) => turn.question?.id),
+    ['question'],
+  );
+  // Taken back, one is gone; the other, taken after the command was stopped, comes after the stop.
+  const turns = conversation([
+    ...sent,
+    delivery(4, 'gone', 'withdrawn'),
+    event('run', 5, {
+      type: 'tool.result',
+      toolId: 't1',
+      status: 'cancelled',
+      output: '',
+      exitCode: null,
+    }),
+    event('run', 6, { type: 'turn.stopped', reason: '用户停止' }),
+    delivery(7, 'joined', 'received', true),
+    said('run', 8, 'answer', '好，先看日志。'),
+  ]);
+  assert.deepEqual(
+    turns.map((turn) => turn.question?.id),
+    ['question', 'joined'],
+  );
+  assert.equal(turns[0].outcome, 'cancelled');
+  assert.deepEqual(
+    turns[0].notices.map((notice) => notice.text),
+    ['用户停止'],
+  );
+  assert.ok(replied(turns[1], '好，先看日志。'));
+});
+
+test('a receipt without a place, as earlier services sent at the end of the turn, leaves the message where it was sent', () => {
+  const turns = conversation([
+    event('old', 0, { type: 'message.user', messageId: 'question', text: '跑测试' }),
+    event('old', 1, { type: 'message.user', messageId: 'joined', text: '先看日志' }),
+    said('old', 2, 'answer', '看过了。'),
+    event('old', 3, { type: 'message.delivery', messageId: 'joined', status: 'received' }),
+  ]);
+  assert.deepEqual(
+    turns.map((turn) => turn.question?.id),
+    ['question', 'joined'],
+  );
+  assert.ok(replied(turns[1], '看过了。'));
 });

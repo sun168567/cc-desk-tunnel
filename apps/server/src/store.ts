@@ -194,6 +194,8 @@ export class SessionStore {
             (item) =>
               item.payload.type === 'message.delivery' && item.payload.messageId === messageId,
           )?.payload;
+          // The CLI says when it takes a message, and its process ended with the service: one it had not taken
+          // was not sent.
           if (
             delivery?.type === 'message.delivery' &&
             ['submitted', 'queued'].includes(delivery.status)
@@ -201,7 +203,7 @@ export class SessionStore {
             this.append(session.id, runId, {
               type: 'message.delivery',
               messageId,
-              status: delivery.status === 'submitted' ? 'not_sent' : 'unconfirmed',
+              status: 'not_sent',
             });
         }
         for (const event of events) {

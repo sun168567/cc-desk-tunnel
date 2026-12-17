@@ -215,6 +215,9 @@ export type ClaudeRun = {
     refresh?: (asked?: boolean) => Promise<void>;
     stopTask?: (taskId: string) => Promise<void>;
     backgroundTask?: (toolId: string) => Promise<boolean>;
+    // Stops the turn under way as the CLI's own Esc does: what the user sent meanwhile and Claude has not taken
+    // goes on as a turn of its own, in the same run; with nothing such, the run ends stopped.
+    interrupt?: () => Promise<void>;
     // Replaces this run's injected MCP servers when the device or session registration changes.
     setMcpServers?: (
       servers: Record<string, McpHttpServerConfig>,
@@ -264,6 +267,8 @@ export function approvedPlan(
   };
 }
 // How long a CLI whose input has ended is given to exit by itself.
+// How long the CLI has to answer a stop before it is ended.
+const INTERRUPT_MS = 5000;
 const EXIT_MS = 5000;
 const loginExpiry = loginExpiryWarnings();
 // The plan quota, held by login for every session and device; the service tells it which clients want it current.
@@ -380,6 +385,9 @@ export async function runClaude(
   let settle: ReturnType<typeof setTimeout> | undefined;
   let exiting: ReturnType<typeof setTimeout> | undefined;
   let settled = false;
+  // The user stopped the turn under way (`controls.interrupt`); `stoppedRun` once that ended the run.
+  let stopping = false;
+  let stoppedRun = false;
   // The calls the service has the CLI ask about: removals on the user's computers (see removal-check.ts).
   const guarded = new Set<string>();
   const untimed = countdownOff({ ...process.env, ...options.environment });
@@ -554,6 +562,26 @@ export async function runClaude(
     const running = session;
     run.controls.stopTask = (taskId) => running.stopTask(taskId);
     run.controls.backgroundTask = (toolId) => running.backgroundTasks(toolId);
+    // A CLI that does not answer in a few seconds is ended instead, as a stop always did.
+    run.controls.interrupt = async () => {
+      stopping = true;
+      mapper.stopping = true;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([
+          running.interrupt(),
+          new Promise((_, reject) => {
+            timer = setTimeout(() => reject(new Error('interrupt unanswered')), INTERRUPT_MS);
+          }),
+        ]);
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+    // The SDK's own request to drop a queued message (`cancel_async_message`), which its typings leave out.
+    const queue = running as unknown as { cancelAsyncMessage?: (uuid: string) => Promise<boolean> };
+    if (typeof queue.cancelAsyncMessage === 'function')
+      run.input.recall = (id) => queue.cancelAsyncMessage!(id);
     let mcpKey = JSON.stringify(run.mcpServers ?? {});
     let mcpUpdate = Promise.resolve();
     run.controls.setMcpServers = (servers, displayNames) => {
@@ -692,7 +720,13 @@ export async function runClaude(
       if (message.type === 'result') {
         const endedAt = Date.now();
         await refresh;
-        const done = run.input.endTurn(message, background > 0);
+        const stopped = stopping;
+        stopping = false;
+        const done = run.input.endTurn(message, background > 0, stopped);
+        // Stopped, the run ends so, unless what the user sent meanwhile goes on: then the turn says where it stopped.
+        if (stopped && !done && !run.signal.aborted)
+          run.emit({ type: 'turn.stopped', reason: phrase('service:stopped.userNative') });
+        if (stopped && done) stoppedRun = true;
         const outputTotal = Object.values(message.modelUsage ?? {}).reduce(
           (sum, model) => sum + model.outputTokens,
           0,
@@ -759,6 +793,7 @@ export async function runClaude(
     run.controls.refresh = undefined;
     run.controls.stopTask = undefined;
     run.controls.backgroundTask = undefined;
+    run.controls.interrupt = undefined;
     run.controls.setMcpServers = undefined;
     run.input.close();
     session?.close();
@@ -780,7 +815,7 @@ export async function runClaude(
         exitCode: null,
       });
     }
-  if (run.signal.aborted) return 'cancelled';
+  if (run.signal.aborted || stoppedRun) return 'cancelled';
   if (failure || !mapper.result) {
     run.emit({
       type: 'run.error',
