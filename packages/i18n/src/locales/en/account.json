@@ -103,9 +103,9 @@
     "measured": "Updated {{time}}",
     "help": "How quota is counted and saved",
     "periodLog": "View this period’s call log",
-    "noWindows": "Claude Code returned no quota windows.",
+    "noWindows": "Claude Code returned no quota.",
     "notProvided": "This account provides no plan quota",
-    "waiting": "Waiting to read the quota",
+    "waiting": "Reading the quota",
     "poll": "Read the quota every minute while running",
     "pollDetail": "One read shared by all sessions and devices; off, only the quota carried in replies is recorded, and refreshing above still reads it"
   },

@@ -103,9 +103,9 @@ export type Resources = {
       measured: '更新于 {{time}}';
       help: '额度怎么算、怎么省';
       periodLog: '查看本周期的调用日志';
-      noWindows: '原生接口未返回额度窗口。';
+      noWindows: 'Claude Code 没有返回额度。';
       notProvided: '当前账号未提供订阅额度';
-      waiting: '等待读取原生额度';
+      waiting: '正在读取额度';
       poll: '运行中每分钟读取一次额度';
       pollDetail: '各会话、各设备共用这一次读取；关闭后只记录回复里自带的额度，上方的刷新照常读取';
     };
@@ -147,7 +147,7 @@ export type Resources = {
       signOut: '退出登录';
       tokenLimits: 'Setup token 可能不提供账号资料、完整订阅额度和到期信息；失效后需要重新生成或更换。';
       confirmSignOut: '确认退出登录';
-      signOutToken: '退出会移除服务端保存的 setup token，并清除原生登录凭据；会话记录保留。这不会撤销令牌在其他地方的使用。';
+      signOutToken: '退出会移除服务端保存的 setup token，并清除 Claude Code 的登录凭据；会话记录保留。这不会撤销令牌在其他地方的使用。';
       signOutBrowser: '退出后云端的登录凭据会被官方 CLI 清除，会话记录保留；再次使用需要重新登录。';
       useToken: '使用 setup token';
       noToken: '还没有令牌？由服务端运行官方 setup-token，完成浏览器授权后自动保存并使用。';
@@ -1026,7 +1026,7 @@ export type Resources = {
     incompatibleHistory: '历史消息格式不兼容，已断开连接。';
     requestFailed: '请求失败。';
     serviceRestarting: '服务端已升级到 {{version}}，正在重启，稍候会自动重新连接。';
-    nativeEnded: '原生连接已结束，请重新连接。';
+    nativeEnded: '连接已断开，请重新连接。';
     noData: '服务没有返回数据。';
     notConnected: '服务未连接。';
     historyStalled: '历史读取连续 30 秒没有新内容，请重试。';
@@ -1238,7 +1238,7 @@ export type Resources = {
       badPin: '请输入可信安装信息中的 SHA256 证书指纹，或留空使用 CA 验证。';
       pinMismatch: '服务证书指纹不匹配；未发送服务凭据。';
       pinMismatchCheck: '服务证书指纹不匹配；未发送服务凭据。\n请核对“服务证书指纹”是否与安装时给出的一致；服务端更换过证书后需要填新的指纹。若两者都没变，说明连到的不是你的服务器。';
-      wssOnly: '原生模式需要不含凭据的 WSS 地址。';
+      wssOnly: '服务地址需为 wss://，且不含用户名、密码。';
       noAnswer: '服务端在 {{seconds}} 秒内没有完成应答。\n请检查网络是否稳定，或稍后重试；反复出现时查看服务端日志。';
       channelPinMismatch: '执行通道连到的服务证书指纹不匹配；未发送任何凭据。\n控制连接校验通过之后，同一地址应答了另一张证书：请确认服务地址没有被劫持或指向多台服务器。';
       silent: '已有 {{seconds}} 秒没有收到服务端的任何数据，连接已经断开。\n途中的网络、代理或反向代理中断了这条连接而没有通知本机。';
@@ -3707,21 +3707,21 @@ export type Resources = {
     capacity_other: '服务端同时最多进行 {{count}} 个运行或终端（按服务器内存估算，可用 PROXY_MAX_RUNS 调整）。请等其他任务结束后再试。';
     memory: '服务器可用内存只剩 {{free}} MB，不够再开一个 Claude Code。请等其他任务结束后再试。';
     simulation: {
-      noAccount: '离线模拟没有原生账号。';
-      noAccountState: '离线模拟没有原生账号状态。';
+      noAccount: '离线模拟没有账号。';
+      noAccountState: '离线模拟没有账号状态。';
       noTerminal: '离线模拟不启动终端。';
-      noCompaction: '离线模拟不提供原生上下文压缩。';
-      noSettings: '离线模拟没有原生设置。';
+      noCompaction: '离线模拟不能压缩上下文。';
+      noSettings: '离线模拟没有 Claude Code 设置。';
       noInstructions: '离线模拟没有全局说明。';
       toolSkipped: '模拟工具未执行。';
     };
     account: {
-      busy: '请先结束原生运行或终端，再管理账号。';
+      busy: '请先停止运行中的会话和终端，再管理账号。';
       loginEnded: '登录流程已结束，请重新获取链接。';
       cancelLoginFirst: '请先取消正在进行的浏览器登录。';
       tokenSaveFailed: '无法保存 setup token：{{detail}}';
       logoutFailed: '退出登录失败：{{detail}}';
-      statusAfterRun: '运行结束后再刷新原生状态。';
+      statusAfterRun: '运行结束后再刷新状态。';
       logoutExit: 'claude auth logout 退出码：{{code}}';
       authTimeout: '等待官方授权超时，请重新获取链接。';
       tokenUnread: '官方 setup-token 已成功退出，但未能从输出读取令牌，请核对 CLI 版本和输出格式。';
@@ -3754,11 +3754,11 @@ export type Resources = {
     };
     session: {
       manageRunActive: '请先结束当前运行再管理会话。';
-      updateFailed: '原生会话更新失败，代理记录保留。请检查原生存储与权限。';
+      updateFailed: 'Claude Code 会话更新失败，这里的记录保留。请检查服务端的存储和权限。';
       forkRunActive: '请先结束当前运行再分叉会话。';
-      forkFailed: '原生会话分叉失败，未创建新会话。该位置可能不在原生记录中。';
+      forkFailed: '分叉失败，没有创建新会话。Claude Code 的记录里可能没有这个位置。';
       moveRunActive: '请先结束当前运行再把会话移到另一台电脑。';
-      compactNoContext: '先建立原生会话再压缩上下文。';
+      compactNoContext: '会话还没有上下文，发一条消息后再压缩。';
       updating: '会话正在更新，请稍后重试。';
       inCcdt: '这个会话开在 ccdt 终端里：先接过来或关闭终端，再做这项操作。';
       notFound: '会话不存在。';
@@ -3770,12 +3770,12 @@ export type Resources = {
     };
     run: {
       active: '当前会话正在运行。';
-      stopping: '原生运行正在停止，请稍后发送。';
-      statusReading: '原生状态正在读取，请稍后发送。';
+      stopping: '正在停止，请稍后发送。';
+      statusReading: '正在读取状态，请稍后发送。';
       ended: '运行已结束，操作未生效。';
-      adapterFailed: '原生进程适配失败；请检查服务配置和 CLI 版本。';
-      contextMissing: 'Claude Code 原生上下文不存在；不会用界面记录伪造恢复或另开会话。请检查原生存储与备份。';
-      finishing: '原生运行正在收尾，请待结束后发送。';
+      adapterFailed: 'Claude Code 运行失败；请检查服务配置和 Claude Code 版本。';
+      contextMissing: '找不到这个会话的 Claude Code 记录，没有继续，也没有另开会话。请检查服务端的存储和备份。';
+      finishing: '这一轮正在收尾，结束后再发送。';
       inputBusy: '待生效的消息太多，请稍后再发。';
       messageTaken: 'Claude 已经读到这条消息，撤不回了。';
     };
@@ -3785,7 +3785,7 @@ export type Resources = {
       inactive: '审批已失效。';
     };
     settings: {
-      failed: '原生设置文件无法读取或写入；请在 ccdt 里用 /config 检查。';
+      failed: 'Claude Code 设置文件无法读取或写入；请在 ccdt 里用 /config 检查。';
     };
     instructions: {
       failed: '全局说明文件无法读取或写入。';
@@ -3806,10 +3806,10 @@ export type Resources = {
       terminalRewound: '终端里回退了对话，上面有些内容已不在上下文中。';
       terminalSwitched: '终端里换到了另一段对话（/clear 或 /resume），那之后的内容不在这个会话中。';
       backgroundOff: '未能转到后台：这台电脑的 Claude Code 关闭了后台任务。';
-      metricsFailed: '本轮原生状态未能读取；任务结果不受影响。';
+      metricsFailed: '本轮的上下文和额度没能读取；任务结果不受影响。';
       loginExpiring_other: 'Claude Code 的登录约 {{count}} 天后到期（{{date}}），到期后要在“账号与额度”里重新登录。';
       loginExpired: 'Claude Code 的登录可能已经到期（{{date}}）；如果请求开始失败，请在“账号与额度”里重新登录。';
-      modeMismatch: '请求审批模式 {{requested}}；原生进程实际报告 {{reported}}。';
+      modeMismatch: '请求的审批模式是 {{requested}}，Claude Code 实际是 {{reported}}。';
       modeUnknown: '未知';
       writesLost: '{{disk}}，Claude Code 有内容没能保存：{{lost, parts}}。请清理服务器磁盘。';
       diskQuota: '服务器的磁盘配额已用完';
@@ -3881,8 +3881,8 @@ export type Resources = {
       endedUnknown: '运行结束；该工具最终执行结果未确认。已发出的 SSH 命令可能继续执行，副作用未撤销，不能自动重放。';
     };
     status: {
-      readFailed: '原生接口读取失败';
-      readTimeout: '原生接口读取超时';
+      readFailed: '读取 Claude Code 状态失败';
+      readTimeout: '读取 Claude Code 状态超时';
     };
     web: {
       rateLimited: '尝试过于频繁，请稍后重试。';
@@ -4261,7 +4261,7 @@ export type Resources = {
       message: '消息';
       remove: '移除';
       compact: '压缩上下文';
-      refresh: '刷新原生状态';
+      refresh: '刷新状态';
       refreshDetail: '上下文与订阅额度';
       commands: '会话命令';
       project: '会话所在的项目';
@@ -4312,7 +4312,7 @@ export type Resources = {
     };
     delete: {
       title: '删除会话';
-      native: '原生 Claude Code 会话及代理展示记录将删除，本机项目文件保持不变。';
+      native: '会话会从 Claude Code 和这里一起删除，电脑上的项目文件不受影响。';
       plain: '会话记录将被删除，项目文件保持不变。';
       confirm: '删除';
       question: '删除“{{title}}”？';
@@ -4414,7 +4414,6 @@ export type Resources = {
       xhigh: '极高';
       max: '最高';
       default: '默认';
-      native: '原生默认';
     };
     command: {
       review: '审查代码改动';
@@ -4425,7 +4424,7 @@ export type Resources = {
     };
     context: {
       title: '上下文窗口';
-      waiting: '等待原生状态';
+      waiting: '正在读取';
       category: {
         system_prompt: '系统提示词';
         system_tools: '系统工具';
@@ -4440,7 +4439,7 @@ export type Resources = {
       window: '窗口';
       left: '剩余';
       model: '模型';
-      measured: '{{time}} · 原生摘要';
+      measured: '{{time}} 读取';
       percent: '上下文 {{percent}}%';
       usedLeft: '{{used}}% 已用（剩余 {{left}}%）';
     };
@@ -4461,7 +4460,7 @@ export type Resources = {
       title: '文件';
       resize: '调整文件面板宽度';
     };
-    statusFailed: '原生状态读取失败';
+    statusFailed: '状态读取失败';
     newTitle: '新会话';
     schedule: {
       targetGone: '目标会话已不存在';
@@ -8482,7 +8481,6 @@ export type Messages = {
   'session:effort.xhigh': Record<string, never>;
   'session:effort.max': Record<string, never>;
   'session:effort.default': Record<string, never>;
-  'session:effort.native': Record<string, never>;
   'session:command.review': Record<string, never>;
   'session:command.security-review': Record<string, never>;
   'session:command.context': Record<string, never>;

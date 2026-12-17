@@ -172,7 +172,7 @@ test('official subscription: account metrics, Windows execution, running input, 
     await page.getByRole('option', { name: '压缩上下文', exact: false }).click();
     await expect(page.locator('.message.user').last()).toContainText('/compact');
     await settled(page);
-    await expect(page.getByText(/原生上下文已压缩/)).toBeVisible();
+    await expect(page.getByText(/上下文已压缩/)).toBeVisible();
     await send(page, '不调用任何工具，只回复本会话最初的唯一标记。');
     await settled(page);
     await expect(page.locator('.message.assistant').last()).toContainText(marker);

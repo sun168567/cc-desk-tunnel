@@ -194,7 +194,7 @@ test('requested and effective native approval modes remain distinct', () => {
     events.some(
       (event) =>
         event.type === 'native.notice' &&
-        zhOf(event.text) === '请求审批模式 auto；原生进程实际报告 default。',
+        zhOf(event.text) === '请求的审批模式是 auto，Claude Code 实际是 default。',
     ),
   );
 });

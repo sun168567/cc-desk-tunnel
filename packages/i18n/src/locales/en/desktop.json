@@ -70,7 +70,7 @@
     "badPin": "Enter the SHA256 certificate fingerprint from the trusted install details, or leave it empty to verify with a CA.",
     "pinMismatch": "The service certificate fingerprint doesn’t match; the service token wasn’t sent.",
     "pinMismatchCheck": "The service certificate fingerprint doesn’t match; the service token wasn’t sent.\nCheck that the “Service certificate fingerprint” is the one given at install; after the server changes its certificate, enter the new fingerprint. If neither changed, this isn’t your server.",
-    "wssOnly": "Native mode needs a WSS address without credentials.",
+    "wssOnly": "The service address must be wss://, without a user name or password.",
     "noAnswer": "The server didn’t finish answering within {{seconds}} s.\nCheck that the network is stable, or try again later; if it keeps happening, check the server log.",
     "channelPinMismatch": "The execution channel reached a service certificate whose fingerprint doesn’t match; no credentials were sent.\nAfter the control connection was verified, the same address answered with another certificate: make sure the address isn’t hijacked or pointing at several servers.",
     "silent": "Nothing has come from the server for {{seconds}} s; the connection is gone.\nA network, proxy or reverse proxy on the way cut it without telling this computer.",
