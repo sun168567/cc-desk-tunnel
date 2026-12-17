@@ -243,6 +243,8 @@ export type Run = {
   // Approvals and questions answered already: a second answer, from another window or computer, came late.
   answered: Set<string>;
   cancelReason?: Words;
+  // Stopped by the user: what Claude had not taken yet of the messages sent while it worked, for the next run.
+  carried?: { id: string; text: string }[];
   // The service's own compaction of an idle session, as long as nobody sends a message into it: plugins hear nothing
   // of it.
   unasked?: boolean;
@@ -1029,16 +1031,19 @@ export function createProxyServer(options: ServerOptions) {
     run.approvals.clear();
     if (status === 'completed') advanceQueue(run.sessionId);
     else queues.pause(run.sessionId);
+    if (run.carried?.length) carryOn(run, run.carried);
     // What Claude remembered may have filled the index of a memory projects share (`Project.memory.overfull`).
     announceProjects();
   }
   // A native run ends through its own adapter, which reports what is known about in-flight tools first.
-  function cancel(run: Run, reason: Words) {
+  function cancel(run: Run, reason: Words, carry = false) {
     if (!options.claude) {
       finish(run, 'cancelled', reason);
       return;
     }
     run.cancelReason = reason;
+    // As in Claude Code, a stop ends the work under way, not what the user said to it meanwhile.
+    if (carry) run.carried = run.input?.carry();
     run.input?.close();
     run.controller.abort();
     for (const decide of run.approvals.values()) decide(false);
@@ -2025,6 +2030,51 @@ export function createProxyServer(options: ServerOptions) {
     if (queueAvailability(session) === 'idle')
       queues.next(sessionId, (item) => submitItem(session, item));
   }
+  function begin(sessionId: string, device: string, connectionId: string, unasked: boolean) {
+    const run: Run = {
+      id: randomUUID(),
+      sessionId,
+      device,
+      connectionId,
+      unasked,
+      controller: new AbortController(),
+      toolFinished: false,
+      approvals: new Map(),
+      countdowns: new Countdowns(),
+      questions: new Set(),
+      plans: new Set(),
+      answered: new Set(),
+      controls: {},
+      stats: inOrder(),
+    };
+    runs.set(sessionId, run);
+    if (options.claude) run.input = new NativeInput(run.sessionId, (event) => emit(run, event));
+    return run;
+  }
+  // The messages a stopped run had not given Claude yet start the next turn, as Claude Code runs the ones it queued
+  // after a stop. Where that cannot be, as when a terminal took the session up meanwhile, they were not sent.
+  function carryOn(stopped: Run, messages: { id: string; text: string }[]) {
+    if (closing) return;
+    let session: Session;
+    try {
+      session = store.get(stopped.sessionId).session;
+    } catch {
+      return;
+    }
+    if (session.activeRun || terminals.has(stopped.sessionId) || updates?.installing) {
+      for (const { id } of messages)
+        record(stopped.sessionId, stopped.id, {
+          type: 'message.delivery',
+          messageId: id,
+          status: 'not_sent',
+        });
+      return;
+    }
+    const run = begin(stopped.sessionId, stopped.device, stopped.connectionId, false);
+    emit(run, { type: 'run.status', status: 'running', connectionId: run.connectionId });
+    for (const { id, text } of messages) run.input!.submit(id, text);
+    track(native(run));
+  }
   // A message starts a run on the computer the session is on, or joins the native run going there. Compacting
   // is the native /compact command sent as a message. Only idle compaction is initiated by the service.
   function submit(
@@ -2083,24 +2133,7 @@ export function createProxyServer(options: ServerOptions) {
     const device = origin === 'idle' ? session.device!.id : target(peer, session);
     room();
     peer?.subscriptions.add(command.sessionId);
-    const run: Run = {
-      id: randomUUID(),
-      sessionId: command.sessionId,
-      device,
-      connectionId: peer?.id ?? serverDevice.id,
-      unasked: origin === 'idle',
-      controller: new AbortController(),
-      toolFinished: false,
-      approvals: new Map(),
-      countdowns: new Countdowns(),
-      questions: new Set(),
-      plans: new Set(),
-      answered: new Set(),
-      controls: {},
-      stats: inOrder(),
-    };
-    runs.set(command.sessionId, run);
-    if (options.claude) run.input = new NativeInput(run.sessionId, (event) => emit(run, event));
+    const run = begin(command.sessionId, device, peer?.id ?? serverDevice.id, origin === 'idle');
     emit(run, {
       type: 'message.user',
       messageId: command.requestId,
@@ -2181,7 +2214,11 @@ export function createProxyServer(options: ServerOptions) {
       return;
     }
     if (command.type === 'run.cancel') {
-      cancel(run, phrase(options.claude ? 'service:stopped.userNative' : 'service:stopped.user'));
+      cancel(
+        run,
+        phrase(options.claude ? 'service:stopped.userNative' : 'service:stopped.user'),
+        true,
+      );
       return;
     }
     if (options.claude) {
@@ -2718,6 +2755,12 @@ export function createProxyServer(options: ServerOptions) {
       case 'run.continue':
         submit(peer, command, session);
         break;
+      case 'message.withdraw': {
+        const input = runs.get(command.sessionId)?.input;
+        if (!(await input?.withdraw(command.messageId)))
+          throw new DomainError('message_taken', phrase('service:run.messageTaken'));
+        break;
+      }
     }
     return command.sessionId;
   }
@@ -3937,7 +3980,10 @@ export function createProxyServer(options: ServerOptions) {
       updates?.start();
       plugins.start();
       if (usageReceiver)
-        options.claude!.environment = telemetryEnvironment(await usageReceiver.listen());
+        options.claude!.environment = {
+          ...options.claude!.environment,
+          ...telemetryEnvironment(await usageReceiver.listen()),
+        };
       if (options.tunnel) {
         forwardRequests = await listenForwardRequests(
           forwardSocket(store.directory),

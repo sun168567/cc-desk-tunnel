@@ -187,9 +187,15 @@ export class SessionStore {
         const { id: runId, connectionId } = session.activeRun;
         const events = this.runEvents(session.id, runId);
         const native = events.some((event) => event.payload.type === 'native.session');
-        for (const event of events) {
-          if (event.payload.type !== 'message.user') continue;
-          const messageId = event.payload.messageId;
+        // A message a stopped run had not given Claude is the next run's to deliver, though it was sent in the one before.
+        const sent = new Set(
+          events.flatMap(({ payload }) =>
+            payload.type === 'message.user' || payload.type === 'message.delivery'
+              ? [payload.messageId]
+              : [],
+          ),
+        );
+        for (const messageId of sent) {
           const delivery = events.findLast(
             (item) =>
               item.payload.type === 'message.delivery' && item.payload.messageId === messageId,

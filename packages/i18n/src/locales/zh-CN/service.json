@@ -103,7 +103,8 @@
     "adapterFailed": "原生进程适配失败；请检查服务配置和 CLI 版本。",
     "contextMissing": "Claude Code 原生上下文不存在；不会用界面记录伪造恢复或另开会话。请检查原生存储与备份。",
     "finishing": "原生运行正在收尾，请待结束后发送。",
-    "inputBusy": "已有较多补充消息等待原生处理，请稍后发送。"
+    "inputBusy": "已有较多补充消息等待原生处理，请稍后发送。",
+    "messageTaken": "Claude 已经读到这条消息，撤不回了。"
   },
   "approval": {
     "answered": "这一项已经处理过了，可能是在另一台设备上。",

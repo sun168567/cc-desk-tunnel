@@ -554,6 +554,10 @@ export async function runClaude(
     const running = session;
     run.controls.stopTask = (taskId) => running.stopTask(taskId);
     run.controls.backgroundTask = (toolId) => running.backgroundTasks(toolId);
+    // The SDK's own request to drop a queued message (`cancel_async_message`), which its typings leave out.
+    const queue = running as unknown as { cancelAsyncMessage?: (uuid: string) => Promise<boolean> };
+    if (typeof queue.cancelAsyncMessage === 'function')
+      run.input.recall = (id) => queue.cancelAsyncMessage!(id);
     let mcpKey = JSON.stringify(run.mcpServers ?? {});
     let mcpUpdate = Promise.resolve();
     run.controls.setMcpServers = (servers, displayNames) => {

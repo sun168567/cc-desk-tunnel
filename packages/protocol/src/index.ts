@@ -374,7 +374,8 @@ export const eventPayloadSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('message.delivery'),
     messageId: id,
-    status: z.enum(['submitted', 'queued', 'received', 'not_sent', 'unconfirmed']),
+    // `withdrawn`: taken back before Claude had it; it is no part of the conversation.
+    status: z.enum(['submitted', 'queued', 'received', 'not_sent', 'unconfirmed', 'withdrawn']),
   }),
   z.object({
     type: z.literal('run.status'),
@@ -1198,6 +1199,15 @@ export const commandSchema = z.discriminatedUnion('type', [
       sessionId: id,
       text: messageText,
       scenario: scenarioSchema.default('chat'),
+    })
+    .strict(),
+  // A message sent while Claude works, taken back before Claude has it.
+  z
+    .object({
+      type: z.literal('message.withdraw'),
+      ...request,
+      sessionId: id,
+      messageId: id,
     })
     .strict(),
   z

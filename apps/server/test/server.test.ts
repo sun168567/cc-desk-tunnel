@@ -6,7 +6,8 @@ import { createServer as createHttpServer } from 'node:http';
 import { connect as connectTcp } from 'node:net';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import { WebSocket } from 'ws';
@@ -19,6 +20,7 @@ import { SessionStore } from '../src/store.ts';
 import { serviceVersion } from '../src/updates.ts';
 import { zhOf } from './fixtures/zh.ts';
 import { take, until } from './fixtures/wait.ts';
+import { conversing, scriptedEnvironment, scriptedModel } from './fixtures/scripted-model.ts';
 
 const token = 'offline-test-' + randomUUID();
 // One computer unless a test is about several.
@@ -1304,17 +1306,31 @@ test('restart marks pending native sends unconfirmed and never queues them again
       status: index === 0 ? 'submitted' : index === 1 ? 'queued' : 'received',
     });
   });
+  // Sent while a run that was stopped worked, and carried to this one, which had not written it to the CLI yet.
+  const carried = randomUUID();
+  store.append(session.id, randomUUID(), {
+    type: 'message.user',
+    messageId: carried,
+    text: '停止前的补充',
+    scenario: 'chat',
+  });
+  store.append(session.id, runId, {
+    type: 'message.delivery',
+    messageId: carried,
+    status: 'submitted',
+  });
   store.close();
   const restarted = new SessionStore(directory);
   const events = restarted.snapshot(session.id).events;
   assert.deepEqual(
     events
       .filter((event) => event.payload.type === 'message.delivery')
-      .slice(-2)
+      .slice(-3)
       .map((event) => event.payload),
     [
       { type: 'message.delivery', messageId: ids[0], status: 'not_sent' },
       { type: 'message.delivery', messageId: ids[1], status: 'unconfirmed' },
+      { type: 'message.delivery', messageId: carried, status: 'not_sent' },
     ],
   );
   assert.equal(restarted.get(session.id).session.activeRun, null);
@@ -2032,3 +2048,118 @@ test('withdrawing a message that already went out reports it gone', async (t) =>
     1,
   );
 });
+
+// The Claude Code bundled for this system, which the tests that run the real CLI against a scripted model use.
+function bundledCli() {
+  try {
+    const manifest = createRequire(import.meta.url).resolve(
+      `@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}/package.json`,
+    );
+    const file = join(dirname(manifest), 'claude');
+    return existsSync(file) ? file : null;
+  } catch {
+    return null;
+  }
+}
+
+test(
+  'a stop ends the work under way, and what the user said meanwhile starts the next turn, as Claude Code does',
+  {
+    skip:
+      process.platform === 'win32'
+        ? 'the native adapter runs on Linux'
+        : !bundledCli() && 'no Claude Code installed for this system',
+  },
+  async (t) => {
+    const home = mkdtempSync(join(tmpdir(), 'cc-desk-tunnel-stop-carry-'));
+    // Each thing is put away as soon as it is made, the last first: one left open would keep the test file from ending.
+    const made: (() => unknown)[] = [];
+    t.after(async () => {
+      for (const put of made.reverse()) await put();
+    });
+    made.push(() => rmSync(home, { recursive: true, force: true }));
+    // The service reads the CLI's record of the session where the CLI writes it: in the scripted CLI's own home.
+    const configDir = process.env.CLAUDE_CONFIG_DIR;
+    process.env.CLAUDE_CONFIG_DIR = join(home, '.claude');
+    made.push(() => {
+      if (configDir === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+      else process.env.CLAUDE_CONFIG_DIR = configDir;
+    });
+    const said = (request: { messages?: { role: string; content: unknown }[] }) =>
+      JSON.stringify((request.messages ?? []).filter((message) => message.role === 'user'));
+    // The first question has Claude wait on a long command; the message sent meanwhile is answered.
+    const model = await scriptedModel((request) =>
+      said(request).includes('改做别的')
+        ? [{ text: '好，改做别的。' }]
+        : [
+            {
+              tool: 'Bash',
+              // Long, and the same on every system: Node is where the tests run.
+              input: { command: 'node -e "setTimeout(() => {}, 30000)"', description: 'wait' },
+            },
+          ],
+    );
+    made.push(() => model.close());
+    const server = createProxyServer({
+      token,
+      dataDir: join(home, 'data'),
+      reverseProxy: true,
+      tunnel: { probe: async () => {} },
+      claude: { executable: bundledCli()!, environment: scriptedEnvironment(model.url, home) },
+      graceMs: 0,
+    });
+    made.push(() => server.close());
+    const url = await server.listen(0);
+    const client = new Client(url);
+    made.push(() => client.socket.terminate());
+    assert.equal((await client.open()).type, 'ready');
+    const created = await client.request({ type: 'server.session.create', title: '停止' });
+    assert.ok(created.type === 'response' && created.ok && created.sessionId);
+    const sessionId = created.sessionId;
+    // Auto mode would have a classifier judge the command, which the scripted model cannot answer.
+    await client.request({
+      type: 'session.configure',
+      sessionId,
+      permissionMode: 'bypassPermissions',
+    });
+    await client.request({ type: 'message.send', sessionId, text: '慢慢做。', scenario: 'chat' });
+    const started = await client.event('tool.requested');
+    assert.ok(started.type === 'session.event');
+    const stopped = started.event.runId;
+    // The command is under way, as the CLI says when it starts its task: a message sent now waits for it.
+    await client.event('tool.task');
+    const meanwhile = randomUUID();
+    client.send({
+      type: 'message.send',
+      requestId: meanwhile,
+      sessionId,
+      text: '改做别的。',
+      scenario: 'chat',
+    });
+    const delivered = (status: string) => (message: ServerMessage) =>
+      message.type === 'session.event' &&
+      message.event.payload.type === 'message.delivery' &&
+      message.event.payload.messageId === meanwhile &&
+      message.event.payload.status === status;
+    await client.wait(delivered('queued'));
+    await client.request({ type: 'run.cancel', sessionId, runId: stopped });
+    const taken = await client.wait(delivered('received'));
+    assert.ok(taken.type === 'session.event' && taken.event.runId !== stopped);
+    await client.wait(
+      (message) =>
+        message.type === 'session.event' &&
+        message.event.runId === taken.event.runId &&
+        message.event.payload.type === 'run.status' &&
+        message.event.payload.status === 'completed',
+    );
+    const deliveries = server.store
+      .get(sessionId)
+      .events.flatMap(({ payload }) =>
+        payload.type === 'message.delivery' && payload.messageId === meanwhile
+          ? [payload.status]
+          : [],
+      );
+    assert.deepEqual(deliveries, ['submitted', 'queued', 'submitted', 'queued', 'received']);
+    assert.ok(said(model.requests.filter(conversing).at(-1)!).includes('改做别的'));
+  },
+);

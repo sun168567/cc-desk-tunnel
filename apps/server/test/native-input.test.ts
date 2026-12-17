@@ -173,3 +173,133 @@ test('a turn that leaves background tasks running keeps the input open for the t
   const idle = fixture().input;
   assert.equal(idle.endTurn(result([])), true);
 });
+
+const lifecycle = (id: string, state: string) =>
+  ({ type: 'command_lifecycle', command_uuid: id, state }) as unknown as SDKMessage;
+const deliveries = (events: EventPayload[]) =>
+  events.flatMap((event) =>
+    event.type === 'message.delivery' ? [`${event.messageId}:${event.status}`] : [],
+  );
+
+test('a message sent while Claude works is received when the CLI takes it into a request, not when the turn ends', async () => {
+  const { input, events } = fixture();
+  const stream = input.stream();
+  const [asked, joined] = [randomUUID(), randomUUID()];
+  input.submit(asked, 'first');
+  await stream.next();
+  input.observe({
+    type: 'assistant',
+    parent_tool_use_id: null,
+    user_message_uuid: asked,
+  } as SDKMessage);
+  input.submit(joined, 'while working');
+  await stream.next();
+  input.observe(lifecycle(joined, 'queued'));
+  assert.ok(!deliveries(events).includes(`${joined}:received`));
+  // The CLI folds it into the next request; the reply that follows names no message.
+  input.observe(lifecycle(joined, 'started'));
+  input.observe({ type: 'assistant', parent_tool_use_id: null } as SDKMessage);
+  assert.deepEqual(deliveries(events).slice(-1), [`${joined}:received`]);
+  const done = result([asked, joined]);
+  input.observe(done);
+  assert.equal(input.endTurn(done), true);
+  assert.equal(deliveries(events).filter((entry) => entry.endsWith(':received')).length, 2);
+  input.close();
+});
+
+test('a message Claude has not taken can be withdrawn, from the input or from the CLI, but not once taken', async () => {
+  const { input, events } = fixture();
+  const stream = input.stream();
+  const [first, held, queued, taken] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+  input.submit(first, 'first');
+  await stream.next();
+  input.observe(lifecycle(first, 'started'));
+  // Not written to the CLI yet: it never is.
+  input.submit(held, 'held');
+  assert.equal(await input.withdraw(held), true);
+  const asked: string[] = [];
+  input.recall = async (id) => {
+    asked.push(id);
+    return id === queued;
+  };
+  input.submit(queued, 'queued');
+  assert.equal((await stream.next()).value?.uuid, queued);
+  // Claude Code says it dropped the message before it answers the request.
+  input.recall = async (id) => {
+    asked.push(id);
+    input.observe(lifecycle(id, 'cancelled'));
+    return id === queued;
+  };
+  assert.equal(await input.withdraw(queued), true);
+  input.submit(taken, 'taken');
+  await stream.next();
+  input.observe(lifecycle(taken, 'started'));
+  assert.equal(await input.withdraw(taken), false);
+  assert.equal(await input.withdraw(randomUUID()), false);
+  assert.deepEqual(asked, [queued]);
+  assert.deepEqual(
+    deliveries(events).filter((entry) => entry.endsWith(':withdrawn')),
+    [`${held}:withdrawn`, `${queued}:withdrawn`],
+  );
+  // What the CLI drops by itself was not sent.
+  const dropped = randomUUID();
+  input.submit(dropped, 'dropped');
+  await stream.next();
+  input.observe(lifecycle(dropped, 'cancelled'));
+  assert.deepEqual(deliveries(events).slice(-1), [`${dropped}:not_sent`]);
+  input.close();
+  assert.ok(!deliveries(events).some((entry) => entry.endsWith(':unconfirmed')));
+});
+
+test('a stop carries the messages Claude has not taken to the next run, unsettled', async () => {
+  const { input, events } = fixture();
+  const stream = input.stream();
+  const [first, written, waiting] = [randomUUID(), randomUUID(), randomUUID()];
+  input.submit(first, 'first');
+  await stream.next();
+  input.observe(lifecycle(first, 'started'));
+  input.submit(written, 'written');
+  await stream.next();
+  // Written to a CLI that tells what it takes, and not taken yet, whether or not it said it queued it.
+  const unsaid = randomUUID();
+  input.submit(unsaid, 'unsaid');
+  await stream.next();
+  input.observe(lifecycle(written, 'queued'));
+  input.submit(waiting, 'waiting');
+  assert.deepEqual(input.carry(), [
+    { id: written, text: 'written' },
+    { id: unsaid, text: 'unsaid' },
+    { id: waiting, text: 'waiting' },
+  ]);
+  input.close();
+  assert.ok(
+    !deliveries(events).some(
+      (entry) => entry.endsWith(':unconfirmed') || entry.endsWith(':not_sent'),
+    ),
+  );
+  assert.equal((await stream.next()).done, true);
+});
+
+test('a stop keeps a message written to a CLI that tells nothing of what it takes unconfirmed', async () => {
+  const { input, events } = fixture();
+  const stream = input.stream();
+  const [first, written, waiting] = [randomUUID(), randomUUID(), randomUUID()];
+  input.submit(first, 'first');
+  await stream.next();
+  input.observe({
+    type: 'assistant',
+    parent_tool_use_id: null,
+    user_message_uuid: first,
+  } as SDKMessage);
+  input.submit(written, 'written');
+  await stream.next();
+  input.submit(waiting, 'waiting');
+  // It may have reached Claude: it is not sent again. The one never written is.
+  assert.deepEqual(input.carry(), [{ id: waiting, text: 'waiting' }]);
+  input.close();
+  assert.deepEqual(
+    deliveries(events).filter((entry) => entry.endsWith(':unconfirmed')),
+    [`${written}:unconfirmed`],
+  );
+  assert.equal((await stream.next()).done, true);
+});
