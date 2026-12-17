@@ -137,6 +137,7 @@ import { ForwardRequestDialog } from './ForwardSettings.tsx';
 import { IconButton, Menu, Modal } from './ui.tsx';
 import type { MenuItem, MenuPosition } from './ui.tsx';
 import { hostTargets } from './links.ts';
+import { waitingMessages } from './transcript.ts';
 import type { FilesWhere } from './links.ts';
 
 // The notes of every version so far are read only when asked for, and stay out of what the window starts with.
@@ -691,6 +692,11 @@ export function App({
     [selected?.id, recorded, unfinished],
   );
   const history = selected ? state.history[selected.id] : undefined;
+  // What was sent while Claude works and is not Claude's yet waits by the message box (see QueuePanel.tsx).
+  const joining = useMemo(
+    () => (selected?.activeRun ? waitingMessages(events) : []),
+    [events, !!selected?.activeRun],
+  );
   // Claude of the session in view setting to work in the built-in browser brings it into view, once a turn: put
   // away during the turn, it stays away. A call of the session's turn that has not ended, at a moment this
   // window's browser is at work, is taken for a call of this computer's browser. Calls already there when the
@@ -2464,11 +2470,19 @@ export function App({
     : undefined;
   const moved =
     menu?.kind === 'move' ? state.sessions.find((item) => item.id === menu.sessionId) : null;
-  const queuePanel = selected && queue && queue.items.length > 0 && (
+  const queuePanel = selected && (queue?.items.length || joining.length > 0) && (
     <QueuePanel
       key={selected.id}
-      queue={queue}
-      hold={queueHold(queue, selected)}
+      queue={queue ?? { paused: false, items: [] }}
+      joining={joining}
+      withdraw={(messageId, text) =>
+        void act(async () => {
+          await client.request({ type: 'message.withdraw', sessionId: selected.id, messageId });
+          if (text)
+            setDraft(selected.id, (current) => (current ? [current, text].join('\n\n') : text));
+        })
+      }
+      hold={queue && queueHold(queue, selected)}
       resume={resume}
       disabled={!connected || busy || !!history?.loading || (away && !remote)}
       request={async (command, withdrawn) => {

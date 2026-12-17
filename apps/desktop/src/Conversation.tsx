@@ -579,7 +579,7 @@ function WorkGroup({
 // No message has a heading; what belongs to it is in a line under it, shown while the pointer is over the message. Under
 // a question: how it was delivered, its time, editing and copy, at the right like the question. Under the reply that
 // closes a turn: copy, the turn's figures and the time, always shown on the latest. Replies said along the way have
-// nothing under them. A delivery that did not plainly arrive stays in sight. Replies of the simulated service keep the
+// nothing under them. A message that may not have reached Claude says so, in sight. Replies of the simulated service keep the
 // heading, which says they are not real.
 // A file put in a question, where it stands in the words, as it stood in the box. A picture on this computer shows
 // small and opens whole; any other file, or a picture that cannot be shown here, is a link to it by name, with the
@@ -681,8 +681,9 @@ function Message({
               {t('session:message.terminal')}
             </span>
           )}
-          {item.delivery && (
-            <span className={`message-delivery${item.delivery === 'received' ? '' : ' unsettled'}`}>
+          {/* A message in the conversation is Claude's; only one that may not have reached it says so. */}
+          {(item.delivery === 'not_sent' || item.delivery === 'unconfirmed') && (
+            <span className="message-delivery unsettled">
               {t(`session:delivery.${item.delivery}`)}
             </span>
           )}

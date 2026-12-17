@@ -191,11 +191,9 @@
   },
   "simulated": "模拟",
   "delivery": {
-    "submitted": "已提交",
-    "queued": "等待原生处理",
-    "received": "原生已接收",
-    "not_sent": "未送达原生",
-    "unconfirmed": "接收未确认"
+    "not_sent": "未发送",
+    "unconfirmed": "可能未送达",
+    "waiting": "Claude 下一步会看到"
   },
   "compact": {
     "before": "压缩前 {{tokens}} tokens",

@@ -303,7 +303,7 @@ const shapes: ArticleShape[] = [
         since: '0.3.29',
         news: true,
       },
-      { kind: 'p', key: 'queueUsage', since: '0.3.29' },
+      { kind: 'p', key: 'queueUsage', since: '0.3.31', news: true },
       { kind: 'figure', name: 'queue', since: '0.3.29' },
       {
         kind: 'actions',

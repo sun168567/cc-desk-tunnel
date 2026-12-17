@@ -2981,6 +2981,15 @@ details[open] > summary > .fold-chevron {
     transparent
   );
 }
+/* What Claude sees at its next step, above the queue: nothing to drag, and set apart from what comes after the turn. */
+.queue-joining .queue-grip {
+  cursor: default;
+}
+.queue-joining ~ :is(.queue-hold, ol:not([hidden])) {
+  margin-top: 2px;
+  padding-top: 2px;
+  border-top: 1px solid var(--line);
+}
 .queue-panel ol.fade-above {
   --fade-above: 16px;
 }

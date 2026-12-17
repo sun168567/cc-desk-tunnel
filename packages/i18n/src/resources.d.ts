@@ -1930,7 +1930,7 @@ export type Resources = {
           };
           queue: '排队发送';
           queueActions: readonly ['打开外观设置', '打开快捷键设置'];
-          queueUsage: '插话加进正在进行的这一轮；排队则等这一轮做完，再作为新的一轮发出。运行中按 [[queueSend]] 或长按发送键排队（设置的“外观”里可以改成 Enter 排队），每轮发一条，压缩上下文也可排队。排着的消息显示在输入框上方，每条只显示第一行：鼠标停在上面一会儿，或在手机上点它，就展开全文。按住左侧拖动柄排序，也可立即插话、撤回修改或删除。停止、出错或服务重启后队列暂停，点队列上方的「继续」接着发，会话列表里也标着。还在等后台任务做完时，队列上方会写明。会话开在 `ccdt` 终端里时，排着的消息等终端关掉后暂停，同样点「继续」接着发。';
+          queueUsage: '插话加进正在进行的这一轮：先停在输入框上方，等正在运行的命令结束，随 Claude 的下一步交给它，再出现在对话里；交出去之前可以撤回修改或删除，按停止也不会丢，会接着开新的一轮。排队则等这一轮做完，再作为新的一轮发出。运行中按 [[queueSend]] 或长按发送键排队（设置的“外观”里可以改成 Enter 排队），每轮发一条，压缩上下文也可排队。排着的消息显示在输入框上方，每条只显示第一行：鼠标停在上面一会儿，或在手机上点它，就展开全文。按住左侧拖动柄排序，也可立即插话、撤回修改或删除。停止、出错或服务重启后队列暂停，点队列上方的「继续」接着发，会话列表里也标着。还在等后台任务做完时，队列上方会写明。会话开在 `ccdt` 终端里时，排着的消息等终端关掉后暂停，同样点「继续」接着发。';
           tasks: '任务清单';
           p2: '较长的工作，Claude 会先列出步骤，做完一步勾一步。没做完时清单显示在输入框上方，点标题可以折叠；`ccdt status` 和 ACP 编辑器里也看得到进度。较新的模型本来不列清单，本服务替它打开了；不需要时在 CLI 设置里关掉“任务清单”。';
           prompts1: {
@@ -1955,6 +1955,7 @@ export type Resources = {
         news: {
           find: '对话查找可选搜索范围，支持区分大小写、全字和正则；往前找时自动加载更早的记录。';
           queue: '消息和上下文压缩可以排队，每轮发一条。';
+          queueUsage: '插话和 Claude Code 一样：随 Claude 的下一步交给它，之前可以撤回，按停止后接着发';
           p2: '任务清单显示在输入框上方';
         };
       };
@@ -3777,6 +3778,7 @@ export type Resources = {
       contextMissing: 'Claude Code 原生上下文不存在；不会用界面记录伪造恢复或另开会话。请检查原生存储与备份。';
       finishing: '原生运行正在收尾，请待结束后发送。';
       inputBusy: '已有较多补充消息等待原生处理，请稍后发送。';
+      messageTaken: 'Claude 已经读到这条消息，撤不回了。';
     };
     approval: {
       answered: '这一项已经处理过了，可能是在另一台设备上。';
@@ -4139,11 +4141,9 @@ export type Resources = {
     };
     simulated: '模拟';
     delivery: {
-      submitted: '已提交';
-      queued: '等待原生处理';
-      received: '原生已接收';
-      not_sent: '未送达原生';
-      unconfirmed: '接收未确认';
+      not_sent: '未发送';
+      unconfirmed: '可能未送达';
+      waiting: 'Claude 下一步会看到';
     };
     compact: {
       before: '压缩前 {{tokens}} tokens';
@@ -6844,6 +6844,7 @@ export type Messages = {
   'help:articles.conversation.blocks.keys': Record<string, never>;
   'help:articles.conversation.news.find': Record<string, never>;
   'help:articles.conversation.news.queue': Record<string, never>;
+  'help:articles.conversation.news.queueUsage': Record<string, never>;
   'help:articles.conversation.news.p2': Record<string, never>;
   'help:articles.approval.title': Record<string, never>;
   'help:articles.approval.lead': Record<string, never>;
@@ -7989,6 +7990,7 @@ export type Messages = {
   'service:run.contextMissing': Record<string, never>;
   'service:run.finishing': Record<string, never>;
   'service:run.inputBusy': Record<string, never>;
+  'service:run.messageTaken': Record<string, never>;
   'service:approval.answered': Record<string, never>;
   'service:approval.planOnly': Record<string, never>;
   'service:approval.inactive': Record<string, never>;
@@ -8261,11 +8263,9 @@ export type Messages = {
   'session:link.copyContent': Record<string, never>;
   'session:link.saveAs': Record<string, never>;
   'session:simulated': Record<string, never>;
-  'session:delivery.submitted': Record<string, never>;
-  'session:delivery.queued': Record<string, never>;
-  'session:delivery.received': Record<string, never>;
   'session:delivery.not_sent': Record<string, never>;
   'session:delivery.unconfirmed': Record<string, never>;
+  'session:delivery.waiting': Record<string, never>;
   'session:compact.before': { tokens: Value };
   'session:compact.running': Record<string, never>;
   'session:compact.unfinished': Record<string, never>;

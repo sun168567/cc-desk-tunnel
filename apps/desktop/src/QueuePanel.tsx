@@ -41,14 +41,61 @@ const touch = () => matchMedia('(pointer: coarse)').matches;
 // How long the mouse rests on a row before it opens out to its whole text; a keyboard focus opens it at once.
 const EXPAND_DELAY = 500;
 
+// The messages sent while Claude works that it has not taken yet, above the queue, as Claude Code shows the ones it
+// queued by its prompt: Claude sees them at its next step, after the tool running now. Until then each can be taken
+// back, into the message box to be changed, or away.
+function Joining({
+  messages,
+  disabled,
+  withdraw,
+}: {
+  messages: { id: string; text: string }[];
+  disabled: boolean;
+  withdraw: (id: string, text?: string) => void;
+}) {
+  const t = useT();
+  return (
+    <ol className="queue-joining">
+      {messages.map((message) => (
+        <li key={message.id} title={message.text}>
+          <span className="queue-grip" title={t('session:delivery.waiting')}>
+            <CornerDownLeft />
+          </span>
+          <span className="queue-preview">{message.text.split(/\r\n?|\n/, 1)[0]}</span>
+          <IconButton
+            className="queue-direct"
+            title={t('session:queue.withdraw')}
+            disabled={disabled}
+            onClick={() => withdraw(message.id, message.text)}
+          >
+            <Pencil />
+          </IconButton>
+          <IconButton
+            className="queue-direct"
+            title={t('session:action.delete')}
+            disabled={disabled}
+            onClick={() => withdraw(message.id)}
+          >
+            <Trash2 />
+          </IconButton>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 export default function QueuePanel({
   queue,
+  joining,
+  withdraw,
   hold,
   resume,
   disabled,
   request,
 }: {
   queue: MessageQueue;
+  joining: { id: string; text: string }[];
+  withdraw: (id: string, text?: string) => void;
   // Why nothing is sent yet, where it is not plain to see; a paused queue goes on with `resume`.
   hold?: 'paused' | 'terminal' | 'background';
   resume: () => void;
@@ -192,7 +239,8 @@ export default function QueuePanel({
   const selected = menu && items.find((item) => item.id === menu.id);
   return (
     <section className="queue-panel" aria-label={t('session:queue.label')}>
-      {hold && (
+      {joining.length > 0 && <Joining messages={joining} disabled={disabled} withdraw={withdraw} />}
+      {hold && items.length > 0 && (
         <div className="queue-hold">
           <span>
             {t(
@@ -211,6 +259,7 @@ export default function QueuePanel({
         </div>
       )}
       <ol
+        hidden={!items.length}
         className={
           [drag && 'sorting', hidden.above && 'fade-above', hidden.below && 'fade-below']
             .filter(Boolean)

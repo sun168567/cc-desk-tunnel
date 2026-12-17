@@ -199,11 +199,9 @@
   },
   "simulated": "Simulated",
   "delivery": {
-    "submitted": "Submitted",
-    "queued": "Waiting for Claude Code",
-    "received": "Received by Claude Code",
-    "not_sent": "Not delivered to Claude Code",
-    "unconfirmed": "Receipt unconfirmed"
+    "not_sent": "Not sent",
+    "unconfirmed": "May not have arrived",
+    "waiting": "Claude sees this at its next step"
   },
   "compact": {
     "before": "{{tokens}} tokens before",

@@ -158,7 +158,8 @@ test('official subscription: account metrics, Windows execution, running input, 
     await expect(page.getByRole('button', { name: '停止运行', exact: true })).toBeVisible();
     await send(page, `运行中补充：回复时附加 ${marker}-MID，不执行其他操作。`);
     await drive(page);
-    await expect(page.locator('.message.user').last()).toContainText('原生已接收');
+    await expect(page.locator('.message.user').last()).toContainText(`${marker}-MID`);
+    await expect(page.locator('.queue-joining')).toHaveCount(0);
     await expect(page.locator('.message.assistant').last()).toContainText(`${marker}-MID`);
     await expandActivity(page);
     await expect(page.locator('.tool-input').filter({ hasText: 'ssh' })).not.toHaveCount(0);

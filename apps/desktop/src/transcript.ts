@@ -72,6 +72,64 @@ export type TranscriptItem =
       edited?: boolean;
     };
 
+type Delivery = Extract<SessionEvent['payload'], { type: 'message.delivery' }>['status'];
+// A message sent while Claude works is no part of the conversation until Claude has it, as Claude Code shows the ones
+// it queued apart until then: it waits by the message box, comes in where Claude took it, at the next request of the
+// turn or with the next run after a stop, and one taken back never comes in. The first message of a run is in the
+// conversation at once, and so is one the service said nothing of delivering. Where a message lands with the run's
+// end and no word of it, it comes in there.
+function arrivals() {
+  const asked = new Set<string>();
+  const terminals = new Set<string>();
+  const ended = new Set<string>();
+  const waiting = new Map<string, { runId: string; text: string; at: string; told?: true }>();
+  return {
+    waiting,
+    ended,
+    status(runId: string, payload: Extract<SessionEvent['payload'], { type: 'run.status' }>) {
+      if (payload.surface === 'terminal') terminals.add(runId);
+      if (['completed', 'cancelled', 'failed'].includes(payload.status)) ended.add(runId);
+      else if (payload.status === 'running') ended.delete(runId);
+    },
+    // Whether a message the user sent waits to be taken.
+    sent(runId: string, messageId: string, text: string, at: string, continued = false) {
+      const first = !asked.has(runId);
+      asked.add(runId);
+      if (first || continued || terminals.has(runId)) return false;
+      waiting.set(messageId, { runId, text, at });
+      return true;
+    },
+    // What became of a message waiting: taken into the conversation, taken back, or waiting still.
+    delivered(runId: string, messageId: string, status: Delivery) {
+      const message = waiting.get(messageId);
+      if (!message) return undefined;
+      message.runId = runId;
+      asked.add(runId);
+      if (status === 'submitted' || status === 'queued') {
+        message.told = true;
+        return 'waiting';
+      }
+      waiting.delete(messageId);
+      return status === 'withdrawn' ? 'withdrawn' : 'taken';
+    },
+  };
+}
+
+// The messages sent while Claude works that Claude has not taken yet, oldest first.
+export function waitingMessages(events: SessionEvent[]) {
+  const state = arrivals();
+  for (const { runId, payload, createdAt } of events) {
+    if (payload.type === 'run.status') state.status(runId, payload);
+    if (payload.type === 'message.user')
+      state.sent(runId, payload.messageId, payload.text, createdAt, payload.continued);
+    if (payload.type === 'message.delivery')
+      state.delivered(runId, payload.messageId, payload.status);
+  }
+  return [...state.waiting]
+    .filter(([, message]) => message.told && !state.ended.has(message.runId))
+    .map(([id, { text }]) => ({ id, text }));
+}
+
 // The items of a session's events, with what the service said in the language of `t`.
 export function transcript(events: SessionEvent[], t: T): TranscriptItem[] {
   const items: TranscriptItem[] = [];
@@ -79,15 +137,22 @@ export function transcript(events: SessionEvent[], t: T): TranscriptItem[] {
   const byApproval = new Map<string, Extract<TranscriptItem, { kind: 'tool' }>>();
   let compacting: Compact | undefined;
   const terminals = new Set<string>();
+  const state = arrivals();
+  // Held out of the conversation, with where it was sent among the items.
+  const held = new Map<string, Text>();
+  const placed = new Map<string, number>();
   function add(item: TranscriptItem) {
     items.push(item);
     byId.set(item.id, item);
   }
   for (const { runId, sequence, payload, createdAt: at } of events) {
-    if (payload.type === 'run.status' && payload.surface === 'terminal') terminals.add(runId);
+    if (payload.type === 'run.status') {
+      if (payload.surface === 'terminal') terminals.add(runId);
+      state.status(runId, payload);
+    }
     // What the "continue" button sent is no words of the user's: the turn it starts shows a mark for it.
-    if (payload.type === 'message.user')
-      add({
+    if (payload.type === 'message.user') {
+      const item: Text = {
         kind: 'user',
         id: payload.messageId,
         runId,
@@ -95,10 +160,20 @@ export function transcript(events: SessionEvent[], t: T): TranscriptItem[] {
         ...(payload.continued ? { continued: true } : {}),
         ...(terminals.has(runId) ? { terminal: true } : {}),
         at,
-      });
+      };
+      if (state.sent(runId, payload.messageId, payload.text, at, payload.continued)) {
+        held.set(item.id, item);
+        placed.set(item.id, items.length);
+      } else add(item);
+    }
     if (payload.type === 'message.delivery') {
-      const item = byId.get(payload.messageId);
+      const fate = state.delivered(runId, payload.messageId, payload.status);
+      const item = held.get(payload.messageId) ?? byId.get(payload.messageId);
       if (item?.kind === 'user') item.delivery = payload.status;
+      if (fate && fate !== 'waiting' && item?.kind === 'user') {
+        held.delete(item.id);
+        if (fate === 'taken') add({ ...item, runId, at });
+      }
     }
     if (payload.type === 'text.delta') {
       const existing = byId.get(payload.messageId);
@@ -257,6 +332,17 @@ export function transcript(events: SessionEvent[], t: T): TranscriptItem[] {
         error: false,
         at,
       });
+  }
+  for (const [id, { runId, told }] of state.waiting) {
+    const item = held.get(id);
+    if (item && told && state.ended.has(runId)) add({ ...item, runId });
+  }
+  // Never said to be waiting, as in a record of the simulated service: where it was sent.
+  const unsaid = [...state.waiting].filter(([id, { told }]) => !told && held.has(id));
+  for (const [id] of unsaid.reverse()) {
+    const item = held.get(id)!;
+    items.splice(placed.get(id)!, 0, item);
+    byId.set(id, item);
   }
   return items;
 }
