@@ -96,7 +96,7 @@ for (const delivery of ['not_sent', 'unconfirmed', 'received'] as const) {
       return;
     }
     await expect(box).toHaveValue(original);
-    await expect(edit).toHaveAttribute('title', /当前会话.*不创建分叉/);
+    await expect(edit).toHaveAttribute('title', /放回输入框，不分叉/);
     await expect(page.locator('.session-row')).toHaveCount(1);
     await expect(page.locator('.session-row.selected strong')).toHaveText(session.title);
     expect(requests).toEqual([]);

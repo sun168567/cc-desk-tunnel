@@ -17,7 +17,7 @@
   "incompatibleHistory": "The history is in a format this client doesn’t read; disconnected.",
   "requestFailed": "The request failed.",
   "serviceRestarting": "The server was upgraded to {{version}} and is restarting. It will reconnect shortly.",
-  "nativeEnded": "The native connection has ended. Connect again.",
+  "nativeEnded": "The connection has ended. Connect again.",
   "noData": "The server returned no data.",
   "notConnected": "Not connected to the server.",
   "historyStalled": "No new history for 30 seconds. Try again.",
