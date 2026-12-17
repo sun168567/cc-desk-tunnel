@@ -204,5 +204,39 @@
     "fullProtocol": "Full debugging protocol",
     "fullProtocolDetail": "Lets Claude’s code read and write every site’s cookies and change the browser’s security switches",
     "risk": "Elevated risk"
+  },
+  "security": {
+    "secure": "Connection is secure",
+    "plain": "Connection is not secure",
+    "refused": "Connection is not secure",
+    "passed": "Connection is not secure",
+    "warnAgain": "Turn on warnings",
+    "notSecure": "Not secure"
+  },
+  "certificate": {
+    "title": "Your connection is not private",
+    "risk": "Attackers might be trying to steal your information from {{host}} (for example, passwords, messages, or credit cards).",
+    "advanced": "Advanced",
+    "hide": "Hide advanced",
+    "back": "Back to safety",
+    "reload": "Reload",
+    "why": {
+      "authority": "This server could not prove that it is {{host}}; its security certificate is not trusted. This may be caused by a misconfiguration or an attacker intercepting your connection.",
+      "name": "This server could not prove that it is {{host}}; its security certificate was not issued for this domain. This may be caused by a misconfiguration or an attacker intercepting your connection.",
+      "date": "This server could not prove that it is {{host}}; its security certificate has expired or is not yet valid. This may be caused by a misconfiguration or an attacker intercepting your connection.",
+      "revoked": "This server could not prove that it is {{host}}; its security certificate has been revoked.",
+      "other": "This server could not prove that it is {{host}}. This may be caused by a misconfiguration or an attacker intercepting your connection."
+    },
+    "proceed": "Proceed to {{host}} (unsafe)",
+    "strict": "You cannot visit {{host}} right now because the website uses HSTS. Network errors and attacks are usually temporary, so this page will probably work later.",
+    "dialog": "Certificate of {{host}}",
+    "unknown": "No certificate is known for this page.",
+    "valid": "Certificate is valid",
+    "invalid": "Certificate is not valid",
+    "subject": "Issued to",
+    "issuer": "Issued by",
+    "validity": "Validity",
+    "fingerprint": "SHA-256 fingerprint",
+    "named": "{{name}} ({{organization}})"
   }
 }

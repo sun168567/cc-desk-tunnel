@@ -13,6 +13,13 @@ export type BrowserTab = {
   canGoForward: boolean;
   error: { code: number; description: string; url: string } | null;
   crashed: boolean;
+  // Refused for a certificate the browser does not trust (`error`, as Chromium names it): whether the user may go on
+  // past it, as a browser lets them (null while that is found out), or why not: `strict`, the site is to be reached
+  // securely only (HSTS); `invalid`, an error no browser lets be gone past.
+  certificate: { error: string; passable: boolean | null; why: 'strict' | 'invalid' | null } | null;
+  // How safe the connection of the page is, as a browser's address bar says: `plain` is not encrypted, `refused` is
+  // warned of for its certificate, `passed` has a certificate not trusted that the user went on past.
+  security: 'secure' | 'plain' | 'refused' | 'passed' | null;
   zoom: number;
   found: { current: number; total: number } | null;
   // Where the link under the pointer goes.
@@ -21,7 +28,18 @@ export type BrowserTab = {
   busy: boolean;
   // Claude has used the tab (opened it, or used it once let): the strip shows it among Claude's.
   claude: boolean;
-  secure: boolean;
+};
+// The certificate of a page, as the information on a page shows it (electron/browser-host.mjs).
+export type BrowserCertificate = {
+  subject: string;
+  organization: string | null;
+  issuer: string;
+  issuerOrganization: string | null;
+  validFrom: string;
+  validTo: string;
+  fingerprint: string;
+  // The browser trusted it.
+  trusted: boolean;
 };
 export type BrowserDownload = {
   id: string;

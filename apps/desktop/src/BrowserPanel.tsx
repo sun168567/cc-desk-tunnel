@@ -14,6 +14,8 @@ import {
   Globe,
   Hand,
   History,
+  Lock,
+  LockOpen,
   Settings,
   Upload,
   Maximize2,
@@ -22,6 +24,7 @@ import {
   Plus,
   RotateCw,
   Search,
+  ShieldAlert,
   ShieldBan,
   ShieldCheck,
   ShieldOff,
@@ -47,13 +50,14 @@ import {
 import type {
   BrowserAccess,
   BrowserAsk,
+  BrowserCertificate,
   BrowserPick,
   BrowserSites,
   BrowserState,
   BrowserTab,
 } from './browser.ts';
 import HelpLink from './HelpLink.tsx';
-import { useT } from './i18n.ts';
+import { localeOf, useT } from './i18n.ts';
 import type { PanelLayout } from './FilePanel.tsx';
 import { IconButton, Menu, Modal } from './ui.tsx';
 import type { MenuItem, MenuPosition } from './ui.tsx';
@@ -186,6 +190,11 @@ export default function BrowserPanel({
     null,
   );
   const [dialog, setDialog] = useState<'sites' | 'history' | null>(null);
+  // The certificate of the page in view, shown as the information on a page shows it.
+  const [certificate, setCertificate] = useState<BrowserCertificate | null | undefined>(undefined);
+  // The error page's details, opened as a browser's “Advanced”.
+  const [advanced, setAdvanced] = useState(false);
+  useEffect(() => setAdvanced(false), [tab?.id, tab?.error]);
   useEffect(() => {
     if (!opening) return;
     setDialog(opening);
@@ -319,14 +328,38 @@ export default function BrowserPanel({
     setSites(fresh);
     const current = fresh?.sites.find((item) => item.site === site);
     const chosenAccess = current?.effective ?? access;
+    // How safe the connection is, as a browser says it first of a site; its certificate a click away.
+    const security = tab.security;
+    const showCertificate = () =>
+      void browserCall<BrowserCertificate | null>('certificate', tab.id).then(setCertificate);
     setMenu({
       label: t('browser:access.title'),
       ...place,
       items: [
-        ...(['allow', 'ask', 'block'] as const).map((value) => ({
+        ...(security
+          ? [
+              {
+                label: t(`browser:security.${security}`),
+                icon: security === 'secure' ? <Lock /> : <LockOpen />,
+                danger: security === 'passed' || security === 'refused',
+                run: security === 'plain' ? () => {} : showCertificate,
+              },
+              ...(security === 'passed'
+                ? [
+                    {
+                      label: t('browser:security.warnAgain'),
+                      icon: <ShieldAlert />,
+                      run: () => void browserCall('warnAgain', tab.id),
+                    },
+                  ]
+                : []),
+            ]
+          : []),
+        ...(['allow', 'ask', 'block'] as const).map((value, index) => ({
           label: t(`browser:access.${value}`),
           icon: accessIcon[value],
           checked: chosenAccess === value,
+          separated: !!security && index === 0,
           run: () => setAccess(value),
         })),
         {
@@ -593,6 +626,16 @@ export default function BrowserPanel({
               <Search />
             </span>
           )}
+          {/* A browser says so of a page whose connection is not safe, beside its address. */}
+          {typed === null && tab?.security && tab.security !== 'secure' && (
+            <button
+              type="button"
+              className={`browser-not-secure ${tab.security}`}
+              onClick={(event) => void siteMenu(event.currentTarget)}
+            >
+              {t('browser:security.notSecure')}
+            </button>
+          )}
           <input
             ref={address}
             role="combobox"
@@ -820,6 +863,14 @@ export default function BrowserPanel({
         <div className="browser-stage" ref={stage}>
           {!tab || !tab.url ? (
             <StartPage open={go} suggest={suggest} />
+          ) : tab.error && tab.certificate ? (
+            <CertificateWarning
+              tab={tab}
+              certificate={tab.certificate}
+              advanced={advanced}
+              setAdvanced={setAdvanced}
+              back={() => void browserCall('back', tab.id)}
+            />
           ) : tab.error ? (
             <div className="browser-message">
               <TriangleAlert />
@@ -897,6 +948,13 @@ export default function BrowserPanel({
         />
       )}
       {dialog === 'history' && <HistoryDialog open={go} onClose={() => setDialog(null)} />}
+      {certificate !== undefined && (
+        <CertificateDialog
+          certificate={certificate}
+          host={tab ? hostOf(tab.url) : ''}
+          onClose={() => setCertificate(undefined)}
+        />
+      )}
     </div>
   );
 }
@@ -1057,6 +1115,133 @@ function StartPage({
         </div>
       )}
     </div>
+  );
+}
+
+// A page refused for its certificate, as a browser warns of it: what may be wrong, the error's name, and behind
+// “Advanced” the way on past it where a browser gives one, or why there is none.
+function CertificateWarning({
+  tab,
+  certificate,
+  advanced,
+  setAdvanced,
+  back,
+}: {
+  tab: BrowserTab;
+  certificate: NonNullable<BrowserTab['certificate']>;
+  advanced: boolean;
+  setAdvanced: (open: boolean) => void;
+  back: () => void;
+}) {
+  const t = useT();
+  const host = hostOf(tab.error?.url ?? tab.url);
+  const { error, passable, why } = certificate;
+  // As a browser: back to the page before, or where there is none, or the site is to be reached securely only,
+  // loaded again.
+  const leave = tab.canGoBack && why !== 'strict';
+  const kind = /COMMON_NAME/.test(error)
+    ? 'name'
+    : /DATE_INVALID/.test(error)
+      ? 'date'
+      : /AUTHORITY_INVALID/.test(error)
+        ? 'authority'
+        : /REVOKED/.test(error)
+          ? 'revoked'
+          : 'other';
+  return (
+    <div className="browser-message browser-certificate-warning" role="alert">
+      <ShieldAlert />
+      <b>{t('browser:certificate.title')}</b>
+      <small>{t('browser:certificate.risk', { host })}</small>
+      <div className="browser-message-actions">
+        <button
+          type="button"
+          className="button compact"
+          aria-expanded={advanced}
+          onClick={() => setAdvanced(!advanced)}
+        >
+          {t(advanced ? 'browser:certificate.hide' : 'browser:certificate.advanced')}
+        </button>
+        <button
+          type="button"
+          className="button compact primary"
+          onClick={leave ? back : () => void browserCall('reload', tab.id)}
+        >
+          {leave ? t('browser:certificate.back') : t('browser:certificate.reload')}
+        </button>
+      </div>
+      {advanced && (
+        <div className="browser-certificate-advanced">
+          <code>{error.replace(/^net::/, 'NET::')}</code>
+          <small>
+            {why === 'strict'
+              ? t('browser:certificate.strict', { host })
+              : t(`browser:certificate.why.${kind}`, { host })}
+          </small>
+          {passable && (
+            <button
+              type="button"
+              className="browser-certificate-proceed"
+              onClick={() => void browserCall('proceed', tab.id)}
+            >
+              {t('browser:certificate.proceed', { host })}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// The certificate of the page in view: whose it is, who vouched for it, until when, and its fingerprint.
+function CertificateDialog({
+  certificate,
+  host,
+  onClose,
+}: {
+  certificate: BrowserCertificate | null;
+  host: string;
+  onClose: () => void;
+}) {
+  const t = useT();
+  const day = (at: string) => new Date(at).toLocaleString(localeOf(t));
+  const named = (name: string, organization: string | null) =>
+    organization && organization !== name
+      ? t('browser:certificate.named', { name, organization })
+      : name;
+  return (
+    <Modal title={t('browser:certificate.dialog', { host })} onClose={onClose}>
+      <div className="browser-dialog browser-certificate">
+        {!certificate ? (
+          <p className="muted">{t('browser:certificate.unknown')}</p>
+        ) : (
+          <>
+            <p className={certificate.trusted ? 'muted' : 'error-text'}>
+              {t(certificate.trusted ? 'browser:certificate.valid' : 'browser:certificate.invalid')}
+            </p>
+            <dl>
+              <dt>{t('browser:certificate.subject')}</dt>
+              <dd>{named(certificate.subject, certificate.organization)}</dd>
+              <dt>{t('browser:certificate.issuer')}</dt>
+              <dd>{named(certificate.issuer, certificate.issuerOrganization)}</dd>
+              <dt>{t('browser:certificate.validity')}</dt>
+              <dd>
+                {day(certificate.validFrom)} – {day(certificate.validTo)}
+              </dd>
+              <dt>{t('browser:certificate.fingerprint')}</dt>
+              <dd>
+                {/* In two halves, as a browser shows it, not broken inside a pair. */}
+                <code>
+                  {certificate.fingerprint.slice(0, 47)}
+                  <br />
+                  {certificate.fingerprint.slice(48)}
+                </code>
+              </dd>
+            </dl>
+          </>
+        )}
+      </div>
+    </Modal>
   );
 }
 

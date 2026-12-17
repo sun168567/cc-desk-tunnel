@@ -5,10 +5,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { createBrowserAgent, protocolAccess } from '../electron/browser-agent.mjs';
-import { createBrowserHost, siteOf } from '../electron/browser-host.mjs';
+import { certificateFacts, createBrowserHost, siteOf } from '../electron/browser-host.mjs';
 import { importCookies } from '../electron/browser-import.mjs';
 import { createBrowserSites } from '../electron/browser-sites.mjs';
 import { DebuggerTransport } from '../electron/browser-transport.mjs';
+import { defaultCertificate } from '../../server/test/fixtures/web-certificates.ts';
 
 // The controls of the built-in browser where they can be held without a browser: what reaches the page's
 // debugger, what the user's choices hold for. browser-guard.spec.ts tries them in the program itself.
@@ -376,4 +377,134 @@ test('the service workers of the browser are no page’s to list or work', () =>
     'ServiceWorker.stopAllWorkers',
   ])
     assert.equal(protocolAccess(method), 'full', method);
+});
+
+// A page refused for its certificate, as Electron tells browser-host.mjs of it; says what was answered.
+function certificateError(contents, url, error) {
+  let answer;
+  contents.emit(
+    'certificate-error',
+    { preventDefault() {} },
+    url,
+    error,
+    { fingerprint: 'sha256/test' },
+    (allow) => (answer = allow),
+    true,
+  );
+  return answer;
+}
+// The browser's own answer to a plain request of a host: one to be reached securely only (HSTS) it turns to https
+// itself.
+const plainRequests = (strict) => ({
+  request: ({ url }) => {
+    const request = new EventEmitter();
+    request.abort = () => {};
+    request.end = () =>
+      setTimeout(() =>
+        strict.has(new URL(url).hostname)
+          ? request.emit('redirect', 307, 'GET', url.replace('http:', 'https:'), {
+              'non-authoritative-reason': ['HSTS'],
+            })
+          : request.emit('response', { statusCode: 200 }),
+      );
+    return request;
+  },
+});
+
+test('a certificate warning is gone past only where a browser lets it, said in the address bar, and turned on again', async (t) => {
+  const fake = fakeElectron();
+  let closed = 0;
+  let verify;
+  fake.session.closeAllConnections = async () => void closed++;
+  fake.session.setCertificateVerifyProc = (proc) => (verify = proc);
+  fake.electron.net = plainRequests(new Set(['bank.test']));
+  const host = makeHost(t, fake);
+  t.after(() => host.dispose());
+  host.setPanel({ visible: true, x: 0, y: 0, width: 400, height: 300 });
+  const tab = host.open('https://router.test/');
+  const contents = tab.view.webContents;
+  Object.assign(contents.navigationHistory, { length: () => 1, getActiveIndex: () => 0 });
+  let reloaded = 0;
+  contents.reload = () => void reloaded++;
+  const shown = () => host.state().tabs.find((item) => item.id === tab.id);
+  const settled = () => new Promise((done) => setTimeout(done, 20));
+  const refused = async (url, error) => {
+    contents.emit('did-start-navigation', {}, url, false, true);
+    const answer = certificateError(contents, url, error);
+    contents.emit('did-fail-load', {}, -202, error.slice(5), url, true);
+    await settled();
+    return answer;
+  };
+
+  // A device of the local network with a certificate of its own: the user may go on, and the bar says it is not safe.
+  assert.equal(await refused('https://router.test/', 'net::ERR_CERT_AUTHORITY_INVALID'), false);
+  assert.deepEqual(shown().certificate, {
+    error: 'net::ERR_CERT_AUTHORITY_INVALID',
+    passable: true,
+    why: null,
+  });
+  assert.equal(shown().security, 'refused');
+  host.proceed(tab.id);
+  contents.emit('did-start-navigation', {}, 'https://router.test/', false, true);
+  assert.equal(
+    certificateError(contents, 'https://router.test/', 'net::ERR_CERT_AUTHORITY_INVALID'),
+    true,
+  );
+  contents.emit('did-navigate', {}, 'https://router.test/');
+  assert.equal(shown().certificate, null);
+  assert.equal(shown().security, 'passed');
+  // Its certificate as the browser checked it, for the page's information.
+  verify(
+    {
+      hostname: 'router.test',
+      certificate: { data: defaultCertificate.cert },
+      verificationResult: 'net::ERR_CERT_AUTHORITY_INVALID',
+    },
+    (result) => assert.equal(result, -3),
+  );
+  const facts = host.certificateOf(tab.id);
+  assert.equal(facts.subject, 'CC Desk Tunnel TEST ONLY default');
+  assert.equal(facts.trusted, false);
+  // Turned on again: the connections that went past it are closed, and it is refused as at first.
+  await host.warnAgain(tab.id);
+  assert.equal(closed, 1);
+  assert.equal(reloaded, 1);
+  assert.equal(shown().security, 'secure');
+  assert.equal(await refused('https://router.test/', 'net::ERR_CERT_AUTHORITY_INVALID'), false);
+
+  // A site to be reached securely only, or an error no browser lets be gone past: no way on.
+  contents.emit('did-start-navigation', {}, 'https://bank.test/', false, true);
+  certificateError(contents, 'https://bank.test/', 'net::ERR_CERT_AUTHORITY_INVALID');
+  assert.equal(shown().certificate.passable, null);
+  await settled();
+  assert.deepEqual(shown().certificate, {
+    error: 'net::ERR_CERT_AUTHORITY_INVALID',
+    passable: false,
+    why: 'strict',
+  });
+  host.proceed(tab.id);
+  assert.equal(
+    certificateError(contents, 'https://bank.test/', 'net::ERR_CERT_AUTHORITY_INVALID'),
+    false,
+  );
+  assert.equal(await refused('https://old.test/', 'net::ERR_CERT_REVOKED'), false);
+  assert.deepEqual(shown().certificate, {
+    error: 'net::ERR_CERT_REVOKED',
+    passable: false,
+    why: 'invalid',
+  });
+
+  // A plain page is not safe; one of this computer is not called so.
+  contents.emit('did-start-navigation', {}, 'http://shop.test/', false, true);
+  contents.emit('did-navigate', {}, 'http://shop.test/');
+  assert.equal(shown().security, 'plain');
+  contents.emit('did-navigate', {}, 'http://localhost:3000/');
+  assert.equal(shown().security, null);
+});
+
+test('a certificate says whose it is, who vouched for it, until when, and its fingerprint', () => {
+  const facts = certificateFacts(defaultCertificate.cert);
+  assert.equal(facts.subject, 'CC Desk Tunnel TEST ONLY default');
+  assert.equal(facts.validTo, '2120-01-01T00:00:00.000Z');
+  assert.match(facts.fingerprint, /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/);
 });

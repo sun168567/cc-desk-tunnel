@@ -1,10 +1,14 @@
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { once } from 'node:events';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:https';
+import type { AddressInfo } from 'node:net';
 import { resolve } from 'node:path';
 import { returned, startBrowser, startSite } from './browser-helpers.ts';
-import { connectionDirectory, send, settled } from './helpers.ts';
+import { connectionDirectory, screenshots, send, settled } from './helpers.ts';
 import type { Browser, Site, ToolResult } from './browser-helpers.ts';
+import { defaultCertificate } from '../../server/test/fixtures/web-certificates.ts';
 
 // The built-in browser as the user has it: the panel beside the conversation. Its address bar, tabs and menus,
 // the questions Claude's use of it puts to the user there, and the settings page. What is checked is that each
@@ -343,6 +347,63 @@ test('the words found in a page are let go when the user turns to another tab', 
   await expect.poll(() => foundOn(searched)).toBeNull();
   await browser.user('close', other);
   await expect.poll(async () => (await activeTab()).id).toBe(searched);
+});
+
+test('a page whose certificate is not trusted is warned of as a browser does, gone on to, and warned of again', async () => {
+  const server = createServer(defaultCertificate, (_request, response) =>
+    response.end('<title>Untrusted</title>'),
+  ).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const pictures = resolve(screenshots, 'browser-certificate');
+  mkdirSync(pictures, { recursive: true });
+  const shoot = async (name: string, target = page.locator('.browser-panel')) => {
+    for (const scheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await target.screenshot({ path: resolve(pictures, `${name}-${scheme}.png`) });
+    }
+    await page.emulateMedia({ colorScheme: 'light' });
+  };
+  try {
+    await go(`https://127.0.0.1:${(server.address() as AddressInfo).port}/`);
+    // The warning, its error, and behind “Advanced” the way on: the address is of this network's own.
+    const message = page.locator('.browser-certificate-warning');
+    await expect(message).toContainText('你的连接不是私密连接');
+    await expect(page.locator('.browser-not-secure.refused')).toHaveText('不安全');
+    await shoot('1-warning');
+    await message.getByRole('button', { name: '高级', exact: true }).click();
+    await expect(message).toContainText('NET::ERR_CERT_AUTHORITY_INVALID');
+    const proceed = message.getByRole('button', { name: /^继续前往 .*（不安全）$/ });
+    await expect(proceed).toBeVisible();
+    await shoot('2-advanced');
+    await proceed.click();
+    await expect(message).toHaveCount(0);
+    await expect.poll(async () => (await activeTab()).title).toBe('Untrusted');
+    // Beside the address the page is said not to be safe; its information says why, with the certificate.
+    const notSecure = page.locator('.browser-not-secure.passed');
+    await expect(notSecure).toHaveText('不安全');
+    await shoot('3-address', page.locator('.browser-address'));
+    await notSecure.click();
+    const menu = page.getByRole('menu');
+    await expect(menu.getByRole('menuitem', { name: '连接不安全' })).toBeVisible();
+    await expect(menu.getByRole('menuitem', { name: '重新启用警告' })).toBeVisible();
+    await shoot('4-menu');
+    await menu.getByRole('menuitem', { name: /连接不安全/ }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('证书无效');
+    await expect(dialog).toContainText('CC Desk Tunnel TEST ONLY default');
+    await shoot('5-certificate', dialog);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    // Warned of again, as at first.
+    await notSecure.click();
+    await page.getByRole('menuitem', { name: '重新启用警告' }).click();
+    await expect(message).toContainText('你的连接不是私密连接');
+    await expect(page.locator('.browser-not-secure.passed')).toHaveCount(0);
+    await expect(page.locator('.browser-not-secure.refused')).toHaveText('不安全');
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
 });
 
 test('a page that cannot be opened says so, and a typed address leads on from there', async () => {

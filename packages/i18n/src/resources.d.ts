@@ -429,6 +429,40 @@ export type Resources = {
       fullProtocolDetail: '让 Claude 的代码读写所有站点的 Cookie、改浏览器的安全开关';
       risk: '风险升高';
     };
+    security: {
+      secure: '连接是安全的';
+      plain: '连接不安全';
+      refused: '连接不安全';
+      passed: '连接不安全';
+      warnAgain: '重新启用警告';
+      notSecure: '不安全';
+    };
+    certificate: {
+      title: '你的连接不是私密连接';
+      risk: '攻击者可能会试图从 {{host}} 窃取你的信息（例如：密码、消息或信用卡信息）。';
+      advanced: '高级';
+      hide: '隐藏详情';
+      back: '返回安全连接';
+      reload: '重新加载';
+      why: {
+        authority: '此服务器无法证明其所在网域是 {{host}}，因为它使用的安全证书不受信任。出现此问题的原因可能是配置有误，或是有攻击者拦截你的连接。';
+        name: '此服务器无法证明其所在网域是 {{host}}，因为它的安全证书不是颁发给这个网域的。出现此问题的原因可能是配置有误，或是有攻击者拦截你的连接。';
+        date: '此服务器无法证明其所在网域是 {{host}}，因为它的安全证书已过期或尚未生效。出现此问题的原因可能是配置有误，或是有攻击者拦截你的连接。';
+        revoked: '此服务器无法证明其所在网域是 {{host}}，因为它的安全证书已被吊销。';
+        other: '此服务器无法证明其所在网域是 {{host}}。出现此问题的原因可能是配置有误，或是有攻击者拦截你的连接。';
+      };
+      proceed: '继续前往 {{host}}（不安全）';
+      strict: '你目前无法访问 {{host}}，因为此网站使用了 HSTS。网络错误和攻击通常是暂时的，因此，此网页稍后可能会恢复正常。';
+      dialog: '{{host}} 的证书';
+      unknown: '没有这个网页的证书信息。';
+      valid: '证书有效';
+      invalid: '证书无效';
+      subject: '颁发对象';
+      issuer: '颁发者';
+      validity: '有效期';
+      fingerprint: 'SHA-256 指纹';
+      named: '{{name}}（{{organization}}）';
+    };
   };
   cli: {
     help: {
@@ -2325,7 +2359,7 @@ export type Resources = {
       'built-in-browser': {
         title: '内置浏览器（实验性）';
         lead: '右侧面板里的一个完整浏览器：你自己能用，Claude 也能在里面打开网页、点击、填表。你看着它做，随时接手。';
-        words: '浏览器 网页 内置浏览器 browser 网站 点击 截图 登录 Cookie 导入 Chrome 站点 权限 接管 交还 指针 选取元素 自动化 MCP 本地开发 localhost';
+        words: '浏览器 网页 内置浏览器 browser 网站 点击 截图 登录 Cookie 导入 Chrome 站点 权限 接管 交还 指针 选取元素 自动化 MCP 本地开发 localhost 证书 HTTPS 不安全 自签 私密连接 HSTS 继续前往';
         blocks: {
           fig1: 'Claude 操作时：它的标签页单独一组、带机器人标记，正在操作的那个和底栏变成 Claude 的颜色，页面上有它的指针；右下角可以接管。';
           steps1: readonly [
@@ -2375,6 +2409,12 @@ export type Resources = {
             '**只存在这台电脑**：登录状态、历史和这些选择都不上传服务端；每个服务端连接各有一份，和你平时用的浏览器互不相干。',
           ];
           actions1: readonly ['打开站点与数据'];
+          certificates: '安全连接与证书';
+          certificatesList: readonly [
+            '**地址栏**：没有加密的网页显示灰色“不安全”，证书有问题的显示红色。点地址栏左边的盾牌，可以看连接是否安全和证书。',
+            '**证书不受信任时**：和 Chrome 一样先拦下。确认是自己的设备（如内网的自签证书）后，点“高级”里的“继续前往”，到程序退出为止有效，盾牌菜单里可以“重新启用警告”。证书被吊销、网站使用 HSTS 时不能继续。',
+            '**只有你能放行**：Claude 打不开被拦下的网页，会请你决定。',
+          ];
           import: '从 Chrome 导入登录状态';
           steps2: readonly [
             {
@@ -2431,6 +2471,9 @@ export type Resources = {
             '**同名时内置的优先**：在“MCP（这台电脑）”里另配了叫 `browser` 的服务时，内置浏览器开着它就不接入。',
             '**如实报告自己**：浏览器默认不把自己装成别的浏览器，个别网站可能因此拒绝在这里登录。调试页面时让 Claude 模拟别的设备，只影响那个页面。',
           ];
+        };
+        news: {
+          certificates: '证书有问题时和 Chrome 一样警告，确认后可以继续前往；地址栏可以看连接是否安全和证书';
         };
       };
       'always-online': {
@@ -5653,6 +5696,34 @@ export type Messages = {
   'browser:settings.fullProtocol': Record<string, never>;
   'browser:settings.fullProtocolDetail': Record<string, never>;
   'browser:settings.risk': Record<string, never>;
+  'browser:security.secure': Record<string, never>;
+  'browser:security.plain': Record<string, never>;
+  'browser:security.refused': Record<string, never>;
+  'browser:security.passed': Record<string, never>;
+  'browser:security.warnAgain': Record<string, never>;
+  'browser:security.notSecure': Record<string, never>;
+  'browser:certificate.title': Record<string, never>;
+  'browser:certificate.risk': { host: Value };
+  'browser:certificate.advanced': Record<string, never>;
+  'browser:certificate.hide': Record<string, never>;
+  'browser:certificate.back': Record<string, never>;
+  'browser:certificate.reload': Record<string, never>;
+  'browser:certificate.why.authority': { host: Value };
+  'browser:certificate.why.name': { host: Value };
+  'browser:certificate.why.date': { host: Value };
+  'browser:certificate.why.revoked': { host: Value };
+  'browser:certificate.why.other': { host: Value };
+  'browser:certificate.proceed': { host: Value };
+  'browser:certificate.strict': { host: Value };
+  'browser:certificate.dialog': { host: Value };
+  'browser:certificate.unknown': Record<string, never>;
+  'browser:certificate.valid': Record<string, never>;
+  'browser:certificate.invalid': Record<string, never>;
+  'browser:certificate.subject': Record<string, never>;
+  'browser:certificate.issuer': Record<string, never>;
+  'browser:certificate.validity': Record<string, never>;
+  'browser:certificate.fingerprint': Record<string, never>;
+  'browser:certificate.named': { name: Value; organization: Value };
   'cli:help.main': Record<string, never>;
   'cli:help.agents': Record<string, never>;
   'cli:cancelled': Record<string, never>;
@@ -7006,6 +7077,10 @@ export type Messages = {
   'help:articles.built-in-browser.blocks.list2.4': Record<string, never>;
   'help:articles.built-in-browser.blocks.list2.5': Record<string, never>;
   'help:articles.built-in-browser.blocks.actions1.0': Record<string, never>;
+  'help:articles.built-in-browser.blocks.certificates': Record<string, never>;
+  'help:articles.built-in-browser.blocks.certificatesList.0': Record<string, never>;
+  'help:articles.built-in-browser.blocks.certificatesList.1': Record<string, never>;
+  'help:articles.built-in-browser.blocks.certificatesList.2': Record<string, never>;
   'help:articles.built-in-browser.blocks.import': Record<string, never>;
   'help:articles.built-in-browser.blocks.steps2.0.title': Record<string, never>;
   'help:articles.built-in-browser.blocks.steps2.0.text': Record<string, never>;
@@ -7042,6 +7117,7 @@ export type Messages = {
   'help:articles.built-in-browser.blocks.list3.1': Record<string, never>;
   'help:articles.built-in-browser.blocks.list3.2': Record<string, never>;
   'help:articles.built-in-browser.blocks.list3.3': Record<string, never>;
+  'help:articles.built-in-browser.news.certificates': Record<string, never>;
   'help:articles.always-online.title': Record<string, never>;
   'help:articles.always-online.lead': Record<string, never>;
   'help:articles.always-online.words': Record<string, never>;

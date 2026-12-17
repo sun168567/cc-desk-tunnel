@@ -506,8 +506,13 @@ button.browser-site-chip:hover {
 .browser-message small {
   max-width: 100%;
   overflow-wrap: anywhere;
+  text-align: center;
 }
-.browser-message .button {
+.browser-message-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
   margin-top: 6px;
 }
 .browser-start {
@@ -890,4 +895,71 @@ dialog:has(.browser-dialog) {
 }
 .browser-history button:hover {
   background: var(--hover);
+}
+/* Beside the address, as a browser says it of a page whose connection is not safe: grey for a plain page, red for
+   one whose certificate warning the user went past. */
+.browser-not-secure {
+  flex: none;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.browser-not-secure:hover {
+  background: var(--hover);
+}
+.browser-not-secure.passed,
+.browser-not-secure.refused {
+  color: var(--danger);
+  font-weight: 600;
+}
+/* A page refused for its certificate, warned of as a browser does. */
+.browser-certificate-warning > svg {
+  color: var(--danger);
+}
+.browser-certificate-warning > small {
+  max-width: 460px;
+}
+.browser-certificate-warning code {
+  color: var(--faint);
+  font-size: 11.5px;
+}
+.browser-certificate-advanced {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  max-width: 460px;
+  margin-top: 6px;
+}
+.browser-certificate-proceed {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--danger);
+  font-size: 12.5px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.browser-certificate dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 8px 16px;
+  margin: 0;
+}
+.browser-certificate dt {
+  color: var(--muted);
+}
+.browser-certificate dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.browser-certificate code {
+  font-size: 12px;
+}
+.browser-certificate > p {
+  margin: 0 0 14px;
 }
