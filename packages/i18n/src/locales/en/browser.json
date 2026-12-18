@@ -228,6 +228,7 @@
       "other": "This server could not prove that it is {{host}}. This may be caused by a misconfiguration or an attacker intercepting your connection."
     },
     "proceed": "Proceed to {{host}} (unsafe)",
+    "unavailable": "The site’s security policy could not be verified. Try again later.",
     "strict": "You cannot visit {{host}} right now because the website uses HSTS. Network errors and attacks are usually temporary, so this page will probably work later.",
     "dialog": "Certificate of {{host}}",
     "unknown": "No certificate is known for this page.",

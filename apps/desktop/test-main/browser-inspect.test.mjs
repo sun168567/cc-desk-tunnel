@@ -336,7 +336,7 @@ test('the loading picture of a page: paints and what they were, layout shift by 
   assert.match(painted(`${picture}${'x'.repeat(200)}`), /x…\n/);
   assert.match(
     loadText({ shifts: [], long: [] }, [], { pageUrl: 'https://shop.test/', unfinished: true }),
-    /; it had not finished loading after 30 s:\nfirst byte from the server at not known · no contentful paint · largest contentful paint not known\n[\s\S]*\nLayout shift \(CLS\): 0\.\nLong tasks: none \(no task of the main thread over 50 ms\)\.\nRequests: none\./,
+    /; it had not finished loading after 30 s:\nfirst byte from the server at not known · no contentful paint · largest contentful paint not known\n[\s\S]*\nLayout shift \(CLS\): 0\.\nLong tasks: none recorded by the browser \(over 50 ms\)\.\nRequests: none\./,
   );
 });
 
