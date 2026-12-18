@@ -452,6 +452,7 @@ export type Resources = {
         other: '此服务器无法证明其所在网域是 {{host}}。出现此问题的原因可能是配置有误，或是有攻击者拦截你的连接。';
       };
       proceed: '继续前往 {{host}}（不安全）';
+      unavailable: '无法确认此网站的安全策略，请稍后重试。';
       strict: '你目前无法访问 {{host}}，因为此网站使用了 HSTS。网络错误和攻击通常是暂时的，因此，此网页稍后可能会恢复正常。';
       dialog: '{{host}} 的证书';
       unknown: '没有这个网页的证书信息。';
@@ -5714,6 +5715,7 @@ export type Messages = {
   'browser:certificate.why.revoked': { host: Value };
   'browser:certificate.why.other': { host: Value };
   'browser:certificate.proceed': { host: Value };
+  'browser:certificate.unavailable': Record<string, never>;
   'browser:certificate.strict': { host: Value };
   'browser:certificate.dialog': { host: Value };
   'browser:certificate.unknown': Record<string, never>;

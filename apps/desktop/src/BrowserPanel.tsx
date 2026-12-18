@@ -24,6 +24,7 @@ import {
   Plus,
   RotateCw,
   Search,
+  Shield,
   ShieldAlert,
   ShieldBan,
   ShieldCheck,
@@ -114,6 +115,7 @@ export default function BrowserPanel({
   const { tabs, agent } = state;
   const tab = tabs.find((item) => item.id === state.active) ?? null;
   const site = tab ? siteOf(tab.url) : null;
+  const insecure = tab?.security && tab.security !== 'secure';
 
   // The page lies over the place kept for it here: a view of the main process, which is told where the place
   // is, in the window's own pixels, whenever it moves.
@@ -613,13 +615,19 @@ export default function BrowserPanel({
           {site && access ? (
             <button
               type="button"
-              className={`browser-site-chip access-${state.enabled ? access : 'off'}`}
+              className={`browser-site-chip access-${state.enabled ? access : 'off'}${insecure ? ' insecure' : ''}`}
               title={`${t('browser:access.title')} · ${hostOf(site)}`}
               aria-label={t('browser:access.title')}
               aria-haspopup="menu"
               onClick={(event) => void siteMenu(event.currentTarget)}
             >
-              {state.enabled ? accessIcon[access] : <ShieldOff />}
+              {!state.enabled ? (
+                <ShieldOff />
+              ) : access === 'allow' && insecure ? (
+                <Shield />
+              ) : (
+                accessIcon[access]
+              )}
             </button>
           ) : (
             <span className="browser-site-chip plain" aria-hidden="true">
@@ -627,7 +635,7 @@ export default function BrowserPanel({
             </span>
           )}
           {/* A browser says so of a page whose connection is not safe, beside its address. */}
-          {typed === null && tab?.security && tab.security !== 'secure' && (
+          {typed === null && insecure && (
             <button
               type="button"
               className={`browser-not-secure ${tab.security}`}
@@ -1174,9 +1182,11 @@ function CertificateWarning({
         <div className="browser-certificate-advanced">
           <code>{error.replace(/^net::/, 'NET::')}</code>
           <small>
-            {why === 'strict'
-              ? t('browser:certificate.strict', { host })
-              : t(`browser:certificate.why.${kind}`, { host })}
+            {why === 'unavailable'
+              ? t('browser:certificate.unavailable')
+              : why === 'strict'
+                ? t('browser:certificate.strict', { host })
+                : t(`browser:certificate.why.${kind}`, { host })}
           </small>
           {passable && (
             <button
