@@ -364,11 +364,15 @@ test('a page whose certificate is not trusted is warned of as a browser does, go
     await page.emulateMedia({ colorScheme: 'light' });
   };
   try {
-    await go(`https://127.0.0.1:${(server.address() as AddressInfo).port}/`);
+    // A host name exercises the HSTS check as well, unlike an IP literal.
+    await go(`https://localhost:${(server.address() as AddressInfo).port}/`);
     // The warning, its error, and behind “Advanced” the way on: the address is of this network's own.
     const message = page.locator('.browser-certificate-warning');
     await expect(message).toContainText('你的连接不是私密连接');
     await expect(page.locator('.browser-not-secure.refused')).toHaveText('不安全');
+    // Claude's permission must not give an unsafe page a green check.
+    await expect(page.locator('.browser-site-chip')).toHaveClass(/insecure/);
+    await expect(page.locator('.browser-site-chip .lucide-shield-check')).toHaveCount(0);
     await shoot('1-warning');
     await message.getByRole('button', { name: '高级', exact: true }).click();
     await expect(message).toContainText('NET::ERR_CERT_AUTHORITY_INVALID');

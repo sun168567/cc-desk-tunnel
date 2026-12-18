@@ -318,7 +318,7 @@ button.browser-site-chip:hover {
 .browser-site-chip.plain {
   color: var(--faint);
 }
-.browser-site-chip.access-allow,
+.browser-site-chip.access-allow:not(.insecure),
 .browser-access .access-allow[aria-checked='true'] {
   color: var(--ok);
 }

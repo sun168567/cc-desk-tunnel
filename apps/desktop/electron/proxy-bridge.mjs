@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { once } from 'node:events';
 import { createWriteStream } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { createServer, request } from 'node:http';
@@ -72,23 +73,19 @@ export function connectionWaits(values) {
     ready: Math.max(wait(values?.ready, 45), ssh + 35000),
   };
 }
-// Starts TLS with the service, through the system's HTTP proxy when the Windows settings name one for it. The proxy
+// Opens a TLS connection to the service, through the system's HTTP proxy when configured. The proxy
 // only relays bytes: the certificate is still the service's own and is judged as on a direct connection.
 // `route`, when given, is told the proxy that was used, for the words of a failure.
 export async function connectService(address, config, resolveProxy, route) {
   const port = Number(address.port || 443);
   const proxy = httpProxy(await resolveProxy?.(`https://${address.hostname}:${port}`));
   if (route) route.proxy = proxy;
-  const socket = await openSocket(
-    proxy,
-    address.hostname,
-    port,
-    connectionWaits(config.waits).connect,
-  );
+  const connectMs = connectionWaits(config.waits).connect;
+  const socket = await openSocket(proxy, address.hostname, port, connectMs);
   // Lets the system notice a path that has gone, where something on the way would otherwise drop a quiet
   // connection without a word.
   socket.setKeepAlive(true, 30000);
-  return connect({
+  const secure = connect({
     socket,
     servername: isIP(address.hostname) ? undefined : address.hostname,
     // The name the certificate is checked against, an address too. Without it Node takes the host the socket was
@@ -96,23 +93,28 @@ export async function connectService(address, config, resolveProxy, route) {
     host: address.hostname,
     ...controlTlsOptions(config),
   });
+  // A TLS socket wrapping an already connected TCP socket is not marked as connecting.
+  // Node can mistake an early TLS handshake record for unsolicited HTTP data if we hand
+  // it to the HTTP client before the handshake has finished.
+  const timeout = setTimeout(() => secure.destroy(new Error('TLS handshake timed out')), connectMs);
+  try {
+    await once(secure, 'secureConnect');
+    return secure;
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 // An HTTPS GET carrying the service token. A pinned certificate is checked once the connection stands and before
 // the request, and with it the token, is written to it.
 export async function authorizedGet(address, config, path, token, resolveProxy) {
   const socket = await connectService(address, config, resolveProxy);
-  await new Promise((resolve, reject) => {
-    socket.once('secureConnect', () => {
-      if (
-        config.fingerprint &&
-        !certificateMatches(socket.getPeerCertificate().fingerprint256, config.fingerprint)
-      ) {
-        socket.destroy();
-        reject(failure('desktop:bridge.pinMismatch'));
-      } else resolve();
-    });
-    socket.once('error', reject);
-  });
+  if (
+    config.fingerprint &&
+    !certificateMatches(socket.getPeerCertificate().fingerprint256, config.fingerprint)
+  ) {
+    socket.destroy();
+    throw failure('desktop:bridge.pinMismatch');
+  }
   return new Promise((resolve, reject) => {
     const download = request(
       {

@@ -412,7 +412,7 @@ const blocking = (long, after = 0) =>
     .filter((task) => task.at >= after)
     .reduce((sum, task) => sum + Math.max(0, task.duration - 50), 0);
 const longLine = (long, after) => {
-  if (!long.length) return 'Long tasks: none (no task of the main thread over 50 ms).';
+  if (!long.length) return 'Long tasks: none recorded by the browser (over 50 ms).';
   const longest = long.reduce((one, other) => (other.duration > one.duration ? other : one));
   const total = long.reduce((sum, task) => sum + task.duration, 0);
   const tbt = blocking(long, after);
