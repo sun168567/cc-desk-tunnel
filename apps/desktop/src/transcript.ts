@@ -27,7 +27,16 @@ export type TranscriptItem =
       // A reply: when its last text arrived, which is when it was done (`at` is when it began).
       doneAt?: string;
     }
-  | { kind: 'notice'; id: string; runId: string; text: string; error: boolean; at: string }
+  // `stop`: the user stopped the turn.
+  | {
+      kind: 'notice';
+      id: string;
+      runId: string;
+      text: string;
+      error: boolean;
+      stop?: boolean;
+      at: string;
+    }
   // What the CLI said along the way, in its place among the steps.
   | { kind: 'note'; id: string; runId: string; text: string; at: string }
   | {
@@ -72,8 +81,30 @@ export type TranscriptItem =
       edited?: boolean;
     };
 
+// The messages sent while the run goes on that Claude has not taken yet, oldest first: as in Claude Code, they take
+// effect at Claude's next step. The question that began the run is not one.
+export function pendingMessages(events: SessionEvent[], runId: string | undefined) {
+  if (!runId) return [];
+  const sent: { id: string; text: string }[] = [];
+  const status = new Map<string, string>();
+  let first = true;
+  for (const { runId: of, payload } of events) {
+    if (of !== runId) continue;
+    if (payload.type === 'message.user') {
+      if (!first && !payload.continued) sent.push({ id: payload.messageId, text: payload.text });
+      first = false;
+    }
+    if (payload.type === 'message.delivery') status.set(payload.messageId, payload.status);
+  }
+  return sent.filter(({ id }) => ['submitted', 'queued'].includes(status.get(id) ?? ''));
+}
+
 // The items of a session's events, with what the service said in the language of `t`.
-export function transcript(events: SessionEvent[], t: T): TranscriptItem[] {
+export function transcript(
+  events: SessionEvent[],
+  t: T,
+  hidden?: ReadonlySet<string>,
+): TranscriptItem[] {
   const items: TranscriptItem[] = [];
   const byId = new Map<string, TranscriptItem>();
   const byApproval = new Map<string, Extract<TranscriptItem, { kind: 'tool' }>>();
@@ -86,7 +117,7 @@ export function transcript(events: SessionEvent[], t: T): TranscriptItem[] {
   for (const { runId, sequence, payload, createdAt: at } of events) {
     if (payload.type === 'run.status' && payload.surface === 'terminal') terminals.add(runId);
     // What the "continue" button sent is no words of the user's: the turn it starts shows a mark for it.
-    if (payload.type === 'message.user')
+    if (payload.type === 'message.user' && !hidden?.has(payload.messageId))
       add({
         kind: 'user',
         id: payload.messageId,
@@ -96,9 +127,21 @@ export function transcript(events: SessionEvent[], t: T): TranscriptItem[] {
         ...(terminals.has(runId) ? { terminal: true } : {}),
         at,
       });
+    // A message taken back before Claude had it is no part of the conversation.
     if (payload.type === 'message.delivery') {
       const item = byId.get(payload.messageId);
       if (item?.kind === 'user') item.delivery = payload.status;
+      if (item?.kind === 'user' && payload.status === 'withdrawn') {
+        items.splice(items.indexOf(item), 1);
+        byId.delete(item.id);
+      }
+      // Taken by Claude at this point of the run, as Claude Code shows it: what came of the turn before (the rest of
+      // a reply, a command's end, a stop) stays above it.
+      if (item?.kind === 'user' && payload.here) {
+        items.splice(items.indexOf(item), 1);
+        items.push(item);
+        item.at = at;
+      }
     }
     if (payload.type === 'text.delta') {
       const existing = byId.get(payload.messageId);
@@ -248,6 +291,16 @@ export function transcript(events: SessionEvent[], t: T): TranscriptItem[] {
         error: true,
         at,
       });
+    if (payload.type === 'turn.stopped')
+      items.push({
+        kind: 'notice',
+        id: `stopped-${sequence}`,
+        runId,
+        text: wordsText(t, payload.reason),
+        error: false,
+        stop: true,
+        at,
+      });
     if (payload.type === 'run.status' && payload.status === 'cancelled')
       items.push({
         kind: 'notice',
@@ -309,7 +362,8 @@ export type Turn = {
   outcome?: 'cancelled' | 'failed';
 };
 
-export function conversation(events: SessionEvent[], t: T): Turn[] {
+// `hidden`: messages left out, such as the ones Claude has not taken yet (see `pendingMessages`).
+export function conversation(events: SessionEvent[], t: T, hidden?: ReadonlySet<string>): Turn[] {
   // A run that goes on only for its background tasks has finished its turn; the turn a task starts reopens it.
   const ended = new Map<string, string>();
   const endedHow = new Map<string, string>();
@@ -344,7 +398,7 @@ export function conversation(events: SessionEvent[], t: T): Turn[] {
     turn.endedAt = turn.question?.terminal ? (seen.get(turn) ?? at) : at;
   };
   let runId = '';
-  for (const item of transcript(events, t)) {
+  for (const item of transcript(events, t, hidden)) {
     let turn = turns.at(-1);
     // What the turn was told on stopping stays where it was said, and the work goes on under it.
     if (turn && item.kind === 'user' && item.continued) {
@@ -391,8 +445,10 @@ export function conversation(events: SessionEvent[], t: T): Turn[] {
     // What the CLI said after the answer, such as a command done in the terminal, is no part of the turn's time.
     if (item.kind !== 'note' && (!seen.has(turn) || seen.get(turn)! < at)) seen.set(turn, at);
     if (item.kind === 'user') turn.question = item;
-    else if (item.kind === 'notice') turn.notices.push(item);
-    else if (item.kind === 'assistant' || item.kind === 'note' || item.kind === 'compact')
+    else if (item.kind === 'notice') {
+      turn.notices.push(item);
+      if (item.stop) turn.outcome = 'cancelled';
+    } else if (item.kind === 'assistant' || item.kind === 'note' || item.kind === 'compact')
       turn.steps.push(item);
     else if (item.kind === 'tool' && isPlan(item)) {
       turn.steps.push(item);

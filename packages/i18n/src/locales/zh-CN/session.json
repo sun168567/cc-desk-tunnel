@@ -191,11 +191,15 @@
   },
   "simulated": "模拟",
   "delivery": {
-    "submitted": "已提交",
-    "queued": "等待原生处理",
-    "received": "原生已接收",
-    "not_sent": "未送达原生",
-    "unconfirmed": "接收未确认"
+    "not_sent": "未发送",
+    "unconfirmed": "未确认"
+  },
+  "pending": {
+    "state": "待生效：Claude 下一步时读到",
+    "now": "立即生效",
+    "nowHint": "立即生效：将支持后台运行的前台任务转到后台，让 Claude 继续处理消息",
+    "edit": "编辑",
+    "editHint": "编辑：撤回到输入框修改（也可按 ↑）"
   },
   "compact": {
     "before": "压缩前 {{tokens}} tokens",
@@ -233,7 +237,7 @@
     "terminalHint": "在终端里问的，随终端的进展记入这个会话",
     "terminal": "终端",
     "edit": "编辑重发",
-    "editUnsent": "编辑重发：这条消息未送达原生，放回当前会话的输入框，不创建分叉",
+    "editUnsent": "编辑重发：这条消息没发出去，放回当前会话的输入框，不创建分叉",
     "editFork": "编辑重发：从这条消息之前分叉出新会话，原会话保留",
     "draftFirst": "输入框里还有草稿，请先发送或清空，再编辑这条未送达的消息。"
   },
@@ -308,7 +312,7 @@
     "message": "消息",
     "remove": "移除",
     "compact": "压缩上下文",
-    "refresh": "刷新原生状态",
+    "refresh": "刷新状态",
     "refreshDetail": "上下文与订阅额度",
     "commands": "会话命令",
     "project": "会话所在的项目",
@@ -317,6 +321,7 @@
     "toTerminal": "发到终端",
     "terminalWaiting": "终端在等确认",
     "placeholder": "随心输入…",
+    "pendingHint": "按 ↑ 编辑待生效的消息",
     "addFiles": "添加文件：把文件的路径放进消息",
     "stop": "停止运行",
     "continue": "继续",
@@ -358,7 +363,7 @@
   },
   "delete": {
     "title": "删除会话",
-    "native": "原生 Claude Code 会话及代理展示记录将删除，本机项目文件保持不变。",
+    "native": "会话会从 Claude Code 和这里一起删除，电脑上的项目文件不受影响。",
     "plain": "会话记录将被删除，项目文件保持不变。",
     "confirm": "删除",
     "question": "删除“{{title}}”？"
@@ -459,8 +464,7 @@
     "high": "高",
     "xhigh": "极高",
     "max": "最高",
-    "default": "默认",
-    "native": "原生默认"
+    "default": "默认"
   },
   "command": {
     "review": "审查代码改动",
@@ -471,7 +475,7 @@
   },
   "context": {
     "title": "上下文窗口",
-    "waiting": "等待原生状态",
+    "waiting": "正在读取",
     "category": {
       "system_prompt": "系统提示词",
       "system_tools": "系统工具",
@@ -486,7 +490,7 @@
     "window": "窗口",
     "left": "剩余",
     "model": "模型",
-    "measured": "{{time}} · 原生摘要",
+    "measured": "{{time}} 读取",
     "percent": "上下文 {{percent}}%",
     "usedLeft": "{{used}}% 已用（剩余 {{left}}%）"
   },
@@ -507,7 +511,7 @@
     "title": "文件",
     "resize": "调整文件面板宽度"
   },
-  "statusFailed": "原生状态读取失败",
+  "statusFailed": "状态读取失败",
   "newTitle": "新会话",
   "schedule": {
     "targetGone": "目标会话已不存在",

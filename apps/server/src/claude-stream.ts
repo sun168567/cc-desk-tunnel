@@ -45,6 +45,8 @@ export class ClaudeStream {
   // Model requests seen since the counter was last cleared; the service waits for as many call-log records.
   requests = 0;
   result: { failed: boolean; text: string } | null = null;
+  // The user stopped the turn under way: the CLI ends it as an error, which is no failure of the run.
+  stopping = false;
   blocks = new Map<number, string>();
   requestedPermissionMode?: PermissionMode;
   requestedEffort?: Effort | null;
@@ -288,8 +290,10 @@ export class ClaudeStream {
       this.thinkingStreamed = false;
       this.requested = false;
       this.messageId = randomUUID();
+      const stopped = this.stopping;
+      this.stopping = false;
       this.result = {
-        failed: message.is_error === true || message.subtype !== 'success',
+        failed: !stopped && (message.is_error === true || message.subtype !== 'success'),
         text: String(
           message.result ?? (Array.isArray(message.errors) ? message.errors.join('\n') : ''),
         ),

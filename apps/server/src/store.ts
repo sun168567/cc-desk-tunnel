@@ -194,6 +194,7 @@ export class SessionStore {
             (item) =>
               item.payload.type === 'message.delivery' && item.payload.messageId === messageId,
           )?.payload;
+          // A crash can precede persisting the receipt, even when the CLI took the message.
           if (
             delivery?.type === 'message.delivery' &&
             ['submitted', 'queued'].includes(delivery.status)

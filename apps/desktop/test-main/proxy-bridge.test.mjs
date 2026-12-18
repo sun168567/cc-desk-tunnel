@@ -22,7 +22,7 @@ test('WSS pin comparison rejects empty, malformed and mismatched fingerprints', 
 test('native desktop refuses plaintext control connections', async () => {
   await assert.rejects(
     openProxyBridge({ url: 'ws://example.com/ws', fingerprint: 'AB'.repeat(32) }, {}),
-    (error) => /WSS/.test(failureText(error)),
+    (error) => /wss:\/\//.test(failureText(error)),
   );
 });
 test('empty certificate pin enables strict CA verification; malformed pins never disable verification', () => {

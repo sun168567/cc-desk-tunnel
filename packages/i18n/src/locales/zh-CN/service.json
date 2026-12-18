@@ -34,21 +34,21 @@
   "capacity_other": "服务端同时最多进行 {{count}} 个运行或终端（按服务器内存估算，可用 PROXY_MAX_RUNS 调整）。请等其他任务结束后再试。",
   "memory": "服务器可用内存只剩 {{free}} MB，不够再开一个 Claude Code。请等其他任务结束后再试。",
   "simulation": {
-    "noAccount": "离线模拟没有原生账号。",
-    "noAccountState": "离线模拟没有原生账号状态。",
+    "noAccount": "离线模拟没有账号。",
+    "noAccountState": "离线模拟没有账号状态。",
     "noTerminal": "离线模拟不启动终端。",
-    "noCompaction": "离线模拟不提供原生上下文压缩。",
-    "noSettings": "离线模拟没有原生设置。",
+    "noCompaction": "离线模拟不能压缩上下文。",
+    "noSettings": "离线模拟没有 Claude Code 设置。",
     "noInstructions": "离线模拟没有全局说明。",
     "toolSkipped": "模拟工具未执行。"
   },
   "account": {
-    "busy": "请先结束原生运行或终端，再管理账号。",
+    "busy": "请先停止运行中的会话和终端，再管理账号。",
     "loginEnded": "登录流程已结束，请重新获取链接。",
     "cancelLoginFirst": "请先取消正在进行的浏览器登录。",
     "tokenSaveFailed": "无法保存 setup token：{{detail}}",
     "logoutFailed": "退出登录失败：{{detail}}",
-    "statusAfterRun": "运行结束后再刷新原生状态。",
+    "statusAfterRun": "运行结束后再刷新状态。",
     "logoutExit": "claude auth logout 退出码：{{code}}",
     "authTimeout": "等待官方授权超时，请重新获取链接。",
     "tokenUnread": "官方 setup-token 已成功退出，但未能从输出读取令牌，请核对 CLI 版本和输出格式。",
@@ -81,11 +81,11 @@
   },
   "session": {
     "manageRunActive": "请先结束当前运行再管理会话。",
-    "updateFailed": "原生会话更新失败，代理记录保留。请检查原生存储与权限。",
+    "updateFailed": "Claude Code 会话更新失败，这里的记录保留。请检查服务端的存储和权限。",
     "forkRunActive": "请先结束当前运行再分叉会话。",
-    "forkFailed": "原生会话分叉失败，未创建新会话。该位置可能不在原生记录中。",
+    "forkFailed": "分叉失败，没有创建新会话。Claude Code 的记录里可能没有这个位置。",
     "moveRunActive": "请先结束当前运行再把会话移到另一台电脑。",
-    "compactNoContext": "先建立原生会话再压缩上下文。",
+    "compactNoContext": "会话还没有上下文，发一条消息后再压缩。",
     "updating": "会话正在更新，请稍后重试。",
     "inCcdt": "这个会话开在 ccdt 终端里：先接过来或关闭终端，再做这项操作。",
     "notFound": "会话不存在。",
@@ -97,13 +97,14 @@
   },
   "run": {
     "active": "当前会话正在运行。",
-    "stopping": "原生运行正在停止，请稍后发送。",
-    "statusReading": "原生状态正在读取，请稍后发送。",
+    "stopping": "正在停止，请稍后发送。",
+    "statusReading": "正在读取状态，请稍后发送。",
     "ended": "运行已结束，操作未生效。",
-    "adapterFailed": "原生进程适配失败；请检查服务配置和 CLI 版本。",
-    "contextMissing": "Claude Code 原生上下文不存在；不会用界面记录伪造恢复或另开会话。请检查原生存储与备份。",
-    "finishing": "原生运行正在收尾，请待结束后发送。",
-    "inputBusy": "已有较多补充消息等待原生处理，请稍后发送。"
+    "adapterFailed": "Claude Code 运行失败；请检查服务配置和 Claude Code 版本。",
+    "contextMissing": "找不到这个会话的 Claude Code 记录，没有继续，也没有另开会话。请检查服务端的存储和备份。",
+    "finishing": "这一轮正在收尾，结束后再发送。",
+    "inputBusy": "待生效的消息太多，请稍后再发。",
+    "messageTaken": "这条消息没能撤回。"
   },
   "approval": {
     "answered": "这一项已经处理过了，可能是在另一台设备上。",
@@ -111,7 +112,7 @@
     "inactive": "审批已失效。"
   },
   "settings": {
-    "failed": "原生设置文件无法读取或写入；请在 ccdt 里用 /config 检查。"
+    "failed": "Claude Code 设置文件无法读取或写入；请在 ccdt 里用 /config 检查。"
   },
   "instructions": {
     "failed": "全局说明文件无法读取或写入。",
@@ -132,10 +133,10 @@
     "terminalRewound": "终端里回退了对话，上面有些内容已不在上下文中。",
     "terminalSwitched": "终端里换到了另一段对话（/clear 或 /resume），那之后的内容不在这个会话中。",
     "backgroundOff": "未能转到后台：这台电脑的 Claude Code 关闭了后台任务。",
-    "metricsFailed": "本轮原生状态未能读取；任务结果不受影响。",
+    "metricsFailed": "本轮的上下文和额度没能读取；任务结果不受影响。",
     "loginExpiring_other": "Claude Code 的登录约 {{count}} 天后到期（{{date}}），到期后要在“账号与额度”里重新登录。",
     "loginExpired": "Claude Code 的登录可能已经到期（{{date}}）；如果请求开始失败，请在“账号与额度”里重新登录。",
-    "modeMismatch": "请求审批模式 {{requested}}；原生进程实际报告 {{reported}}。",
+    "modeMismatch": "请求的审批模式是 {{requested}}，Claude Code 实际是 {{reported}}。",
     "modeUnknown": "未知",
     "writesLost": "{{disk}}，Claude Code 有内容没能保存：{{lost, parts}}。请清理服务器磁盘。",
     "diskQuota": "服务器的磁盘配额已用完",
@@ -207,8 +208,8 @@
     "endedUnknown": "运行结束；该工具最终执行结果未确认。已发出的 SSH 命令可能继续执行，副作用未撤销，不能自动重放。"
   },
   "status": {
-    "readFailed": "原生接口读取失败",
-    "readTimeout": "原生接口读取超时"
+    "readFailed": "读取 Claude Code 状态失败",
+    "readTimeout": "读取 Claude Code 状态超时"
   },
   "web": {
     "rateLimited": "尝试过于频繁，请稍后重试。",

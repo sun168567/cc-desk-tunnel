@@ -125,7 +125,7 @@ test('a slash lists this window’s actions, then the everyday commands, then th
   // Commands with a control of their own here, or that would change the CLI's session, are left to its terminal.
   expect(await names(page)).toEqual([
     '压缩上下文',
-    '刷新原生状态',
+    '刷新状态',
     '/review',
     '/security-review',
     '/context',
@@ -169,7 +169,7 @@ test('Enter sends the picked command; the arrow keys pick another', async ({ pag
   await box(page).fill('/');
   // Compacting needs a context to compact, which this session has none of yet: the first usable one is picked.
   await expect(menu(page).getByRole('option', { name: '压缩上下文' })).toBeDisabled();
-  await expect(menu(page).getByRole('option', { selected: true })).toContainText('刷新原生状态');
+  await expect(menu(page).getByRole('option', { selected: true })).toContainText('刷新状态');
   await box(page).press('ArrowDown');
   await expect(menu(page).getByRole('option', { selected: true })).toContainText('/review');
   await box(page).press('ArrowUp');

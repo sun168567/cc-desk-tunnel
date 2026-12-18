@@ -374,7 +374,11 @@ export const eventPayloadSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('message.delivery'),
     messageId: id,
-    status: z.enum(['submitted', 'queued', 'received', 'not_sent', 'unconfirmed']),
+    // `withdrawn`: taken back before Claude had it; it is no part of the conversation.
+    status: z.enum(['submitted', 'queued', 'received', 'not_sent', 'unconfirmed', 'withdrawn']),
+    // Received just as Claude took it, at this point of the run: the message belongs here in the conversation,
+    // rather than where it was sent. Without it, a receipt may come long after (at the end of the turn).
+    here: z.literal(true).optional(),
   }),
   z.object({
     type: z.literal('run.status'),
@@ -407,6 +411,8 @@ export const eventPayloadSchema = z.discriminatedUnion('type', [
   }),
   // Words of the service, or a status of the CLI's own (`compacting`) that the client knows by its word.
   z.object({ type: z.literal('native.notice'), text: wordsSchema }),
+  // The user stopped the turn under way and the run went on with what was sent meanwhile, as Claude Code does.
+  z.object({ type: z.literal('turn.stopped'), reason: wordsSchema }),
   // The mode the CLI works in changed during the run: Claude entered plan mode by itself, or a plan was approved
   // and the mode chosen for it took over. The session keeps it for the turns that follow.
   z.object({ type: z.literal('native.mode'), permissionMode: permissionModeSchema }),
@@ -1198,6 +1204,15 @@ export const commandSchema = z.discriminatedUnion('type', [
       sessionId: id,
       text: messageText,
       scenario: scenarioSchema.default('chat'),
+    })
+    .strict(),
+  // A message sent while Claude works, taken back before Claude has it.
+  z
+    .object({
+      type: z.literal('message.withdraw'),
+      ...request,
+      sessionId: id,
+      messageId: id,
     })
     .strict(),
   z

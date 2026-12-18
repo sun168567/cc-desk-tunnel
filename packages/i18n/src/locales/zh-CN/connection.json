@@ -17,7 +17,7 @@
   "incompatibleHistory": "历史消息格式不兼容，已断开连接。",
   "requestFailed": "请求失败。",
   "serviceRestarting": "服务端已升级到 {{version}}，正在重启，稍候会自动重新连接。",
-  "nativeEnded": "原生连接已结束，请重新连接。",
+  "nativeEnded": "连接已断开，请重新连接。",
   "noData": "服务没有返回数据。",
   "notConnected": "服务未连接。",
   "historyStalled": "历史读取连续 30 秒没有新内容，请重试。",

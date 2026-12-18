@@ -82,7 +82,7 @@ export default function ComposerControls({
   const levels = chosen?.supportedEffortLevels ?? [];
   const actual = nativeSession?.effort;
   const shownEffort = preview ?? effort ?? actual;
-  const label = chosen ? modelName(chosen) : (model ?? t('session:effort.native'));
+  const label = chosen ? modelName(chosen) : (model ?? t('session:model.default'));
   async function saveEffort() {
     dragging.current = false;
     if (!commitPending.current || disabled) return;
@@ -180,7 +180,7 @@ export default function ComposerControls({
             <div className="effort-view" hidden={choosing}>
               <div className="effort-heading">
                 <strong>
-                  {shownEffort ? effortName(t, shownEffort) : t('session:effort.native')}
+                  {shownEffort ? effortName(t, shownEffort) : t('session:effort.default')}
                 </strong>
                 <IconButton
                   title={t('session:effort.reset')}
@@ -212,7 +212,7 @@ export default function ComposerControls({
                   min={0}
                   max={levels.length - 1}
                   aria-valuetext={
-                    shownEffort ? effortName(t, shownEffort) : t('session:effort.native')
+                    shownEffort ? effortName(t, shownEffort) : t('session:effort.default')
                   }
                   value={Math.max(0, levels.indexOf(shownEffort ?? 'high'))}
                   data-unset={shownEffort ? undefined : ''}

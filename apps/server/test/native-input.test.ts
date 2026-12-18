@@ -173,3 +173,149 @@ test('a turn that leaves background tasks running keeps the input open for the t
   const idle = fixture().input;
   assert.equal(idle.endTurn(result([])), true);
 });
+
+const lifecycle = (id: string, state: string) =>
+  ({ type: 'command_lifecycle', command_uuid: id, state }) as unknown as SDKMessage;
+const statuses = (events: EventPayload[], id: string) =>
+  events.flatMap((event) =>
+    event.type === 'message.delivery' && event.messageId === id ? [event.status] : [],
+  );
+
+test('a message sent while Claude works takes effect when the CLI takes it, not at the end of the turn', async () => {
+  const { input, events } = fixture();
+  const stream = input.stream();
+  const [first, joined] = [randomUUID(), randomUUID()];
+  input.submit(first, '跑测试');
+  await stream.next();
+  input.observe(lifecycle(first, 'started'));
+  input.submit(joined, '先看日志');
+  await stream.next();
+  input.observe(lifecycle(joined, 'queued'));
+  assert.deepEqual(statuses(events, joined), ['submitted', 'queued']);
+  input.observe(lifecycle(joined, 'started'));
+  assert.deepEqual(statuses(events, joined), ['submitted', 'queued', 'received']);
+  input.observe(result([first, joined]));
+  assert.equal(input.endTurn(result([first, joined])), true);
+  input.close();
+  assert.deepEqual(statuses(events, joined), ['submitted', 'queued', 'received']);
+});
+
+test('a message Claude has not taken is withdrawn through the CLI, and one it has stays', async () => {
+  const { input, events } = fixture();
+  const stream = input.stream();
+  const [first, joined, late] = [randomUUID(), randomUUID(), randomUUID()];
+  const asked: string[] = [];
+  input.recall = async (id) => {
+    asked.push(id);
+    // The CLI says it dropped the message before it answers.
+    input.observe(lifecycle(id, 'cancelled'));
+    return true;
+  };
+  input.submit(first, '跑测试');
+  await stream.next();
+  input.observe(lifecycle(first, 'started'));
+  input.submit(joined, '先看日志');
+  await stream.next();
+  assert.equal(await input.withdraw(joined), true);
+  assert.deepEqual(asked, [joined]);
+  assert.deepEqual(statuses(events, joined), ['submitted', 'queued', 'withdrawn']);
+  assert.equal(await input.withdraw(first), false);
+  // One still with the service never reaches the CLI.
+  input.submit(late, '还没交出去');
+  assert.equal(await input.withdraw(late), true);
+  assert.deepEqual(asked, [joined]);
+  assert.deepEqual(statuses(events, late), ['submitted', 'withdrawn']);
+  input.close();
+});
+
+test('a stopped turn goes on with what was sent meanwhile; with nothing such it ends', async () => {
+  const { input } = fixture();
+  const stream = input.stream();
+  const [first, joined] = [randomUUID(), randomUUID()];
+  input.submit(first, '跑测试');
+  await stream.next();
+  input.observe(lifecycle(first, 'started'));
+  input.submit(joined, '改做别的');
+  await stream.next();
+  input.observe(lifecycle(joined, 'queued'));
+  const stopped = { ...result([first]), subtype: 'error_during_execution', is_error: true };
+  input.observe(stopped as SDKMessage);
+  assert.equal(input.endTurn(stopped as SDKResultMessage, false, true), false);
+  input.observe(lifecycle(joined, 'started'));
+  input.observe(result([joined]));
+  assert.equal(input.endTurn(result([joined])), true);
+  const other = fixture();
+  const alone = other.input.stream();
+  other.input.submit(first, '跑测试');
+  await alone.next();
+  other.input.observe(lifecycle(first, 'started'));
+  other.input.observe(stopped as SDKMessage);
+  assert.equal(other.input.endTurn(stopped as SDKResultMessage, false, true), true);
+});
+
+test('a CLI that tells what it takes leaves no doubt: what it did not take was not sent', async () => {
+  const { input, events } = fixture();
+  const stream = input.stream();
+  const [first, joined] = [randomUUID(), randomUUID()];
+  input.submit(first, '跑测试');
+  await stream.next();
+  input.observe(lifecycle(first, 'started'));
+  input.submit(joined, '先看日志');
+  await stream.next();
+  input.close();
+  assert.deepEqual(statuses(events, joined), ['submitted', 'queued', 'not_sent']);
+});
+
+test('a receipt during withdrawal wins, and a second withdrawal cannot race the first', async () => {
+  const { input, events } = fixture();
+  const id = randomUUID();
+  input.submit(id, 'test');
+  await input.stream().next();
+  let calls = 0;
+  input.recall = async () => {
+    calls++;
+    return true;
+  };
+  const first = input.withdraw(id);
+  const duplicate = input.withdraw(id);
+  input.observe(lifecycle(id, 'started'));
+  assert.deepEqual(await Promise.all([first, duplicate]), [false, false]);
+  assert.equal(calls, 1);
+  assert.deepEqual(statuses(events, id), ['submitted', 'queued', 'received']);
+  input.close();
+});
+
+test('a cancellation observed while the reply is lost cannot remain queued', async () => {
+  const { input, events } = fixture();
+  const id = randomUUID();
+  input.submit(id, 'test');
+  await input.stream().next();
+  input.recall = async () => {
+    input.observe(lifecycle(id, 'cancelled'));
+    throw new Error('reply lost');
+  };
+  assert.equal(await input.withdraw(id), true);
+  assert.equal(input.pending, false);
+  assert.deepEqual(statuses(events, id), ['submitted', 'queued', 'withdrawn']);
+  input.close();
+});
+
+test('a missing control reply cannot hold up a withdrawal after cancellation or shutdown', async () => {
+  for (const cancelled of [true, false]) {
+    const { input, events } = fixture();
+    const id = randomUUID();
+    input.submit(id, 'test');
+    await input.stream().next();
+    input.recall = () => new Promise(() => {});
+    const withdrawn = input.withdraw(id);
+    if (cancelled) input.observe(lifecycle(id, 'cancelled'));
+    else input.close();
+    assert.equal(await withdrawn, cancelled);
+    input.close();
+    assert.deepEqual(statuses(events, id), [
+      'submitted',
+      'queued',
+      cancelled ? 'withdrawn' : 'unconfirmed',
+    ]);
+  }
+});
