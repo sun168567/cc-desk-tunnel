@@ -1971,6 +1971,12 @@ test('a computer the user names is called so in every window, its own name besid
     (entry) =>
       entry.name === '书房笔记本' && entry.hostname === 'LAPTOP-NEW' && entry.host === host,
   );
+  await desk.wait(
+    (item) =>
+      item.type === 'projects' &&
+      item.projects[0]?.device.name === '书房笔记本' &&
+      item.projects[0].device.hostname === 'LAPTOP-NEW',
+  );
   // An empty name gives it back its host name, and a window that signs in is told so.
   assert.ok(ok(await desk.request({ type: 'device.rename', deviceId: laptop.id, name: '' })));
   await listed(away, (entry) => entry.name === 'LAPTOP-NEW' && !entry.hostname);

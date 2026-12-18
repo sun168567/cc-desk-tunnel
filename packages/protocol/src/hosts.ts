@@ -17,12 +17,13 @@ export function deviceHost(device: { id: string; name: string }, taken: Iterable
     .replace(/^-+|-+$/g, '');
   const tail = device.id.replaceAll('-', '').slice(0, 6);
   const name = `device-${slug || tail}`;
-  if (
-    variants(name).some((host) => used.has(host)) ||
-    SHELL_NAMES.some((shell) => name.endsWith(`-${shell}`))
-  )
-    return `device-${slug ? `${slug}-` : ''}${tail}`;
-  return name;
+  const available = (candidate: string) => variants(candidate).every((host) => !used.has(host));
+  if (available(name) && !SHELL_NAMES.some((shell) => name.endsWith(`-${shell}`))) return name;
+  // A computer's own name can already be the fallback, and IDs can share their first six digits.
+  const fallback = `device-${slug ? `${slug}-` : ''}${tail}`;
+  let candidate = fallback;
+  for (let n = 2; !available(candidate); n++) candidate = `${fallback}-${n}`;
+  return candidate;
 }
 
 // A path written after the host it is on, as scp writes it: device-laptop:/D:/notes/a.md, device:D:\x, server:/srv/x.

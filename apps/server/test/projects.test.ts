@@ -170,3 +170,18 @@ test('the projects start as the folders of the sessions there were, but for thos
   reopened.unregister(desktop.id, 'D:\\项目\\乙');
   assert.deepEqual(listed(made.reopen()).length, 2);
 });
+
+test('fixed hosts remain unique even when the first fallback is already taken', (t) => {
+  const f = fixture(t);
+  const ids = [1, 2, 3].map((n) => 'abcdef0' + n + '-0000-4000-8000-000000000000');
+  for (const id of ids) f.store.seeDevice({ id, name: 'Desk' });
+  const names = () => ids.map((id) => f.store.deviceNames().get(id)?.host);
+  const before = names();
+  assert.deepEqual(before.slice(0, 2), ['device-desk', 'device-desk-abcdef']);
+  assert.equal(new Set(before).size, 3);
+  f.reopen();
+  f.store.renameDevice({ id: ids[0], name: 'Desk' }, 'Office', []);
+  assert.equal(f.store.seeDevice({ id: ids[0], name: 'Work' }), true);
+  assert.deepEqual(names(), before);
+  assert.equal(f.store.deviceNames().get(ids[0])?.alias, 'Office');
+});
