@@ -15,6 +15,28 @@ const git = (...args) =>
   });
 
 const files = git('ls-files', '-z').split('\0').filter(Boolean);
+const textFile = /\.(?:md|mjs|cjs|ts|tsx|html|css|json|txt|sh|ps1)$/;
+// Read the index, including partially staged files, in one Git process. Input names
+// are NUL-delimited. Output sizes count bytes, including in non-ASCII text.
+const staged = files.filter((file) => textFile.test(file));
+const blobs = execFileSync('git', ['cat-file', '--batch', '-z'], {
+  cwd: root,
+  input: staged.map((file) => ':' + file + '\0').join(''),
+  maxBuffer: 64 * 1024 * 1024,
+  windowsHide: true,
+});
+let offset = 0;
+function nextBlob(file) {
+  const end = blobs.indexOf(10, offset);
+  const header =
+    end < 0 ? null : /^[0-9a-f]+ blob (\d+)$/.exec(blobs.toString('utf8', offset, end));
+  if (!header) throw new Error('无法读取暂存文件：' + file);
+  const start = end + 1;
+  const limit = start + Number(header[1]);
+  if (blobs[limit] !== 10) throw new Error('暂存文件内容不完整：' + file);
+  offset = limit + 1;
+  return blobs.toString('utf8', start, limit);
+}
 const privatePath =
   /(^|\/)(?:\.local|node_modules|dist|coverage)(?:\/|$)|(^|\/)\.env(?:\.|$)|\.local\.json$|\.(?:pem|key|p12|pfx)$/i;
 const secretToken = /\bsk-(?:ant-)?[A-Za-z0-9_-]{20,}/;
@@ -32,8 +54,8 @@ for (const file of files) {
   if (privatePath.test(file) && !file.endsWith('.env.example')) {
     errors.push('禁止跟踪的文件路径：' + file);
   }
-  if (!/\.(?:md|mjs|cjs|ts|tsx|html|css|json|txt|sh|ps1)$/.test(file)) continue;
-  const content = git('show', ':' + file);
+  if (!textFile.test(file)) continue;
+  const content = nextBlob(file);
   const reviewedKeys =
     publicTestKeys.get(file) === createHash('sha256').update(content).digest('hex');
   if (secretToken.test(content) || (privateKey.test(content) && !reviewedKeys)) {
@@ -73,6 +95,8 @@ for (const file of files) {
     }
   }
 }
+
+if (offset !== blobs.length) throw new Error('暂存文件数量与 Git 返回内容不符。');
 
 for (const path of ['.local/开发调试凭据.txt', '.env', 'config/runtime.local.json']) {
   try {
