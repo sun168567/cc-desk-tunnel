@@ -415,7 +415,7 @@ export default function FilePanel({
 
   const go = useCallback(
     async (directory?: string | null) => {
-      generation.current++;
+      const at = ++generation.current;
       loadedScopeRef.current = null;
       setFolders({});
       setSelected(null);
@@ -429,10 +429,13 @@ export default function FilePanel({
         try {
           where = await api().home(place.id);
         } catch (error) {
+          if (at !== generation.current) return;
           setRoot(null);
           setMessage((error as Error).message);
           return;
         }
+      // Gone elsewhere while the home folder was asked for.
+      if (at !== generation.current) return;
       loadedScopeRef.current = { sessionKey, placeId: place.id };
       autoRoot.current = directory ? null : where;
       setRoot(where);
@@ -632,7 +635,8 @@ export default function FilePanel({
     if (prev && prev.sessionKey === sessionKey && prev.placeId === place.id) {
       if (prev.target !== null || target === null) return;
       handledScopeRef.current = { ...prev, target };
-      if (root !== null && root === autoRoot.current) void go();
+      // Still on its way to the home folder, or there by itself.
+      if (root === null || root === autoRoot.current) void go();
       return;
     }
     handledScopeRef.current = { sessionKey, placeId: place.id, target };
