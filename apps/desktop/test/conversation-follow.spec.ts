@@ -80,13 +80,14 @@ async function open(page: Page, historyFailure = '') {
     }
     stream = () => {
       const messageId = randomUUID();
+      const runId = randomUUID();
       let n = 0;
       const timer = setInterval(() => {
         send({
           type: 'session.event',
           event: {
             sessionId: session.id,
-            runId: randomUUID(),
+            runId,
             sequence: ++sequence,
             createdAt: new Date().toISOString(),
             payload: {
@@ -180,13 +181,14 @@ test.describe('narrow conversation navigation', () => {
     await open(page);
     await page.locator('.conversation').hover();
     await page.mouse.wheel(0, -200);
-    await fromEnd(page);
+    // wheel() returns before the compositor scrolls. Two unchanged readings can
+    // both be from before that scroll, leaving the drag over the composer.
+    await expect.poll(() => fromEnd(page)).toBeGreaterThan(0);
     const text = page.locator('.message.assistant').last().locator('.message-content p').first();
-    await text.scrollIntoViewIfNeeded();
+    await text.hover({ position: { x: 2, y: 8 } });
     const box = (await text.boundingBox())!;
-    await page.mouse.move(box.x + 2, box.y + box.height / 2);
     await page.mouse.down();
-    await page.mouse.move(box.x + 180, box.y + box.height / 2, { steps: 12 });
+    await page.mouse.move(box.x + 180, box.y + 8, { steps: 12 });
     await page.mouse.up();
     expect(await page.evaluate(() => window.getSelection()?.toString())).toContain('轮的回答');
     await expect(page.locator('.shell')).toHaveClass(/side-closed/);
@@ -244,8 +246,7 @@ test('a resized window keeps to the end, and one read further up stays where it 
   const conversation = page.locator('.conversation');
   await conversation.hover();
   await page.mouse.wheel(0, -1500);
-  const before = await fromEnd(page);
-  expect(before).toBeGreaterThan(500);
+  await expect.poll(() => fromEnd(page)).toBeGreaterThan(500);
   await page.setViewportSize({ width: 1100, height: 760 });
   expect(await fromEnd(page)).toBeGreaterThan(300);
 });
@@ -268,39 +269,54 @@ test('while output streams in fast, a reader scrolling up a little is not pulled
   const back = page.getByRole('button', { name: '回到底部', exact: true });
   expect(await fromEnd(page)).toBeLessThan(2);
   await expect(back).toHaveCount(0);
+  // Check the view against output that was actually rendered. Under load a delay
+  // can end before the first update, or let an unbounded backlog accumulate.
+  const height = () => conversation.evaluate((box) => box.scrollHeight);
+  const growth = async () => {
+    const before = await height();
+    await expect.poll(height).toBeGreaterThan(before);
+  };
   const stop = stream();
-  await page.waitForTimeout(300);
-  // One notch at a time, slower than the output comes in.
-  await conversation.hover();
-  for (let i = 0; i < 3; i++) {
-    await page.mouse.wheel(0, -60);
-    await page.waitForTimeout(150);
+  try {
+    await growth();
+    // One notch at a time, slower than the output comes in.
+    await conversation.hover();
+    for (let i = 0; i < 3; i++) {
+      await page.mouse.wheel(0, -60);
+      await page.waitForTimeout(150);
+    }
+    await expect(back).toBeVisible();
+    await growth();
+    const read = await conversation.evaluate((box) => box.scrollTop);
+    await growth();
+    await growth();
+    expect(await conversation.evaluate((box) => box.scrollTop)).toBe(read);
+    await expect(back).toBeVisible();
+    // The button brings the view down, and it follows the output from there.
+    await back.click();
+    await expect(back).toHaveCount(0);
+    await growth();
+  } finally {
+    stop();
   }
-  await page.waitForTimeout(800);
-  const read = await conversation.evaluate((box) => box.scrollTop);
-  await page.waitForTimeout(500);
-  expect(await conversation.evaluate((box) => box.scrollTop)).toBe(read);
-  await expect(back).toBeVisible();
-  // The button brings the view down, and it follows the output from there.
-  await back.click();
-  await expect(back).toHaveCount(0);
-  await page.waitForTimeout(500);
-  stop();
   expect(await fromEnd(page)).toBeLessThan(2);
   // Scrolling all the way down by hand follows again as well. Each turn of the wheel goes past where the end is as
   // it is taken: a fixed step would never get there on a machine slow enough that the page grows faster than it.
   const again = stream();
-  await page.mouse.wheel(0, -400);
-  await expect(back).toBeVisible();
-  for (let i = 0; i < 20 && (await back.count()); i++) {
-    const gap = await conversation.evaluate(
-      (box) => box.scrollHeight - box.scrollTop - box.clientHeight,
-    );
-    await page.mouse.wheel(0, gap + 400);
-    await page.waitForTimeout(100);
+  try {
+    await page.mouse.wheel(0, -400);
+    await expect(back).toBeVisible();
+    for (let i = 0; i < 20 && (await back.count()); i++) {
+      const gap = await conversation.evaluate(
+        (box) => box.scrollHeight - box.scrollTop - box.clientHeight,
+      );
+      await page.mouse.wheel(0, gap + 400);
+      await page.waitForTimeout(100);
+    }
+    await expect(back).toHaveCount(0);
+    await growth();
+  } finally {
+    again();
   }
-  await expect(back).toHaveCount(0);
-  await page.waitForTimeout(500);
-  again();
   expect(await fromEnd(page)).toBeLessThan(2);
 });

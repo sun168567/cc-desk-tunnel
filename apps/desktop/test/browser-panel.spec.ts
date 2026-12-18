@@ -660,10 +660,23 @@ test('the dot that says Claude is at work stands still, but for a moment as it s
   await toggle.click();
   await expect(page.locator('.browser-panel')).toBeHidden();
   // Claude starts after a pause: a ring spreads from the dot, and stops.
-  await sleep(20_500);
-  const first = working(4000);
-  await expect(dot).toBeVisible();
-  await expect(dot).toHaveClass(/fresh/);
+  // Only the renderer's Date.now measures the pause. Keep frames and the real browser running.
+  const restoreTime = await page.evaluateHandle(() => {
+    const now = Date.now;
+    Date.now = () => now() + 20_500;
+    return () => {
+      Date.now = now;
+    };
+  });
+  let first: ReturnType<typeof working>;
+  try {
+    first = working(4000);
+    await expect(dot).toBeVisible();
+    await expect(dot).toHaveClass(/fresh/);
+  } finally {
+    await restoreTime.evaluate((restore) => restore());
+    await restoreTime.dispose();
+  }
   const ring = await animations();
   expect(ring.length).toBeGreaterThan(0);
   expect(ring.some((item) => item.endless)).toBe(false);
@@ -974,6 +987,12 @@ test('Claude’s pointer rests where it last was between steps, and the next ste
     Number(await browser.inTab(address, `document.getElementById('under').dataset.clicks || 0`));
   // What the page's own text gives of Claude's colour, before Claude's pointer is there: the edges of its letters
   // have some, more where the system draws text in coloured subpixels. Two more than that is none of Claude's.
+  // The layout query above can return before the first frame with the new text.
+  // Sampling the previous blank frame makes subpixel text look like a cursor.
+  await browser.inTab(
+    address,
+    'new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))',
+  );
   const plain = await seenByUser(address);
   const none = async (box: Box) => (await claudePixels(plain, box)) + 2;
   const textPictured = await claudePixels(
@@ -992,10 +1011,16 @@ test('Claude’s pointer rests where it last was between steps, and the next ste
   await working;
   expect(await clicks()).toBe(1);
   // After it, and well after the time it once faded out in: the arrow rests where it clicked, its name gone.
+  // Keep the observation past the old fade-out time: a pointer that disappears
+  // together with the label would otherwise pass the first moment it is sampled.
   await sleep(1600);
+  const nameLimit = await none(name(from));
+  await expect
+    .poll(async () => claudePixels(await seenByUser(address), name(from)))
+    .toBeLessThanOrEqual(nameLimit);
   const resting = await seenByUser(address);
   expect(await claudePixels(resting, arrow(from))).toBeGreaterThan(15);
-  expect(await claudePixels(resting, name(from))).toBeLessThanOrEqual(await none(name(from)));
+  expect(await claudePixels(resting, name(from))).toBeLessThanOrEqual(nameLimit);
   await keepPicture('resting-light', [resting], around(from));
   // It takes no click: the user's lands on the page beneath it.
   await browser.application.evaluate(

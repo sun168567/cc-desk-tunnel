@@ -312,35 +312,52 @@ test('only the conversation is searched by default; the scope, case, whole words
 
 // Pages of history before the one shown, with the term only in the first run and the last.
 const pagedRuns = (word: string) =>
-  Array.from({ length: 900 }, (_, i) => [
-    user(i === 0 || i === 899 ? `${word} 第 ${i} 轮` : `问题 ${i}`),
-    reply(`回复 ${i}`),
-  ]);
-// The service is asked for earlier pages slowly, for what happens meanwhile to be seen.
-const slowHistory = (page: Page, ms: number) =>
-  page.addInitScript((delay) => {
+  // The page budget counts events, not turns. Keep three pages (2700 events) with streamed replies.
+  Array.from({ length: 100 }, (_, i) => {
+    const messageId = randomUUID();
+    return [
+      user(i === 0 || i === 99 ? `${word} 第 ${i} 轮` : `问题 ${i}`),
+      ...Array.from(`回复 ${i} `.padEnd(25, '文'), (text) => ({
+        type: 'text.delta',
+        messageId,
+        text,
+      })),
+    ];
+  });
+// Hold the first request on each page until the test has seen the searching state
+// or pressed Escape. Subsequent pages need no artificial delay.
+type HistoryGate = { requests: number; release?: () => void };
+const holdHistory = (page: Page) =>
+  page.addInitScript(() => {
+    const gate = window as unknown as HistoryGate;
+    gate.requests = 0;
     const send = WebSocket.prototype.send;
     WebSocket.prototype.send = function (data) {
       if (
         typeof data === 'string' &&
         data.includes('"session.history"') &&
-        data.includes('"beforeSequence"')
+        data.includes('"beforeSequence"') &&
+        ++gate.requests === 1
       )
-        setTimeout(() => send.call(this, data), delay);
+        gate.release = () => send.call(this, data);
       else send.call(this, data);
     };
-  }, ms);
+  });
+const pagesRequested = (page: Page) =>
+  page.evaluate(() => (window as unknown as HistoryGate).requests);
+const releaseHistory = (page: Page) =>
+  page.evaluate(() => (window as unknown as HistoryGate).release!());
 
 test('looking back loads earlier pages until a match is found, shows it, and says when the whole session is searched', async ({
   page,
 }) => {
   test.setTimeout(120_000);
-  await slowHistory(page, 600);
+  await holdHistory(page);
   await page.goto('/');
   await login(page);
   const title = await createSession(page, '往前找');
   await seed(page, title, pagedRuns('早期唯一词'));
-  await expect(page.getByText('回复 899', { exact: true })).toBeVisible();
+  await expect(page.getByText(/^回复 99 /)).toBeVisible();
   await expect(page.getByRole('button', { name: '加载更早记录', exact: true })).toBeVisible();
   await page.keyboard.press('Control+f');
   await box(page).fill('早期唯一词');
@@ -353,7 +370,10 @@ test('looking back loads earlier pages until a match is found, shows it, and say
   await page.getByRole('button', { name: '上一个匹配（Shift+Enter）' }).click();
   await expect(page.locator('.find-note')).toContainText('往前找');
   await page.screenshot({ path: join(screenshots, 'conversation-find-seeking.png') });
+  await expect.poll(() => pagesRequested(page)).toBe(1);
+  await releaseHistory(page);
   await expect(count(page)).toHaveText('1 / 2', { timeout: 20_000 });
+  expect(await pagesRequested(page)).toBe(2);
   expect(await currentText(page)).toEqual(['早期唯一词']);
   await expect(page.getByText('早期唯一词 第 0 轮')).toBeVisible();
   expect(await currentShown(page)).toBe('shown');
@@ -367,7 +387,7 @@ test('looking back loads earlier pages until a match is found, shows it, and say
   // Nothing anywhere: looked for back to the start, stopped on the way, then to the start.
   const other = await createSession(page, '往前找不到');
   await seed(page, other, pagedRuns('另一个词'));
-  await expect(page.getByText('回复 899', { exact: true })).toBeVisible();
+  await expect(page.getByText(/^回复 99 /)).toBeVisible();
   await page.keyboard.press('Control+f');
   await box(page).fill('不存在的词');
   await expect(count(page)).toHaveText('0 / 0');
@@ -375,13 +395,16 @@ test('looking back loads earlier pages until a match is found, shows it, and say
   await box(page).press('Enter');
   await expect(page.locator('.find-note')).toContainText('往前找');
   // Esc stops looking, and leaves the find open.
+  await expect.poll(() => pagesRequested(page)).toBe(1);
   await box(page).press('Escape');
   await expect(page.locator('.find-note')).toHaveCount(0);
   await expect(box(page)).toBeVisible();
-  await page.waitForTimeout(1500);
-  await expect(page.getByRole('button', { name: '加载更早记录', exact: true })).toBeVisible();
+  await releaseHistory(page);
+  await expect(page.getByRole('button', { name: '加载更早记录', exact: true })).toBeEnabled();
+  expect(await pagesRequested(page)).toBe(1);
   await page.getByRole('button', { name: '更早的记录' }).click();
   await expect(page.locator('.find-note')).toHaveText('已搜完整个会话', { timeout: 20_000 });
+  expect(await pagesRequested(page)).toBe(2);
   await expect(count(page)).toHaveText('0 / 0');
   await expect(count(page)).toHaveClass(/none/);
   await expect(page.getByRole('button', { name: '更早的记录' })).toHaveCount(0);
@@ -507,11 +530,12 @@ test('searching a long session stays quick', async ({ page }) => {
     const from = await page.evaluate(() => performance.now());
     await run();
     await done();
-    return page.evaluate(
-      (start) =>
-        Math.round(((window as unknown as { times: number[] }).times.at(-1) ?? start) - start),
-      from,
+    const painted = await page.evaluate(() =>
+      (window as unknown as { times: number[] }).times.at(-1),
     );
+    // A missing observation (or one from a previous search) must not count as zero.
+    expect(painted).toBeGreaterThanOrEqual(from);
+    return Math.round(painted! - from);
   };
   const conversation = await timed(
     () => box(page).fill('结束'),
@@ -542,6 +566,11 @@ test('searching a long session stays quick', async ({ page }) => {
   await scopeTo(page, '只搜对话正文');
   await box(page).fill('结束');
   await expect(count(page)).toHaveText(/ \/ 600$/);
+  // Let the previous scope finish painting before timing the independent update.
+  await page.evaluate(
+    () =>
+      new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
+  );
   const streamed = await timed(
     () =>
       page.evaluate(() => {
@@ -555,11 +584,11 @@ test('searching a long session stays quick', async ({ page }) => {
       `the conversation searched in ${conversation} ms, everything in ${everything} ms, one changed reply in ${streamed} ms; ` +
       `${perKey.toFixed(0)} ms per key (${perKeyClosed.toFixed(0)} ms in the message box)`,
   );
-  // Machines differ about twice over; the bounds leave room for a slow one. A key in the find costs no more than one
-  // in the message box of the same window.
+  // A slow message box must not make a slow find pass (or the other way around).
   expect(conversation).toBeLessThan(1000);
   expect(streamed).toBeLessThan(500);
-  expect(perKey).toBeLessThan(Math.max(150, perKeyClosed));
+  expect(perKeyClosed).toBeLessThan(150);
+  expect(perKey).toBeLessThan(150);
 });
 
 test('the find bar’s “?” leads to its help, whose button opens the find again', async ({
