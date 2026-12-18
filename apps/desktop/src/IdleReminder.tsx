@@ -31,10 +31,12 @@ export default function IdleReminder({
   const t = useT();
   const [now, setNow] = useState(() => Date.now());
   const [closed, setClosed] = useState<string[]>([]);
+  // Read again with the events, which may come after the reminder was first drawn, and every half minute.
   useEffect(() => {
+    setNow(Date.now());
     const timer = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(timer);
-  }, []);
+  }, [events]);
   const reminder = idleReminder(events, settings, now);
   if (!reminder || closed.includes(reminder.key)) return null;
   return (
