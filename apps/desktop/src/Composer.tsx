@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import {
   ArrowUp,
+  CalendarClock,
   Folder,
   Laptop,
   GitBranch,
@@ -26,7 +27,7 @@ import type {
   PermissionMode,
   Session,
 } from '@cc-desk-tunnel/protocol';
-import { useT } from './i18n.ts';
+import { localeOf, useT } from './i18n.ts';
 import { slashCommands } from './commands.ts';
 import ComposerControls from './ComposerControls.tsx';
 import TaskChecklist from './TaskChecklist.tsx';
@@ -73,6 +74,7 @@ export default function Composer({
   projectName,
   chooseProject,
   elsewhere,
+  later,
   draft,
   setDraft,
   native,
@@ -121,6 +123,9 @@ export default function Composer({
   chooseProject?: (position: MenuPosition) => void;
   // The other computer the session is on, named where the bar that says so was closed; pressed, it comes back.
   elsewhere?: { name: string; show: () => void };
+  // A window of the quota is used up, back at `at`: the buttons send and go on then instead, by a scheduled task
+  // filled in with what is typed, or to go on when `text` is null.
+  later?: { label: string; at: string | null; schedule: (text: string | null) => void };
   draft: string;
   setDraft: (text: string) => void;
   native: boolean;
@@ -169,7 +174,8 @@ export default function Composer({
   const input = useRef<MessageInputHandle>(null);
   const running = !!session.activeRun && session.activeRun.surface !== 'terminal';
   // While a run goes on, Enter and a click send one way and the queue key and a hold the other.
-  const sendNow = () => send();
+  // With the quota used up, sending fills in a task that sends it once the quota is back.
+  const sendNow = () => (later ? draft.trim() && later.schedule(draft.trim()) : send());
   const first = running && enterQueues ? enqueue : sendNow;
   const second = running && enterQueues ? sendNow : enqueue;
   const [holding, setHolding] = useState(false);
@@ -346,6 +352,22 @@ export default function Composer({
     }
     if (shown.current === pasted) attach(found);
   }
+  // When the quota is back: the day too when it is not today.
+  const back =
+    later?.at &&
+    new Date(later.at).toLocaleString(localeOf(t), {
+      ...(new Date(later.at).toDateString() !== new Date().toDateString() && {
+        month: 'numeric',
+        day: 'numeric',
+      }),
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  const when =
+    later &&
+    (back
+      ? t('session:quotaOut.when', { label: later.label, time: back })
+      : t('session:quotaOut.whenUnknown', { label: later.label }));
   return (
     <div className="composer-area">
       <TaskChecklist tasks={tasks} working={busy} />
@@ -577,11 +599,12 @@ export default function Composer({
             )}
           {resume && !draft.trim() ? (
             <IconButton
-              title={t('session:composer.continue')}
+              title={when ? t('session:quotaOut.resume', { when }) : t('session:composer.continue')}
               className="send-button"
-              onClick={resume}
+              onClick={later ? () => later.schedule(null) : resume}
             >
               <Play />
+              {later && <CalendarClock className="send-later" />}
             </IconButton>
           ) : (
             (!session.activeRun || native || running) && (
@@ -590,15 +613,17 @@ export default function Composer({
                 className="icon-button send-button"
                 aria-label={t('session:composer.send')}
                 title={
-                  tooLong
-                    ? t('session:composer.tooLong', { limit: messageLimit })
-                    : running
-                      ? t(queueKey ? 'session:queue.sendHint' : 'session:queue.holdHint', {
-                          key: show(t, queueKey),
-                          first: t(enterQueues ? 'session:queue.queue' : 'session:queue.now'),
-                          second: t(enterQueues ? 'session:queue.now' : 'session:queue.queue'),
-                        })
-                      : t('session:composer.send')
+                  when
+                    ? t('session:quotaOut.send', { when })
+                    : tooLong
+                      ? t('session:composer.tooLong', { limit: messageLimit })
+                      : running
+                        ? t(queueKey ? 'session:queue.sendHint' : 'session:queue.holdHint', {
+                            key: show(t, queueKey),
+                            first: t(enterQueues ? 'session:queue.queue' : 'session:queue.now'),
+                            second: t(enterQueues ? 'session:queue.now' : 'session:queue.queue'),
+                          })
+                        : t('session:composer.send')
                 }
                 disabled={!draft.trim() || tooLong || inputDisabled}
                 {...(running && {
@@ -615,6 +640,7 @@ export default function Composer({
                 })}
               >
                 <ArrowUp />
+                {later && <CalendarClock className="send-later" />}
                 {holding && (
                   <svg
                     className="send-ring"
