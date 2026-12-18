@@ -1554,11 +1554,22 @@ function prepare(partition) {
   });
 }
 const visible = !process.argv.includes('--smoke-test');
+// A test run keeps its windows out of the user's way, yet shown: off the screen, without the focus or a taskbar
+// button. A window never shown draws a frame or two a second, and each click of a test waits for two of them.
+const offScreen = { x: -20000, y: -20000 };
+function present(window) {
+  if (visible) window.show();
+  else {
+    window.setPosition(offScreen.x, offScreen.y);
+    window.showInactive();
+  }
+}
 function createWindow(partition, { width, height, shown }) {
   prepare(partition);
   const window = new BrowserWindow({
     width,
     height,
+    ...(visible ? {} : { ...offScreen, skipTaskbar: true }),
     minWidth: 380,
     minHeight: 560,
     backgroundColor: windowColours().color,
@@ -1583,6 +1594,7 @@ function createWindow(partition, { width, height, shown }) {
       additionalArguments: app.isPackaged ? [] : ['--cc-desk-tunnel-dev'],
     },
   });
+  if (shown && !visible) present(window);
   // The page has a title of its own, which would replace the connection's name.
   window.on('page-title-updated', (event) => event.preventDefault());
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -1631,7 +1643,7 @@ function enter() {
     quit: () => void confirmAndQuit(),
   });
   takeShared();
-  if (visible) window.show();
+  present(window);
   launcherWindow?.close();
   attend(window);
 }
@@ -1702,7 +1714,7 @@ function openLauncherWindow(bounds = undefined) {
   const window = createWindow('launcher', { width: 460, height: 680, shown: true });
   launcherWindow = window;
   if (bounds && ['x', 'y', 'width', 'height'].every((key) => Number.isInteger(bounds[key])))
-    window.setBounds(bounds);
+    window.setBounds(visible ? bounds : { ...bounds, ...offScreen });
   // Closed before its connection's window was shown, the sign-in window takes the process with it.
   window.on('closed', () => {
     if (launcherWindow === window) launcherWindow = null;
