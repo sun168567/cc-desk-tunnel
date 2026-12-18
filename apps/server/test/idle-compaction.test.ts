@@ -214,3 +214,51 @@ test('a session a terminal holds is compacted after its CLI would have, and trie
   await settle();
   assert.equal(slow.armed('held'), false);
 });
+
+test('an existing cache keeps its age through terminal open, settings update and close', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 0 });
+  const fired: string[] = [];
+  const timers = new IdleCompactions(directory(t), (id) => {
+    fired.push(id);
+  });
+  timers.update({ enabled: true });
+  const turn = metrics(150_000, '1h');
+  for (const id of ['held', 'closed']) timers.arm(id, 0, turn);
+  t.mock.timers.tick(45 * MINUTE);
+  for (const id of ['held', 'closed']) timers.arm(id, 0, turn, Date.now(), true);
+  t.mock.timers.tick(6 * MINUTE);
+  assert.deepEqual(fired, []);
+  timers.update({ afterMinutes: 51 });
+  timers.arm('held', 0, turn, Date.now(), true);
+  timers.arm('closed', 0, turn, Date.now(), false);
+  t.mock.timers.tick(2 * MINUTE);
+  assert.deepEqual(fired, ['closed']);
+  t.mock.timers.tick(3 * MINUTE);
+  assert.deepEqual(fired, ['closed', 'held']);
+});
+
+test('a prompt check that finishes after a timer was replaced, disabled or expired cannot submit', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 0 });
+  const checks: (() => boolean)[] = [];
+  const timers = new IdleCompactions(directory(t), (_id, stillDue) => {
+    checks.push(stillDue);
+    return Promise.resolve();
+  });
+  timers.update({ enabled: true });
+  const arm = () => timers.arm('held', 0, metrics(150_000, '1h'), Date.now(), true);
+  arm();
+  t.mock.timers.tick(56 * MINUTE);
+  assert.equal(checks[0](), true);
+  arm();
+  assert.equal(checks[0](), false);
+  t.mock.timers.tick(0);
+  timers.update({ enabled: false });
+  assert.equal(checks[1](), false);
+  timers.update({ enabled: true });
+  arm();
+  t.mock.timers.tick(0);
+  assert.equal(checks[2](), true);
+  t.mock.timers.tick(3 * MINUTE);
+  assert.equal(checks[2](), false);
+  timers.clear();
+});
