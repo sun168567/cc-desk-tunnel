@@ -10,7 +10,7 @@ export class NativeInput {
   private messages: { id: string; text: string }[] = [];
   private outstanding = new Map<
     string,
-    { delivered: boolean; received: boolean; withdrawing?: boolean }
+    { delivered: boolean; received: boolean; withdrawing?: (dropped: boolean) => void }
   >();
   private wake?: () => void;
   private ended = false;
@@ -63,6 +63,7 @@ export class NativeInput {
     const pending = this.outstanding.get(id);
     if (!pending || pending.received) return;
     pending.received = true;
+    pending.withdrawing?.(false);
     this.emit({
       type: 'message.delivery',
       messageId: id,
@@ -78,8 +79,9 @@ export class NativeInput {
       const pending = id ? this.outstanding.get(id) : undefined;
       if (!id || !pending) return;
       if (lifecycle.state === 'started') this.receive(id, true);
-      // Dropped by the CLI itself; a withdrawal is settled by its answer instead.
-      if (lifecycle.state === 'cancelled' && !pending.received && !pending.withdrawing) {
+      if (lifecycle.state === 'cancelled' && !pending.received) {
+        // The cancellation can precede, or outlive, the control reply.
+        if (pending.withdrawing) return pending.withdrawing(true);
         this.outstanding.delete(id);
         this.emit({ type: 'message.delivery', messageId: id, status: 'not_sent' });
       }
@@ -102,14 +104,21 @@ export class NativeInput {
   // Claude has it, or the run no longer does.
   async withdraw(id: string) {
     const pending = this.outstanding.get(id);
-    if (!pending || pending.received || this.ended) return false;
+    if (!pending || pending.received || pending.withdrawing || this.ended) return false;
     const waiting = this.messages.findIndex((message) => message.id === id);
     if (waiting >= 0) this.messages.splice(waiting, 1);
     else {
-      pending.withdrawing = true;
-      const dropped = await this.recall?.(id).catch(() => false);
-      pending.withdrawing = false;
-      if (!dropped) return false;
+      if (!this.recall) return false;
+      const recall = this.recall;
+      try {
+        const dropped = await new Promise<boolean>((resolve) => {
+          pending.withdrawing = resolve;
+          void recall(id).then(resolve, () => resolve(false));
+        });
+        if (!dropped || pending.received) return false;
+      } finally {
+        pending.withdrawing = undefined;
+      }
     }
     if (this.outstanding.get(id) !== pending) return false;
     this.outstanding.delete(id);
@@ -149,6 +158,7 @@ export class NativeInput {
     this.messages = [];
     // Of a CLI that tells what it takes, one it did not take was not sent; only another may have had it.
     for (const [messageId, pending] of this.outstanding) {
+      pending.withdrawing?.(false);
       if (!pending.received)
         this.emit({
           type: 'message.delivery',

@@ -1055,6 +1055,9 @@ export function createProxyServer(options: ServerOptions) {
   // `controls.interrupt`). A run that only waits on its background tasks has no turn to stop, and ends with them;
   // so does one whose CLI does not take the request.
   function stopTurn(run: Run, reason: Words) {
+    // Pending input may continue in the CLI and finish successfully. The ordinary queue
+    // must still wait for an explicit resume, just as when stopping without pending input.
+    queues.pause(run.sessionId);
     const interrupt = run.controls.interrupt;
     if (
       !options.claude ||

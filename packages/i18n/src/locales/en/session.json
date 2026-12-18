@@ -205,7 +205,7 @@
   "pending": {
     "state": "Pending: Claude reads it at its next step",
     "now": "Apply now",
-    "nowHint": "Apply now: the command goes on in the background and Claude reads this at once",
+    "nowHint": "Apply now: move supported foreground tasks to the background so Claude can read the messages",
     "edit": "Edit",
     "editHint": "Edit: take it back into the input box (or press ↑)"
   },

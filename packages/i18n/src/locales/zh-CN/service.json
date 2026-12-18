@@ -104,7 +104,7 @@
     "contextMissing": "找不到这个会话的 Claude Code 记录，没有继续，也没有另开会话。请检查服务端的存储和备份。",
     "finishing": "这一轮正在收尾，结束后再发送。",
     "inputBusy": "待生效的消息太多，请稍后再发。",
-    "messageTaken": "Claude 已经读到这条消息，撤不回了。"
+    "messageTaken": "这条消息没能撤回。"
   },
   "approval": {
     "answered": "这一项已经处理过了，可能是在另一台设备上。",

@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { EventPayload } from '@cc-desk-tunnel/protocol';
-import { runClaude } from '../src/claude.ts';
+import { nativeDirectory, runClaude } from '../src/claude.ts';
 import type { ClaudeRun } from '../src/claude.ts';
 import { NativeInput } from '../src/native-input.ts';
 import { scriptedEnvironment, scriptedModel } from './fixtures/scripted-model.ts';
@@ -52,20 +52,29 @@ async function run(
     input: NativeInput;
     controls: ClaudeRun['controls'];
     joined: string;
+    toolId: string;
   }) => Promise<void>,
 ) {
   const home = mkdtempSync(join(tmpdir(), 'mid-turn-cli-'));
   const sessionId = randomUUID();
+  const finished = join(nativeDirectory(join(home, 'data'), sessionId), 'command-finished');
+  let finishedAtFirstRead: boolean | undefined;
   const model = await scriptedModel((request) => {
     if (!request.tools?.length) return [{ text: '标题' }];
     const text = said(request);
-    if (text.includes(JOINED)) return [{ text: '收到，改做别的。' }];
+    if (text.includes(JOINED)) {
+      finishedAtFirstRead ??= existsSync(finished);
+      return [{ text: '收到，改做别的。' }];
+    }
     if (text.includes('tool_result') || /\(No output\)|interrupted/i.test(text))
       return [{ text: '测试跑完了。' }];
     return [
       {
         tool: 'Bash',
-        input: { command: 'node -e "setTimeout(() => {}, 8000)"', description: '运行测试' },
+        input: {
+          command: `node -e "setTimeout(() => require('fs').writeFileSync('command-finished', ''), 8000)"`,
+          description: '运行测试',
+        },
       },
     ];
   });
@@ -95,7 +104,8 @@ async function run(
         emit: (event) => {
           events.push(event);
           // Once the command is under way.
-          if (event.type === 'tool.task' && !acted) acted = act({ input, controls, joined });
+          if (event.type === 'tool.task' && !acted)
+            acted = act({ input, controls, joined, toolId: event.toolId });
         },
         approve: async () => ({ allowed: true }),
         waiting: () => {},
@@ -107,7 +117,14 @@ async function run(
     const delivery = events.flatMap((event) =>
       event.type === 'message.delivery' && event.messageId === joined ? [event.status] : [],
     );
-    return { status, events, delivery, requests: model.requests };
+    return {
+      status,
+      events,
+      delivery,
+      requests: model.requests,
+      finishedAtFirstRead,
+      finished: existsSync(finished),
+    };
   } finally {
     await model.close();
     rmSync(home, { recursive: true, force: true });
@@ -119,10 +136,8 @@ test(
   'a message sent while a command runs takes effect at Claude next step, after the command',
   { skip },
   async () => {
-    let atSend = 0;
     const result = await run(async ({ input, joined }) => {
       input.submit(joined, JOINED);
-      atSend = Date.now();
     });
     assert.equal(result.status, 'completed');
     assert.deepEqual(result.delivery, ['submitted', 'queued', 'received']);
@@ -130,8 +145,25 @@ test(
     const carried = received(result.requests);
     assert.equal(carried.length, 1);
     assert.match(said(carried[0]), /while you were working/);
-    assert.ok(atSend > 0);
+    assert.equal(result.finishedAtFirstRead, true);
     assert.ok(!result.events.some((event) => event.type === 'run.error'));
+  },
+);
+
+test(
+  'apply now reaches the model before the command finishes and leaves it running',
+  { skip },
+  async () => {
+    let backgrounded = false;
+    const result = await run(async ({ input, joined, controls, toolId }) => {
+      input.submit(joined, JOINED);
+      backgrounded = await controls.backgroundTask!(toolId);
+    });
+    assert.equal(backgrounded, true);
+    assert.equal(result.status, 'completed');
+    assert.deepEqual(result.delivery, ['submitted', 'queued', 'received']);
+    assert.equal(result.finishedAtFirstRead, false);
+    assert.equal(result.finished, true);
   },
 );
 

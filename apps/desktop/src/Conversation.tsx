@@ -1024,7 +1024,7 @@ export default function Conversation({
   // Ends one background task of the run, or the run with all of them.
   stopTask: (taskId: string) => void;
   // Sends the foreground task a call waits on to the background.
-  backgroundTask: (toolId: string) => void;
+  backgroundTask: (...toolIds: string[]) => void;
   stop: () => void;
   // Closes the terminal that holds the session, wherever it is open, for the session to go on here.
   continueHere: () => void;
@@ -1177,6 +1177,12 @@ export default function Conversation({
       5000,
     );
   };
+  const foreground = (tool: Tool) =>
+    connected && ownsRun && session?.activeRun?.id === tool.runId && !!tool.taskId && !tool.endedAt;
+  const backgroundTools = (tools: Tool[]) => {
+    for (const tool of tools) sendTask(tool.id);
+    backgroundTask(...tools.map((tool) => tool.id));
+  };
   const live: Live = {
     now,
     busy,
@@ -1207,11 +1213,7 @@ export default function Conversation({
     },
     edit: edit && !running ? (item) => edit(item.id, item.text, item.delivery) : undefined,
     taskControl: (tool) =>
-      connected &&
-      ownsRun &&
-      session?.activeRun?.id === tool.runId &&
-      tool.taskId &&
-      !tool.endedAt &&
+      foreground(tool) &&
       // A command over in a moment is not worth buttons that would flash.
       now - Date.parse(tool.at) >= 3000
         ? taskSent.has(tool.id)
@@ -1222,10 +1224,7 @@ export default function Conversation({
       sendTask(tool.id);
       stopTask(tool.taskId!);
     },
-    backgroundTool: (tool) => {
-      sendTask(tool.id);
-      backgroundTask(tool.id);
-    },
+    backgroundTool: (tool) => backgroundTools([tool]),
     // The service's clock, which set the deadline; never more than the time limit, should the clocks disagree.
     countdown: (tool) =>
       tool.deadline
@@ -1233,15 +1232,20 @@ export default function Conversation({
         : undefined,
     hold: (tool) => holdApproval(tool.runId, tool.approvalId!),
   };
-  // The command Claude waits on, which "now" sends to the background for Claude to read what was sent meanwhile at
-  // once, as Claude Code's own ctrl+x ctrl+s does.
-  const waitedOn = steps
-    .flatMap((step) => (step.kind === 'work' ? step.items : step.kind === 'tool' ? [step] : []))
-    .find((item): item is Tool => item.kind === 'tool' && !!live.taskControl(item));
-  const sendNow = waitedOn && {
-    sent: live.taskControl(waitedOn) === 'sent',
-    run: () => live.backgroundTool(waitedOn),
-  };
+  // A parallel command left in the foreground would still block the next model request.
+  // Target only the tasks shown for this turn, even if the request arrives after it ends.
+  const waitedOn = pending.length
+    ? steps
+        .flatMap((step) => (step.kind === 'work' ? step.items : step.kind === 'tool' ? [step] : []))
+        .filter((item): item is Tool => item.kind === 'tool' && foreground(item))
+    : [];
+  const ready = waitedOn.filter((tool) => !taskSent.has(tool.id));
+  const sendNow = waitedOn.length
+    ? {
+        sent: !ready.length,
+        run: () => backgroundTools(ready),
+      }
+    : undefined;
   const scroll = useRef<HTMLDivElement>(null);
   const pullStart = useRef<{ x: number; y: number } | null>(null);
   // A long press by finger keeps the system's own selection and copy: with our menu open its handles could not

@@ -265,3 +265,57 @@ test('a CLI that tells what it takes leaves no doubt: what it did not take was n
   input.close();
   assert.deepEqual(statuses(events, joined), ['submitted', 'queued', 'not_sent']);
 });
+
+test('a receipt during withdrawal wins, and a second withdrawal cannot race the first', async () => {
+  const { input, events } = fixture();
+  const id = randomUUID();
+  input.submit(id, 'test');
+  await input.stream().next();
+  let calls = 0;
+  input.recall = async () => {
+    calls++;
+    return true;
+  };
+  const first = input.withdraw(id);
+  const duplicate = input.withdraw(id);
+  input.observe(lifecycle(id, 'started'));
+  assert.deepEqual(await Promise.all([first, duplicate]), [false, false]);
+  assert.equal(calls, 1);
+  assert.deepEqual(statuses(events, id), ['submitted', 'queued', 'received']);
+  input.close();
+});
+
+test('a cancellation observed while the reply is lost cannot remain queued', async () => {
+  const { input, events } = fixture();
+  const id = randomUUID();
+  input.submit(id, 'test');
+  await input.stream().next();
+  input.recall = async () => {
+    input.observe(lifecycle(id, 'cancelled'));
+    throw new Error('reply lost');
+  };
+  assert.equal(await input.withdraw(id), true);
+  assert.equal(input.pending, false);
+  assert.deepEqual(statuses(events, id), ['submitted', 'queued', 'withdrawn']);
+  input.close();
+});
+
+test('a missing control reply cannot hold up a withdrawal after cancellation or shutdown', async () => {
+  for (const cancelled of [true, false]) {
+    const { input, events } = fixture();
+    const id = randomUUID();
+    input.submit(id, 'test');
+    await input.stream().next();
+    input.recall = () => new Promise(() => {});
+    const withdrawn = input.withdraw(id);
+    if (cancelled) input.observe(lifecycle(id, 'cancelled'));
+    else input.close();
+    assert.equal(await withdrawn, cancelled);
+    input.close();
+    assert.deepEqual(statuses(events, id), [
+      'submitted',
+      'queued',
+      cancelled ? 'withdrawn' : 'unconfirmed',
+    ]);
+  }
+});

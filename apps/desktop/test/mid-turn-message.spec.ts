@@ -8,7 +8,7 @@ import type { Session } from '@cc-desk-tunnel/protocol';
 // A command runs; two messages were sent meanwhile and Claude has not taken them. As in Claude Code, they wait below
 // the conversation, lighter, until Claude does: "apply now" sends the command to the background, "edit" or ↑ in an
 // empty input box takes them back into it.
-async function open(page: Page) {
+async function open(page: Page, parallel = false) {
   const now = new Date().toISOString();
   const connectionId = randomUUID();
   const runId = randomUUID();
@@ -49,12 +49,33 @@ async function open(page: Page) {
       target: 'Linux',
     }),
     event({ type: 'tool.task', toolId: 't1', taskId: 'task-1' }),
+    ...(parallel
+      ? [
+          event({
+            type: 'tool.requested',
+            toolId: 't2',
+            name: 'Bash',
+            input: '{}',
+            target: 'Linux',
+          }),
+          event({ type: 'tool.task', toolId: 't2', taskId: 'task-2' }),
+        ]
+      : []),
     ...user(ids.first, '顺便看看日志里的警告', 'submitted', 'queued'),
     ...user(ids.second, '测完直接提交', 'submitted', 'queued'),
   ];
   const requests: Record<string, unknown>[] = [];
+  let takeMessages: () => void;
   await page.routeWebSocket('ws://127.0.0.1:18931/ws', (route) => {
     const reply = (value: unknown) => route.send(JSON.stringify(value));
+    takeMessages = () => {
+      for (const messageId of [ids.first, ids.second]) {
+        reply({
+          type: 'session.event',
+          event: event({ type: 'message.delivery', messageId, status: 'received', here: true }),
+        });
+      }
+    };
     route.onMessage((raw) => {
       const message = JSON.parse(String(raw));
       if (message.type === 'device') return;
@@ -72,7 +93,12 @@ async function open(page: Page) {
         return;
       }
       requests.push(message);
-      if (message.type === 'session.subscribe')
+      if (message.type === 'session.subscribe') {
+        reply({
+          type: 'session.queue',
+          sessionId: session.id,
+          queue: { paused: false, items: [{ id: randomUUID(), text: '下一轮再整理文档' }] },
+        });
         reply({
           type: 'session.snapshot',
           requestId: message.requestId,
@@ -83,6 +109,7 @@ async function open(page: Page) {
           hasEarlier: false,
           events,
         });
+      }
       if (message.type === 'message.withdraw')
         reply({
           type: 'session.event',
@@ -109,13 +136,13 @@ async function open(page: Page) {
     .locator('.session-select')
     .click();
   await page.locator('.message.user').first().waitFor();
-  return { requests, ids };
+  return { requests, ids, takeMessages: () => takeMessages() };
 }
 
 test('messages Claude has not taken wait below the conversation, lighter, and can be applied now', async ({
   page,
 }) => {
-  const { requests } = await open(page);
+  const { requests, takeMessages } = await open(page);
   const waiting = page.locator('.pending-messages');
   await expect(waiting.locator('.message.user')).toHaveText([
     '顺便看看日志里的警告',
@@ -135,11 +162,55 @@ test('messages Claude has not taken wait below the conversation, lighter, and ca
     'placeholder',
     '按 ↑ 编辑待生效的消息',
   );
-  await waiting.getByRole('button', { name: '立即生效', exact: true }).click();
+  await expect(page.getByRole('region', { name: '排队消息' }).getByRole('listitem')).toHaveText(
+    '下一轮再整理文档',
+  );
+  const now = waiting.getByRole('button', { name: '立即生效', exact: true });
+  await page.mouse.move(0, 0);
+  await expect(now).toHaveCSS('opacity', '0');
+  await page.screenshot({ path: resolve('.local/screenshots/mid-turn-rest.png') });
+  await content.hover();
+  await expect(now).toHaveCSS('opacity', '1');
+  await expect(now.locator('svg')).toHaveClass(/lucide-arrow-up/);
+  await expect(waiting.getByRole('button', { name: '编辑' }).locator('svg')).toHaveClass(
+    /lucide-pencil/,
+  );
+  await page.screenshot({ path: resolve('.local/screenshots/mid-turn-pending.png') });
+  await now.click();
   await expect
     .poll(() => requests.find((request) => request.type === 'run.task.background'))
     .toMatchObject({ toolId: 't1' });
-  await page.screenshot({ path: resolve('.local/screenshots/mid-turn-pending.png') });
+  await expect(waiting.locator('.message.user')).toHaveCount(2);
+  takeMessages();
+  await expect(waiting).toHaveCount(0);
+  await expect(page.locator('.message.user')).toHaveCount(3);
+  await expect(page.locator('.message-delivery')).toHaveCount(0);
+  await page.mouse.move(0, 0);
+  await page.screenshot({ path: resolve('.local/screenshots/mid-turn-received.png') });
+});
+
+test('apply now releases both parallel foreground tasks without sending the ordinary queue', async ({
+  page,
+}) => {
+  const { requests } = await open(page, true);
+  await page.getByRole('button', { name: '立即生效', exact: true }).click();
+  await expect
+    .poll(() => requests.filter((r) => r.type === 'run.task.background').map((r) => r.toolId))
+    .toEqual(['t1', 't2']);
+  expect(requests.some((r) => r.type === 'queue.send')).toBe(false);
+});
+
+test('the pencil takes back only pending messages and keeps the draft', async ({ page }) => {
+  const { requests } = await open(page);
+  const box = page.getByRole('textbox', { name: '消息' });
+  await box.fill('再看看这个');
+  await box.press('ArrowUp');
+  expect(requests.some((r) => r.type === 'message.withdraw')).toBe(false);
+  await page.locator('.pending-messages').getByRole('button', { name: '编辑' }).click();
+  await expect(box).toHaveValue('顺便看看日志里的警告\n测完直接提交\n再看看这个');
+  await expect(page.getByRole('region', { name: '排队消息' }).getByRole('listitem')).toHaveText(
+    '下一轮再整理文档',
+  );
 });
 
 test('edit, or ↑ in an empty input box, takes them back into the input box', async ({ page }) => {

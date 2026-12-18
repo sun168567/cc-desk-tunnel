@@ -266,9 +266,9 @@ export function approvedPlan(
       : {}),
   };
 }
-// How long a CLI whose input has ended is given to exit by itself.
 // How long the CLI has to answer a stop before it is ended.
 const INTERRUPT_MS = 5000;
+// How long a CLI whose input has ended is given to exit by itself.
 const EXIT_MS = 5000;
 const loginExpiry = loginExpiryWarnings();
 // The plan quota, held by login for every session and device; the service tells it which clients want it current.
@@ -564,6 +564,7 @@ export async function runClaude(
     run.controls.backgroundTask = (toolId) => running.backgroundTasks(toolId);
     // A CLI that does not answer in a few seconds is ended instead, as a stop always did.
     run.controls.interrupt = async () => {
+      if (stopping) return;
       stopping = true;
       mapper.stopping = true;
       let timer: ReturnType<typeof setTimeout> | undefined;
@@ -719,10 +720,10 @@ export async function runClaude(
       }
       if (message.type === 'result') {
         const endedAt = Date.now();
-        await refresh;
         const stopped = stopping;
         stopping = false;
         const done = run.input.endTurn(message, background > 0, stopped);
+        await refresh;
         // Stopped, the run ends so, unless what the user sent meanwhile goes on: then the turn says where it stopped.
         if (stopped && !done && !run.signal.aborted)
           run.emit({ type: 'turn.stopped', reason: phrase('service:stopped.userNative') });

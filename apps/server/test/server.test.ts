@@ -1282,7 +1282,7 @@ test('offline mode cannot open a native terminal or accept unauthenticated termi
   assert.ok(error.type === 'connection.error' && error.code === 'terminal_inactive');
 });
 
-test('restart marks native sends Claude had not taken as not sent and never queues them again', (t) => {
+test('restart distinguishes a local send from one already handed to the SDK and never queues them again', (t) => {
   const directory = mkdtempSync(join(tmpdir(), 'cc-desk-tunnel-input-recovery-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const store = new SessionStore(directory);
@@ -1314,7 +1314,7 @@ test('restart marks native sends Claude had not taken as not sent and never queu
       .map((event) => event.payload),
     [
       { type: 'message.delivery', messageId: ids[0], status: 'not_sent' },
-      { type: 'message.delivery', messageId: ids[1], status: 'not_sent' },
+      { type: 'message.delivery', messageId: ids[1], status: 'unconfirmed' },
     ],
   );
   assert.equal(restarted.get(session.id).session.activeRun, null);
@@ -1864,7 +1864,15 @@ test('stopping pauses queued messages until explicitly resumed', async (t) => {
   assert.ok(now.type === 'response' && !now.ok && now.code === 'run_active');
   assert.equal(store.queue(sessionId).paused, false);
   await send({ type: 'run.cancel', runId });
-  await client.wait((message) => message.type === 'session.queue' && message.queue.paused);
+  // Pause at the stop itself. With a pending follow-up the CLI may go on to complete successfully.
+  const first = await client.wait(
+    (message) =>
+      (message.type === 'session.queue' && message.queue.paused) ||
+      (message.type === 'session.event' &&
+        message.event.payload.type === 'run.status' &&
+        message.event.payload.status === 'cancelled'),
+  );
+  assert.equal(first.type, 'session.queue');
   await send({ type: 'run.continue' });
   const continued = store
     .get(sessionId)

@@ -3778,7 +3778,7 @@ export type Resources = {
       contextMissing: '找不到这个会话的 Claude Code 记录，没有继续，也没有另开会话。请检查服务端的存储和备份。';
       finishing: '这一轮正在收尾，结束后再发送。';
       inputBusy: '待生效的消息太多，请稍后再发。';
-      messageTaken: 'Claude 已经读到这条消息，撤不回了。';
+      messageTaken: '这条消息没能撤回。';
     };
     approval: {
       answered: '这一项已经处理过了，可能是在另一台设备上。';
@@ -4147,7 +4147,7 @@ export type Resources = {
     pending: {
       state: '待生效：Claude 下一步时读到';
       now: '立即生效';
-      nowHint: '立即生效：命令转到后台继续运行，Claude 马上读到';
+      nowHint: '立即生效：将支持后台运行的前台任务转到后台，让 Claude 继续处理消息';
       edit: '编辑';
       editHint: '编辑：撤回到输入框修改（也可按 ↑）';
     };

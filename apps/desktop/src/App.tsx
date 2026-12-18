@@ -2932,14 +2932,18 @@ export function App({
                   });
                 });
               }}
-              backgroundTask={(toolId) => {
+              backgroundTask={(...toolIds) => {
                 void act(async () => {
-                  await client.request({
-                    type: 'run.task.background',
-                    sessionId: selected!.id,
-                    runId: selected!.activeRun!.id,
-                    toolId,
-                  });
+                  await Promise.all(
+                    toolIds.map((toolId) =>
+                      client.request({
+                        type: 'run.task.background',
+                        sessionId: selected!.id,
+                        runId: selected!.activeRun!.id,
+                        toolId,
+                      }),
+                    ),
+                  );
                 });
               }}
               stop={stopRun}

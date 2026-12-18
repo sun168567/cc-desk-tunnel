@@ -107,7 +107,7 @@
     "contextMissing": "Claude Code’s record of this session is missing; nothing went on and no new session was started. Check the service’s storage and backups.",
     "finishing": "This turn is finishing. Send once it has ended.",
     "inputBusy": "Too many messages are pending. Send again shortly.",
-    "messageTaken": "Claude already has this message; it can't be taken back."
+    "messageTaken": "Could not take back this message."
   },
   "approval": {
     "answered": "This has already been answered, perhaps on another computer.",
