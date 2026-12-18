@@ -128,7 +128,7 @@ const paths = {
 function files(area, kind) {
   const result = [];
   for (const pattern of area[kind]?.split(' ') ?? []) {
-    const path = paths[kind].replace('%', pattern);
+    const path = paths[kind].replaceAll('%', pattern);
     const found = globSync(path, { cwd: root });
     if (!found.length) throw new Error(`找不到测试文件 ${path}`);
     result.push(...found.map((file) => file.replaceAll('\\', '/')));
