@@ -1,4 +1,4 @@
-import { expect } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import type { ElectronApplication, Locator, Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -23,7 +23,12 @@ export function connectionArgs(profile: string, fresh = false) {
   return [`--user-data-dir=${profile}`, `--connection=${testConnection}`];
 }
 export function connection() {
-  return JSON.parse(readFileSync(resolve('.local/ui-test/dev-connection.json'), 'utf8')) as {
+  if (test.info().project.name === 'mocked')
+    throw new Error('This file needs the shared test service. Move it out of the mocked project.');
+  const folder = test.info().project.name === 'embedded' ? 'embedded' : '';
+  return JSON.parse(
+    readFileSync(resolve('.local/ui-test', folder, 'dev-connection.json'), 'utf8'),
+  ) as {
     serverUrl: string;
     token: string;
   };

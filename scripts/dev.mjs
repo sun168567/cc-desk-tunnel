@@ -7,6 +7,9 @@ import { join } from 'node:path';
 import { createProxyServer } from '../apps/server/src/server.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
+// Playwright sets FORCE_COLOR. When the parent opted out of colour, passing both
+// variables to a fixture plugin adds a Node warning to its actual log output.
+if (process.argv.includes('--fresh') && 'NO_COLOR' in process.env) delete process.env.FORCE_COLOR;
 async function availablePort(start) {
   for (let port = start; port < start + 20; port++) {
     const probe = createServer();
@@ -22,27 +25,32 @@ async function availablePort(start) {
 }
 const apiPort = await availablePort(Number(process.env.PROXY_PORT ?? 8787));
 const uiPort = await availablePort(Number(process.env.UI_PORT ?? 5173));
-const token = process.env.PROXY_TOKEN ?? randomBytes(32).toString('base64url');
 const local = process.env.PROXY_RUNTIME_DIR ?? join(root, '.local');
-mkdirSync(local, { recursive: true });
 const dataDir = process.env.PROXY_DATA_DIR ?? join(local, 'sessions');
-// `--fresh` starts from an empty service, as the UI tests do: what earlier runs left would only pile up.
-if (process.argv.includes('--fresh')) rmSync(dataDir, { recursive: true, force: true });
-const server = createProxyServer({
-  token,
-  dataDir,
-  allowedOrigins: [`http://127.0.0.1:${uiPort}`, `http://localhost:${uiPort}`, 'file://', 'null'],
-});
-const serverUrl = await server.listen(apiPort);
 const uiUrl = `http://127.0.0.1:${uiPort}`;
-writeFileSync(
-  join(local, 'dev-connection.json'),
-  JSON.stringify({ serverUrl: serverUrl.replace('http', 'ws') + '/ws', uiUrl, token }, null, 2) +
-    '\n',
-  { encoding: 'utf8', mode: 0o600 },
-);
+async function simulation(directory, dataDir, port, token = randomBytes(32).toString('base64url')) {
+  mkdirSync(directory, { recursive: true });
+  if (process.argv.includes('--fresh')) rmSync(dataDir, { recursive: true, force: true });
+  const server = createProxyServer({
+    token,
+    dataDir,
+    allowedOrigins: [uiUrl, `http://localhost:${uiPort}`, 'file://', 'null'],
+  });
+  const serverUrl = await server.listen(port);
+  writeFileSync(
+    join(directory, 'dev-connection.json'),
+    JSON.stringify({ serverUrl: serverUrl.replace('http', 'ws') + '/ws', uiUrl, token }, null, 2) +
+      '\n',
+    { encoding: 'utf8', mode: 0o600 },
+  );
+  console.log(`Simulation server: ${serverUrl}`);
+  return server;
+}
+const server = await simulation(local, dataDir, apiPort, process.env.PROXY_TOKEN);
+const embedded = process.argv.includes('--browser-tests')
+  ? await simulation(join(local, 'embedded'), join(local, 'embedded', 'sessions'), 0)
+  : undefined;
 console.log(`GUI: ${uiUrl}`);
-console.log(`Simulation server: ${serverUrl}`);
 console.log(`Login details: ${join(local, 'dev-connection.json')} (token is not logged)`);
 const vite = spawn(
   process.execPath,
@@ -60,7 +68,7 @@ async function stop(code = 0) {
   if (stopping) return;
   stopping = true;
   vite.kill();
-  await server.close();
+  await Promise.all([server.close(), embedded?.close()]);
   process.exitCode = code;
 }
 vite.on('error', (error) => {

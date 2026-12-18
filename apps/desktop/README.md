@@ -155,7 +155,9 @@ Electron 选择“远程代理”，输入可信 WSS 地址、代理 token；自
 - Markdown 使用 `react-markdown` + GFM，不启用原始 HTML，CSP 限制脚本来源并禁止框架/外部图片。SVG、附件和 Electron 外链打开未实现，不以“富文本”冒充全部需求已完成。
 - Markdown 与终端分别按需加载；当前主页面构建约 456 kB（gzip 141 kB），不为压警告提高大包阈值。
 
-`npm run test:ui` 先构建页面，再运行 Playwright 桌面、390px 窄屏、重连和 Windows Electron 测试；后者使用不可见测试窗口，检查实际隔离配置与关闭后取消。默认需要 Playwright Chromium；本机已有 Chrome 时可在 PowerShell 7 设置 `$env:PLAYWRIGHT_CHANNEL='chrome'` 复用。截图放 `.local/screenshots/`，测试数据与 token 独立放 `.local/ui-test/`，均不提交。
+日常改动先按[开发约定](../../docs/development.md#日常选测)选择相关测试。比如 `npm run test:focus -- files` 验证文件面板，`npm run test:ui -- file-panel.spec.ts` 只跑该界面文件。无参数的 `npm run test:ui` 构建页面并跑完整套 Playwright。桌面和内置浏览器分别使用独立的模拟服务与数据库，另有一组页面自行模拟服务响应。三组并行，组内串行。长会话计时和系统剪贴板所在的测试文件最后单独跑。指定 Playwright 参数时默认单进程，不附带运行其他分组。Windows Electron 的测试窗口显示在屏幕外，不抢焦点。
+
+默认需要 Playwright Chromium。本机已有 Chrome 时可在 PowerShell 7 设置 `$env:PLAYWRIGHT_CHANNEL='chrome'` 复用。截图放 `.local/screenshots/`，测试数据与 token 独立放 `.local/ui-test/`，均不提交。
 
 显式启用真实测试：设置 `NATIVE_TEST_CONFIG` 指向私有 `{url,token,fingerprint?}` 连接配置，运行 `npm run test:ui`。真实测试会消耗账号额度并操作 `.local/` 下的夹具，不在离线测试中默认启用。总体边界见[架构](../../docs/architecture.md)。
 
