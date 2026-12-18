@@ -85,6 +85,7 @@ import SchedulePanel from './SchedulePanel.tsx';
 import { outcomeText, taskMessage, typeIntoTerminal, useSchedules } from './schedules.ts';
 import type { Scenario } from './Composer.tsx';
 import Conversation from './Conversation.tsx';
+import { pendingMessages } from './transcript.ts';
 import { BgTasksSidePanel } from './BgTasksPane.tsx';
 import { countRunningBgServices, sessionRunningBgServices, singleLineCommand } from './bgTasks.ts';
 import type { BgServiceTarget, SessionBgEntry } from './bgTasks.ts';
@@ -691,6 +692,32 @@ export function App({
     [selected?.id, recorded, unfinished],
   );
   const history = selected ? state.history[selected.id] : undefined;
+  // Messages sent while Claude works that it has not taken yet: shown below the conversation until it does, and
+  // taken back into the input box to be changed, as Claude Code does with the ones it queued.
+  const pending = useMemo(
+    () =>
+      pendingMessages(
+        events,
+        selected?.activeRun?.surface === 'terminal' ? undefined : selected?.activeRun?.id,
+      ),
+    [events, selected?.activeRun?.id, selected?.activeRun?.surface],
+  );
+  const takeBack = () => {
+    if (!selected || !pending.length) return;
+    const sessionId = selected.id;
+    void act(async () => {
+      const back: string[] = [];
+      try {
+        for (const message of pending) {
+          await client.request({ type: 'message.withdraw', sessionId, messageId: message.id });
+          back.push(message.text);
+        }
+      } finally {
+        if (back.length)
+          setDraft(sessionId, (current) => [...back, current].filter(Boolean).join('\n'));
+      }
+    });
+  };
   // Claude of the session in view setting to work in the built-in browser brings it into view, once a turn: put
   // away during the turn, it stays away. A call of the session's turn that has not ended, at a moment this
   // window's browser is at work, is taken for a call of this computer's browser. Calls already there when the
@@ -2854,6 +2881,8 @@ export function App({
               session={selected}
               here={!!selected && onThis(selected)}
               events={events}
+              pending={pending}
+              takeBack={inputDisabled || !ownsRun ? undefined : takeBack}
               history={history}
               connected={connected}
               native={nativeMode}
@@ -2903,14 +2932,18 @@ export function App({
                   });
                 });
               }}
-              backgroundTask={(toolId) => {
+              backgroundTask={(...toolIds) => {
                 void act(async () => {
-                  await client.request({
-                    type: 'run.task.background',
-                    sessionId: selected!.id,
-                    runId: selected!.activeRun!.id,
-                    toolId,
-                  });
+                  await Promise.all(
+                    toolIds.map((toolId) =>
+                      client.request({
+                        type: 'run.task.background',
+                        sessionId: selected!.id,
+                        runId: selected!.activeRun!.id,
+                        toolId,
+                      }),
+                    ),
+                  );
                 });
               }}
               stop={stopRun}
@@ -3128,6 +3161,8 @@ export function App({
                 enterQueues={prefs.enterQueues}
                 enqueue={() => void send(draft, true)}
                 queuePanel={queuePanel}
+                pending={pending.length > 0}
+                takeBack={inputDisabled || !ownsRun ? undefined : takeBack}
                 send={(text) => {
                   void send(text);
                 }}

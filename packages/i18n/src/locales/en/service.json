@@ -35,21 +35,21 @@
   "capacity_other": "The server runs at most {{count}} runs or terminals at a time (estimated from the server’s memory; set PROXY_MAX_RUNS to change it). Try again when other work has finished.",
   "memory": "The server has only {{free}} MB of memory left, not enough for another Claude Code. Try again when other work has finished.",
   "simulation": {
-    "noAccount": "The offline simulation has no native account.",
-    "noAccountState": "The offline simulation has no native account state.",
+    "noAccount": "The offline simulation has no account.",
+    "noAccountState": "The offline simulation has no account state.",
     "noTerminal": "The offline simulation does not start terminals.",
-    "noCompaction": "The offline simulation does not compact native context.",
-    "noSettings": "The offline simulation has no native settings.",
+    "noCompaction": "The offline simulation cannot compact the context.",
+    "noSettings": "The offline simulation has no Claude Code settings.",
     "noInstructions": "The offline simulation has no global instructions.",
     "toolSkipped": "The simulated tool did not run."
   },
   "account": {
-    "busy": "End native runs and terminals before managing the account.",
+    "busy": "Stop running sessions and terminals before managing the account.",
     "loginEnded": "The sign-in has ended. Get a new link.",
     "cancelLoginFirst": "Cancel the browser sign-in in progress first.",
     "tokenSaveFailed": "Could not save the setup token: {{detail}}",
     "logoutFailed": "Could not sign out: {{detail}}",
-    "statusAfterRun": "Refresh the native status once the run has ended.",
+    "statusAfterRun": "Refresh the status once the run has ended.",
     "logoutExit": "claude auth logout exit code: {{code}}",
     "authTimeout": "Timed out waiting for the official authorization. Get a new link.",
     "tokenUnread": "The official setup-token exited successfully, but no token could be read from its output. Check the CLI version and its output format.",
@@ -84,11 +84,11 @@
   },
   "session": {
     "manageRunActive": "End the current run before managing the session.",
-    "updateFailed": "The native session could not be updated; the proxy’s record is kept. Check the native storage and its permissions.",
+    "updateFailed": "The Claude Code session could not be updated; the record here is kept. Check the service’s storage and its permissions.",
     "forkRunActive": "End the current run before forking the session.",
-    "forkFailed": "The native session could not be forked; no new session was created. That point may not be in the native record.",
+    "forkFailed": "The fork failed; no new session was created. That point may not be in Claude Code’s record.",
     "moveRunActive": "End the current run before moving the session to another computer.",
-    "compactNoContext": "Start a native session before compacting its context.",
+    "compactNoContext": "The session has no context yet. Send a message before compacting.",
     "updating": "The session is being updated. Try again shortly.",
     "inCcdt": "This session is open in a ccdt terminal: take it over or close that terminal first.",
     "notFound": "The session does not exist.",
@@ -100,13 +100,14 @@
   },
   "run": {
     "active": "The session is running.",
-    "stopping": "The native run is stopping. Send again shortly.",
-    "statusReading": "The native status is being read. Send again shortly.",
+    "stopping": "Stopping. Send again shortly.",
+    "statusReading": "Reading the status. Send again shortly.",
     "ended": "The run has ended; nothing was done.",
-    "adapterFailed": "The native process adapter failed. Check the service configuration and the CLI version.",
-    "contextMissing": "Claude Code’s native context does not exist. Nothing is faked from the window’s record and no new session is started. Check the native storage and backups.",
-    "finishing": "The native run is finishing. Send once it has ended.",
-    "inputBusy": "Many messages are already waiting for the native run. Send again shortly."
+    "adapterFailed": "Claude Code failed to run. Check the service configuration and the Claude Code version.",
+    "contextMissing": "Claude Code’s record of this session is missing; nothing went on and no new session was started. Check the service’s storage and backups.",
+    "finishing": "This turn is finishing. Send once it has ended.",
+    "inputBusy": "Too many messages are pending. Send again shortly.",
+    "messageTaken": "Could not take back this message."
   },
   "approval": {
     "answered": "This has already been answered, perhaps on another computer.",
@@ -114,7 +115,7 @@
     "inactive": "The approval is no longer active."
   },
   "settings": {
-    "failed": "The native settings file can’t be read or written. Check it with /config in ccdt."
+    "failed": "The Claude Code settings file can’t be read or written. Check it with /config in ccdt."
   },
   "instructions": {
     "failed": "The global instructions file can’t be read or written.",
@@ -138,11 +139,11 @@
     "terminalRewound": "The conversation was rewound in the terminal; some of the above is no longer in context.",
     "terminalSwitched": "The terminal switched to another conversation (/clear or /resume); what follows there is not in this session.",
     "backgroundOff": "Could not move it to the background: Claude Code on this computer has background tasks turned off.",
-    "metricsFailed": "The native status of this turn could not be read; the task’s results are not affected.",
+    "metricsFailed": "The context and quota of this turn could not be read; the task’s results are not affected.",
     "loginExpiring_one": "Claude Code’s sign-in ends in about {{count}} day ({{date}}). After that, sign in again under “Account & quota”.",
     "loginExpiring_other": "Claude Code’s sign-in ends in about {{count}} days ({{date}}). After that, sign in again under “Account & quota”.",
     "loginExpired": "Claude Code’s sign-in may have ended ({{date}}). If requests start failing, sign in again under “Account & quota”.",
-    "modeMismatch": "Asked for approval mode {{requested}}; the native process reports {{reported}}.",
+    "modeMismatch": "Asked for approval mode {{requested}}; Claude Code reports {{reported}}.",
     "modeUnknown": "unknown",
     "writesLost": "{{disk}}, so Claude Code could not save {{lost, parts}}. Free up space on the server.",
     "diskQuota": "The server’s disk quota is used up",
@@ -216,8 +217,8 @@
     "endedUnknown": "The run ended; the tool’s final result is unconfirmed. SSH commands already sent may go on running; their effects are not undone and nothing is replayed."
   },
   "status": {
-    "readFailed": "Could not read from the native interface",
-    "readTimeout": "Reading from the native interface timed out"
+    "readFailed": "Could not read Claude Code’s status",
+    "readTimeout": "Reading Claude Code’s status timed out"
   },
   "web": {
     "rateLimited": "Too many attempts. Try again later.",

@@ -86,7 +86,7 @@ const said: [ReturnType<typeof phrase>, string][] = [
       requested: 'plan',
       reported: phrase('service:notice.modeUnknown'),
     }),
-    `请求审批模式 ${'plan'}；原生进程实际报告 ${'未知'}。`,
+    `请求的审批模式是 ${'plan'}，Claude Code 实际是 ${'未知'}。`,
   ],
   [
     phrase('service:notice.writesLost', {

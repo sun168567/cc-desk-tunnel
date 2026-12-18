@@ -194,6 +194,7 @@ export class SessionStore {
             (item) =>
               item.payload.type === 'message.delivery' && item.payload.messageId === messageId,
           )?.payload;
+          // A crash can precede persisting the receipt, even when the CLI took the message.
           if (
             delivery?.type === 'message.delivery' &&
             ['submitted', 'queued'].includes(delivery.status)
@@ -1348,7 +1349,7 @@ export class SessionStore {
       )
       .run(device.id, device.name, before?.host ?? deviceHost(device, taken));
     this.names = undefined;
-    return !before || (!before.alias && before.hostname !== device.name);
+    return !before?.host || before.hostname !== device.name;
   }
   // The user names one of their computers, `known` as a record has it where the service has not met it since it
   // kept names; an empty name, or its own host name, gives it back that. A name is one computer's alone: no other is

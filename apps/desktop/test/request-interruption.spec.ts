@@ -119,7 +119,7 @@ for (const delivery of ['not_sent', 'unconfirmed', 'received'] as const) {
       text: '请先检查类型错误，不要修改文件',
     });
     await expect(box).toHaveValue('');
-    await expect(page.locator('.message-delivery')).toHaveText('未送达原生');
+    await expect(page.locator('.message-delivery')).toHaveText('未发送');
   });
 }
 

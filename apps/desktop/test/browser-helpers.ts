@@ -808,7 +808,8 @@ document.getElementById('stats').addEventListener('click', async () => {
                  return total;
                }
                document.getElementById('crunch').onclick = () => { document.getElementById('sum').textContent = String(crunchNumbers() > 0); };
-               crunchNumbers();
+               // Give the measured task its own turn, separate from document parsing and first paint.
+               setTimeout(crunchNumbers, 50);
                setTimeout(() => {
                  const banner = document.createElement('div');
                  banner.style.height = '120px';

@@ -2366,6 +2366,31 @@ details[open] > summary > .fold-chevron {
 .message-delivery.unsettled {
   color: var(--muted);
 }
+/* Sent while Claude works and not taken yet: below the conversation, lighter, as Claude Code greys the ones it queued.
+   Taken, it joins the conversation as any message. */
+.pending-messages {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  margin: 4px 0 14px 12%;
+}
+.message.user.pending {
+  margin: 0;
+}
+.message.user.pending .message-content {
+  color: var(--faint);
+}
+/* Its buttons come up with the pointer over the messages, as under any message; the lighter colour and the hint in
+   the input box say meanwhile that they wait. Where there is no pointer they stay in sight. */
+.pending-messages:hover .pending-footer > *,
+.pending-messages:focus-within .pending-footer > * {
+  opacity: 1;
+}
+.pending-footer .message-action:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
 /* A question put in while the run went on is a word in passing: a smaller bubble. */
 .message.user.joined .message-content {
   padding: 7px 14px;

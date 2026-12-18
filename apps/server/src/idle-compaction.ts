@@ -103,19 +103,19 @@ export function compactionDue(settings: IdleCompaction, endedAt: number, metrics
   return endedAt + settings.afterMinutes * 60_000;
 }
 
-// One timer per session, set when a turn ends and cleared by whatever comes first: another message, a terminal, the
-// setting changed. `fire` compacts the session as the compact button does, or says it cannot yet (false); `held`
-// is a session a terminal holds.
+// Opening or closing a terminal changes when a cache should be compacted, never its age.
+// An asynchronous prompt check may outlive its timer. Check again before typing into the terminal.
+type Fire = (
+  sessionId: string,
+  stillDue: () => boolean,
+) => boolean | void | Promise<boolean | void>;
 export class IdleCompactions {
   settings: IdleCompaction;
   // A session's timer, kept while it fires too, so that one cancelled meanwhile is not tried again.
   private timers = new Map<string, { timer?: ReturnType<typeof setTimeout> }>();
   private directory: string;
-  private fire: (sessionId: string) => boolean | void | Promise<boolean | void>;
-  constructor(
-    directory: string,
-    fire: (sessionId: string) => boolean | void | Promise<boolean | void>,
-  ) {
+  private fire: Fire;
+  constructor(directory: string, fire: Fire) {
     this.directory = directory;
     this.fire = fire;
     this.settings = readIdleCompaction(directory);
@@ -149,7 +149,8 @@ export class IdleCompactions {
     armed.timer = setTimeout(
       () => {
         armed.timer = undefined;
-        const done = Date.now() < lapses ? this.fire(sessionId) : true;
+        const stillDue = () => this.timers.get(sessionId) === armed && Date.now() < lapses;
+        const done = stillDue() ? this.fire(sessionId, stillDue) : true;
         if (done instanceof Promise) void done.then(then, () => then(true));
         else then(done);
       },

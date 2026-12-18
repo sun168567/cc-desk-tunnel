@@ -158,7 +158,8 @@ test('official subscription: account metrics, Windows execution, running input, 
     await expect(page.getByRole('button', { name: '停止运行', exact: true })).toBeVisible();
     await send(page, `运行中补充：回复时附加 ${marker}-MID，不执行其他操作。`);
     await drive(page);
-    await expect(page.locator('.message.user').last()).toContainText('原生已接收');
+    await expect(page.locator('.pending-messages')).toHaveCount(0);
+    await expect(page.locator('.message.user').last()).toContainText('运行中补充');
     await expect(page.locator('.message.assistant').last()).toContainText(`${marker}-MID`);
     await expandActivity(page);
     await expect(page.locator('.tool-input').filter({ hasText: 'ssh' })).not.toHaveCount(0);
@@ -171,7 +172,7 @@ test('official subscription: account metrics, Windows execution, running input, 
     await page.getByRole('option', { name: '压缩上下文', exact: false }).click();
     await expect(page.locator('.message.user').last()).toContainText('/compact');
     await settled(page);
-    await expect(page.getByText(/原生上下文已压缩/)).toBeVisible();
+    await expect(page.getByText(/上下文已压缩/)).toBeVisible();
     await send(page, '不调用任何工具，只回复本会话最初的唯一标记。');
     await settled(page);
     await expect(page.locator('.message.assistant').last()).toContainText(marker);

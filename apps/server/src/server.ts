@@ -869,21 +869,23 @@ export function createProxyServer(options: ServerOptions) {
   // Each session's last turn sets when it is compacted while idle, as after the service starts or the setting changes.
   function armCompactions() {
     if (!compactions.settings.enabled) return;
-    for (const session of store.list()) if (!session.activeRun) armCompaction(session.id);
+    for (const session of store.list())
+      if (!session.activeRun || terminals.has(session.id)) armCompaction(session.id);
   }
   function armCompaction(sessionId: string) {
     const turn = store.lastCachedTurn(sessionId);
-    if (turn) compactions.arm(sessionId, turn.endedAt, turn.metrics);
+    if (turn)
+      compactions.arm(sessionId, turn.endedAt, turn.metrics, Date.now(), terminals.has(sessionId));
   }
   // Compacts an idle session before its prompt cache lapses, as the compact button does; see idle-compaction.ts. It
   // runs here whether or not a window or the session's computer is there. A session that runs is left alone; one a
   // terminal holds is compacted there (`compactTerminal`), and when the terminal ends first, its last turn is looked
   // at again. An account known to be out of quota would only refuse it, leaving the session a /compact and an error:
   // it is not sent, and the cache lapses as it would have.
-  function compactIdle(sessionId: string) {
+  function compactIdle(sessionId: string, stillDue: () => boolean) {
     if (closing || !options.claude || quotas.exhausted()) return;
     const terminal = terminals.get(sessionId);
-    if (terminal) return compactTerminal(terminal);
+    if (terminal) return compactTerminal(terminal, stillDue);
     try {
       const { session } = store.get(sessionId);
       if (session.activeRun || !session.device) return;
@@ -909,14 +911,22 @@ export function createProxyServer(options: ServerOptions) {
   // as /compact, as the user would. Not yet (false) while the CLI works, waits, or its prompt is not free (see
   // `atPrompt`). A session compacted since its last turn, smaller than the setting by what the CLI shows now, or one
   // the CLI left for another native session, is not.
-  async function compactTerminal(terminal: Terminal) {
+  async function compactTerminal(terminal: Terminal, stillDue: () => boolean) {
     const { continued } = terminal;
     const turn = store.lastCachedTurn(terminal.sessionId);
-    if (!terminal.process || continued.elsewhere || !turn) return;
+    if (continued.elsewhere || !turn) return;
+    if (!terminal.process) return false;
     const tokens = terminalContext(terminal)?.usedTokens;
     if (tokens !== undefined && tokens < compactions.settings.minTokens) return;
     if (continued.activity !== 'idle' || !(await terminal.process.atPrompt())) return false;
-    if (closing || terminals.get(terminal.sessionId) !== terminal) return;
+    if (
+      !stillDue() ||
+      closing ||
+      terminals.get(terminal.sessionId) !== terminal ||
+      continued.elsewhere
+    )
+      return;
+    if (continued.activity !== 'idle') return false;
     record(
       terminal.sessionId,
       terminal.id,
@@ -1039,6 +1049,32 @@ export function createProxyServer(options: ServerOptions) {
       return;
     }
     run.cancelReason = reason;
+    end(run);
+  }
+  // The user's stop, as the CLI's Esc: the turn under way stops, and what was sent meanwhile goes on (see
+  // `controls.interrupt`). A run that only waits on its background tasks has no turn to stop, and ends with them;
+  // so does one whose CLI does not take the request.
+  function stopTurn(run: Run, reason: Words) {
+    // Pending input may continue in the CLI and finish successfully. The ordinary queue
+    // must still wait for an explicit resume, just as when stopping without pending input.
+    queues.pause(run.sessionId);
+    const interrupt = run.controls.interrupt;
+    if (
+      !options.claude ||
+      !interrupt ||
+      store.get(run.sessionId).session.activeRun?.waiting === 'background'
+    ) {
+      cancel(run, reason);
+      return;
+    }
+    run.cancelReason = reason;
+    for (const decide of run.approvals.values()) decide(false);
+    run.approvals.clear();
+    void interrupt().catch(() => {
+      if (runs.get(run.sessionId) === run) end(run);
+    });
+  }
+  function end(run: Run) {
     run.input?.close();
     run.controller.abort();
     for (const decide of run.approvals.values()) decide(false);
@@ -1184,7 +1220,8 @@ export function createProxyServer(options: ServerOptions) {
           });
         },
       });
-      finish(run, status, run.cancelReason);
+      // A stop the run went on after, with what the user sent meanwhile, is no reason for how it ended.
+      finish(run, status, status === 'cancelled' ? run.cancelReason : undefined);
     } catch {
       emit(run, {
         type: 'run.error',
@@ -1406,8 +1443,6 @@ export function createProxyServer(options: ServerOptions) {
     if (command.terminalId && running?.id !== command.terminalId)
       throw new DomainError('terminal_inactive', phrase('service:terminal.ended'));
     if (running?.process) return attachTerminal(peer, running, command);
-    // The terminal's own CLI takes care of the session while it is held.
-    compactions.cancel(command.sessionId);
     if (terminals.has(command.sessionId) || runs.has(command.sessionId) || mutations.size)
       throw new DomainError('native_busy', phrase('service:terminal.busy'));
     const device = target(peer, session);
@@ -1444,8 +1479,11 @@ export function createProxyServer(options: ServerOptions) {
         holder: peerName(peer),
       },
     };
+    // Opening a terminal need not produce a new turn. Keep the previous cache deadline, allowing
+    // the CLI its own chance first. A rejected open must not cancel the window's timer.
     terminals.set(current.sessionId, current);
     try {
+      if (compactions.settings.enabled) armCompaction(current.sessionId);
       const { NativeTerminal, terminalArguments, terminalEnvironment } =
         await import('./native-terminal.ts');
       const cwd = prepareNativeDirectory(options.claude, store.directory, nativeRoot(session.id));
@@ -1614,6 +1652,7 @@ export function createProxyServer(options: ServerOptions) {
       }
       if (terminals.get(current.sessionId) === current) {
         terminals.delete(current.sessionId);
+        if (compactions.settings.enabled) armCompaction(current.sessionId);
         advanceQueue(current.sessionId);
       }
       throw new DomainError('terminal_failed', phrase('service:terminal.startFailed'));
@@ -2181,7 +2220,7 @@ export function createProxyServer(options: ServerOptions) {
       return;
     }
     if (command.type === 'run.cancel') {
-      cancel(run, phrase(options.claude ? 'service:stopped.userNative' : 'service:stopped.user'));
+      stopTurn(run, phrase(options.claude ? 'service:stopped.userNative' : 'service:stopped.user'));
       return;
     }
     if (options.claude) {
@@ -2718,6 +2757,12 @@ export function createProxyServer(options: ServerOptions) {
       case 'run.continue':
         submit(peer, command, session);
         break;
+      case 'message.withdraw': {
+        const input = runs.get(command.sessionId)?.input;
+        if (!(await input?.withdraw(command.messageId)))
+          throw new DomainError('message_taken', phrase('service:run.messageTaken'));
+        break;
+      }
     }
     return command.sessionId;
   }

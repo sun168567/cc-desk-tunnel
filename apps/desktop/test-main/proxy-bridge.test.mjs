@@ -2,6 +2,7 @@ import { failureText } from '../electron/words.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  authorizedGet,
   certificateMatches,
   connectService,
   connectionWaits,
@@ -21,7 +22,7 @@ test('WSS pin comparison rejects empty, malformed and mismatched fingerprints', 
 test('native desktop refuses plaintext control connections', async () => {
   await assert.rejects(
     openProxyBridge({ url: 'ws://example.com/ws', fingerprint: 'AB'.repeat(32) }, {}),
-    (error) => /WSS/.test(failureText(error)),
+    (error) => /wss:\/\//.test(failureText(error)),
   );
 });
 test('empty certificate pin enables strict CA verification; malformed pins never disable verification', () => {
@@ -104,12 +105,51 @@ test('a service named by its address has its certificate checked against that ad
   });
   const address = new URL(`wss://127.0.0.1:${service.address().port}/ws`);
   for (const resolveProxy of [undefined, async () => `PROXY localhost:${proxy.address().port}`]) {
-    const socket = await connectService(address, {}, resolveProxy);
-    const [error] = await once(socket, 'error');
-    socket.destroy();
-    assert.equal(error.code, 'ERR_TLS_CERT_ALTNAME_INVALID');
-    assert.equal(error.host, '127.0.0.1');
+    await assert.rejects(connectService(address, {}, resolveProxy), {
+      code: 'ERR_TLS_CERT_ALTNAME_INVALID',
+      host: '127.0.0.1',
+    });
   }
+});
+
+test('a new TLS connection has finished its handshake when handed to HTTP and a wrong pin sends no token', async (t) => {
+  const { createServer } = await import('node:https');
+  const { X509Certificate } = await import('node:crypto');
+  const { once } = await import('node:events');
+  const { defaultCertificate } = await import('../../server/test/fixtures/web-certificates.ts');
+  const fingerprint = new X509Certificate(defaultCertificate.cert).fingerprint256;
+  const headers = [];
+  const service = createServer(defaultCertificate, (request, response) => {
+    headers.push(request.headers.authorization);
+    response.end('ok');
+  });
+  service.listen(0, '127.0.0.1');
+  await once(service, 'listening');
+  t.after(() => {
+    service.closeAllConnections();
+    service.close();
+  });
+  const address = new URL(`wss://127.0.0.1:${service.address().port}/ws`);
+  const socket = await connectService(address, { fingerprint });
+  try {
+    assert.equal(socket.getPeerCertificate().fingerprint256, fingerprint);
+  } finally {
+    socket.destroy();
+  }
+  await assert.rejects(
+    authorizedGet(
+      address,
+      { fingerprint: 'AB'.repeat(32) },
+      '/client/installer',
+      'not-for-this-server',
+    ),
+    (error) => error.phrase?.key === 'desktop:bridge.pinMismatch',
+  );
+  const response = await authorizedGet(address, { fingerprint }, '/client/installer', 'test-token');
+  const ended = once(response, 'end');
+  response.resume();
+  await ended;
+  assert.deepEqual(headers, ['Bearer test-token']);
 });
 
 test('proxy-bridge routes TUNNEL_TARGETS.mcp independently of user forwards and reports mcp.offer on ready and config changes', async (t) => {

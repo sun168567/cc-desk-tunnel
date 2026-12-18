@@ -1282,7 +1282,7 @@ test('offline mode cannot open a native terminal or accept unauthenticated termi
   assert.ok(error.type === 'connection.error' && error.code === 'terminal_inactive');
 });
 
-test('restart marks pending native sends unconfirmed and never queues them again', (t) => {
+test('restart distinguishes a local send from one already handed to the SDK and never queues them again', (t) => {
   const directory = mkdtempSync(join(tmpdir(), 'cc-desk-tunnel-input-recovery-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const store = new SessionStore(directory);
@@ -1864,7 +1864,15 @@ test('stopping pauses queued messages until explicitly resumed', async (t) => {
   assert.ok(now.type === 'response' && !now.ok && now.code === 'run_active');
   assert.equal(store.queue(sessionId).paused, false);
   await send({ type: 'run.cancel', runId });
-  await client.wait((message) => message.type === 'session.queue' && message.queue.paused);
+  // Pause at the stop itself. With a pending follow-up the CLI may go on to complete successfully.
+  const first = await client.wait(
+    (message) =>
+      (message.type === 'session.queue' && message.queue.paused) ||
+      (message.type === 'session.event' &&
+        message.event.payload.type === 'run.status' &&
+        message.event.payload.status === 'cancelled'),
+  );
+  assert.equal(first.type, 'session.queue');
   await send({ type: 'run.continue' });
   const continued = store
     .get(sessionId)
@@ -1970,6 +1978,12 @@ test('a computer the user names is called so in every window, its own name besid
     desk,
     (entry) =>
       entry.name === '书房笔记本' && entry.hostname === 'LAPTOP-NEW' && entry.host === host,
+  );
+  await desk.wait(
+    (item) =>
+      item.type === 'projects' &&
+      item.projects[0]?.device.name === '书房笔记本' &&
+      item.projects[0].device.hostname === 'LAPTOP-NEW',
   );
   // An empty name gives it back its host name, and a window that signs in is told so.
   assert.ok(ok(await desk.request({ type: 'device.rename', deviceId: laptop.id, name: '' })));

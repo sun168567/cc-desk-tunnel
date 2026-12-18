@@ -16,7 +16,11 @@ export type BrowserTab = {
   // Refused for a certificate the browser does not trust (`error`, as Chromium names it): whether the user may go on
   // past it, as a browser lets them (null while that is found out), or why not: `strict`, the site is to be reached
   // securely only (HSTS); `invalid`, an error no browser lets be gone past.
-  certificate: { error: string; passable: boolean | null; why: 'strict' | 'invalid' | null } | null;
+  certificate: {
+    error: string;
+    passable: boolean | null;
+    why: 'strict' | 'invalid' | 'unavailable' | null;
+  } | null;
   // How safe the connection of the page is, as a browser's address bar says: `plain` is not encrypted, `refused` is
   // warned of for its certificate, `passed` has a certificate not trusted that the user went on past.
   security: 'secure' | 'plain' | 'refused' | 'passed' | null;
