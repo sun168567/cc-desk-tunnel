@@ -379,7 +379,7 @@ ipcMain.on('panel:drag', (event, file) => {
 });
 handle('clipboard:write', (_event, text) => {
   if (typeof text !== 'string') throw new Error('Expected clipboard text');
-  clipboard.writeText(text);
+  return clipboard.writeText(text);
 });
 // The official sign-in page and this project's own page open in the user's browser; nothing else is handed to the
 // system.
@@ -477,7 +477,7 @@ handle('path:act', async (event, action, target, options) => {
     if (size > 1024 * 1024) return t('desktop:open.tooLarge');
     const bytes = await readFile(file);
     if (bytes.includes(0)) return t('desktop:open.notText');
-    clipboard.writeText(bytes.toString('utf8'));
+    await clipboard.writeText(bytes.toString('utf8'));
     return t('desktop:open.copied');
   }
   if (action === 'save') {
