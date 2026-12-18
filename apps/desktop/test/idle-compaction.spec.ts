@@ -121,6 +121,8 @@ async function open(
     .filter({ hasText: session.title })
     .locator('.session-select')
     .click();
+  // A missing reminder means nothing before the snapshot with the metrics has arrived.
+  await expect(page.getByText('已拆分为 reader.ts 与 writer.ts，测试全部通过。')).toBeVisible();
   return sent;
 }
 
@@ -172,9 +174,7 @@ test('with idle compaction on, the service compacts and nothing is said before t
   await expect(page.locator('.idle-reminder')).toHaveCount(0);
 });
 
-test('a five-minute cache or a small context brings no reminder before the hour', async ({
-  page,
-}) => {
+test('a five-minute cache brings no reminder before the hour', async ({ page }) => {
   await open(page, { minutes: 52, ttl: '5m', settings: off });
   await expect(page.getByRole('textbox', { name: '消息' })).toBeVisible();
   await expect(page.locator('.idle-reminder')).toHaveCount(0);

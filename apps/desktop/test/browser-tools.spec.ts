@@ -745,6 +745,10 @@ test('a result says what the code asked for, and no more: what changed, only whe
   // What is kept from one call to the next.
   await browser.run(`state.count = (state.count ?? 0) + 1;`);
   expect((await browser.run(`state.count += 1; return state.count;`)).text).toBe('2');
+});
+
+test('timed-out browser code reports the last helper and cannot act afterwards', async () => {
+  await browser.claude('open', { url: `${site.origin}/widgets` });
   // Code that does not end is given up, and the next call goes on.
   const stuck = await browser.run(`await new Promise(() => {});`, { timeout: 1 });
   expect(stuck.text).toMatch(

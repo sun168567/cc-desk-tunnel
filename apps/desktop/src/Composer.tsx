@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import type { DraftStore } from './drafts.ts';
 import type { CSSProperties, ReactNode } from 'react';
 import {
   ArrowUp,
@@ -73,8 +74,7 @@ export default function Composer({
   projectName,
   chooseProject,
   elsewhere,
-  draft,
-  setDraft,
+  drafts,
   native,
   connected,
   busy,
@@ -123,8 +123,7 @@ export default function Composer({
   chooseProject?: (position: MenuPosition) => void;
   // The other computer the session is on, named where the bar that says so was closed; pressed, it comes back.
   elsewhere?: { name: string; show: () => void };
-  draft: string;
-  setDraft: (text: string) => void;
+  drafts: DraftStore;
   // Messages sent while Claude works wait for it to take them; ↑ in an empty box takes them back to be changed.
   pending?: boolean;
   takeBack?: () => void;
@@ -151,8 +150,8 @@ export default function Composer({
   tasks: Task[];
   openAccount: () => void;
   // Sends the draft, or the text given instead of it.
-  send: (text?: string) => void;
-  enqueue: () => void;
+  send: (text: string) => void;
+  enqueue: (text: string) => void;
   queueKey: string;
   // While a run goes on, Enter and the send button queue the draft, and the queue key and a hold send it at once.
   enterQueues: boolean;
@@ -172,11 +171,12 @@ export default function Composer({
 }) {
   const t = useT();
   const input = useRef<MessageInputHandle>(null);
+  const draft = useSyncExternalStore(drafts.subscribe, () => drafts.get(session.id));
+  const setDraft = (text: string) => drafts.set(session.id, text);
   const running = !!session.activeRun && session.activeRun.surface !== 'terminal';
   // While a run goes on, Enter and a click send one way and the queue key and a hold the other.
-  const sendNow = () => send();
-  const first = running && enterQueues ? enqueue : sendNow;
-  const second = running && enterQueues ? sendNow : enqueue;
+  const first = () => (running && enterQueues ? enqueue : send)(drafts.get(session.id));
+  const second = () => (running && enterQueues ? send : enqueue)(drafts.get(session.id));
   const [holding, setHolding] = useState(false);
   const holdTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   // A press that was held is no click, whether it counted or not.

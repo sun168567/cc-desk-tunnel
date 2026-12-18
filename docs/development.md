@@ -57,6 +57,40 @@ GHCR 上的包已设为公开，部署时不需要登录；`images` 推送后会
 
 开发用的服务器地址、账号、令牌等只放在被忽略的 `.local/`，不进入版本库、日志或文档。一次性的人工测试入口和与具体机器相关的脚本也放在那里；可复用的回归测试才提交。
 
+## 日常选测
+
+修改代码时先跑改动直接影响的用例。按功能选一组或多组，先用 `--plan` 核对文件，再去掉它执行。多个组共享的文件只跑一次。只改了某个模块的逻辑时，可用 `--unit` 先跑 Node 测试。分组是常用组合，跨模块的改动要按实际影响补选。
+
+```sh
+npm run test:focus
+npm run test:focus -- input idle --plan
+npm run test:focus -- input --unit
+npm run test:focus -- input
+node --test apps/server/test/native-input.test.ts
+npm run test:ui -- mid-turn-message.spec.ts
+```
+
+| 改动 | 常用分组 |
+| --- | --- |
+| 插话、排队、撤回、斜杠命令 | `input` |
+| 主要操作、布局、回复信息 | `app`、`layout`、`replies` |
+| 审批与计划、后台任务 | `approvals`、`background` |
+| 链接、帮助、插件、共享记忆 | `links`、`help`、`plugins`、`memory` |
+| 升级、隧道、移除检查、通用服务逻辑 | `updates`、`tunnel`、`safety`、`service` |
+| 草稿保存、会话切换、附件 | `drafts` |
+| 消息历史、滚动、显示 | `history` |
+| 长会话查找、展开和输入速度 | `performance` |
+| 文件面板、路径 | `files` |
+| 登录窗口、连接、设备 | `connections`、`devices` |
+| 空闲压缩、额度、设置 | `idle`、`account`、`settings` |
+| 内置浏览器的面板、权限、工具 | `panel`、`guard`、`tools`，整组用 `browser` |
+| 服务端网页、终端、命令行、桌面打开 ccdt、MCP | `web`、`terminal`、`cli`、`ccdt`、`mcp` |
+| 协议或文案 | `protocol`、`i18n`，另选使用它们的功能 |
+
+调整共用布局、窗口、输入或通信机制等影响面广的代码，以及发布前，在日常选测通过后运行一次完整的 `npm run test:ui`。不要在同一工作目录同时启动两次界面测试。内置浏览器同一文件内的用例共用窗口状态，优先按文件验证。真实账号和安装包测试需要单独配置，跳过的用例不算已验证。
+
+新增测试文件时，更新 `scripts/test-focus.mjs` 里的对应分组。用到 Electron 或构建产物的组要标上 `build: true`。全套界面测试仍由 Playwright 自行收集，新文件默认进桌面组。
+
 ## 提交前检查
 
 ```sh
@@ -67,4 +101,4 @@ npm test
 git diff --check
 ```
 
-`npm run check` 检查的是 Git 索引，新增文件要先暂存；它只识别少数秘密特征，不是专业的秘密扫描器。涉及界面行为时运行 `npm run test:ui`（先 `npm run setup:desktop`，并安装 Playwright 浏览器或设置 `PLAYWRIGHT_CHANNEL=chrome`）。模拟服务上的测试结果与真实 Claude 的验证分别记录，不能互相替代。
+`npm run check` 检查的是 Git 索引，新增文件要先暂存。它只识别少数秘密特征。涉及界面行为时按上表验证，首次使用先 `npm run setup:desktop`，并安装 Playwright 浏览器或设置 `PLAYWRIGHT_CHANNEL=chrome`。记录测试范围、跳过项和失败原因，分别说明模拟服务与真实 Claude 的验证结果。提交前在本地定位可复现的失败，需要其他系统时先取得对应环境，不靠反复推送调试。

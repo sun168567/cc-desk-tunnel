@@ -176,12 +176,29 @@ test('Electron: the file panel shows the project, previews files and copies, ren
       { project, picks: [[join(outside, 'upload.txt')], [join(outside, 'upload.txt')]] },
     );
     await page.getByRole('button', { name: '添加项目', exact: true }).click();
-    await page.getByRole('button', { name: `新建会话 · ${project}`, exact: true }).click();
-
+    // Hold the home lookup until the session has opened its own directory.
+    // This forces the late reply without sleeps or changing the service.
+    const home = await application.evaluateHandle(({ ipcMain }, directory) => {
+      let release: () => void;
+      const result = new Promise<string>((resolve) => {
+        release = () => resolve(directory);
+      });
+      let asked = false;
+      ipcMain.removeHandler('panel:home');
+      ipcMain.handle('panel:home', () => {
+        asked = true;
+        return result;
+      });
+      return { asked: () => asked, release: () => release() };
+    }, outside);
     await page.getByRole('button', { name: /打开文件面板/ }).click();
+    await expect.poll(() => home.evaluate((lookup) => lookup.asked())).toBe(true);
+    await page.getByRole('button', { name: `新建会话 · ${project}`, exact: true }).click();
     const panel = page.getByRole('complementary', { name: '文件' });
     await expect(panel.getByRole('tab', { name: '本机' })).toHaveCount(0);
     await expect(panel.locator('.file-crumb-list .current')).toHaveText('示例项目');
+    await home.evaluate((lookup) => lookup.release());
+    await home.dispose();
     const row = (name: string) => panel.locator('.file-tree .file-row', { hasText: name }).first();
     await expect(row('docs')).toBeVisible();
     await expect(row('README.md')).toBeVisible();

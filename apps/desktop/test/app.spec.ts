@@ -447,8 +447,12 @@ test('unsent text stays with its session across switching and a restart', async 
   await box.fill('乙的草稿');
   await page.getByRole('button', { name: first, exact: false }).first().click();
   await expect(box).toHaveValue('甲的草稿\n第二行');
-  // The page goes away without any orderly shutdown.
-  await page.waitForTimeout(500);
+  // Check the delayed save itself, before pagehide has a chance to flush it.
+  const saved = () =>
+    page.evaluate(() =>
+      Object.values(JSON.parse(localStorage.getItem('proxy-drafts') ?? '{}')).sort(),
+    );
+  await expect.poll(saved).toEqual(['乙的草稿', '甲的草稿\n第二行']);
   await page.goto('about:blank');
   await page.goto('/');
   await login(page);
@@ -460,7 +464,7 @@ test('unsent text stays with its session across switching and a restart', async 
   await page.getByRole('button', { name: '发送消息', exact: true }).click();
   await settled(page);
   await expect(box).toHaveValue('');
-  await page.waitForTimeout(500);
+  await expect.poll(saved).toEqual(['乙的草稿']);
   await page.reload();
   await login(page);
   await page.getByRole('button', { name: first, exact: false }).first().click();

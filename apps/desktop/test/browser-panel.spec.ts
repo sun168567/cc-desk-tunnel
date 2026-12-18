@@ -660,10 +660,23 @@ test('the dot that says Claude is at work stands still, but for a moment as it s
   await toggle.click();
   await expect(page.locator('.browser-panel')).toBeHidden();
   // Claude starts after a pause: a ring spreads from the dot, and stops.
-  await sleep(20_500);
-  const first = working(4000);
-  await expect(dot).toBeVisible();
-  await expect(dot).toHaveClass(/fresh/);
+  // Only the renderer's Date.now measures the pause. Keep frames and the real browser running.
+  const restoreTime = await page.evaluateHandle(() => {
+    const now = Date.now;
+    Date.now = () => now() + 20_500;
+    return () => {
+      Date.now = now;
+    };
+  });
+  let first: ReturnType<typeof working>;
+  try {
+    first = working(4000);
+    await expect(dot).toBeVisible();
+    await expect(dot).toHaveClass(/fresh/);
+  } finally {
+    await restoreTime.evaluate((restore) => restore());
+    await restoreTime.dispose();
+  }
   const ring = await animations();
   expect(ring.length).toBeGreaterThan(0);
   expect(ring.some((item) => item.endless)).toBe(false);
@@ -972,7 +985,20 @@ test('Claude’s pointer rests where it last was between steps, and the next ste
   });
   const clicks = async () =>
     Number(await browser.inTab(address, `document.getElementById('under').dataset.clicks || 0`));
-  // Fewer than 3 of Claude's colour is none of it: the edges of the page's own text have a few.
+  // What the page's own text gives of Claude's colour, before Claude's pointer is there: the edges of its letters
+  // have some, more where the system draws text in coloured subpixels. Two more than that is none of Claude's.
+  // The layout query above can return before the first frame with the new text.
+  // Sampling the previous blank frame makes subpixel text look like a cursor.
+  await browser.inTab(
+    address,
+    'new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))',
+  );
+  const plain = await seenByUser(address);
+  const none = async (box: Box) => (await claudePixels(plain, box)) + 2;
+  const textPictured = await claudePixels(
+    picturesOf(await browser.claude('screenshot', { tab: mine }))[0]!,
+    around(from),
+  );
 
   // While the step works, the arrow and its name.
   const working = browser.run(`await page.mouse.click(${from.x}, ${from.y}); await sleep(1500);`, {
@@ -985,10 +1011,16 @@ test('Claude’s pointer rests where it last was between steps, and the next ste
   await working;
   expect(await clicks()).toBe(1);
   // After it, and well after the time it once faded out in: the arrow rests where it clicked, its name gone.
+  // Keep the observation past the old fade-out time: a pointer that disappears
+  // together with the label would otherwise pass the first moment it is sampled.
   await sleep(1600);
+  const nameLimit = await none(name(from));
+  await expect
+    .poll(async () => claudePixels(await seenByUser(address), name(from)))
+    .toBeLessThanOrEqual(nameLimit);
   const resting = await seenByUser(address);
   expect(await claudePixels(resting, arrow(from))).toBeGreaterThan(15);
-  expect(await claudePixels(resting, name(from))).toBeLessThan(3);
+  expect(await claudePixels(resting, name(from))).toBeLessThanOrEqual(nameLimit);
   await keepPicture('resting-light', [resting], around(from));
   // It takes no click: the user's lands on the page beneath it.
   await browser.application.evaluate(
@@ -1017,7 +1049,9 @@ test('Claude’s pointer rests where it last was between steps, and the next ste
   await expect.poll(clicks).toBe(2);
   // Claude's pictures are without it.
   const look = await browser.claude('screenshot', { tab: mine });
-  expect(await claudePixels(picturesOf(look)[0]!, around(from))).toBeLessThan(3);
+  expect(await claudePixels(picturesOf(look)[0]!, around(from))).toBeLessThanOrEqual(
+    textPictured + 2,
+  );
   expect(await claudePixels(await seenByUser(address), arrow(from))).toBeGreaterThan(15);
 
   // The next step glides from where it rests: on the way, it is seen between the two places.
@@ -1032,9 +1066,10 @@ test('Claude’s pointer rests where it last was between steps, and the next ste
   );
   const seen: number[] = [];
   for (const frame of glide) seen.push(await claudePixels(frame, between));
+  const noneBetween = await none(between);
   expect(
-    seen.some((count) => count > 2),
-    seen.join(' '),
+    seen.some((count) => count > noneBetween),
+    `${seen.join(' ')} (the page alone: ${noneBetween - 2})`,
   ).toBe(true);
   // A sheet of the frames, from the first that moved to the last.
   const band = {
@@ -1047,7 +1082,10 @@ test('Claude’s pointer rests where it last was between steps, and the next ste
 
   // Gone while the user has the browser; back at Claude's next step, where it was.
   await browser.user('takeover', true);
-  await expect.poll(async () => claudePixels(await seenByUser(address), arrow(to))).toBeLessThan(3);
+  const noneThere = await none(arrow(to));
+  await expect
+    .poll(async () => claudePixels(await seenByUser(address), arrow(to)))
+    .toBeLessThanOrEqual(noneThere);
   await browser.user('takeover', false);
   await browser.claude('snapshot', { tab: mine, limit: 300 });
   await expect

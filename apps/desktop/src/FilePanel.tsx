@@ -357,7 +357,14 @@ export default function FilePanel({
   const generation = useRef(0);
   const treeRef = useRef<TreeApi<Node> | null>(null);
   const loadedScopeRef = useRef<{ sessionKey: string; placeId: string } | null>(null);
-  const handledScopeRef = useRef<{ sessionKey: string; placeId: string } | null>(null);
+  // The scope the initial folder was opened for, and the session's folder there as known then.
+  const handledScopeRef = useRef<{
+    sessionKey: string;
+    placeId: string;
+    target: string | null;
+  } | null>(null);
+  // Where the panel went by itself, without a folder asked for; null once the user went elsewhere.
+  const autoRoot = useRef<string | null>(null);
   const handledRequestAtRef = useRef<number | null>(null);
   const sessionKeyRef = useRef(sessionKey);
 
@@ -408,7 +415,7 @@ export default function FilePanel({
 
   const go = useCallback(
     async (directory?: string | null) => {
-      generation.current++;
+      const at = ++generation.current;
       loadedScopeRef.current = null;
       setFolders({});
       setSelected(null);
@@ -422,11 +429,15 @@ export default function FilePanel({
         try {
           where = await api().home(place.id);
         } catch (error) {
+          if (at !== generation.current) return;
           setRoot(null);
           setMessage((error as Error).message);
           return;
         }
+      // Gone elsewhere while the home folder was asked for.
+      if (at !== generation.current) return;
       loadedScopeRef.current = { sessionKey, placeId: place.id };
+      autoRoot.current = directory ? null : where;
       setRoot(where);
       setCurrent(where);
       void load(where);
@@ -615,11 +626,20 @@ export default function FilePanel({
     }
   }, [placeId, request, reveal, switchPlace]);
 
-  // Opens the initial folder on mount and whenever `(sessionKey, place.id)` changes.
+  // Opens the initial folder on mount and whenever `(sessionKey, place.id)` changes. Opened before the session's
+  // folder there was known (the computer the session is on, or the service's folders, still to come), the panel went
+  // to the home folder: once the folder is known it goes there, unless the user went elsewhere meanwhile.
   useEffect(() => {
     const prev = handledScopeRef.current;
-    if (prev && prev.sessionKey === sessionKey && prev.placeId === place.id) return;
-    handledScopeRef.current = { sessionKey, placeId: place.id };
+    const target = start(place);
+    if (prev && prev.sessionKey === sessionKey && prev.placeId === place.id) {
+      if (prev.target !== null || target === null) return;
+      handledScopeRef.current = { ...prev, target };
+      // Still on its way to the home folder, or there by itself.
+      if (root === null || root === autoRoot.current) void go();
+      return;
+    }
+    handledScopeRef.current = { sessionKey, placeId: place.id, target };
     const asked = pending.current;
     if (asked?.place === place.id) {
       pending.current = null;
@@ -627,7 +647,7 @@ export default function FilePanel({
       return;
     }
     void go();
-  }, [go, place.id, reveal, sessionKey]);
+  }, [go, place, reveal, root, sessionKey, start]);
 
   useEffect(() => {
     if (place.kind !== 'local' || !project) return setChanges(null);

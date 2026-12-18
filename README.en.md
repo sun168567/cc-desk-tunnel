@@ -250,7 +250,8 @@ You need Git, Node.js 24 and npm; on Windows, PowerShell 7.
 ```powershell
 npm ci
 npm run dev               # local simulated service + browser UI, no account needed
-npm test                  # unit tests; also typecheck, test:ui, check
+npm run test:focus         # list focused checks, e.g. npm run test:focus -- input
+npm test                  # all Node tests. Use npm run test:ui for the full UI suite
 npm run package:windows   # builds the Windows installer; preparation in apps/desktop/README.md
 npm run package:macos     # on a Mac, builds a DMG for its CPU in artifacts/macos/
 npm run package:server    # builds the server archive; on the server, run its deploy/install.sh

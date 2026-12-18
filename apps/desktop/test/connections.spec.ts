@@ -159,6 +159,14 @@ test('Electron: a sign-in window signs in to a service in its own process, one w
       .toBe(true);
     await expect(page.locator('.connection-name')).toHaveCount(0);
 
+    // The profile's key for kept tokens reaches its disk some seconds after the first start; a process started
+    // before then makes a key of its own, and the tokens it keeps cannot be read by the processes after it.
+    await expect
+      .poll(() => json(resolve(desk.profile, 'Local State'))?.os_crypt?.encrypted_key, {
+        timeout: 30000,
+      })
+      .toBeTruthy();
+
     // Another sign-in window offers the service, which is that window's: it is shown, and this one stays.
     const second = await desk.start();
     const other = await second.firstWindow();

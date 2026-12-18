@@ -240,7 +240,8 @@ export function App({
   const refreshed = useRef(new Set<string>());
   // The folders that hold plain sessions; new ones are made in the first.
   const [workspaceRoots, setWorkspaceRoots] = useState<string[]>([]);
-  const [drafts, setDraft] = useDrafts();
+  const drafts = useDrafts();
+  const setDraft = drafts.set;
   const [scenario, setScenario] = useState<Scenario>('chat');
   const [slashOpen, setSlashOpen] = useState(false);
   // The side column is shown beside the page on a wide window and laid over it on a narrow one.
@@ -796,12 +797,10 @@ export function App({
   const compactable = terminalRun
     ? connected && !busy && terminalRun.activity === 'idle'
     : canCompact && !controlsDisabled;
-  const draft = selected ? (drafts[selected.id] ?? '') : '';
   // An element of a web page the user pointed at in the built-in browser: it joins the message being written,
   // named so that Claude finds it again, with a picture of it when one could be taken.
   const pickForClaude = async (pick: BrowserPick) => {
     if (!selected) return;
-    const before = drafts[selected.id] ?? '';
     let picture = '';
     if (pick.picture && browserState()?.settings.pickPicture !== false)
       try {
@@ -823,7 +822,7 @@ export function App({
     });
     setDraft(
       selected.id,
-      `${before.trimEnd()}${before.trim() ? '\n\n' : ''}${reference}${picture}`,
+      (before) => `${before.trimEnd()}${before.trim() ? '\n\n' : ''}${reference}${picture}`,
     );
   };
   // The last turn of the session did not reach its end: it can be taken up again from the message box.
@@ -1696,7 +1695,7 @@ export function App({
       show(response.sessionId);
     });
   }
-  async function send(text = draft, queued = false) {
+  async function send(text: string, queued = false) {
     if (!selected || !text.trim() || inputDisabled) return;
     const sessionId = selected.id;
     if (!queued && selected.activeRun && !nativeMode)
@@ -2911,6 +2910,7 @@ export function App({
                   : (id, text, deliveryStatus) => {
                       // Only a confirmed non-delivery can be resent in place. A missing receipt is not proof.
                       if (deliveryStatus === 'not_sent') {
+                        const draft = drafts.get(selected!.id);
                         if (draft && draft !== text) {
                           setError(t('session:message.draftFirst'));
                           return;
@@ -3136,8 +3136,7 @@ export function App({
                     ? undefined
                     : (position) => setMenu({ kind: 'move', sessionId: selected.id, ...position })
                 }
-                draft={draft}
-                setDraft={(text) => setDraft(selected.id, text)}
+                drafts={drafts}
                 native={nativeMode}
                 connected={connected}
                 busy={busy}
@@ -3159,7 +3158,7 @@ export function App({
                 tasks={tasks}
                 queueKey={prefs.shortcuts.enabled ? keyFor(prefs, 'queueSend') : ''}
                 enterQueues={prefs.enterQueues}
-                enqueue={() => void send(draft, true)}
+                enqueue={(text) => void send(text, true)}
                 queuePanel={queuePanel}
                 pending={pending.length > 0}
                 takeBack={inputDisabled || !ownsRun ? undefined : takeBack}
