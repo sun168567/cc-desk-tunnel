@@ -227,7 +227,6 @@ export type Resources = {
   };
   browser: {
     title: '浏览器';
-    toFiles: '回到文件';
     help: '内置浏览器：说明';
     address: '搜索或输入网址';
     tab: {
@@ -5584,7 +5583,6 @@ export type Messages = {
   'account:token.copy': Record<string, never>;
   'account:token.close': Record<string, never>;
   'browser:title': Record<string, never>;
-  'browser:toFiles': Record<string, never>;
   'browser:help': Record<string, never>;
   'browser:address': Record<string, never>;
   'browser:tab.list': Record<string, never>;
