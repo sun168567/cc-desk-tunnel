@@ -109,14 +109,18 @@
   flex: none;
   color: var(--faint);
 }
-.new-tab-search input {
+/* The box is the field: the input in it is plain, its focus the box's. */
+.new-tab-search input,
+.new-tab-search input:focus-visible {
   flex: 1;
   min-width: 0;
+  height: 100%;
+  padding: 0;
   border: 0;
+  border-radius: 0;
   outline: 0;
   background: transparent;
   color: var(--text);
-  font: inherit;
 }
 .new-tab h3 {
   margin: 28px 0 10px;
