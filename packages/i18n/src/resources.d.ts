@@ -1464,11 +1464,19 @@ export type Resources = {
       many_other: '删除这 {{count}} 项？';
     };
     preview: '预览';
+    previewPane: '预览窗格';
     openEditor: '用编辑器打开';
     reveal: '在文件夹中显示';
     download: '下载…';
     copy: '复制';
     paste: '粘贴';
+    clip: {
+      copied: '已复制，可粘贴到其他程序';
+      fetching: '取到本机以便粘贴：{{name}}';
+      folderElsewhere: '另一台电脑上的文件夹请先下载';
+      tooLarge: '超过 {{size}} 的文件请先下载';
+      failed: '没能放进剪贴板：{{error}}';
+    };
     copyPath: '复制路径';
     upload: '上传…';
     refresh: '刷新';
@@ -2004,7 +2012,7 @@ export type Resources = {
             },
             {
               title: '查看、查找与传输';
-              text: '单击文件在预览标签打开，双击固定；支持语法高亮、代码折叠、文件内查找（[[find]]）和“打开 ▾”交给外部编辑器。在不同位置之间复制粘贴，就是在电脑之间传文件。';
+              text: '单击选中，双击打开，Ctrl、Shift 多选；面板宽时可打开“预览窗格”，选中即预览。支持语法高亮、代码折叠、文件内查找（[[find]]）和“打开 ▾”交给外部编辑器。Ctrl+C 复制的文件能粘到微信等其他程序，其他程序复制的文件在面板里 Ctrl+V 粘进来；在不同位置之间复制粘贴，就是在电脑之间传文件。';
             },
           ];
           list1: readonly [
@@ -6520,11 +6528,17 @@ export type Messages = {
   'files:delete.oneRemote': { name: Value };
   'files:delete.many': { count: number };
   'files:preview': Record<string, never>;
+  'files:previewPane': Record<string, never>;
   'files:openEditor': Record<string, never>;
   'files:reveal': Record<string, never>;
   'files:download': Record<string, never>;
   'files:copy': Record<string, never>;
   'files:paste': Record<string, never>;
+  'files:clip.copied': Record<string, never>;
+  'files:clip.fetching': { name: Value };
+  'files:clip.folderElsewhere': Record<string, never>;
+  'files:clip.tooLarge': { size: Value };
+  'files:clip.failed': { error: Value };
   'files:copyPath': Record<string, never>;
   'files:upload': Record<string, never>;
   'files:refresh': Record<string, never>;

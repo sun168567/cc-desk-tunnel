@@ -75,6 +75,10 @@ declare global {
         rename: (target: string, from: string, to: string) => Promise<void>;
         remove: (target: string, files: string[]) => Promise<void>;
         exists: (target: string, directory: string, names: string[]) => Promise<boolean[]>;
+        // Files of this computer put on the system clipboard as files, for a paste in any program.
+        toClipboard: (paths: string[]) => Promise<void>;
+        // A new folder of this computer for files of another one fetched to be put on the clipboard.
+        clipboardFolder: () => Promise<string>;
         // Copies into a directory of another target; `onProgress` hears of it under `id`.
         transfer: (
           id: string,
