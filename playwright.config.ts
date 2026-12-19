@@ -36,6 +36,7 @@ const isolated =
 const full = process.env.CCDT_UI_FULL === '1';
 export default defineConfig({
   testDir: './apps/desktop/test',
+  globalSetup: './apps/desktop/test/warm-up.ts',
   fullyParallel: false,
   workers: full ? 3 : 1,
   projects: full
