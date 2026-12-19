@@ -1005,16 +1005,27 @@ async function agentCommand(config, values, command, rest) {
     await context.done();
   }
 }
-async function commandFor(context, values, command, rest) {
+// Reads UTF-8 text from piped standard input when none was given on the command line.
+export async function readPipedText(text, input = process.stdin) {
+  if (text.trim() || input.isTTY) return text;
+  const chunks = [];
+  for await (const chunk of input)
+    chunks.push(typeof chunk === 'string' ? Buffer.from(chunk, 'utf8') : chunk);
+  return Buffer.concat(chunks).toString('utf8');
+}
+export async function commandFor(context, values, command, rest, input = process.stdin) {
   if (values.print) {
-    let prompt = [command, ...rest].filter((word) => word !== undefined).join(' ');
-    if (!prompt.trim() && !process.stdin.isTTY) {
-      for await (const chunk of process.stdin) prompt += chunk;
-    }
+    const prompt = await readPipedText(
+      [command, ...rest].filter((word) => word !== undefined).join(' '),
+      input,
+    );
     return await printTask(context, values, prompt);
   }
   const [ref, ...words] = rest;
-  if (command === 'tell') return await tell(context, values, ref, words.join(' '));
+  if (command === 'tell') {
+    const text = ref ? await readPipedText(words.join(' '), input) : words.join(' ');
+    return await tell(context, values, ref, text);
+  }
   if (command === 'deny') return await deny(context, values, ref, words.join(' '));
   if (command === 'answer') return await answer(context, values, ref, words);
   return await AGENT_COMMANDS[command](context, values, ref);

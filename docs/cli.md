@@ -298,7 +298,7 @@ ccdt -p "…" --permission-mode acceptEdits --model sonnet --effort high
 | --- | --- |
 | `ccdt status <会话>` | 在做什么、在等什么、任务清单做到哪 |
 | `ccdt wait <会话> [--timeout 秒]` | 等到这一轮结束，或 Claude 等人批准、回答，或 ccdt 终端在等确认 |
-| `ccdt tell <会话> "补充"` | 追加指示：Claude 正在做时加进这一轮，用来中途纠偏；会话开在 ccdt 终端里时发进那个终端。加 `--queue` 改为排队 |
+| `ccdt tell <会话> "补充"` | 追加指示：Claude 正在做时加进这一轮，用来中途纠偏；会话开在 ccdt 终端里时发进那个终端。加 `--queue` 改为排队；内容也可从标准输入传入（多行或长文本推荐使用；在 Windows `cmd.exe` 或普通 PowerShell 经 `ccdt.cmd` 传参时换行会被截断，服务端 `device-pwsh` 已绕过 `ccdt.cmd`） |
 | `ccdt approve <会话>` · `ccdt deny <会话> ["意见"]` | 批准或拒绝 Claude 等待的请求，再等到它下次停下；计划被拒时，意见是让它怎么改 |
 | `ccdt answer <会话> "答案1" ["答案2" …]` | 按顺序回答 Claude 的提问，多选用逗号隔开，再等到它下次停下 |
 | `ccdt logs <会话> [--last N]` | 最近的对话和工具调用 |
