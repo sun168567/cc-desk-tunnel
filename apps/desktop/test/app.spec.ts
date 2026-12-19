@@ -71,7 +71,8 @@ test('desktop login, chat, allow/deny, stop, errors and delete', async ({ page }
   await settled(page);
   // The refused tool's row may arrive after the run has settled.
   await expandActivity(page, page.locator('.tool-output').filter({ hasText: '用户拒绝' }));
-  await send(page, '停止测试');
+  // A long message, echoed back for several seconds, keeps the turn running until the stop is clicked.
+  await send(page, `停止测试：${'这一轮会说很久。'.repeat(100)}`);
   await page.getByRole('button', { name: '停止运行', exact: true }).click();
   await expect(page.getByText('用户停止', { exact: true })).toBeVisible();
   await settled(page);
