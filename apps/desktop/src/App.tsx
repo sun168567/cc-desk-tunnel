@@ -557,6 +557,8 @@ export function App({
     setFoundOn(null);
     setFilesPage(false);
     setBgViewOpen(false);
+    // The browser, where it has the panel's place, gives it back to the files.
+    setWebViewOpen(false);
     openPanel();
     setFilesRequest({
       place: placeId,
