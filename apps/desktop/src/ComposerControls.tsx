@@ -145,7 +145,12 @@ export default function ComposerControls({
           ].join('\n')}
           onClick={openAccount}
         >
-          {quota.map((figure) => `${figure.label} ${figure.used}%`).join(' · ')}
+          {quota
+            .map(
+              (figure) =>
+                `${figure.label} ${figure.used}%${figure.clock ? ` ${figure.clock}` : ''}`,
+            )
+            .join(' · ')}
         </button>
       )}
       {!barShowsContext && <ContextMeter metrics={metrics} />}

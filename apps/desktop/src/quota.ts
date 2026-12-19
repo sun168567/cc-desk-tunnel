@@ -31,6 +31,15 @@ function modelOf(name: string) {
   return named ? named[0]!.toUpperCase() + named.slice(1) : null;
 }
 
+// When the five-hour window resets, as the local time alone (`T15:20`): it is never more than five hours off, so the
+// time says when; a weekly window is days off, and its date is in the tooltip.
+function resetClock(resetsAt: string | null) {
+  const at = resetsAt ? new Date(resetsAt) : null;
+  if (!at || Number.isNaN(at.getTime())) return null;
+  const two = (value: number) => String(value).padStart(2, '0');
+  return `T${two(at.getHours())}:${two(at.getMinutes())}`;
+}
+
 // The two figures worth a glance while writing: how much of the five-hour and of the weekly quota is used. The week
 // is the account's whole week, unless the model this session uses has a weekly window of its own that is fuller,
 // which then stops it first and is named after the model; `model` is whatever names that model (its value, ID and
@@ -69,9 +78,8 @@ export function quotaFigures(
           },
         ]
       : []),
-  ].map(({ label, utilization, resetsAt }) => ({
-    label,
-    used: Math.round(utilization!),
-    resetsAt,
-  }));
+  ].map(({ label, name, utilization, resetsAt }) => {
+    const clock = name === 'five_hour' ? resetClock(resetsAt) : null;
+    return { label, used: Math.round(utilization!), resetsAt, ...(clock ? { clock } : {}) };
+  });
 }
