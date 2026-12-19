@@ -1468,8 +1468,13 @@ export type Resources = {
     openEditor: '用编辑器打开';
     reveal: '在文件夹中显示';
     download: '下载…';
+    cut: '剪切';
     copy: '复制';
     paste: '粘贴';
+    move: {
+      exists: '“{{name}}”已在目标文件夹里，没有移动';
+      into: '不能把文件夹移到它自己里面';
+    };
     clip: {
       copied: '已复制，可粘贴到其他程序';
       fetching: '取到本机以便粘贴：{{name}}';
@@ -2012,7 +2017,7 @@ export type Resources = {
             },
             {
               title: '查看、查找与传输';
-              text: '单击选中，双击打开，Ctrl、Shift 多选；面板宽时可打开“预览窗格”，选中即预览。支持语法高亮、代码折叠、文件内查找（[[find]]）和“打开 ▾”交给外部编辑器。Ctrl+C 复制的文件能粘到微信等其他程序，其他程序复制的文件在面板里 Ctrl+V 粘进来；在不同位置之间复制粘贴，就是在电脑之间传文件。';
+              text: '单击选中，双击打开，Ctrl、Shift 多选；面板宽时可打开“预览窗格”，选中即预览。支持语法高亮、代码折叠、文件内查找（[[find]]）和“打开 ▾”交给外部编辑器。Ctrl+C 复制的文件能粘到微信等其他程序，其他程序复制的文件在面板里 Ctrl+V 粘进来。拖到文件夹上和资源管理器一样：同一个盘内是移动，跨盘是复制，按住 Ctrl 复制；Ctrl+X 剪切后粘贴也是移动。在不同位置之间复制粘贴，就是在电脑之间传文件。';
             },
           ];
           list1: readonly [
@@ -6532,8 +6537,11 @@ export type Messages = {
   'files:openEditor': Record<string, never>;
   'files:reveal': Record<string, never>;
   'files:download': Record<string, never>;
+  'files:cut': Record<string, never>;
   'files:copy': Record<string, never>;
   'files:paste': Record<string, never>;
+  'files:move.exists': { name: Value };
+  'files:move.into': Record<string, never>;
   'files:clip.copied': Record<string, never>;
   'files:clip.fetching': { name: Value };
   'files:clip.folderElsewhere': Record<string, never>;

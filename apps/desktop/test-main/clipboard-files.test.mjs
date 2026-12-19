@@ -32,3 +32,13 @@ test('on macOS the file names are a property list, its text escaped; elsewhere f
   ]);
   assert.equal(written.length, 2);
 });
+
+test('cut files carry the drop effect "move" a folder window writes for Ctrl+X; copied ones none', () => {
+  const cut = windowsScript(['C:\\a.txt'], true);
+  assert.match(
+    cut,
+    /SetData\('Preferred DropEffect', \[IO\.MemoryStream\]::new\(\[byte\[\]\]\(2, 0, 0, 0\)\)\)/,
+  );
+  assert.match(cut, /SetDataObject\(\$data, \$true\)/);
+  assert.doesNotMatch(windowsScript(['C:\\a.txt']), /DropEffect/);
+});

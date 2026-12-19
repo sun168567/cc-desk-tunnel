@@ -580,6 +580,16 @@
 .file-row.focused {
   box-shadow: inset 0 0 0 1.5px var(--accent);
 }
+/* Cut entries fade until they are pasted; the folder a drag is over is marked as the place it lands. */
+.file-row.cut,
+.file-list tr.cut td {
+  opacity: 0.5;
+}
+.file-row.drop-target,
+.file-list tr.drop-target td {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
 .file-row .file-chevron {
   width: 14px;
   height: 14px;

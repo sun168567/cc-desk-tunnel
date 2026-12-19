@@ -7,8 +7,9 @@ const { spawn } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
 
 // The script that puts the files on the clipboard; the paths come in as Base64 of their JSON, so that no path is
-// ever read as PowerShell.
-function windowsScript(paths) {
+// ever read as PowerShell. Cut files carry the drop effect "move" a folder window writes for Ctrl+X, so that a
+// paste there moves them.
+function windowsScript(paths, cut = false) {
   const list = Buffer.from(JSON.stringify(paths), 'utf8').toString('base64');
   return [
     "$ErrorActionPreference = 'Stop'",
@@ -16,12 +17,19 @@ function windowsScript(paths) {
     `$paths = @([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${list}')) | ConvertFrom-Json)`,
     '$list = [Collections.Specialized.StringCollection]::new()',
     'foreach ($item in $paths) { [void]$list.Add($item) }',
-    '[Windows.Forms.Clipboard]::SetFileDropList($list)',
+    ...(cut
+      ? [
+          '$data = [Windows.Forms.DataObject]::new()',
+          '$data.SetFileDropList($list)',
+          "$data.SetData('Preferred DropEffect', [IO.MemoryStream]::new([byte[]](2, 0, 0, 0)))",
+          '[Windows.Forms.Clipboard]::SetDataObject($data, $true)',
+        ]
+      : ['[Windows.Forms.Clipboard]::SetFileDropList($list)']),
     '',
   ].join('\n');
 }
 
-function runWindows(paths, powershell) {
+function runWindows(paths, powershell, cut) {
   return new Promise((resolve, reject) => {
     const child = spawn(powershell, ['-NoProfile', '-NonInteractive', '-STA', '-Command', '-'], {
       windowsHide: true,
@@ -34,7 +42,7 @@ function runWindows(paths, powershell) {
     child.on('exit', (code) =>
       code === 0 ? resolve() : reject(new Error(error.trim() || `PowerShell exited with ${code}`)),
     );
-    child.stdin.end(windowsScript(paths));
+    child.stdin.end(windowsScript(paths, cut));
   });
 }
 
@@ -51,9 +59,12 @@ function macFileNames(paths) {
   );
 }
 
-async function writeFiles(paths, { clipboard, platform = process.platform, powershell }) {
+async function writeFiles(
+  paths,
+  { clipboard, platform = process.platform, powershell, cut = false },
+) {
   if (!paths.length) return;
-  if (platform === 'win32') return runWindows(paths, powershell);
+  if (platform === 'win32') return runWindows(paths, powershell, cut);
   if (platform === 'darwin')
     return clipboard.writeBuffer('NSFilenamesPboardType', macFileNames(paths));
   clipboard.writeBuffer(

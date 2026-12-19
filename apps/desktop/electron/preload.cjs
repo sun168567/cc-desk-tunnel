@@ -54,8 +54,8 @@ contextBridge.exposeInMainWorld('desktop', {
     transfer: (id, request) => invoke('panel:transfer', id, request),
     cancel: (id) => invoke('panel:cancel', id),
     changes: (directory) => invoke('panel:changes', directory),
-    drag: (file) => ipcRenderer.send('panel:drag', file),
-    toClipboard: (paths) => invoke('clipboard:files', paths),
+    drag: (files) => ipcRenderer.send('panel:drag', files),
+    toClipboard: (paths, options) => invoke('clipboard:files', paths, options),
     clipboardFolder: () => invoke('clipboard:folder'),
     onProgress: (callback) => {
       const listener = (_event, id, report) => callback(id, report);

@@ -375,12 +375,19 @@ handle('panel:changes', async (_event, directory) => {
   const { gitChanges } = await import(pathToFileURL(path.join(__dirname, 'proxy-bridge.mjs')).href);
   return gitChanges(text(directory));
 });
-// Dragging a file of this computer out of the panel, to the desktop or a folder window. It has to start while
-// the drag does, so it is a message, not a request.
-ipcMain.on('panel:drag', (event, file) => {
-  if (!event.senderFrame.url.startsWith('file://') || typeof file !== 'string') return;
+// Dragging files and folders of this computer out of the panel, to the desktop, a folder window or another program,
+// or onto a folder of the panel. It has to start while the drag does, so it is a message, not a request.
+ipcMain.on('panel:drag', (event, files) => {
+  if (
+    !event.senderFrame.url.startsWith('file://') ||
+    !Array.isArray(files) ||
+    !files.length ||
+    files.some((item) => typeof item !== 'string' || !path.isAbsolute(item))
+  )
+    return;
   event.sender.startDrag({
-    file,
+    file: files[0],
+    files,
     icon: nativeImage.createFromPath(path.join(__dirname, 'icon.png')).resize({ width: 32 }),
   });
 });
@@ -390,14 +397,14 @@ handle('clipboard:write', (_event, text) => {
 });
 // Files of this computer copied in the panel: on the system clipboard as files, which a folder window, a chat program
 // or the message box pastes.
-handle('clipboard:files', async (_event, paths) => {
+handle('clipboard:files', async (_event, paths, options) => {
   if (
     !Array.isArray(paths) ||
     !paths.length ||
     paths.some((item) => typeof item !== 'string' || !path.isAbsolute(item))
   )
     throw new Error('Expected file paths');
-  await writeFiles(paths, { clipboard, powershell: powershellPath() });
+  await writeFiles(paths, { clipboard, powershell: powershellPath(), cut: options?.cut === true });
 });
 // Files of another computer copied in the panel are fetched first, each copy into a folder of its own; a week later
 // the folder is removed at start.
