@@ -46,13 +46,22 @@ export default function SideTabs({
   const state = useBrowserState();
   const tabs = web && state ? state.tabs : [];
   const strip = useRef<HTMLDivElement>(null);
+  // The tab the Tab key stops at: the one shown; of the browser, its page in view, or its first while one is
+  // being chosen.
   const stop =
-    view === 'web' && tabs.some((item) => item.id === state?.active) ? state!.active : view;
+    view !== 'web'
+      ? view
+      : tabs.some((item) => item.id === state?.active)
+        ? state!.active
+        : (tabs[0]?.id ?? 'files');
+  // A page closed from the keyboard: the keyboard goes on with the tab shown in its place.
   const closing = useRef(false);
   useEffect(() => {
     if (!closing.current) return;
+    const next = strip.current?.querySelector<HTMLElement>('[role="tab"][tabindex="0"]');
+    if (!next) return;
     closing.current = false;
-    strip.current?.querySelector<HTMLElement>('[role="tab"][tabindex="0"]')?.focus();
+    next.focus();
   }, [stop, tabs.length]);
   const keys = (event: KeyboardEvent<HTMLDivElement>) => {
     const all = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')];
