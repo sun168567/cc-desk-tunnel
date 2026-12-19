@@ -197,6 +197,7 @@ function TreeRow({ node, style: position }: NodeRendererProps<Node>) {
         } else if (directory) {
           event.stopPropagation();
           node.toggle();
+          node.focus();
           ctx.onSelectFolder(node.id);
         } else if (event.detail > 1) {
           event.stopPropagation();
@@ -1591,12 +1592,9 @@ export default function FilePanel({
         onDrop={(event) => root && dropped(event, root)}
         onPaste={(event) => {
           if ((event.target as HTMLElement).closest('input, textarea')) return;
-          const focused = treeRef.current?.focusedNode;
-          const into = focused
-            ? isDirectory(focused.data.entry)
-              ? focused.id
-              : parentOf(style, focused.id)
-            : root;
+          // Into the folder picked, or the one the file picked is in.
+          const at = selected ? treeRef.current?.get(selected) : null;
+          const into = at ? (isDirectory(at.data.entry) ? at.id : parentOf(style, at.id)) : root;
           if (into) pasted(event, into);
         }}
         onKeyDown={(event) => {

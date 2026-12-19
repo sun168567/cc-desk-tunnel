@@ -867,14 +867,14 @@ test('Electron: the file panel picks entries as a file manager does, and its key
     await expect(row('Dockerfile')).toHaveClass(/selected/);
     await expect(panel.locator('.file-tab')).toHaveCount(0);
 
-    // Ctrl picks one more or takes it back; Shift picks the run from the last one Ctrl picked.
+    // Ctrl picks one more or takes it back; Shift picks the run from the last one clicked with Ctrl, as in Explorer.
     await row('scratch.txt').click({ modifiers: ['ControlOrMeta'] });
     await expect(picked).toHaveCount(2);
     await row('Dockerfile').click({ modifiers: ['ControlOrMeta'] });
     await expect(picked).toHaveCount(1);
     await row('data.bin').click({ modifiers: ['Shift'] });
-    await expect(picked).toHaveCount(Math.abs(at('scratch.txt') - at('data.bin')) + 1);
-    await expect(row('scratch.txt')).toHaveClass(/selected/);
+    await expect(picked).toHaveCount(Math.abs(at('Dockerfile') - at('data.bin')) + 1);
+    await expect(row('Dockerfile')).toHaveClass(/selected/);
     await expect(row('data.bin')).toHaveClass(/selected/);
 
     // On one of several picked, the menu is for them all: nothing in it is for one entry alone.
