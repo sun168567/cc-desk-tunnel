@@ -16,7 +16,7 @@ import {
 import { createServer as createHttpsServer } from 'node:https';
 import { tmpdir } from 'node:os';
 import { createInterface } from 'node:readline';
-import { PassThrough } from 'node:stream';
+import { PassThrough, Readable } from 'node:stream';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
@@ -28,7 +28,7 @@ import { defaultCertificate } from '../../server/test/fixtures/web-certificates.
 import { PASTED_LIMIT, promptText, serveAcp } from '../src/acp.mjs';
 import { EXIT, Follow, findSession, follow } from '../src/agent.mjs';
 import { Service } from '../src/connection.mjs';
-import { printing } from '../src/main.mjs';
+import { commandFor, printing, readPipedText } from '../src/main.mjs';
 import {
   answer,
   approve,
@@ -1824,4 +1824,97 @@ test('ccdt tell types into the terminal a session is open in, and at rest return
   out.length = err.length = 0;
   assert.equal(await tell(context, {}, sessionId.slice(0, 8), '再改'), EXIT.done);
   assert.match(err[0], /已追加到正在进行的这一轮/);
+});
+
+test('ccdt tell and -p read multi-line UTF-8 text from piped stdin without corrupting split characters', async () => {
+  const sessionId = randomUUID();
+  const terminalId = randomUUID();
+  const requests = [];
+  const run = (activity) => ({
+    id: terminalId,
+    status: 'running',
+    connectionId: randomUUID(),
+    surface: 'terminal',
+    activity,
+    holder: '办公室电脑',
+  });
+  const session = { id: sessionId, title: '终端里', projectPath: here, activeRun: run('working') };
+  const service = Object.assign(new EventEmitter(), {
+    sessions: new Map([[sessionId, session]]),
+    request: async (command) => {
+      requests.push(command);
+      if (command.type === 'session.create') {
+        const created = { id: sessionId, projectPath: here, permissionMode: 'auto' };
+        service.sessions.set(sessionId, created);
+        return { type: 'response', ok: true, sessionId };
+      }
+      return { type: 'response', ok: true, requestId: randomUUID() };
+    },
+  });
+  const out = [];
+  const err = [];
+  const context = {
+    here,
+    out: (text) => out.push(text),
+    err: (text) => err.push(text),
+    connect: async () => service,
+    release: async () => {},
+    keep: async () => service,
+    carried: () => true,
+  };
+  const multi = '第一行任务\n第二行细节\n第三行要求';
+  const raw = Buffer.from(multi, 'utf8');
+  const split = () => {
+    // Cut inside the UTF-8 sequence of the first Chinese character.
+    const stream = Readable.from([raw.subarray(0, 2), raw.subarray(2)]);
+    stream.isTTY = false;
+    return stream;
+  };
+  assert.equal(
+    await commandFor(context, { json: true }, 'tell', [sessionId.slice(0, 8)], split()),
+    EXIT.done,
+  );
+  assert.deepEqual(requests, [{ type: 'terminal.send', sessionId, terminalId, text: multi }]);
+  // `--queue` also reads from piped stdin when no inline text is given.
+  requests.length = 0;
+  assert.equal(
+    await commandFor(
+      context,
+      { json: true, queue: true },
+      'tell',
+      [sessionId.slice(0, 8)],
+      split(),
+    ),
+    EXIT.done,
+  );
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].type, 'queue.add');
+  assert.equal(requests[0].sessionId, sessionId);
+  assert.equal(requests[0].text, multi);
+  assert.ok(typeof requests[0].itemId === 'string' && requests[0].itemId.length > 0);
+  // Inline text must not read from an open pipe.
+  requests.length = 0;
+  const open = new PassThrough();
+  open.isTTY = false;
+  assert.equal(
+    await commandFor(context, {}, 'tell', [sessionId.slice(0, 8), '单行内容'], open),
+    EXIT.done,
+  );
+  assert.deepEqual(requests, [{ type: 'terminal.send', sessionId, terminalId, text: '单行内容' }]);
+  // A TTY or a missing session ref fails at once without waiting on stdin.
+  const tty = new PassThrough();
+  tty.isTTY = true;
+  await assert.rejects(
+    commandFor(context, {}, 'tell', [sessionId.slice(0, 8)], tty),
+    /或从标准输入传入/,
+  );
+  await assert.rejects(commandFor(context, {}, 'tell', [], open), /或从标准输入传入/);
+  // `ccdt -p` uses the same UTF-8-safe reader for split multi-byte chunks.
+  requests.length = 0;
+  assert.equal(
+    await commandFor(context, { print: true, bg: true }, undefined, [], split()),
+    EXIT.done,
+  );
+  assert.deepEqual(requests.at(-1), { type: 'message.send', sessionId, text: multi });
+  assert.equal(await readPipedText('  ', split()), multi);
 });

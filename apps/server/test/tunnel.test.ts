@@ -12,7 +12,15 @@ import {
   writeDevices,
 } from '../src/tunnel.ts';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
 import { connect, createServer } from 'node:net';
@@ -199,6 +207,103 @@ test('the fixed script command survives the double quotes of cmd.exe', () => {
   assert.doesNotMatch(body, /["']/);
   assert.match(body, /ReadToEnd\(\)/);
 });
+test(
+  'device-pwsh invokes packaged ccdt.mjs directly so multi-line arguments are not truncated by ccdt.cmd',
+  {
+    skip:
+      process.platform !== 'win32'
+        ? 'Windows only'
+        : spawnSync('where.exe', ['pwsh'], { encoding: 'utf8' }).status !== 0 && 'pwsh not found',
+  },
+  (t) => {
+    const pwsh = spawnSync('where.exe', ['pwsh'], { encoding: 'utf8' })
+      .stdout.trim()
+      .split(/\r?\n/)[0]!;
+    const directory = mkdtempSync(join(tmpdir(), 'ccdt [shim test]-'));
+    t.after(() => rmSync(directory, { recursive: true, force: true }));
+    copyFileSync(process.execPath, join(directory, 'node.exe'));
+    writeFileSync(
+      join(directory, 'ccdt.cmd'),
+      '@echo off\r\n"%~dp0node.exe" "%~dp0ccdt.mjs" %*\r\nexit /b %errorlevel%\r\n',
+    );
+    writeFileSync(
+      join(directory, 'ccdt.mjs'),
+      [
+        'const args = process.argv.slice(2);',
+        'const chunks = [];',
+        'if (!process.stdin.isTTY) for await (const chunk of process.stdin) chunks.push(chunk);',
+        'const stdin = Buffer.concat(chunks).toString("utf8");',
+        'console.log(JSON.stringify({ args, stdin }));',
+        'if (args[0] === "--exit2") process.exit(2);',
+      ].join('\n'),
+    );
+    const system32 = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32');
+    const command = shellCommand('win32', 'pwsh').replace('%CC_DESK_TUNNEL_PWSH%', pwsh);
+    const run = (script: string, path: string) =>
+      spawnSync(join(system32, 'cmd.exe'), ['/d', '/s', '/c', `"${command}"`], {
+        input: script,
+        encoding: 'utf8',
+        windowsVerbatimArguments: true,
+        env: { ...process.env, PATH: path },
+      });
+    // First confirm calling ccdt.cmd directly reproduces cmd.exe's truncation at the first newline.
+    const direct = spawnSync(
+      pwsh,
+      [
+        '-NoLogo',
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        `& '${join(directory, 'ccdt.cmd').replaceAll("'", "''")}' tell abc12345 "第一行\`n第二行"`,
+      ],
+      { encoding: 'utf8' },
+    );
+    assert.equal(direct.status, 0, direct.stderr);
+    assert.deepEqual(JSON.parse(direct.stdout.trim()).args, ['tell', 'abc12345', '第一行']);
+
+    // Through device-pwsh, multi-line args, piped UTF-8 stdin, special chars, variable isolation,
+    // StrictMode and non-zero exit codes all stay intact.
+    const main = run(
+      [
+        'Set-StrictMode -Version Latest',
+        "$n = 'clobbered'; $m = 'clobbered'; $c = 'clobbered'; $d = 'clobbered'",
+        '$msg = "第一行`n第二行`n第三行"',
+        'ccdt tell abc12345 $msg',
+        '& { ccdt -p "/review" "a""b" "" "--json" }',
+        '"管道第一行`n管道第二行" | ccdt tell abc12345',
+        'ccdt --exit2',
+      ].join('\n'),
+      `${directory};${system32}`,
+    );
+    assert.equal(main.status, 2, main.stderr);
+    const lines = main.stdout
+      .trim()
+      .split(/\r?\n/)
+      .map((line) => JSON.parse(line));
+    assert.deepEqual(lines, [
+      { args: ['tell', 'abc12345', '第一行\n第二行\n第三行'], stdin: '' },
+      { args: ['-p', '/review', 'a"b', '', '--json'], stdin: '' },
+      { args: ['tell', 'abc12345'], stdin: '管道第一行\n管道第二行\r\n' },
+      { args: ['--exit2'], stdin: '' },
+    ]);
+
+    // A standalone ccdt.cmd without sibling node.exe/ccdt.mjs is not shadowed.
+    const customDir = mkdtempSync(join(tmpdir(), 'ccdt-custom-'));
+    t.after(() => rmSync(customDir, { recursive: true, force: true }));
+    writeFileSync(join(customDir, 'ccdt.cmd'), '@echo off\r\necho CUSTOM %*\r\n');
+    const custom = run('(Get-Command ccdt).CommandType; ccdt hi', `${customDir};${system32}`);
+    assert.equal(custom.status, 0, custom.stderr);
+    assert.deepEqual(custom.stdout.trim().split(/\r?\n/), ['Application', 'CUSTOM hi']);
+
+    // When ccdt is not on PATH, nothing is defined.
+    const missing = run(
+      'if (Get-Command ccdt -ErrorAction SilentlyContinue) { "FOUND" } else { "NOT_FOUND" }',
+      system32,
+    );
+    assert.equal(missing.status, 0, missing.stderr);
+    assert.equal(missing.stdout.trim(), 'NOT_FOUND');
+  },
+);
 test('a session reaches its device by ssh, scp and sftp of its own, and every other host as plain ssh does', (t) => {
   const directory = mkdtempSync(join(tmpdir(), 'claude-session-ssh-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));

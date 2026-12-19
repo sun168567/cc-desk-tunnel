@@ -183,9 +183,21 @@ export function program(name: string) {
 // lose a block that spans lines; hence reading it all first. The device's SSH service names its PowerShell in
 // a variable. The command holds no quote characters inside the ones around it, so cmd.exe passes it whole.
 // This way of sending scripts came with #31 (chokhung588-cell), which had the model write the command out.
+// On Windows, `ccdt` is installed as `ccdt.cmd`, whose cmd.exe `%*` silently truncates arguments at the first newline
+// (and caps command lines at 8191 characters). When `ccdt` on PATH resolves to a packaged `ccdt.cmd` beside its own
+// `node.exe` and `ccdt.mjs`, invoke `node.exe ccdt.mjs` directly inside `device-pwsh` so multi-line arguments, piped
+// input and `$LASTEXITCODE` stay intact without touching ExecutionPolicy or leaking variables into the user's script.
+// Contains neither `"` nor `'` so cmd.exe passes `-Command "..."` whole.
+const CCDT_PWSH_SHIM =
+  '&{if(($c=Get-Command ccdt -CommandType Application -ErrorAction SilentlyContinue|Select-Object -First 1)-and($c.Name -eq(Write-Output ccdt.cmd))){' +
+  '$d=Split-Path -LiteralPath $c.Source;$n=Join-Path $d node.exe;$m=Join-Path $d ccdt.mjs;' +
+  'if((Test-Path -LiteralPath $n)-and(Test-Path -LiteralPath $m)){' +
+  'Set-Item Function:global:ccdt ({if($MyInvocation.ExpectingInput){$input|& $n $m @args}else{& $n $m @args}}.GetNewClosure())}}};';
 const SCRIPT_FROM_STDIN =
   '[Console]::InputEncoding=[Text.UTF8Encoding]::new($false);[Console]::OutputEncoding=[Console]::InputEncoding;' +
-  '$PSStyle.OutputRendering=[Management.Automation.OutputRendering]::PlainText;$s=[Console]::In.ReadToEnd();' +
+  '$PSStyle.OutputRendering=[Management.Automation.OutputRendering]::PlainText;' +
+  CCDT_PWSH_SHIM +
+  '$s=[Console]::In.ReadToEnd();' +
   '$global:LASTEXITCODE=$null;& ([scriptblock]::Create($s));if($null -ne $LASTEXITCODE){exit $LASTEXITCODE};exit [int](-not $?)';
 const PWSH_COMMAND = `"%CC_DESK_TUNNEL_PWSH%" -NoLogo -NoProfile -NonInteractive -Command "${SCRIPT_FROM_STDIN}"`;
 // For `device-bash`: Git Bash reads its standard input as a script by itself and leaves with the status of its last
