@@ -9,6 +9,7 @@
     "many_other": "删除这 {{count}} 项？"
   },
   "preview": "预览",
+  "previewPane": "预览窗格",
   "openEditor": "用编辑器打开",
   "reveal": "在文件夹中显示",
   "download": "下载…",

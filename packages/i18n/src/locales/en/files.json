@@ -10,6 +10,7 @@
     "many_other": "Delete these {{count}} items?"
   },
   "preview": "Preview",
+  "previewPane": "Preview pane",
   "openEditor": "Open in editor",
   "reveal": "Show in folder",
   "download": "Download…",

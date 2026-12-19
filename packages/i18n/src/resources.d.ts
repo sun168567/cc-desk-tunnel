@@ -1464,6 +1464,7 @@ export type Resources = {
       many_other: '删除这 {{count}} 项？';
     };
     preview: '预览';
+    previewPane: '预览窗格';
     openEditor: '用编辑器打开';
     reveal: '在文件夹中显示';
     download: '下载…';
@@ -6527,6 +6528,7 @@ export type Messages = {
   'files:delete.oneRemote': { name: Value };
   'files:delete.many': { count: number };
   'files:preview': Record<string, never>;
+  'files:previewPane': Record<string, never>;
   'files:openEditor': Record<string, never>;
   'files:reveal': Record<string, never>;
   'files:download': Record<string, never>;

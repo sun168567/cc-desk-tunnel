@@ -204,9 +204,13 @@ test('Electron: the file panel shows the project, previews files and copies, ren
     await expect(row('README.md')).toBeVisible();
     await expect(page.getByRole('textbox', { name: '消息' })).toBeInViewport();
 
-    // Narrow preview and back to folder tree while tabs remain reachable at the top.
+    // Narrow: a click picks the file, as in a file manager; a double click opens it over the tree, and the tree
+    // comes back with the tabs still at the top.
     await row('README.md').click();
+    await expect(row('README.md')).toHaveClass(/selected/);
     const preview = panel.getByRole('region', { name: '文件预览' });
+    await expect(preview).toHaveCount(0);
+    await row('README.md').dblclick();
     await expect(preview.getByRole('heading', { name: '示例项目' })).toBeVisible();
     await preview.getByRole('button', { name: '原文', exact: true }).click();
     await expect(preview.locator('.file-code .cm-content')).toContainText('- 第一条');
@@ -214,9 +218,14 @@ test('Electron: the file panel shows the project, previews files and copies, ren
     await expect(panel.locator('.file-tree')).toBeVisible();
     await expect(panel.locator('.file-tab', { hasText: 'README.md' })).toBeVisible();
 
-    // Side-by-side wide layout: image and binary previews.
+    // Side-by-side wide layout, the preview pane switched on: the file picked shows beside the tree, images and
+    // binaries too.
     await page.getByRole('button', { name: '收起侧栏', exact: true }).click();
     await setPanelWidth(page, 760);
+    const previewPane = panel.getByRole('button', { name: '预览窗格', exact: true });
+    await expect(previewPane).toHaveAttribute('aria-pressed', 'false');
+    await previewPane.click();
+    await expect(previewPane).toHaveAttribute('aria-pressed', 'true');
     await row('docs').click();
     await row('icon.png').click();
     await expect
@@ -308,7 +317,7 @@ test('Electron: the file panel shows the project, previews files and copies, ren
     await panel.getByRole('button', { name: '展开为整页', exact: true }).click();
     const list = panel.locator('.file-list');
     await expect(list).toContainText('README.md');
-    await list.getByRole('row', { name: /src/ }).click();
+    await list.getByRole('row', { name: /src/ }).dblclick();
     await expect(list).toContainText('main.ts');
     await list.getByRole('row', { name: /main\.ts/ }).click();
     await expect(panel.getByRole('region', { name: '文件预览' })).toContainText('summarizeTasks');
@@ -368,16 +377,14 @@ test('Electron: viewer reloads files modified on disk and supports keyboard tabs
 
     // Open two pinned tabs in session 1, then verify a second session starts empty and switching back restores them.
     await row('docs').click();
-    await row('notes.txt').click();
-    await panel.locator('.file-tab.active').dblclick();
+    await row('notes.txt').dblclick();
     await expect(panel.locator('.file-tab.pinned', { hasText: 'notes.txt' })).toBeVisible();
     await expect(preview.locator('.file-code .cm-content')).toContainText(
       '开发笔记：第一阶段验证记录',
     );
     await panel.getByRole('button', { name: '返回目录', exact: true }).click();
     await expect(panel.getByRole('button', { name: '回到文件', exact: true })).toBeVisible();
-    await row('README.md').click();
-    await panel.locator('.file-tab.active').dblclick();
+    await row('README.md').dblclick();
     await expect(panel.locator('.file-tab')).toHaveCount(2);
 
     await page.locator('.sidebar .project-group > h2').first().hover();
@@ -390,6 +397,7 @@ test('Electron: viewer reloads files modified on disk and supports keyboard tabs
     // and verify clicking `notes.txt` in the tree re-reads the updated content in place.
     await page.getByRole('button', { name: '收起侧栏', exact: true }).click();
     await setPanelWidth(page, 760);
+    await panel.getByRole('button', { name: '预览窗格', exact: true }).click();
     await panel.locator('.file-tab', { hasText: 'notes.txt' }).click();
     await expect(preview.locator('.file-code .cm-content')).toContainText(
       '开发笔记：第一阶段验证记录',
@@ -534,14 +542,18 @@ test('Electron: tabs, breadcrumbs, syntax highlighting and in-file search work a
     await expect(panel.locator('.file-indent-guide').first()).toBeVisible();
     await shot(page, '亮色-1-窄栏-目录树');
 
-    // Preview tab replacement: single-clicking notes.txt then README.md reuses the single preview tab.
-    await row('notes.txt').click();
+    // Preview tab replacement: previewing notes.txt then README.md from the menu reuses the single preview tab.
+    const previewOf = async (name: string) => {
+      await row(name).click({ button: 'right' });
+      await page.getByRole('menuitem', { name: '预览', exact: true }).click();
+    };
+    await previewOf('notes.txt');
     const preview = panel.getByRole('region', { name: '文件预览' });
     await expect(panel.locator('.file-tab.preview')).toContainText('notes.txt');
     await expect(panel.locator('.file-tab')).toHaveCount(1);
     await panel.getByRole('button', { name: '返回目录', exact: true }).click();
 
-    await row('README.md').click();
+    await previewOf('README.md');
     await expect(panel.locator('.file-tab')).toHaveCount(1);
     await expect(panel.locator('.file-tab.preview')).toContainText('README.md');
     await expect(preview.getByRole('heading', { name: '示例项目' })).toBeVisible();
@@ -553,7 +565,7 @@ test('Electron: tabs, breadcrumbs, syntax highlighting and in-file search work a
     await expect(panel.locator('.file-tab.pinned')).toContainText('README.md');
     await panel.getByRole('button', { name: '返回目录', exact: true }).click();
 
-    await row('main.ts').click();
+    await previewOf('main.ts');
     await expect(panel.locator('.file-tab')).toHaveCount(2);
     await expect(panel.locator('.file-tab.pinned')).toContainText('README.md');
     await expect(panel.locator('.file-tab.preview')).toContainText('main.ts');
@@ -597,8 +609,7 @@ test('Electron: tabs, breadcrumbs, syntax highlighting and in-file search work a
     await panel.getByRole('button', { name: '返回目录', exact: true }).click();
     await row('components').click();
     await row('viewer').click();
-    await row('CodeCard.tsx').click();
-    await panel.locator('.file-tab.active').dblclick();
+    await row('CodeCard.tsx').dblclick();
     await setPanelWidth(page, 380);
     const moreCrumbs = preview.getByRole('button', { name: '中间文件夹', exact: true });
     await expect(moreCrumbs).toBeVisible();
@@ -803,6 +814,132 @@ test('Electron: a path typed in the bar is gone to, and on Windows the drives ar
     await box.press('Enter');
     await expect(panel.getByRole('alert')).toContainText('不存在');
     await panelShot('暗色-3-路径不存在');
+  } finally {
+    await application.close();
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+// The panel picks as a file manager does: a click picks one entry and opens nothing, Ctrl and Shift pick more, the
+// arrows move the pick, and the keys and the menu act on all that is picked; a double click or Enter opens.
+test('Electron: the file panel picks entries as a file manager does, and its keys act on what is picked', async () => {
+  test.setTimeout(150_000);
+  const profile = resolve('.local/ui-test/profile-files-pick');
+  rmSync(profile, { recursive: true, force: true });
+  const base = mkdtempSync(join(tmpdir(), 'cc-file-pick-'));
+  const { project } = makeSampleProject(base);
+  const application = await _electron.launch({
+    args: [resolve('apps/desktop'), '--smoke-test', '--lang=zh-CN', ...connectionArgs(profile)],
+    env: launchEnv(),
+  });
+  try {
+    const page = await signInWindow(application);
+    await application.evaluate(({ BrowserWindow }) => {
+      const win =
+        BrowserWindow.getAllWindows().find((entry) => entry.isVisible()) ??
+        BrowserWindow.getAllWindows()[0];
+      win?.setContentSize(1440, 900);
+    });
+    await application.evaluate(
+      ({ dialog }, { project }) => {
+        dialog.showOpenDialog = (async () => ({
+          canceled: false,
+          filePaths: [project],
+        })) as typeof dialog.showOpenDialog;
+      },
+      { project },
+    );
+    await page.getByRole('button', { name: '添加项目', exact: true }).click();
+    await page.getByRole('button', { name: `新建会话 · ${project}`, exact: true }).click();
+    await page.getByRole('button', { name: '收起侧栏', exact: true }).click();
+    await page.getByRole('button', { name: /打开文件面板/ }).click();
+    const panel = page.getByRole('complementary', { name: '文件' });
+    const rows = panel.locator('.file-tree .file-row');
+    const row = (name: string) => rows.filter({ hasText: name }).first();
+    const picked = panel.locator('.file-tree .file-row.selected');
+    await setPanelWidth(page, 760);
+    await expect(row('README.md')).toBeVisible();
+    const names = (await rows.allTextContents()).map((text) => text.trim());
+    const at = (name: string) => names.findIndex((text) => text.startsWith(name));
+
+    // A click picks and opens nothing: the preview pane is off at first.
+    await row('Dockerfile').click();
+    await expect(row('Dockerfile')).toHaveClass(/selected/);
+    await expect(panel.locator('.file-tab')).toHaveCount(0);
+
+    // Ctrl picks one more or takes it back; Shift picks the run from the last one Ctrl picked.
+    await row('scratch.txt').click({ modifiers: ['ControlOrMeta'] });
+    await expect(picked).toHaveCount(2);
+    await row('Dockerfile').click({ modifiers: ['ControlOrMeta'] });
+    await expect(picked).toHaveCount(1);
+    await row('data.bin').click({ modifiers: ['Shift'] });
+    await expect(picked).toHaveCount(Math.abs(at('scratch.txt') - at('data.bin')) + 1);
+    await expect(row('scratch.txt')).toHaveClass(/selected/);
+    await expect(row('data.bin')).toHaveClass(/selected/);
+
+    // On one of several picked, the menu is for them all: nothing in it is for one entry alone.
+    await row('data.bin').click({ button: 'right' });
+    await expect(page.getByRole('menuitem', { name: '删除' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: '复制', exact: true })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: '重命名' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+
+    // The arrows move the pick, Shift with them reaches further; Enter opens.
+    await row('README.md').click();
+    await page.keyboard.press('ArrowDown');
+    await expect(rows.nth(at('README.md') + 1)).toHaveClass(/selected/);
+    await expect(picked).toHaveCount(1);
+    await page.keyboard.press('Shift+ArrowUp');
+    await page.keyboard.press('Shift+ArrowUp');
+    await expect(picked).toHaveCount(3);
+    await row('README.md').click();
+    await page.keyboard.press('Enter');
+    await expect(panel.locator('.file-tab.pinned', { hasText: 'README.md' })).toBeVisible();
+
+    // Ctrl+A picks all that is shown; F2 renames the one picked.
+    await row('README.md').click();
+    await page.keyboard.press('ControlOrMeta+KeyA');
+    await expect(picked).toHaveCount(names.length);
+    await row('Dockerfile').click();
+    await page.keyboard.press('F2');
+    const rename = page.getByRole('dialog').filter({ hasText: '重命名' });
+    await expect(rename.getByLabel('名称')).toHaveValue('Dockerfile');
+    await rename.getByRole('button', { name: '取消' }).click();
+
+    // Delete removes all that is picked, once asked.
+    await row('scratch.txt').click();
+    await row('data.bin').click({ modifiers: ['ControlOrMeta'] });
+    await page.keyboard.press('Delete');
+    const remove = page.getByRole('dialog').filter({ hasText: '删除' });
+    await expect(remove).toContainText('2');
+    await remove.getByRole('button', { name: '删除' }).click();
+    await expect(row('scratch.txt')).toHaveCount(0);
+    await expect(row('data.bin')).toHaveCount(0);
+    expect(existsSync(join(project, 'scratch.txt'))).toBe(false);
+    expect(existsSync(join(project, 'Dockerfile'))).toBe(true);
+
+    // The full-page list: a click picks a folder, a double click goes into it, Backspace comes back with it picked.
+    await panel.getByRole('button', { name: '展开为整页', exact: true }).click();
+    const list = panel.locator('.file-list');
+    await list.getByRole('row', { name: /src/ }).click();
+    await expect(list.getByRole('row', { name: /src/ })).toHaveClass(/selected/);
+    await expect(list).not.toContainText('main.ts');
+    await list.getByRole('row', { name: /src/ }).dblclick();
+    await expect(list).toContainText('main.ts');
+    await list.getByRole('row', { name: /main\.ts/ }).click();
+    await expect(panel.locator('.file-tab', { hasText: 'main.ts' })).toHaveCount(0);
+    await page.keyboard.press('Backspace');
+    await expect(list).toContainText('README.md');
+    await expect(list.getByRole('row', { name: /src/ })).toHaveClass(/selected/);
+    await page.keyboard.press('ArrowDown');
+    await expect(list.locator('tr.selected')).toHaveCount(1);
+    await expect(list.getByRole('row', { name: /src/ })).not.toHaveClass(/selected/);
+
+    // Backspace in the tree goes up from the project.
+    await panel.getByRole('button', { name: '收回侧栏', exact: true }).click();
+    await row('Dockerfile').click();
+    await page.keyboard.press('Backspace');
+    await expect(row('示例项目')).toBeVisible();
   } finally {
     await application.close();
     rmSync(base, { recursive: true, force: true });

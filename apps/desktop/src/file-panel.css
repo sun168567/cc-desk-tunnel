@@ -94,7 +94,8 @@
 .file-panel-head .bg-mode-toggle {
   position: relative;
 }
-.file-panel-head .bg-mode-toggle.active {
+.file-panel-head .bg-mode-toggle.active,
+.file-panel-head .preview-pane-toggle.active {
   background: var(--accent-soft);
   color: var(--accent-strong);
 }
