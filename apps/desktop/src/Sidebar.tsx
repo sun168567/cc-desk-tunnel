@@ -25,6 +25,7 @@ import NoticeBell from './NoticeBell.tsx';
 import type { Notifications } from './notifications.ts';
 import { ago, pathKey, projectName } from './paths.ts';
 import { setPrefs, setQuietDevice, toggled, usePrefs } from './prefs.ts';
+import { setLayout, useLayout } from './layout.ts';
 import { IconButton } from './ui.tsx';
 import { terminalState } from './RunStatus.tsx';
 import type { MenuPosition } from './ui.tsx';
@@ -127,6 +128,7 @@ export default function Sidebar({
 }) {
   const t = useT();
   const prefs = usePrefs();
+  const layout = useLayout();
   const [search, setSearch] = useState('');
   const [searching, setSearching] = useState(false);
   // The lists listed in full rather than their latest few, for this window only.
@@ -216,7 +218,7 @@ export default function Sidebar({
     0,
   );
   // A search shows what it found, folded or not.
-  const othersOpen = prefs.elsewhereOpen || !!search.trim();
+  const othersOpen = layout.elsewhereOpen || !!search.trim();
 
   // A project is dragged by its row to another place among this computer's projects, pinned or not as it is; a
   // search lists only part of them, so it cannot be.
@@ -574,7 +576,7 @@ export default function Sidebar({
                 name: t('nav:elsewhere'),
                 members: elsewhere,
                 toggle: () =>
-                  setPrefs((value) => ({ ...value, elsewhereOpen: !value.elsewhereOpen })),
+                  setLayout((value) => ({ ...value, elsewhereOpen: !value.elsewhereOpen })),
               })}
               <HelpLink article="devices" title={t('nav:elsewhereHelp')} className="row-help" />
             </h2>
