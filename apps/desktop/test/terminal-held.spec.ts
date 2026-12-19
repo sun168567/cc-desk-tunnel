@@ -127,6 +127,11 @@ test('a session a terminal of ccdt holds says where and what the terminal does, 
   await expect(row).toContainText('终端运行中');
   await expect(input).toBeEnabled();
   await expect(input).toHaveAttribute('placeholder', '发到终端');
+  // Beside the branch, how the session is open stays in sight once something is typed.
+  const surface = page.locator('.composer-context .surface-chip');
+  await expect(surface).toHaveText('CLI');
+  await expect(surface).toHaveAttribute('title', '在电脑“办公室电脑”的终端里，经 Claude Code CLI');
+  await expect(surface.locator('.running-dot')).toHaveClass(/breathing/);
   await expect(page.getByRole('button', { name: '停止运行' })).toHaveCount(0);
   await shot(page, '01-终端运行中');
   await input.fill('这里写的，发到终端');
@@ -146,6 +151,8 @@ test('a session a terminal of ccdt holds says where and what the terminal does, 
   await expect(input).toHaveAttribute('placeholder', '终端在等确认');
   send({ type: 'session.updated', session: held('idle') });
   await expect(row).toContainText('终端打开中');
+  await expect(surface).toHaveText('CLI');
+  await expect(surface.locator('.running-dot')).toHaveCount(0);
   await shot(page, '02-终端打开中');
 
   // What the service alone sees of the terminal is noted while the window is out of sight.
@@ -189,6 +196,9 @@ test('a session a terminal of ccdt holds says where and what the terminal does, 
   await dialog.getByRole('button', { name: '接着聊' }).click();
   await expect(status).toHaveCount(0);
   await expect(input).toBeEnabled();
+  await expect(surface).toHaveText('SDK');
+  await expect(surface).toHaveAttribute('title', '在应用里对话，经 Agent SDK');
+  await shot(page, '04b-回到应用');
   expect(closed).toMatchObject({
     type: 'terminal.close',
     sessionId: session.id,
