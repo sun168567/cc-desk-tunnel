@@ -8,6 +8,7 @@ import {
   useState,
 } from 'react';
 import type {
+  ClipboardEvent,
   DragEvent,
   KeyboardEvent as ReactKeyboardEvent,
   MouseEvent as ReactMouseEvent,
@@ -19,6 +20,7 @@ import {
   AlertCircle,
   ArrowUp,
   Brain,
+  Check,
   ChevronDown,
   ChevronRight,
   ClipboardPaste,
@@ -108,6 +110,8 @@ export type PanelLayout = 'narrow' | 'wide' | 'page';
 
 const api = () => window.desktop!.files;
 const KEEP_DONE_MS = 6000;
+// Files of another computer copied to the clipboard are fetched to this one first, up to this size.
+const CLIP_FETCH_LIMIT = 200 * 1024 * 1024;
 const WRAP_STORAGE_KEY = 'files:wordWrap';
 
 const sorted = (entries: FileEntry[]) =>
@@ -337,6 +341,13 @@ export default function FilePanel({
   >(null);
   const [ask, setAsk] = useState<Ask | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  // A copy to the system clipboard that went through, said for a moment.
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), KEEP_DONE_MS);
+    return () => clearTimeout(timer);
+  }, [copied]);
   const [changes, setChanges] = useState<{ path: string; status: string }[] | null>(null);
   const [noticeClosed, setNoticeClosed] = useState(
     () => localStorage.getItem(`files-notice:${noticeKey}`) === 'closed',
@@ -720,15 +731,23 @@ export default function FilePanel({
         setTransfers((all) =>
           all.map((transfer) => (transfer.id === id ? { ...transfer, ...change } : transfer)),
         );
-      api()
+      // Whether it went through, for what waits on it.
+      return api()
         .transfer(id, transferRequest)
         .then(
           (result) => {
-            if (result.cancelled) return finish({ state: 'cancelled' });
+            if (result.cancelled) {
+              finish({ state: 'cancelled' });
+              return false;
+            }
             finish({ state: 'done', done: result.bytes, total: result.bytes });
             if (transferRequest.to.target === place.id) void load(transferRequest.to.dir);
+            return true;
           },
-          (error: Error) => finish({ state: 'failed', error: error.message }),
+          (error: Error) => {
+            finish({ state: 'failed', error: error.message });
+            return false;
+          },
         );
     },
     [load, place.id],
@@ -873,6 +892,67 @@ export default function FilePanel({
     [copy, places],
   );
 
+  // What was last put on the system clipboard from here, as files of this computer: pasted back into the panel, it
+  // is copied from where it is, as the panel's own copy.
+  const onClipboard = useRef<string[]>([]);
+  // A copied file or folder goes on the system clipboard too, as a file, for a paste in any program. One of another
+  // computer is fetched to this one first.
+  const copyOut = useCallback(
+    async (path: string, directory: boolean) => {
+      setClipboard({ place: place.id, paths: [path] });
+      setCopied(false);
+      try {
+        let here = path;
+        if (place.kind !== 'local') {
+          if (directory) return setMessage(t('files:clip.folderElsewhere'));
+          const { size } = await api().stat(place.id, path);
+          if (size > CLIP_FETCH_LIMIT)
+            return setMessage(t('files:clip.tooLarge', { size: formatSize(CLIP_FETCH_LIMIT) }));
+          const folder = await api().clipboardFolder();
+          const name = baseName(style, path);
+          const fetched = await run({
+            label: t('files:clip.fetching', { name }),
+            request: {
+              from: { target: place.id, paths: [path] },
+              to: { target: 'local', dir: folder },
+              conflict: 'replace',
+            },
+          });
+          if (!fetched) return;
+          here = joinPath(places[0]!.style, folder, name);
+        }
+        await api().toClipboard([here]);
+        onClipboard.current = [here];
+        setMessage(null);
+        setCopied(true);
+      } catch (error) {
+        setMessage(t('files:clip.failed', { error: (error as Error).message }));
+      }
+    },
+    [place.id, place.kind, places, run, style, t],
+  );
+  // A paste in the tree: files another program copied are uploaded into the folder, as when dropped there; the
+  // panel's own copy is pasted as from its menu.
+  const pasted = useCallback(
+    (event: ClipboardEvent, directory: string) => {
+      if (isDrives(place, directory)) return;
+      const paths = [...event.clipboardData.files]
+        .map((file) => window.desktop!.pathForFile(file))
+        .filter(Boolean);
+      const ours =
+        paths.length === onClipboard.current.length &&
+        paths.every((item, index) => samePath(places[0]!.style, item, onClipboard.current[index]!));
+      if (clipboard && (ours || !paths.length)) {
+        event.preventDefault();
+        void copy(clipboard, { place, dir: directory });
+      } else if (paths.length) {
+        event.preventDefault();
+        void copy({ place: 'local', paths }, { place, dir: directory });
+      }
+    },
+    [clipboard, copy, place, places],
+  );
+
   const dropped = useCallback(
     (event: DragEvent, directory: string) => {
       event.preventDefault();
@@ -937,7 +1017,7 @@ export default function FilePanel({
                   label: t('files:copy'),
                   icon: <Files />,
                   separated: true,
-                  run: () => setClipboard({ place: place.id, paths: [path] }),
+                  run: () => void copyOut(path, directory),
                 },
               ]),
           ...(clipboard && directory
@@ -1376,12 +1456,30 @@ export default function FilePanel({
         onContextMenu={(event) => root && blankMenu(event, root)}
         onDragOver={(event) => event.dataTransfer.types.includes('Files') && event.preventDefault()}
         onDrop={(event) => root && dropped(event, root)}
+        onPaste={(event) => {
+          if ((event.target as HTMLElement).closest('input, textarea')) return;
+          const focused = treeRef.current?.focusedNode;
+          const into = focused
+            ? isDirectory(focused.data.entry)
+              ? focused.id
+              : parentOf(style, focused.id)
+            : root;
+          if (into) pasted(event, into);
+        }}
         onKeyDown={(event) => {
-          if (event.key !== 'Enter') return;
           const target = event.target as HTMLElement;
           if (target.closest('input, textarea, select, button')) return;
           const focused = treeRef.current?.focusedNode;
           if (!focused) return;
+          const mod = isMac ? event.metaKey : event.ctrlKey;
+          if (mod && !event.altKey && !event.shiftKey && event.code === 'KeyC') {
+            event.preventDefault();
+            // A whole drive is not copied.
+            if (!isDrives(place, parentOf(style, focused.id)))
+              void copyOut(focused.id, isDirectory(focused.data.entry));
+            return;
+          }
+          if (event.key !== 'Enter') return;
           event.preventDefault();
           if (isDirectory(focused.data.entry)) {
             focused.toggle();
@@ -1752,6 +1850,12 @@ export default function FilePanel({
               >
                 <X />
               </IconButton>
+            </div>
+          )}
+          {copied && (
+            <div className="file-copied" role="status">
+              <Check />
+              <span>{t('files:clip.copied')}</span>
             </div>
           )}
           {message && (

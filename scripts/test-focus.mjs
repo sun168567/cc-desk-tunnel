@@ -70,7 +70,7 @@ const areas = {
   files: {
     desktop: 'file-* files disk-path git-branch',
     server: 'files',
-    ui: 'file-panel path-links',
+    ui: 'file-panel file-clipboard path-links',
     build: true,
   },
   connections: {

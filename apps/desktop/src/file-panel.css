@@ -325,6 +325,7 @@
 }
 
 /* Banners */
+.file-copied,
 .file-notice,
 .file-message {
   display: flex;
@@ -343,6 +344,17 @@
   border-color: var(--danger-line);
   background: var(--danger-soft);
   color: var(--danger-text);
+}
+/* A copy to the system clipboard that went through. */
+.file-copied {
+  align-items: center;
+  border-color: var(--line);
+  background: var(--ok-soft);
+  color: var(--ok-text);
+}
+.file-copied > svg {
+  width: 14px;
+  height: 14px;
 }
 .file-notice > svg,
 .file-message > svg {

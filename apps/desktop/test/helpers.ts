@@ -146,3 +146,36 @@ export async function settled(page: Page) {
   await expect(page.getByRole('textbox', { name: '消息' })).toBeEnabled();
   await expect(page.getByRole('button', { name: '停止运行', exact: true })).not.toBeVisible();
 }
+// Whether Windows lets a program open the clipboard now: a locked or disconnected desktop denies even that. Probed
+// apart from the app, so that a skip is never taken from what a copy or paste of the app did.
+export function clipboardDenied() {
+  return (
+    execFileSync(
+      'pwsh.exe',
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        `
+    $ErrorActionPreference = 'Stop'
+    Add-Type -Namespace DesktopTest -Name Clipboard -MemberDefinition '
+      [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError=true)]
+      public static extern bool OpenClipboard(System.IntPtr window);
+      [System.Runtime.InteropServices.DllImport("user32.dll")]
+      public static extern bool CloseClipboard();'
+    for ($i = 0; $i -lt 3; $i++) {
+      if ([DesktopTest.Clipboard]::OpenClipboard([IntPtr]::Zero)) {
+        [void][DesktopTest.Clipboard]::CloseClipboard()
+        return 'available'
+      }
+      $code = [Runtime.InteropServices.Marshal]::GetLastWin32Error()
+      if ($code -ne 5) { throw "OpenClipboard failed ($code)" }
+      Start-Sleep -Milliseconds 100
+    }
+    'denied'
+  `,
+      ],
+      { encoding: 'utf8', windowsHide: true },
+    ).trim() === 'denied'
+  );
+}

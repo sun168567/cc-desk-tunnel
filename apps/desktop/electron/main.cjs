@@ -30,13 +30,14 @@ const {
 } = require('node:fs');
 const { copyFile, readFile, stat, writeFile } = require('node:fs/promises');
 const { gitBranch } = require('./git-branch.cjs');
+const { writeFiles } = require('./clipboard-files.cjs');
 const fileLinks = require('./file-links.cjs');
 const { asOnDisk } = require('./disk-path.cjs');
 const { openLog } = require('./client-log.cjs');
 const { hostname } = require('node:os');
 const { randomUUID } = require('node:crypto');
 const { execFile, spawn } = require('node:child_process');
-const { mkdir, readdir, rmdir, unlink } = require('node:fs/promises');
+const { mkdir, readdir, rm, rmdir, unlink } = require('node:fs/promises');
 const { pathToFileURL } = require('node:url');
 const { promisify } = require('node:util');
 let bridge;
@@ -133,6 +134,12 @@ app.on('activate', showWindow);
 
 // Window preferences and the optional saved sign-in live in the user's profile, outside the install directory.
 // A connection's files are in its directory (see connections.cjs).
+// The programs that come with the client: beside it once installed, in the source tree while it is developed.
+const vendorDirectory = () =>
+  process.env.PROXY_VENDOR_DIR ??
+  (app.isPackaged ? path.join(process.resourcesPath, 'vendor') : path.join(__dirname, '../vendor'));
+const powershellPath = () =>
+  app.isPackaged ? path.join(vendorDirectory(), 'pwsh/pwsh.exe') : 'pwsh.exe';
 const own = () => {
   if (!connectionId) throw new Error(t('desktop:error.notSignedIn'));
   return connections.directory(base, connectionId);
@@ -381,6 +388,34 @@ handle('clipboard:write', (_event, text) => {
   if (typeof text !== 'string') throw new Error('Expected clipboard text');
   return clipboard.writeText(text);
 });
+// Files of this computer copied in the panel: on the system clipboard as files, which a folder window, a chat program
+// or the message box pastes.
+handle('clipboard:files', async (_event, paths) => {
+  if (
+    !Array.isArray(paths) ||
+    !paths.length ||
+    paths.some((item) => typeof item !== 'string' || !path.isAbsolute(item))
+  )
+    throw new Error('Expected file paths');
+  await writeFiles(paths, { clipboard, powershell: powershellPath() });
+});
+// Files of another computer copied in the panel are fetched first, each copy into a folder of its own; a week later
+// the folder is removed at start.
+const copiedDirectory = () => path.join(own(), 'copied');
+handle('clipboard:folder', async () => {
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
+  const folder = path.join(copiedDirectory(), `${stamp}-${randomUUID().slice(0, 6)}`);
+  await mkdir(folder, { recursive: true });
+  return folder;
+});
+async function clearCopiedFiles() {
+  for (const name of await readdir(copiedDirectory()).catch(() => [])) {
+    const folder = path.join(copiedDirectory(), name);
+    const age = Date.now() - (await stat(folder).catch(() => ({ mtimeMs: Date.now() }))).mtimeMs;
+    if (age > 7 * 24 * 3600 * 1000)
+      await rm(folder, { recursive: true, force: true }).catch(() => {});
+  }
+}
 // The official sign-in page and this project's own page open in the user's browser; nothing else is handed to the
 // system.
 handle('external:open', async (event, target) => {
@@ -749,16 +784,12 @@ handle('proxy:connect', async (event, config) => {
     mcpHub: mcpHubModule,
     BgServiceManager,
   } = await import(pathToFileURL(path.join(__dirname, 'proxy-bridge.mjs')).href);
-  const vendor =
-    process.env.PROXY_VENDOR_DIR ??
-    (app.isPackaged
-      ? path.join(process.resourcesPath, 'vendor')
-      : path.join(__dirname, '../vendor'));
+  const vendor = vendorDirectory();
   const openssh = process.env.PROXY_OPENSSH_DIR ?? path.join(vendor, 'openssh');
   const id = connectionId;
   // A connection made by the sign-in window alone (a probe) has no window of its own, and so no browser.
   const browser = id && mainWindow ? await ensureBrowser() : null;
-  const powershell = app.isPackaged ? path.join(vendor, 'pwsh/pwsh.exe') : 'pwsh.exe';
+  const powershell = powershellPath();
   const scriptDirectory = app.isPackaged
     ? path.join(process.resourcesPath, 'app.asar.unpacked/electron')
     : undefined;
@@ -1632,6 +1663,7 @@ function enter() {
   const window = mainWindow;
   log(`Client ${app.getVersion()} signed in as connection ${connectionId}.`);
   void clearPastedPictures();
+  void clearCopiedFiles();
   controlServer?.close();
   controlServer = connections.listen(base, connectionId, {
     // Brought to the front although another process asked: the system lets a window in front take the focus.

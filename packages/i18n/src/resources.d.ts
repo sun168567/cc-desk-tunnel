@@ -1469,6 +1469,13 @@ export type Resources = {
     download: '下载…';
     copy: '复制';
     paste: '粘贴';
+    clip: {
+      copied: '已复制，可粘贴到其他程序';
+      fetching: '取到本机以便粘贴：{{name}}';
+      folderElsewhere: '另一台电脑上的文件夹请先下载';
+      tooLarge: '超过 {{size}} 的文件请先下载';
+      failed: '没能放进剪贴板：{{error}}';
+    };
     copyPath: '复制路径';
     upload: '上传…';
     refresh: '刷新';
@@ -6525,6 +6532,11 @@ export type Messages = {
   'files:download': Record<string, never>;
   'files:copy': Record<string, never>;
   'files:paste': Record<string, never>;
+  'files:clip.copied': Record<string, never>;
+  'files:clip.fetching': { name: Value };
+  'files:clip.folderElsewhere': Record<string, never>;
+  'files:clip.tooLarge': { size: Value };
+  'files:clip.failed': { error: Value };
   'files:copyPath': Record<string, never>;
   'files:upload': Record<string, never>;
   'files:refresh': Record<string, never>;
