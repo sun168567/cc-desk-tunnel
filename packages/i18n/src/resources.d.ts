@@ -1468,8 +1468,13 @@ export type Resources = {
     openEditor: '用编辑器打开';
     reveal: '在文件夹中显示';
     download: '下载…';
+    cut: '剪切';
     copy: '复制';
     paste: '粘贴';
+    move: {
+      exists: '“{{name}}”已在目标文件夹里，没有移动';
+      into: '不能把文件夹移到它自己里面';
+    };
     clip: {
       copied: '已复制，可粘贴到其他程序';
       fetching: '取到本机以便粘贴：{{name}}';
@@ -6532,8 +6537,11 @@ export type Messages = {
   'files:openEditor': Record<string, never>;
   'files:reveal': Record<string, never>;
   'files:download': Record<string, never>;
+  'files:cut': Record<string, never>;
   'files:copy': Record<string, never>;
   'files:paste': Record<string, never>;
+  'files:move.exists': { name: Value };
+  'files:move.into': Record<string, never>;
   'files:clip.copied': Record<string, never>;
   'files:clip.fetching': { name: Value };
   'files:clip.folderElsewhere': Record<string, never>;

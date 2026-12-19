@@ -14,8 +14,13 @@
   "openEditor": "Open in editor",
   "reveal": "Show in folder",
   "download": "Download…",
+  "cut": "Cut",
   "copy": "Copy",
   "paste": "Paste",
+  "move": {
+    "exists": "“{{name}}” is already in that folder; nothing was moved",
+    "into": "A folder cannot be moved into itself"
+  },
   "clip": {
     "copied": "Copied. Paste it in any program",
     "fetching": "Fetching to paste: {{name}}",
