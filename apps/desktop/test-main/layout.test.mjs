@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+// A window's storage as the module finds it when it loads; each load is a new window.
+let windows = 0;
+async function windowWith(saved) {
+  const items = new Map(Object.entries(saved));
+  globalThis.localStorage = {
+    getItem: (key) => items.get(key) ?? null,
+    setItem: (key, value) => items.set(key, String(value)),
+  };
+  const layout = await import(`../src/layout.ts?window=${++windows}`);
+  return { layout, items };
+}
+
+test('a window keeps the panel it had with the shared choices of earlier versions, as its own', async () => {
+  const { layout, items } = await windowWith({
+    'proxy-prefs': JSON.stringify({
+      theme: 'dark',
+      filePanel: { open: true, width: 640 },
+      elsewhereOpen: true,
+    }),
+  });
+  assert.deepEqual(layout.getLayout(), {
+    filePanel: { open: true, width: 640 },
+    elsewhereOpen: true,
+  });
+  assert.deepEqual(JSON.parse(items.get('proxy-layout')), layout.getLayout());
+  // Its own from then on: a change is kept with it, not with the choices.
+  layout.setLayout((value) => ({ ...value, filePanel: { ...value.filePanel, open: false } }));
+  assert.equal(JSON.parse(items.get('proxy-layout')).filePanel.open, false);
+  assert.equal(JSON.parse(items.get('proxy-prefs')).filePanel.open, true);
+  layout.openPanel();
+  assert.equal(layout.getLayout().filePanel.open, true);
+});
+
+test('a window with a layout of its own reads that one; odd values fall back to the defaults', async () => {
+  const { layout } = await windowWith({
+    'proxy-prefs': JSON.stringify({ filePanel: { open: true, width: 900 } }),
+    'proxy-layout': JSON.stringify({
+      filePanel: { open: false, width: 100 },
+      elsewhereOpen: 'yes',
+    }),
+  });
+  assert.deepEqual(layout.getLayout(), {
+    filePanel: { open: false, width: 420 },
+    elsewhereOpen: false,
+  });
+  assert.deepEqual(layout.readLayout({ filePanel: { open: true, width: 9000 } }).filePanel, {
+    open: true,
+    width: 3000,
+  });
+  assert.deepEqual((await windowWith({})).layout.getLayout(), {
+    filePanel: { open: false, width: 420 },
+    elsewhereOpen: false,
+  });
+});

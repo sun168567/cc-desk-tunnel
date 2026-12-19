@@ -7,7 +7,7 @@ import type { TranscriptView } from './transcriptView.ts';
 
 // Choices that belong to this computer and never reach the service: what is pinned and folded, which events raise
 // a notification, and the keyboard shortcuts. The windows of the computer's
-// connections share them (see shared.ts).
+// connections share them (see shared.ts); how each window is laid out is its own (layout.ts).
 export type NotifyKind =
   'done' | 'failed' | 'approval' | 'question' | 'schedule' | 'connection' | 'memory';
 import { connectionWaits, waitRange } from './setting-fields.ts';
@@ -24,8 +24,6 @@ export type Prefs = {
   pinnedProjects: string[];
   // Projects whose sessions are folded away in the sidebar.
   collapsedProjects: string[];
-  // Whether the sessions on the user's other computers are listed in the sidebar.
-  elsewhereOpen: boolean;
   // Which of the other computers, and which folders on them, are folded away: a computer by its id, a folder by
   // the computer's id, a line break and the folder's pathKey(), and the sessions with no project by the
   // computer's id and a line break.
@@ -60,8 +58,6 @@ export type Prefs = {
   theme: Theme;
   // The language of the window, its menus and dialogs: the system's, or one chosen here (see i18n.ts).
   language: LanguageChoice;
-  // The file panel beside the conversation: whether it is open, and how wide the user made it.
-  filePanel: { open: boolean; width: number };
 };
 
 export const QUIET_DEVICES_MAX = 200;
@@ -84,7 +80,6 @@ const defaults: Prefs = {
   pinnedSessions: [],
   pinnedProjects: [],
   collapsedProjects: [],
-  elsewhereOpen: false,
   collapsedElsewhere: [],
   awayBarClosed: [],
   notify: {
@@ -110,7 +105,6 @@ const defaults: Prefs = {
   sessionBar: { enabled: false, summary: {} },
   theme: 'system',
   language: 'system',
-  filePanel: { open: false, width: 420 },
 };
 
 function stored(): unknown {
@@ -133,7 +127,6 @@ export function readPrefs(saved: any = shared('prefs') ?? stored()): Prefs {
       pinnedSessions: strings(saved.pinnedSessions),
       pinnedProjects: strings(saved.pinnedProjects),
       collapsedProjects: strings(saved.collapsedProjects),
-      elsewhereOpen: saved.elsewhereOpen === true,
       collapsedElsewhere: strings(saved.collapsedElsewhere),
       awayBarClosed: strings(saved.awayBarClosed),
       notify: {
@@ -185,13 +178,6 @@ export function readPrefs(saved: any = shared('prefs') ?? stored()): Prefs {
       },
       theme: themes.find((theme) => theme === saved.theme) ?? defaults.theme,
       language: isLanguageChoice(saved.language) ? saved.language : defaults.language,
-      filePanel: {
-        open: saved.filePanel?.open === true,
-        width:
-          Number.isFinite(saved.filePanel?.width) && saved.filePanel.width >= 280
-            ? Math.min(saved.filePanel.width, 3000)
-            : defaults.filePanel.width,
-      },
     };
   } catch {
     return defaults;

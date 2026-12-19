@@ -110,6 +110,7 @@ import { readTold, saveTold, sharedByRemote, toldKey } from './shared-memory.ts'
 import { sidesOf } from './instructionsSync.ts';
 import { isInside, isNewer, pathKey, projectName } from './paths.ts';
 import { getPrefs, setPrefs, setQuietDevice, toggled, usePrefs } from './prefs.ts';
+import { openPanel, setLayout, useLayout } from './layout.ts';
 import { UPDATE_TICK_MS, lookDue } from './update-check.ts';
 import { actions, comboOf, keyFor, show as comboText } from './shortcuts.ts';
 import type { Action } from './shortcuts.ts';
@@ -318,6 +319,7 @@ export function App({
   const [, setTrailAt] = useState(0);
   const accountOpen = place.page === 'settings' && place.section === 'account';
   const prefs = usePrefs();
+  const layout = useLayout();
   const [version, setVersion] = useState('');
   useEffect(() => {
     void window.desktop?.version().then(setVersion);
@@ -427,7 +429,7 @@ export function App({
   const [webOpening, setWebOpening] = useState<'sites' | null>(null);
   const webOpened = useCallback(() => setWebOpening(null), []);
   const webShown = hasFiles && web && webViewOpen;
-  const sidePanelOpen = sidePanelAvailable && (hasFiles ? prefs.filePanel.open : webBgOpen);
+  const sidePanelOpen = sidePanelAvailable && (hasFiles ? layout.filePanel.open : webBgOpen);
   const [filesPage, setFilesPage] = useState(false);
   const [filesWidth, setFilesWidth] = useState<number | null>(null);
   const [windowWidth, setWindowWidth] = useState(() => innerWidth);
@@ -442,13 +444,13 @@ export function App({
     280,
     windowWidth - 52 - (sideOpen && !filesOver ? 284 : 0) - (filesOver ? 0 : 380),
   );
-  const filesShownWidth = Math.min(filesWidth ?? prefs.filePanel.width, filesMax);
+  const filesShownWidth = Math.min(filesWidth ?? layout.filePanel.width, filesMax);
   const toggleFiles = () => {
     setFilesPage(false);
     if (hasFiles) {
       // Opened while Claude is at work in the browser, the panel shows that.
-      if (!prefs.filePanel.open && browserState()?.agent.busy) setWebViewOpen(true);
-      setPrefs((current) => ({
+      if (!layout.filePanel.open && browserState()?.agent.busy) setWebViewOpen(true);
+      setLayout((current) => ({
         ...current,
         filePanel: { ...current.filePanel, open: !current.filePanel.open },
       }));
@@ -461,10 +463,7 @@ export function App({
       setFilesPage(false);
       if (hasFiles) {
         setBgViewOpen(true);
-        setPrefs((current) => ({
-          ...current,
-          filePanel: { ...current.filePanel, open: true },
-        }));
+        openPanel();
       } else {
         setWebBgOpen(true);
       }
@@ -482,11 +481,7 @@ export function App({
   // The browser brought into view in the side panel, without the keyboard leaving where it is.
   const showWeb = useCallback(() => {
     setWebViewOpen(true);
-    setPrefs((current) =>
-      current.filePanel.open
-        ? current
-        : { ...current, filePanel: { ...current.filePanel, open: true } },
-    );
+    openPanel();
   }, []);
   // What Claude asks of the user in the browser (to be let into a site, to take a step) is put before them.
   const webAsks = useBrowser((state) =>
@@ -562,7 +557,7 @@ export function App({
     setFoundOn(null);
     setFilesPage(false);
     setBgViewOpen(false);
-    setPrefs((current) => ({ ...current, filePanel: { ...current.filePanel, open: true } }));
+    openPanel();
     setFilesRequest({
       place: placeId,
       path: pathIn(placeId, path),
@@ -647,7 +642,7 @@ export function App({
       handle.removeEventListener('pointerup', done);
       handle.removeEventListener('pointercancel', done);
       setFilesWidth(null);
-      setPrefs((current) => ({ ...current, filePanel: { ...current.filePanel, width } }));
+      setLayout((current) => ({ ...current, filePanel: { ...current.filePanel, width } }));
     };
     handle.addEventListener('pointermove', move);
     handle.addEventListener('pointerup', done);
@@ -1302,11 +1297,7 @@ export function App({
       open('chat');
       setBgViewOpen(false);
       setWebViewOpen(true);
-      setPrefs((current) =>
-        current.filePanel.open
-          ? current
-          : { ...current, filePanel: { ...current.filePanel, open: true } },
-      );
+      openPanel();
     }),
   );
   // What an article's button stands for: a setting, or something the window does.
@@ -1323,7 +1314,7 @@ export function App({
         setWebViewOpen(false);
         setFilesTypeAt(Date.now());
       }
-      if (!prefs.filePanel.open) toggleFiles();
+      if (!layout.filePanel.open) toggleFiles();
     } else if (target.doing === 'bg') {
       openBgService();
     } else if (target.doing === 'browser' || target.doing === 'browserSites') {
@@ -1331,7 +1322,7 @@ export function App({
       setBgViewOpen(false);
       setWebViewOpen(true);
       setWebOpening(target.doing === 'browserSites' ? 'sites' : null);
-      if (!prefs.filePanel.open) toggleFiles();
+      if (!layout.filePanel.open) toggleFiles();
     } else if (target.doing === 'syncInstructions' && selectedSync) setSyncing(selectedSync);
     else if (target.doing === 'exportSession' && selected) setExporting(selected);
     else if (target.doing === 'projectMemory' && selected && projectIn(selected))
