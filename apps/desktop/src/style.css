@@ -3124,6 +3124,22 @@ details[open] > summary > .fold-chevron {
 .composer-context .chip {
   min-width: 0;
 }
+/* How the session is open: blue in this app, amber in a terminal. */
+.composer-context .surface-chip {
+  flex-shrink: 0;
+  font-weight: 600;
+}
+.surface-chip.sdk {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+.surface-chip.cli {
+  background: var(--warn-soft);
+  color: var(--warn-text);
+}
+.surface-chip .running-dot {
+  background: var(--ok);
+}
 .composer-context .bg-session-chip {
   gap: 5px;
   color: var(--text-2);

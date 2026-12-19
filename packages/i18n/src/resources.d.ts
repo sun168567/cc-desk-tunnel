@@ -4268,6 +4268,9 @@ export type Resources = {
       project: '会话所在的项目';
       plain: '普通会话';
       branch: '项目当前所在的 git 分支';
+      surfaceSdk: '在应用里对话，经 Agent SDK';
+      surfaceCli: '在终端里，经 Claude Code CLI';
+      surfaceCliOn: '在电脑“{{holder}}”的终端里，经 Claude Code CLI';
       toTerminal: '发到终端';
       terminalWaiting: '终端在等确认';
       placeholder: '随心输入…';
@@ -8370,6 +8373,9 @@ export type Messages = {
   'session:composer.project': Record<string, never>;
   'session:composer.plain': Record<string, never>;
   'session:composer.branch': Record<string, never>;
+  'session:composer.surfaceSdk': Record<string, never>;
+  'session:composer.surfaceCli': Record<string, never>;
+  'session:composer.surfaceCliOn': { holder: Value };
   'session:composer.toTerminal': Record<string, never>;
   'session:composer.terminalWaiting': Record<string, never>;
   'session:composer.placeholder': Record<string, never>;
