@@ -1614,6 +1614,18 @@ export type Resources = {
         exitCode: '退出码 {{code}}';
       };
     };
+    side: {
+      panels: '面板';
+      newTab: '新标签页';
+      running: '{{count}} 个运行中';
+      address: '输入网址或文件路径';
+      open: '打开';
+      recent: '最近';
+      newPage: '新网页';
+      noneRunning: '没有运行中的';
+      file: '文件';
+      page: '网页';
+    };
   };
   help: {
     groups: {
@@ -2181,7 +2193,7 @@ export type Resources = {
           };
           panel: '在界面里查看与操作';
           listPanel: readonly [
-            '**侧边面板“后台任务”页**：点右侧面板工具栏的终端图标（有服务运行时显示数量角标）打开，按电脑分组查看状态、退出码、命令与实时输出；桌面端可停止、重启和移除已结束的记录，浏览器与手机可查看输出和停止。',
+            '**侧边面板“后台任务”页**：点右侧面板顶部的“后台任务”标签（有服务运行时显示数量角标）打开，按电脑分组查看状态、退出码、命令与实时输出；桌面端可停止、重启和移除已结束的记录，浏览器与手机可查看输出和停止。',
             '**会话里的运行标记**：当前会话启动、仍在运行的服务会显示在输入框上方，点一下直接打开它的输出。',
           ];
           actionsPanel: readonly ['打开后台任务'];
@@ -2379,7 +2391,7 @@ export type Resources = {
           steps1: readonly [
             {
               title: '打开';
-              text: '右侧面板顶部的地球按钮，在文件和浏览器之间切换。标签页、地址栏、页内查找、缩放、下载、历史记录都和平常的浏览器一样。';
+              text: '右侧面板顶部是一排标签：文件、后台任务、各个网页。点 + 打开新标签页，在框里输入网址，或点“浏览器”开一个空白网页。地址栏、页内查找、缩放、下载、历史记录都和平常的浏览器一样。';
               action: '打开浏览器';
             },
             {
@@ -6651,6 +6663,16 @@ export type Messages = {
   'files:bg.state.running': Record<string, never>;
   'files:bg.state.stopped': Record<string, never>;
   'files:bg.state.exitCode': { code: Value };
+  'files:side.panels': Record<string, never>;
+  'files:side.newTab': Record<string, never>;
+  'files:side.running': { count: Value };
+  'files:side.address': Record<string, never>;
+  'files:side.open': Record<string, never>;
+  'files:side.recent': Record<string, never>;
+  'files:side.newPage': Record<string, never>;
+  'files:side.noneRunning': Record<string, never>;
+  'files:side.file': Record<string, never>;
+  'files:side.page': Record<string, never>;
   'help:groups.start': Record<string, never>;
   'help:groups.daily': Record<string, never>;
   'help:groups.devices': Record<string, never>;

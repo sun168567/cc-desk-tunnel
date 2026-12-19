@@ -161,5 +161,17 @@
       "stopped": "Stopped",
       "exitCode": "Exit {{code}}"
     }
+  },
+  "side": {
+    "panels": "Panels",
+    "newTab": "New tab",
+    "running": "{{count}} running",
+    "address": "Type an address or a file path",
+    "open": "Open",
+    "recent": "Recent",
+    "newPage": "A new page",
+    "noneRunning": "None running",
+    "file": "File",
+    "page": "Page"
   }
 }

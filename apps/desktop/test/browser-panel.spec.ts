@@ -108,6 +108,14 @@ const ofPointer = <T>(address: string, code: string) =>
     [address, code] as const,
   ) as Promise<T>;
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
+// A new tab of the panel, turned to an empty page of the browser.
+async function newWebTab() {
+  await page.locator('.side-new-tab').click();
+  await page
+    .getByRole('region', { name: '新标签页' })
+    .getByRole('button', { name: /^浏览器/ })
+    .click();
+}
 // The last call of the browser the window was told of, and a way to tell the window more (see beforeAll).
 let toldOf: any = null;
 let tellWindow: (message: string) => void = () => {};
@@ -148,7 +156,8 @@ test.beforeAll(async () => {
   await page.getByRole('button', { name: `新建会话 · ${project}`, exact: true }).click();
   await expect(page.locator('.session-row.selected strong')).toHaveText('新会话');
   await page.locator('.titlebar .files-toggle').click();
-  await page.locator('.file-panel-head .browser-mode-toggle').click();
+  // The panel turned to the browser, as a page opened from elsewhere turns it; no tab is opened for it.
+  await browser.user('show', '');
   await expect(page.locator('.browser-panel')).toBeVisible();
   // Where files come down to: a folder of the test's, chosen as the user would (the dialog answered here).
   await choose(downloads);
@@ -163,7 +172,7 @@ test.afterAll(async () => {
 test('an address typed in is gone to, in an empty tab and in one that has a page; back, forward, reload', async () => {
   await expect(page.locator('.browser-start')).toBeVisible();
   await go(`${site.origin}/`);
-  await expect(page.locator('.browser-tab-title')).toHaveText('Site Panel');
+  await expect(page.locator('.browser-tab-group .browser-tab-title')).toHaveText('Site Panel');
   await expect(page.locator('.browser-start')).toHaveCount(0);
   await expect.poll(activeUrl).toBe(`${site.origin}/`);
   // The page itself is in the window, where the panel leaves room for it.
@@ -253,8 +262,8 @@ test('the suggestions of the address bar: chosen with the arrows, and gone when 
 test('tabs: a new one, turning to another, closing; a window a page opens is one more', async () => {
   const tabs = page
     .getByRole('group', { name: '标签页', exact: true })
-    .locator('.browser-tab-title');
-  await page.locator('.browser-new-tab').click();
+    .locator('.browser-tab-group .browser-tab-title');
+  await newWebTab();
   await expect(tabs).toHaveCount(2);
   await expect(page.locator('.browser-start')).toBeVisible();
   await go(`${site.origin}/signin`);
@@ -1137,7 +1146,7 @@ test('the tab strip keeps the user’s tabs and Claude’s apart, each in its or
   await expect(claudes.locator('.browser-tab-mark')).toHaveAttribute('title', 'Claude 的标签页');
   // A tab the user opens is theirs, whichever tab is in view.
   await claudes.locator('.browser-tab').first().click();
-  await page.locator('.browser-new-tab').click();
+  await newWebTab();
   await expect(mine).toHaveText(['Site Third', '新标签页']);
   await expect(claude).toHaveText(['Site Panel', 'Site Second']);
   // The tab Claude works on says so, in its group.
@@ -1148,11 +1157,11 @@ test('the tab strip keeps the user’s tabs and Claude’s apart, each in its or
   // A strip with no room for all: each group keeps its place, and the one that has too many scrolls.
   const many: string[] = [];
   for (let count = 0; count < 24; count += 1) many.push(await browser.user<string>('open', ''));
-  const head = (await page.locator('.browser-head').boundingBox())!;
+  const head = (await page.locator('.side-tabs').boundingBox())!;
   const group = (await claudes.boundingBox())!;
   expect(group.width).toBeGreaterThan(60);
   expect(group.x + group.width).toBeLessThanOrEqual(head.x + head.width);
-  await expect(page.locator('.browser-new-tab')).toBeInViewport();
+  await expect(page.locator('.side-new-tab')).toBeInViewport();
   expect(
     await strip
       .locator('.browser-tab-group.mine')
@@ -1196,13 +1205,13 @@ test('the tab strip is one stop of the keyboard: the arrows go across both group
   await browser.user('select', two);
   const active = async () => (await browser.state()).active;
   await expect.poll(active).toBe(two);
-  // Two lists of tabs, the user's and Claude's; the button for a new tab is in neither.
+  // Two lists of pages, the user's and Claude's, after the panel's own; the button for a new tab is in none.
   const strip = page.getByRole('group', { name: '标签页', exact: true });
   await expect(strip.getByRole('tablist', { name: '你的标签页' }).getByRole('tab')).toHaveCount(2);
   await expect(
     strip.getByRole('tablist', { name: 'Claude 的标签页' }).getByRole('tab'),
   ).toHaveCount(1);
-  await expect(page.getByRole('tablist').locator('.browser-new-tab')).toHaveCount(0);
+  await expect(page.getByRole('tablist').locator('.side-new-tab')).toHaveCount(0);
   // One stop of the Tab key: the tab in view. The ✕ of each tab is not one.
   await expect(strip.locator('[tabindex="0"]')).toHaveCount(1);
   const selected = strip.getByRole('tab', { selected: true });
@@ -1212,19 +1221,22 @@ test('the tab strip is one stop of the keyboard: the arrows go across both group
   const window = await browser.application.browserWindow(page);
   await window.evaluate((shown) => shown.webContents.focus());
   await selected.focus();
-  // From the user's last tab to Claude's first, round to the first, and back.
+  // From the user's last tab to Claude's first, round past the end to the panel's first tab, the files, and back.
+  const files = strip.getByRole('tab', { name: '文件', exact: true });
   for (const [key, to] of [
     ['ArrowRight', claudes],
-    ['ArrowRight', one],
+    ['ArrowRight', 'files'],
     ['ArrowLeft', claudes],
-    ['Home', one],
+    ['Home', 'files'],
     ['End', claudes],
     ['ArrowLeft', two],
   ] as const) {
     await page.keyboard.press(key);
-    await expect.poll(active).toBe(to);
-    await expect(strip.locator(`[data-tab="${to}"]`)).toBeFocused();
-    await expect(strip.locator(`[data-tab="${to}"]`)).toHaveAttribute('tabindex', '0');
+    const tab = to === 'files' ? files : strip.locator(`[data-tab="${to}"]`);
+    if (to === 'files') await expect(page.locator('.browser-panel')).toHaveCount(0);
+    else await expect.poll(active).toBe(to);
+    await expect(tab).toBeFocused();
+    await expect(tab).toHaveAttribute('tabindex', '0');
   }
   // Delete closes the tab, and the keyboard goes on with the one shown in its place.
   await page.keyboard.press('Delete');

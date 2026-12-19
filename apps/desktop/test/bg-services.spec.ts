@@ -765,15 +765,16 @@ test('side panel Background Tasks view: grouped list, CodeViewer tail follow, st
     await page.evaluate(() => (window as unknown as { __copiedTexts: string[] }).__copiedTexts),
   ).toEqual(['npm run dev -- --host 127.0.0.1 --port 5173']);
 
-  // Panel toolbar icon toggles cleanly between Background Tasks and Files.
-  const modeToggle = panel.locator('.file-panel-head .bg-mode-toggle');
-  await expect(modeToggle).toHaveAttribute('aria-pressed', 'true');
-  await expect(modeToggle.locator('.panel-count-badge')).toHaveText('2');
-  await modeToggle.click();
-  await expect(modeToggle).toHaveAttribute('aria-pressed', 'false');
+  // The panel's tabs turn cleanly between the background tasks and the files.
+  const bgTab = panel.getByRole('tab', { name: '后台任务', exact: true });
+  const filesTab = panel.getByRole('tab', { name: '文件', exact: true });
+  await expect(bgTab).toHaveAttribute('aria-selected', 'true');
+  await expect(bgTab.locator('.panel-count-badge')).toHaveText('2');
+  await filesTab.click();
+  await expect(bgTab).toHaveAttribute('aria-selected', 'false');
   await expect(panel.getByText('package.json')).toBeVisible();
-  await modeToggle.click();
-  await expect(modeToggle).toHaveAttribute('aria-pressed', 'true');
+  await bgTab.click();
+  await expect(bgTab).toHaveAttribute('aria-selected', 'true');
   await expect(panel.locator('.cm-content')).toContainText('tail-line-80');
   await expect
     .poll(() =>

@@ -158,5 +158,17 @@
       "stopped": "已停止",
       "exitCode": "退出码 {{code}}"
     }
+  },
+  "side": {
+    "panels": "面板",
+    "newTab": "新标签页",
+    "running": "{{count}} 个运行中",
+    "address": "输入网址或文件路径",
+    "open": "打开",
+    "recent": "最近",
+    "newPage": "新网页",
+    "noneRunning": "没有运行中的",
+    "file": "文件",
+    "page": "网页"
   }
 }
