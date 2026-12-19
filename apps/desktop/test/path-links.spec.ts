@@ -136,6 +136,14 @@ test('Electron: paths a reply writes as code are links, and a click shows them i
     await link('src/main\\.ts').click();
     await expect(preview.locator('.file-line-target')).toHaveCount(0);
 
+    // With the browser in the panel's place, a link still shows its file: the panel turns back to the files.
+    await panel.getByRole('button', { name: '浏览器', exact: true }).click();
+    const browserPanel = page.getByRole('complementary', { name: '浏览器' });
+    await expect(browserPanel).toBeVisible();
+    await link('src/main\\.ts:42').click();
+    await expect(browserPanel).toHaveCount(0);
+    await expect(preview.locator('.file-line-target')).toContainText('export const value42 = 42;');
+
     // A folder, in the tree, while open tabs remain reachable at the top of the narrow panel.
     await link('docs/').click();
     await expect(panel.locator('.file-tree .file-row', { hasText: 'notes.txt' })).toBeVisible();
