@@ -1154,20 +1154,66 @@ test('the tab strip keeps the user’s tabs and Claude’s apart, each in its or
   await expect(claudes.locator('.browser-tab.claude .browser-tab-title')).toHaveText('Site Panel');
   await working;
 
-  // A strip with no room for all: each group keeps its place, and the one that has too many scrolls.
+  // A strip with no room for all: the tabs narrow to their icons, each group keeps its place, and the one that
+  // has too many scrolls. `+` stays in view after them; the panel's own buttons are where they were.
+  const panelButtons = page.locator('.side-tabs > .grow ~ *');
+  const placesOf = () =>
+    panelButtons.evaluateAll((all) =>
+      all.map((item) => Math.round(item.getBoundingClientRect().x)),
+    );
+  const places = await placesOf();
+  expect(places).toHaveLength(3);
   const many: string[] = [];
   for (let count = 0; count < 24; count += 1) many.push(await browser.user<string>('open', ''));
-  const head = (await page.locator('.side-tabs').boundingBox())!;
-  const group = (await claudes.boundingBox())!;
-  expect(group.width).toBeGreaterThan(60);
-  expect(group.x + group.width).toBeLessThanOrEqual(head.x + head.width);
-  await expect(page.locator('.side-new-tab')).toBeInViewport();
+  const head = page.locator('.side-tabs');
+  const fits = async () => {
+    const row = (await head.boundingBox())!;
+    const group = (await claudes.boundingBox())!;
+    expect(group.x + group.width).toBeLessThanOrEqual(row.x + row.width);
+    const tabs = (await strip.boundingBox())!;
+    const add = (await page.locator('.side-new-tab').boundingBox())!;
+    expect(tabs.x + tabs.width).toBeLessThanOrEqual(add.x + 1);
+    await expect(page.locator('.side-new-tab')).toBeInViewport({ ratio: 1 });
+    for (const button of await panelButtons.all())
+      await expect(button).toBeInViewport({ ratio: 1 });
+    await expect(strip.locator('.browser-tab.active')).toBeInViewport({ ratio: 1 });
+  };
+  await expect.poll(placesOf).toEqual(places);
+  await fits();
+  expect((await claudes.boundingBox())!.width).toBeGreaterThan(60);
+  expect(
+    (await strip.locator('.browser-tab-group.mine .browser-tab').first().boundingBox())!.width,
+  ).toBeLessThan(40);
   expect(
     await strip
       .locator('.browser-tab-group.mine')
       .evaluate((element) => element.scrollWidth > element.clientWidth),
   ).toBe(true);
+  const pictures = resolve(screenshots, 'side-tabs');
+  mkdirSync(pictures, { recursive: true });
+  await page.screenshot({ path: resolve(pictures, 'many-tabs.png') });
+  // The panel at its narrowest: still the files, the tab in view, `+` and the panel's buttons.
+  const wide = (await head.boundingBox())!.width;
+  const resizer = page.locator('.file-resizer');
+  const dragTo = async (x: number) => {
+    const from = (await resizer.boundingBox())!;
+    await page.mouse.move(from.x + from.width / 2, from.y + 60);
+    await page.mouse.down();
+    await page.mouse.move(x, from.y + 60, { steps: 4 });
+    await page.mouse.up();
+  };
+  const wideAt = (await resizer.boundingBox())!;
+  await dragTo(wideAt.x + wide);
+  await expect.poll(async () => Math.round((await head.boundingBox())!.width)).toBeLessThan(300);
+  await fits();
+  await expect(page.getByRole('tab', { name: '文件', exact: true })).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: resolve(pictures, 'many-tabs-narrow.png') });
   for (const id of many) await browser.user('close', id);
+  await page.screenshot({ path: resolve(pictures, 'few-tabs-narrow.png') });
+  await dragTo(wideAt.x + wideAt.width / 2);
+  await expect
+    .poll(async () => Math.round((await head.boundingBox())!.width))
+    .toBe(Math.round(wide));
   await expect(mine).toHaveText(['Site Third', '新标签页']);
 
   // Closed from Claude's group, the tab beside it in that group is shown; from the user's, one of theirs.

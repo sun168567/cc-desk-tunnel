@@ -889,10 +889,18 @@ export function TabGroup({
 }) {
   const t = useT();
   const strip = useRef<HTMLDivElement>(null);
+  // The tab in view is kept in sight as tabs come and go, and as the panel narrows.
   useEffect(() => {
-    strip.current
-      ?.querySelector('.browser-tab.active')
-      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    const group = strip.current;
+    if (!group) return;
+    const reveal = () =>
+      group
+        .querySelector('.browser-tab.active')
+        ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    reveal();
+    const resized = new ResizeObserver(reveal);
+    resized.observe(group);
+    return () => resized.disconnect();
   }, [state.active, tabs.length]);
   return (
     <div

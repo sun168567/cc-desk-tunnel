@@ -33,7 +33,9 @@
 }
 
 /* The panel's row of tabs (SideTabs.tsx), as a browser has: the files and the background services, the pages,
-   then `+`; the strip scrolls where it has no room, and `+` stays beside it. */
+   then `+`, which follows the last tab; the panel's own buttons keep the right end, wherever the tabs end.
+   With many pages their tabs narrow to their icons, then each group scrolls; on a panel too narrow even for
+   that, the whole strip does. */
 .side-tabs {
   display: flex;
   flex: none;
@@ -56,7 +58,19 @@
   gap: 2px;
   min-width: 0;
   flex: 0 1 auto;
-  overflow: hidden;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.side-tabs > .grow {
+  flex: 1 1 0;
+  min-width: 0;
+}
+/* A group of pages keeps room for one tab at its narrowest, Claude's its mark as well. */
+.side-tab-strip .browser-tab-group {
+  min-width: 34px;
+}
+.side-tab-strip .browser-tab-group.claude {
+  min-width: 62px;
 }
 .side-tab-group {
   display: flex;
