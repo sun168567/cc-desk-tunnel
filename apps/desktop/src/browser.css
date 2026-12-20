@@ -95,6 +95,7 @@
   height: 14px;
 }
 .browser-tab {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -238,7 +239,7 @@ svg.browser-favicon {
   animation: browser-pulse 1s ease-out 2;
 }
 /* A page waits for an answer while the panel shows something else. */
-.browser-mode-toggle .browser-dialog-dot,
+.browser-tab .browser-dialog-dot,
 .titlebar .browser-dialog-dot {
   position: absolute;
   top: 3px;
@@ -495,7 +496,8 @@ button.browser-site-chip:hover {
   z-index: 2;
   width: min(420px, calc(100% - 24px));
   max-height: calc(100% - 24px);
-  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
   padding: 16px 18px 14px;
   border: 1px solid var(--line);
   border-radius: var(--radius-s);
@@ -505,6 +507,7 @@ button.browser-site-chip:hover {
   transform: translateX(-50%);
 }
 .browser-page-dialog p {
+  overflow-y: auto;
   margin: 8px 0 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;

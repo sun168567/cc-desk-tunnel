@@ -2391,7 +2391,7 @@ export type Resources = {
       'built-in-browser': {
         title: '内置浏览器（实验性）';
         lead: '右侧面板里的一个完整浏览器：你自己能用，Claude 也能在里面打开网页、点击、填表。你看着它做，随时接手。';
-        words: '浏览器 网页 内置浏览器 browser 网站 点击 截图 登录 Cookie 导入 Chrome 站点 权限 接管 交还 指针 选取元素 自动化 MCP 本地开发 localhost 证书 HTTPS 不安全 自签 私密连接 HSTS 继续前往';
+        words: '浏览器 网页 内置浏览器 browser 网站 点击 截图 登录 Cookie 导入 Chrome 站点 权限 弹窗 接管 交还 指针 选取元素 自动化 MCP 本地开发 localhost 证书 HTTPS 不安全 自签 私密连接 HSTS 继续前往';
         blocks: {
           fig1: 'Claude 操作时：它的标签页单独一组、带机器人标记，正在操作的那个和底栏变成 Claude 的颜色，页面上有它的指针；右下角可以接管。';
           steps1: readonly [
@@ -2406,7 +2406,7 @@ export type Resources = {
             },
             {
               title: '看着它做';
-              text: '面板打开时能看到它的指针和每一步。要自己来就点“接管”，做完点“交还 Claude”。';
+              text: '面板打开时能看到它的指针和每一步。要自己来就点“接管”，做完点“交还 Claude”。网页提示和确认框显示在来源标签页，未查看时有小点提醒。Claude 会读出并关闭提示，也能回答确认框。你可以先回答，或接管后自己处理。';
             },
           ];
           prompts1: {

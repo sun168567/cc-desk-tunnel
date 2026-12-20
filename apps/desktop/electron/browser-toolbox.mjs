@@ -1932,27 +1932,23 @@ export function createToolbox(deps) {
       },
       dialog: {
         get message() {
-          return session.dialog?.message() ?? null;
+          return session.dialog?.message ?? null;
         },
         get type() {
-          return session.dialog?.type() ?? null;
+          return session.dialog?.type ?? null;
         },
-        async accept(text) {
-          const open = session.dialog;
-          if (!open) throw new Error('dialog.accept(): no dialog is open on the page.');
-          session.dialog = null;
-          out.looked = false;
+        async accept(id) {
+          alive();
           const since = session.record.mark();
-          await open.accept(text);
+          session.reply(id, true);
+          out.looked = false;
           await settle(session, { since });
         },
-        async dismiss() {
-          const open = session.dialog;
-          if (!open) throw new Error('dialog.dismiss(): no dialog is open on the page.');
-          session.dialog = null;
-          out.looked = false;
+        async dismiss(id) {
+          alive();
           const since = session.record.mark();
-          await open.dismiss();
+          session.reply(id, false);
+          out.looked = false;
           await settle(session, { since });
         },
       },

@@ -795,7 +795,9 @@ export default function BrowserPanel({
           ) : (
             frozen && <img className="browser-frozen" src={frozen} alt="" />
           )}
-          {tab?.dialog && <PageDialog tab={tab.id} dialog={tab.dialog} />}
+          {tab?.dialog && (
+            <PageDialog key={tab.id + ':' + tab.dialog.id} tab={tab.id} dialog={tab.dialog} />
+          )}
         </div>
       </div>
 
@@ -892,14 +894,15 @@ function PageDialog({ tab, dialog }: { tab: string; dialog: NonNullable<BrowserT
     const at = document.activeElement;
     const writing =
       at instanceof HTMLElement &&
-      at.matches('input, textarea, [contenteditable="true"]') &&
+      (at.matches('input, textarea') || at.isContentEditable) &&
       !at.closest('.browser-panel');
     if (!writing) ok.current?.focus();
   }, [tab, dialog.id]);
   // Answered, the keyboard goes back to the page.
   const answer = (accept: boolean) => {
-    void browserCall('dialog', tab, dialog.id, accept);
-    void browserCall('focus', tab);
+    void browserCall<boolean>('dialog', tab, dialog.id, accept).then((done) => {
+      if (done) void browserCall('focus', tab);
+    });
   };
   const from =
     dialog.site && dialog.site !== 'file://'
@@ -912,7 +915,8 @@ function PageDialog({ tab, dialog }: { tab: string; dialog: NonNullable<BrowserT
       role="alertdialog"
       aria-label={from}
       onKeyDown={(event) => {
-        if (event.key === 'Escape') answer(dialog.type === 'alert');
+        if (event.repeat) event.preventDefault();
+        else if (event.key === 'Escape') answer(dialog.type === 'alert');
       }}
     >
       <b>{from}</b>

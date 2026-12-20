@@ -576,7 +576,13 @@ test('a page’s alert or confirm is shown over the page, and answered there; el
   const asked = page.getByRole('alertdialog', { name: `${new URL(site.origin).host} 显示` });
   await ask();
   await expect(asked).toContainText('Proceed?');
-  await page.screenshot({ path: resolve('.local/ui-test/page-dialog.png') });
+  const tab = page.locator(`.browser-tab[data-tab="${(await activeTab()).id}"]`);
+  for (const name of ['文件', '后台任务']) {
+    await page.getByRole('tab', { name, exact: true }).click();
+    await expect(tab.locator('.browser-dialog-dot')).toBeVisible();
+    await tab.click();
+    await expect(asked).toContainText('Proceed?');
+  }
   await asked.getByRole('button', { name: '取消' }).click();
   await expect(asked).toHaveCount(0);
   await expect.poll(async () => (await activeTab()).title).toBe('no');
@@ -589,6 +595,16 @@ test('a page’s alert or confirm is shown over the page, and answered there; el
   await asked.getByRole('button', { name: '确定' }).click();
   await expect.poll(async () => (await activeTab()).title).toBe('yes');
   await expect(toggle.locator('.browser-dialog-dot')).toHaveCount(0);
+  const composer = page.getByRole('textbox', { name: '消息' });
+  await composer.click();
+  await browser.inTab(site.origin + '/ask', "setTimeout(() => confirm('x'.repeat(100000))); 0");
+  await expect(asked.locator('p')).toHaveText('x'.repeat(2000) + '…');
+  await expect(composer).toBeFocused();
+  await expect(asked.getByRole('button', { name: '确定' })).toBeInViewport({ ratio: 1 });
+  const cancel = asked.getByRole('button', { name: '取消' });
+  await expect(cancel).toBeInViewport({ ratio: 1 });
+  await cancel.click();
+  await expect(asked).toHaveCount(0);
 });
 
 test('the browser comes into view when Claude of the session in view sets to work in it, once a turn', async () => {

@@ -6,6 +6,7 @@
 // The person and Claude share the pages. Claude's pointer is drawn on a page in view; a site Claude has not been
 // let into is asked about in the panel; the user may take the browser over, and Claude waits.
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { randomUUID } from 'node:crypto';
 import { existsSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
@@ -202,7 +203,7 @@ export function cookieSites(method, params = {}, pageUrl = '') {
 }
 
 // What does something to a page: while the user has the browser, none of it is done for Claude. (What keeps
-// Puppeteer's session going, and answering a dialog the user was shown, still is.)
+// Puppeteer's session going still is.)
 const ACTS =
   /^(Input\.|Runtime\.(evaluate|callFunctionOn|compileScript|runScript)$|Page\.(navigate|reload|navigateToHistoryEntry|setDocumentContent|close|bringToFront)$|DOM\.(set|remove|focus|move|copy|perform|undo|redo)|Emulation\.set|Network\.(setCookie|deleteCookies|emulate))/;
 
@@ -720,6 +721,13 @@ export function createBrowserAgent({
       throw new BrowserRefusal(
         'The user has taken over the browser; Claude is waiting. Nothing more was done to the page.',
       );
+    // Neither Puppeteer nor raw CDP replies name the question. Only answer through the host,
+    // even with full protocol access. Electron handles beforeunload separately (will-prevent-unload).
+    // The legacy message tunnel can wrap another command outside this check.
+    if (method === 'Page.handleJavaScriptDialog' || method === 'Target.sendMessageToTarget')
+      throw new BrowserRefusal(
+        'Use a page CDP session for commands. Answer a confirm with the dialog ID from the tool result.',
+      );
     // Tabs are the browser's to close: the page object has no window of its own to close here.
     if (method === 'Target.closeTarget')
       throw new BrowserRefusal(
@@ -806,8 +814,6 @@ export function createBrowserAgent({
   // Blocked by the user: not one of the browser's own pages (the frame the PDF viewer draws in is one).
   const blocked = (site) => isWebSite(site) && sites.policy(site) === 'block';
   function filterEvent(session, method, params) {
-    if (method === 'Page.javascriptDialogOpening')
-      session.opening = { type: params?.type, id: host.nextDialog(session.tab.id) };
     if (!method.startsWith('Network.') || host.settings().fullProtocol) return params;
     const known = session.requestSites;
     if (method === 'Network.requestWillBeSent') {
@@ -876,13 +882,13 @@ export function createBrowserAgent({
   // there), as Claude comes back to it; before its session is attached, which a page waiting for an answer
   // would hold up. An alert is closed, and Claude told what it said. A question Claude's session did not hear of
   // (it came before the session) is the user's to answer.
-  async function caughtUp(tab) {
+  function caughtUp(tab) {
     const shown = tab.dialog;
     if (shown?.type === 'alert') {
-      if (!(await host.answerDialog(tab.id, shown.id, true, 'claude'))) return null;
+      if (takeover || !host.answerDialog(tab.id, shown.id, true, 'claude')) return null;
       return `Since your last step the page showed an alert: ${JSON.stringify(shown.message)}. It was closed.`;
     }
-    if (shown && !sessions.get(tab.id)?.session?.dialog)
+    if (shown && !sessions.get(tab.id)?.session)
       throw new BrowserRefusal(
         `The page of ${tab.id} is asking (confirm) ${JSON.stringify(shown.message)}, from before you were at work there, and runs nothing until it is answered. It is shown to the user in the browser panel on ${deviceName}: ask them to answer it.`,
       );
@@ -896,7 +902,7 @@ export function createBrowserAgent({
       throw new BrowserRefusal(
         `The user has turned off Claude's use of this browser on ${deviceName}. Nothing was done. Tell the user if the task needs it.`,
       );
-    const told = await caughtUp(tab);
+    const told = caughtUp(tab);
     const tell = (session) => {
       if (told) session.notes.push(told);
       return session;
@@ -914,7 +920,19 @@ export function createBrowserAgent({
         refs: new Map(),
         ids: new Map(),
         notes: [],
-        dialog: null,
+        get dialog() {
+          return tab.dialog;
+        },
+        reply(token, accept) {
+          if (
+            takeover ||
+            sessions.get(tab.id) !== entry ||
+            !host.answerDialog(tab.id, token, accept, 'claude')
+          )
+            throw new BrowserRefusal(
+              'Missing or stale dialog ID. Read the current question with snapshot before answering.',
+            );
+        },
         dialogWaiters: [],
         arrival: null,
         inputs: Promise.resolve(),
@@ -944,17 +962,6 @@ export function createBrowserAgent({
             : intercept(session, method, params);
         },
         filter: (method, params) => filterEvent(session, method, params),
-        // A page's alert or confirm is shown in its tab (browser-host.mjs), and is closed there: an answer given
-        // over the protocol alone would leave it shown. Not the question of leaving a page, which is not shown.
-        answer: (method, params) =>
-          method === 'Page.handleJavaScriptDialog' && session.opening?.type !== 'beforeunload'
-            ? host
-                .answerDialog(tab.id, session.opening?.id, params.accept === true, 'claude')
-                .then((done) => {
-                  if (!done) throw new Error('No dialog is showing');
-                  return {};
-                })
-            : undefined,
       });
       const { connect } = await loadPuppeteer();
       session.browser = await connect({
@@ -989,23 +996,6 @@ export function createBrowserAgent({
         if (/prompt\(\) is (and will )?not (be )?supported/i.test(String(error?.message)))
           if (!session.notes.includes(note)) session.notes.push(note);
       });
-      // The page's alert or confirm is shown to the user in its tab (browser-host.mjs), and is Claude's to answer
-      // as well. One that Claude's step opens: an alert is only read; a question is left open for Claude's code
-      // to answer. One that opens between Claude's steps (the page answered later) waits for the user, or for
-      // Claude's next call (`caughtUp`). Whoever answers it, the page goes on.
-      session.page.on('dialog', (dialog) => {
-        const type = dialog.type();
-        if (type === 'beforeunload') return void dialog.accept().catch(() => {});
-        if (type === 'alert' && tab.busy > 0) {
-          session.notes.push(`The page showed an alert: ${JSON.stringify(dialog.message())}.`);
-          return void dialog.accept().catch(() => {});
-        }
-        session.dialog = dialog;
-        for (const waiter of session.dialogWaiters.splice(0)) waiter();
-      });
-      session.cdp?.on('Page.javascriptDialogClosed', () => {
-        session.dialog = null;
-      });
       entry.session = session;
       return session;
     })();
@@ -1021,16 +1011,23 @@ export function createBrowserAgent({
   // While Claude holds a page, a click of Claude's that would leave for a site it has not been let into goes
   // nowhere: the user is asked, and Claude told.
   host.onTab(({ type, tab, from, name, file, state, url, error, dialog, accept, by }) => {
-    // The page's alert or confirm is answered: the session's is gone at once (the protocol tells of it later). One
-    // the user answered in the panel, Claude, at work there, is told how.
-    const known = type === 'dialog' && sessions.get(tab.id)?.session;
-    if (known) {
-      known.dialog = null;
-      if (by === 'user')
-        known.notes.push(
-          `The user answered the page's ${dialog.type} ${JSON.stringify(dialog.message)}: ${accept ? 'OK' : 'Cancel'}.`,
-        );
+    if (type === 'show-dialog') {
+      // An alert can arrive while Puppeteer is still connecting. Do not wait for a
+      // connection which is itself waiting for the page to resume.
+      if (tab.dialog.type === 'alert' && tab.busy > 0 && !takeover && sessions.has(tab.id)) {
+        noteTo(tab.id, `The page showed an alert: ${JSON.stringify(tab.dialog.message)}.`);
+        host.answerDialog(tab.id, tab.dialog.id, true, 'claude');
+      } else {
+        const session = sessions.get(tab.id)?.session;
+        if (session) for (const waiter of session.dialogWaiters.splice(0)) waiter();
+      }
+      return;
     }
+    if (type === 'dialog' && by === 'user')
+      noteTo(
+        tab.id,
+        `The user answered the page's ${dialog.type} ${JSON.stringify(dialog.message)}: ${accept ? 'OK' : 'Cancel'}.`,
+      );
     if (type === 'closed') {
       const entry = sessions.get(tab.id);
       sessions.delete(tab.id);
@@ -1224,7 +1221,8 @@ export function createBrowserAgent({
       let session;
       try {
         // Asked first: a tab Claude is refused does not become the one it works on, nor is its page attached to.
-        if (gated && tab.url) await gate(siteOf(tab.url));
+        // Even open (which gates the destination) may have to read a dialog of the previous site.
+        if ((gated || tab.dialog) && tab.url) await gate(siteOf(tab.url));
         if (tab.id !== scope.current || tab.id !== current) moveTo(tab, scope);
         session = await sessionOf(tab);
         session.named = !!tabId;
@@ -2403,8 +2401,14 @@ export function createBrowserAgent({
   const toolbox = tools.toolbox;
 
   // What Claude should know besides what it asked for: a dialog waiting, a navigation stopped, a tab opened.
-  const dialogNote = (session) =>
-    `The page is asking (${session.dialog.type()}): ${JSON.stringify(session.dialog.message())}. Nothing else on the page runs until it is answered: call run with dialog.accept() or dialog.dismiss().`;
+  // Only a result gives out an ID. Code that ran before this question cannot look up its ID
+  // in a live helper and accidentally answer it in place of an earlier one.
+  const dialogNote = (session) => {
+    if (takeover)
+      return 'The user is answering a page dialog. Read the page again after they hand back the browser.';
+    const token = (session.dialog.token ??= randomUUID());
+    return `The page is asking (${session.dialog.type}): ${JSON.stringify(session.dialog.message)}. Nothing else on the page runs until it is answered: in a new run on ${session.tab.id}, use await dialog.accept("${token}") or await dialog.dismiss("${token}").`;
+  };
   function notesOf(session) {
     const notes = session.notes.splice(0);
     if (session.dialog) notes.push(dialogNote(session));
@@ -2472,6 +2476,7 @@ export function createBrowserAgent({
     return work(
       tabId,
       async (session) => {
+        if (session.dialog) return textResult('The address was not opened. ' + dialogNote(session));
         act('navigate', blank ? '' : hostOf(siteOf(address) ?? address));
         const from = session.record.mark();
         let response;
@@ -2485,6 +2490,7 @@ export function createBrowserAgent({
         const head = `Tab ${session.tab.id}${beside ? ` (new; ${whose} tab ${beside.id} was left as it is)` : ''}`;
         if (blank) return textResult(`${head}\nAn empty page.`);
         await settle(session, { since: from });
+        if (session.dialog) return textResult(head + notesOf(session));
         const status = response?.status();
         const parts = [head];
         if (status >= 400) parts.push(`HTTP ${status}`);
@@ -2774,6 +2780,13 @@ export function createBrowserAgent({
     return textResult(listTabs(scope));
   }
 
+  function takeOver() {
+    takeover = true;
+    // Even if a question is still open at handback, Claude should read it again.
+    for (const tab of host.tabs()) if (tab.dialog) delete tab.dialog.token;
+    pointerAway();
+  }
+
   function answerHandoff(id, answer) {
     if (!handoff || handoff.id !== id) return;
     const done = handoff.done;
@@ -2793,8 +2806,7 @@ export function createBrowserAgent({
       host.ask('show');
       const answer = await new Promise((resolve) => {
         handoff = { id: `h${++serial}`, text: text.slice(0, 300), tab: tab.id, done: resolve };
-        takeover = true;
-        pointerAway();
+        takeOver();
         changed();
         setTimeout(() => resolve('waiting'), HANDOFF_WAIT_MS).unref?.();
         signal?.addEventListener('abort', () => resolve('waiting'), { once: true });
@@ -2813,6 +2825,7 @@ export function createBrowserAgent({
       // is attached to its page.
       if (tab.url) await gate(siteOf(tab.url));
       const now = await sessionOf(tab);
+      if (now.dialog) return textResult(dialogNote(now));
       await settle(now);
       return textResult(`The user says it is done.\n\n${await snapshotText(now)}${notesOf(now)}`);
     });
@@ -2850,8 +2863,8 @@ export function createBrowserAgent({
     // The user takes the browser: Claude's steps wait. Handing it back lets them go on.
     setTakeover(on) {
       if (handoff) return;
-      takeover = !!on;
-      if (takeover) pointerAway();
+      if (on) takeOver();
+      else takeover = false;
       changed();
     },
     answerHandoff,
