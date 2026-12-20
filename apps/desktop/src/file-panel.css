@@ -94,7 +94,8 @@
 .file-panel-head .bg-mode-toggle {
   position: relative;
 }
-.file-panel-head .bg-mode-toggle.active {
+.file-panel-head .bg-mode-toggle.active,
+.file-panel-head .preview-pane-toggle.active {
   background: var(--accent-soft);
   color: var(--accent-strong);
 }
@@ -325,6 +326,7 @@
 }
 
 /* Banners */
+.file-copied,
 .file-notice,
 .file-message {
   display: flex;
@@ -343,6 +345,17 @@
   border-color: var(--danger-line);
   background: var(--danger-soft);
   color: var(--danger-text);
+}
+/* A copy to the system clipboard that went through. */
+.file-copied {
+  align-items: center;
+  border-color: var(--line);
+  background: var(--ok-soft);
+  color: var(--ok-text);
+}
+.file-copied > svg {
+  width: 14px;
+  height: 14px;
 }
 .file-notice > svg,
 .file-message > svg {

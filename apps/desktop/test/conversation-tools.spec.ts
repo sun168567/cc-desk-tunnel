@@ -3,8 +3,8 @@ import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { execFileSync } from 'node:child_process';
 import {
+  clipboardDenied,
   connectionArgs,
   signInWindow,
   connectionDirectory,
@@ -228,36 +228,7 @@ async function startDesktop() {
 
 test('Electron copies and pastes through the Windows clipboard', async () => {
   test.skip(process.platform !== 'win32');
-  // A locked or disconnected desktop can deny even OpenClipboard. Probe the OS
-  // independently of the app. Never infer a skip from the copy or paste result.
-  const access = execFileSync(
-    'pwsh.exe',
-    [
-      '-NoProfile',
-      '-NonInteractive',
-      '-Command',
-      `
-    $ErrorActionPreference = 'Stop'
-    Add-Type -Namespace DesktopTest -Name Clipboard -MemberDefinition '
-      [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError=true)]
-      public static extern bool OpenClipboard(System.IntPtr window);
-      [System.Runtime.InteropServices.DllImport("user32.dll")]
-      public static extern bool CloseClipboard();'
-    for ($i = 0; $i -lt 3; $i++) {
-      if ([DesktopTest.Clipboard]::OpenClipboard([IntPtr]::Zero)) {
-        [void][DesktopTest.Clipboard]::CloseClipboard()
-        return 'available'
-      }
-      $code = [Runtime.InteropServices.Marshal]::GetLastWin32Error()
-      if ($code -ne 5) { throw "OpenClipboard failed ($code)" }
-      Start-Sleep -Milliseconds 100
-    }
-    'denied'
-  `,
-    ],
-    { encoding: 'utf8', windowsHide: true },
-  ).trim();
-  test.skip(access === 'denied', 'Windows denied clipboard access (OpenClipboard error 5)');
+  test.skip(clipboardDenied(), 'Windows denied clipboard access (OpenClipboard error 5)');
   const { application } = await startDesktop();
   const previous = await application.evaluate(({ clipboard }) => clipboard.readText());
   try {

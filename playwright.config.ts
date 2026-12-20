@@ -32,7 +32,7 @@ const mocked = [
 // A shared teardown project runs last even if one of the other projects fails.
 // Filtered runs use the normal single worker, with no implicit dependencies.
 const isolated =
-  /[\\/](conversation-find|conversation-follow|conversation-tools|transcript-view-long)\.spec\.ts$/;
+  /[\\/](conversation-find|conversation-follow|conversation-tools|file-clipboard|transcript-view-long)\.spec\.ts$/;
 const full = process.env.CCDT_UI_FULL === '1';
 export default defineConfig({
   testDir: './apps/desktop/test',
