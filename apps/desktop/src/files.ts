@@ -71,6 +71,43 @@ export const baseName = (style: FilePlace['style'], path: string) =>
     .replace(style === 'windows' ? /\\+$/ : /\/+$/, '')
     .split(separator(style))
     .pop() || path;
+// On systems without drive letters rename reports a mount boundary (EXDEV).
+export function sameDisk(
+  place: Pick<FilePlace, 'drives' | 'style'>,
+  paths: string[],
+  directory: string,
+) {
+  if (!place.drives && place.style !== 'windows') return true;
+  const disk = (path: string) =>
+    /^(\/\/[^/]+\/[^/]+|\/?[a-z]:)(?:\/|$)/i.exec(path.replaceAll('\\', '/'))?.[1]?.toLowerCase();
+  const to = disk(directory);
+  return !!to && paths.every((path) => disk(path) === to);
+}
+
+// An ancestor already includes its descendants in the transfer.
+export function transferRoots(place: FilePlace, paths: string[]) {
+  const fold = (p: string) => (place.drives ? p.toLowerCase() : p);
+  const picked = new Set(paths.map(fold));
+  return paths.filter((path) => {
+    let parent = parentOf(place.style, path);
+    while (parent !== path) {
+      if (picked.has(fold(parent))) return false;
+      path = parent;
+      parent = parentOf(place.style, path);
+    }
+    return true;
+  });
+}
+export function duplicateName(to: FilePlace, names: string[]) {
+  const seen = new Set<string>();
+  return names.find((name) => {
+    const key = to.drives ? name.toLowerCase() : name;
+    if (seen.has(key)) return true;
+    seen.add(key);
+    return false;
+  });
+}
+
 // The steps of a path, each with the path up to it, for the bar above the tree.
 export function crumbs(style: FilePlace['style'], path: string) {
   const steps: { label: string; path: string }[] = [];

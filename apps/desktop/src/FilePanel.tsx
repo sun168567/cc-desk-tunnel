@@ -57,6 +57,9 @@ import FileHeader from './FileHeader.tsx';
 import { iconOf, placeIcon } from './fileIcons.tsx';
 import {
   baseName,
+  duplicateName,
+  sameDisk,
+  transferRoots,
   crumbs,
   formatSize,
   formatTime,
@@ -73,7 +76,7 @@ import FileTabs from './FileTabs.tsx';
 import { tabKey } from './fileViewer.ts';
 import FileViewerBody from './FileViewerBody.tsx';
 import { useT } from './i18n.ts';
-import { setPrefs, usePrefs } from './prefs.ts';
+import { setLayout, useLayout } from './layout.ts';
 import { noteRecentFile } from './recentFiles.ts';
 import { followLink } from './linkActions.ts';
 import { isMac } from './platform.ts';
@@ -162,16 +165,11 @@ const PANEL_DRAG = 'application/x-cc-desk-tunnel-entries';
 function dragMoves(
   keys: { ctrlKey: boolean; shiftKey: boolean; altKey: boolean; metaKey: boolean },
   from: { place: string; paths: string[] },
-  toPlace: string,
+  to: FilePlace,
   dir: string,
-  style: FilePlace['style'],
 ) {
-  if (isMac ? keys.altKey : keys.ctrlKey) return false;
-  if (isMac ? keys.metaKey : keys.shiftKey) return true;
-  if (from.place !== toPlace) return false;
-  if (style !== 'windows') return true;
-  const disk = (path: string) => path.slice(0, 2).toLowerCase();
-  return from.paths.every((path) => disk(path) === disk(dir));
+  if (from.place !== to.id || (isMac ? keys.altKey : keys.ctrlKey)) return false;
+  return (isMac ? keys.metaKey : keys.shiftKey) || sameDisk(to, from.paths, dir);
 }
 
 function TreeRow({ node, style: position }: NodeRendererProps<Node>) {
@@ -833,8 +831,27 @@ export default function FilePanel({
 
   const copy = useCallback(
     async (from: { place: string; paths: string[] }, to: { place: FilePlace; dir: string }) => {
-      const names = from.paths.map((path) => baseName(styleOf(from.place), path));
-      let conflict: 'replace' | 'skip' | 'resume' = 'replace';
+      const source = places.find((p) => p.id === from.place);
+      if (!source) return false;
+      const roots = transferRoots(source, from.paths);
+      const names = roots.map((path) => baseName(source.style, path));
+      const duplicate = duplicateName(to.place, names);
+      if (duplicate) {
+        setMessage(t('files:move.duplicate', { name: duplicate }));
+        return false;
+      }
+      if (
+        source.id === to.place.id &&
+        roots.some(
+          (path) =>
+            within(source.style, to.dir, path) ||
+            samePath(source.style, parentOf(source.style, path), to.dir),
+        )
+      ) {
+        setMessage(t('files:move.copyInto'));
+        return false;
+      }
+      let conflict: 'replace' | 'skip' | 'resume' | 'exclusive' = 'exclusive';
       try {
         const taken = await api().exists(to.place.id, to.dir, names);
         const clashing = names.filter((_name, index) => taken[index]);
@@ -859,13 +876,13 @@ export default function FilePanel({
           to: to.place.label,
         }),
         request: {
-          from: { target: from.place, paths: from.paths },
+          from: { target: from.place, paths: roots },
           to: { target: to.place.id, dir: to.dir },
           conflict,
         },
       });
     },
-    [places, run, styleOf, t],
+    [places, run, t],
   );
 
   const act = useCallback(
@@ -954,18 +971,28 @@ export default function FilePanel({
     [act, place.id, place.kind, removeOpenTabs, sessionKey, style, t],
   );
 
-  // Entries moved within one computer: renamed into the folder where the system can, else copied there and then
-  // removed. A name the folder already has stops the move before anything moves, so nothing is replaced or lost; a
-  // folder is not moved into itself.
+  // Only a successful rename moves an entry. A cross-device copy can be partial,
+  // skipped or cancelled, so it must never authorize removal of the originals.
   const moveEntries = useCallback(
     async (placeId: string, paths: string[], dir: string) => {
       const atSession = sessionKey;
       const atStyle = styleOf(placeId);
-      const moving = paths.filter((path) => !samePath(atStyle, parentOf(atStyle, path), dir));
+      const target = places.find((entry) => entry.id === placeId);
+      if (!target) return;
+      const moving = transferRoots(target, paths).filter(
+        (path) => !samePath(atStyle, parentOf(atStyle, path), dir),
+      );
       if (!moving.length) return;
+      if (!sameDisk(target, moving, dir)) {
+        if (await copy({ place: placeId, paths: moving }, { place: target, dir }))
+          setMessage(t('files:move.kept'));
+        return;
+      }
       if (moving.some((path) => within(atStyle, dir, path)))
         return setMessage(t('files:move.into'));
       const names = moving.map((path) => baseName(atStyle, path));
+      const duplicate = duplicateName(target, names);
+      if (duplicate) return setMessage(t('files:move.duplicate', { name: duplicate }));
       try {
         const taken = await api().exists(placeId, dir, names);
         const clash = names.find((_name, index) => taken[index]);
@@ -977,8 +1004,19 @@ export default function FilePanel({
       // Those the system cannot rename to another of its disks.
       const across: string[] = [];
       const renamed: [string, string][] = [];
-      await act(
+      const ok = await act(
         async () => {
+          if (placeId === 'local' && moving.length > 1) {
+            const results = await api().renameLocal(moving, targets);
+            let failed;
+            for (const [i, result] of results.entries()) {
+              if (result === 'ok') renamed.push([moving[i]!, targets[i]!]);
+              else if (result === 'EXDEV') across.push(moving[i]!);
+              else failed ??= result;
+            }
+            if (failed) throw new Error(failed);
+            return;
+          }
           for (const [index, path] of moving.entries()) {
             try {
               await api().rename(placeId, path, targets[index]!);
@@ -995,13 +1033,11 @@ export default function FilePanel({
         [...moving, ...targets],
       );
       for (const [from, to] of renamed) renameOpenTabs(atSession, atStyle, placeId, from, to);
-      if (!across.length) return;
-      const target = places.find((entry) => entry.id === placeId)!;
+      if (!ok || !across.length) return;
       if (await copy({ place: placeId, paths: across }, { place: target, dir }))
-        if (await act(() => api().remove(placeId, across), placeId, atStyle, across))
-          removeOpenTabs(atSession, atStyle, placeId, across);
+        setMessage(t('files:move.kept'));
     },
-    [act, copy, places, removeOpenTabs, renameOpenTabs, sessionKey, styleOf, t],
+    [act, copy, places, renameOpenTabs, sessionKey, styleOf, t],
   );
   // Entries put in a folder by a drag or a paste: moved, or copied. Between computers they are copied.
   const transfer = useCallback(
@@ -1035,11 +1071,18 @@ export default function FilePanel({
   // What was last put on the system clipboard from here, as files of this computer: pasted back into the panel, it
   // is copied from where it is, as the panel's own copy.
   const onClipboard = useRef<string[]>([]);
+  // Do not act on a previous system cut if the user has copied something else.
+  const receipt = useRef<Promise<string> | null>(null);
+  const copySequence = useRef(0);
   // Copied files and folders go on the system clipboard too, as files, for a paste in any program. Those of another
   // computer are fetched to this one first. Cut ones of this computer go there marked to be moved, as Explorer marks
   // them; those of another computer are cut in the panel alone.
   const copyOut = useCallback(
     async (paths: string[], cut = false) => {
+      const sequence = ++copySequence.current;
+      paths = transferRoots(place, paths);
+      receipt.current = null;
+      onClipboard.current = [];
       setClipboard({ place: place.id, paths, cut });
       setCopied(false);
       try {
@@ -1056,22 +1099,28 @@ export default function FilePanel({
             return setMessage(t('files:clip.tooLarge', { size: formatSize(CLIP_FETCH_LIMIT) }));
           const folder = await api().clipboardFolder();
           const names = paths.map((path) => baseName(style, path));
+          const duplicate = duplicateName(places[0]!, names);
+          if (duplicate) return setMessage(t('files:move.duplicate', { name: duplicate }));
           const fetched = await run({
             label: t('files:clip.fetching', { name: names.join(', ') }),
             request: {
               from: { target: place.id, paths },
               to: { target: 'local', dir: folder },
-              conflict: 'replace',
+              conflict: 'exclusive',
             },
           });
-          if (!fetched) return;
+          if (!fetched || copySequence.current !== sequence) return;
           here = names.map((name) => joinPath(places[0]!.style, folder, name));
         }
-        await api().toClipboard(here, { cut });
+        const written = api().toClipboard(here, { cut });
+        receipt.current = written;
+        await written;
+        if (receipt.current !== written || copySequence.current !== sequence) return;
         onClipboard.current = here;
         setMessage(null);
         setCopied(!cut);
       } catch (error) {
+        if (sequence !== copySequence.current) return;
         setMessage(t('files:clip.failed', { error: (error as Error).message }));
       }
     },
@@ -1081,8 +1130,21 @@ export default function FilePanel({
   const pasteHere = useCallback(
     async (directory: string) => {
       if (!clipboard) return;
+      const pending = receipt.current;
+      if (clipboard.place === 'local' || pending) {
+        const matches =
+          pending &&
+          (await pending.then((token) => api().clipboardMatches(token)).catch(() => false));
+        if (pending !== receipt.current) return;
+        if (!matches) {
+          setClipboard(null);
+          setMessage(t('files:move.expired'));
+          return;
+        }
+      }
       if (!clipboard.cut) return void (await copy(clipboard, { place, dir: directory }));
       setClipboard(null);
+      receipt.current = null;
       onClipboard.current = [];
       await transfer(clipboard, { place, dir: directory }, true);
     },
@@ -1099,7 +1161,14 @@ export default function FilePanel({
       const ours =
         paths.length === onClipboard.current.length &&
         paths.every((item, index) => samePath(places[0]!.style, item, onClipboard.current[index]!));
-      if (clipboard && (ours || !paths.length)) {
+      const internal = clipboard?.place !== 'local' && !receipt.current;
+      if (clipboard && !paths.length && !internal) {
+        setClipboard(null);
+        receipt.current = null;
+        onClipboard.current = [];
+        return;
+      }
+      if (clipboard && (ours || (!paths.length && internal))) {
         event.preventDefault();
         void pasteHere(directory);
       } else if (paths.length) {
@@ -1110,6 +1179,30 @@ export default function FilePanel({
     [clipboard, copy, pasteHere, place, places],
   );
 
+  const listFolder = current && folders[current]?.entries ? current : root;
+  const visiblePicks = useCallback(
+    (shown: string[]) => {
+      const keys = new Set(shown.map((p) => foldPath(style, p)));
+      return picked.filter((p) => keys.has(foldPath(style, p)));
+    },
+    [picked, style],
+  );
+  const pickedHere = useCallback(
+    (element: HTMLElement) => {
+      if (element.closest('.file-list')) {
+        return listFolder
+          ? visiblePicks(
+              (folders[listFolder]?.entries ?? []).map((entry) =>
+                joinPath(style, listFolder, entry.name),
+              ),
+            )
+          : [];
+      }
+      return visiblePicks(treeRef.current?.visibleNodes.map((node) => node.id) ?? []);
+    },
+    [listFolder, folders, style, visiblePicks],
+  );
+
   // The entries dragged from the panel, while they are: a drop of the same files, or of the panel's own kind, is
   // theirs. A drag of this computer's files is the system's, so that they can be dropped in other programs too.
   const dragging = useRef<{ place: string; paths: string[] } | null>(null);
@@ -1117,6 +1210,7 @@ export default function FilePanel({
   const [dropAt, setDropAt] = useState<string | null>(null);
   const dragEntry = useCallback(
     (event: DragEvent, path: string) => {
+      const picked = pickedHere(event.currentTarget as HTMLElement);
       const together = pickedKeys.has(foldPath(style, path)) && picked.length > 1;
       if (!together) setSelected(path);
       const paths = together
@@ -1131,7 +1225,7 @@ export default function FilePanel({
         event.dataTransfer.effectAllowed = 'copyMove';
       }
     },
-    [picked, pickedKeys, place, setSelected, style],
+    [pickedHere, pickedKeys, place, setSelected, style],
   );
   const dragOver = useCallback(
     (event: DragEvent, directory: string) => {
@@ -1142,10 +1236,10 @@ export default function FilePanel({
       event.stopPropagation();
       const inner = dragging.current;
       event.dataTransfer.dropEffect =
-        inner && dragMoves(event, inner, place.id, directory, style) ? 'move' : 'copy';
+        inner && dragMoves(event, inner, place, directory) ? 'move' : 'copy';
       setDropAt(directory);
     },
-    [place, style],
+    [place],
   );
   const dropped = useCallback(
     (event: DragEvent, directory: string) => {
@@ -1165,11 +1259,7 @@ export default function FilePanel({
           (paths.length === inner.paths.length &&
             paths.every((item, index) => samePath(style, item, inner.paths[index]!))));
       if (ours)
-        void transfer(
-          inner,
-          { place, dir: directory },
-          dragMoves(event, inner, place.id, directory, style),
-        );
+        void transfer(inner, { place, dir: directory }, dragMoves(event, inner, place, directory));
       else if (paths.length) void copy({ place: 'local', paths }, { place, dir: directory });
     },
     [copy, place, style, transfer],
@@ -1184,6 +1274,7 @@ export default function FilePanel({
       // A whole drive is not copied, renamed or removed from here.
       const drive = isDrives(place, parentOf(style, path));
       // An entry not picked is picked alone; on one of several picked, the menu is for them all.
+      const picked = pickedHere(event.currentTarget as HTMLElement);
       if (!pickedKeys.has(foldPath(style, path))) setSelected(path);
       else if (picked.length > 1) {
         const many = picked.filter((item) => !isDrives(place, parentOf(style, item)));
@@ -1313,7 +1404,7 @@ export default function FilePanel({
       makeFolder,
       openFile,
       pasteHere,
-      picked,
+      pickedHere,
       pickedKeys,
       place,
       removeEntries,
@@ -1411,7 +1502,7 @@ export default function FilePanel({
   );
   // With the preview pane on, the file picked shows beside the list; off, as by default, a click only picks it and
   // a double click or Enter opens it.
-  const { filePreview } = usePrefs();
+  const { filePreview } = useLayout();
   const previewOn = filePreview && !narrow;
   const pickFile = useCallback(
     (path: string) => (previewOn ? openFile(path, { pin: false }) : setSelected(path)),
@@ -1544,9 +1635,11 @@ export default function FilePanel({
     const mod = isMac ? event.metaKey : event.ctrlKey;
     const alone = !event.altKey && !event.shiftKey;
     // A whole drive is not copied, renamed or removed from here.
-    const paths = picked.filter((path) => !isDrives(place, parentOf(style, path)));
+    const paths = () =>
+      visiblePicks(shown()).filter((path) => !isDrives(place, parentOf(style, path)));
     if (mod && alone && (event.code === 'KeyC' || event.code === 'KeyX')) {
-      if (paths.length) void copyOut(paths, event.code === 'KeyX');
+      const entries = paths();
+      if (entries.length) void copyOut(entries, event.code === 'KeyX');
     } else if (mod && alone && event.code === 'KeyA') {
       const all = shown();
       anchor.current = all[0] ?? null;
@@ -1555,9 +1648,11 @@ export default function FilePanel({
       (!mod && alone && event.key === 'Delete') ||
       (isMac && mod && alone && event.key === 'Backspace')
     ) {
-      if (paths.length) void removeEntries(paths);
+      const entries = paths();
+      if (entries.length) void removeEntries(entries);
     } else if (!mod && alone && event.key === 'F2') {
-      if (paths.length === 1) void renameEntry(paths[0]!);
+      const entries = paths();
+      if (entries.length === 1) void renameEntry(entries[0]!);
     } else if (!mod && alone && event.key === 'Backspace') {
       if (!up) return false;
       up();
@@ -1693,14 +1788,20 @@ export default function FilePanel({
             placeholder={t('files:filterHint')}
             aria-label={t('files:filter')}
             value={filter}
-            onChange={(event) => setFilter(event.target.value)}
+            onChange={(event) => {
+              setSelected(null);
+              setFilter(event.target.value);
+            }}
           />
           {filter && (
             <button
               type="button"
               className="file-filter-clear"
               aria-label={t('common:close')}
-              onClick={() => setFilter('')}
+              onClick={() => {
+                setSelected(null);
+                setFilter('');
+              }}
             >
               <X />
             </button>
@@ -1874,7 +1975,6 @@ export default function FilePanel({
     </div>
   );
 
-  const listFolder = current && folders[current]?.entries ? current : root;
   const listShown = () =>
     listFolder
       ? sorted(folders[listFolder]?.entries ?? []).map((entry) =>
@@ -1907,7 +2007,8 @@ export default function FilePanel({
         if (event.key === 'Enter' && at >= 0) {
           event.preventDefault();
           if (isDirectory(entryAt(at)!)) {
-            selectFolder(shown[at]!);
+            setCurrent(shown[at]!);
+            setSelected(null);
             if (!folders[shown[at]!]) void load(shown[at]!);
           } else openFile(shown[at]!, { pin: true });
           return;
@@ -1976,7 +2077,8 @@ export default function FilePanel({
                 }}
                 onDoubleClick={() => {
                   if (!directory) return openFile(path, { pin: true });
-                  selectFolder(path);
+                  setCurrent(path);
+                  setSelected(null);
                   if (!folders[path]) void load(path);
                 }}
                 onContextMenu={(event) => entryMenu(event, path, directory)}
@@ -2150,7 +2252,7 @@ export default function FilePanel({
               className={`preview-pane-toggle ${filePreview ? 'active' : ''}`}
               title={t('files:previewPane')}
               aria-pressed={filePreview}
-              onClick={() => setPrefs((all) => ({ ...all, filePreview: !all.filePreview }))}
+              onClick={() => setLayout((all) => ({ ...all, filePreview: !all.filePreview }))}
             >
               <PanelRight />
             </IconButton>

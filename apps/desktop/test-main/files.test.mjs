@@ -202,6 +202,63 @@ test('reads over SFTP all at once, asking again for what a short read left and e
   assert.deepEqual([unseen.asked.length, unseen.closed], [0, 1]);
 });
 
+test('moves and copies do not replace a name that has already been taken', async (t) => {
+  const base = mkdtempSync(join(tmpdir(), 'files-moves-'));
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  const f = createFiles({});
+  const source = join(base, 'empty.txt'),
+    dir = join(base, 'dest'),
+    target = join(dir, 'empty.txt');
+  mkdirSync(dir);
+  writeFileSync(source, '');
+  writeFileSync(target, 'existing');
+  await assert.rejects(f.rename('local', source, target));
+  const other = join(base, '文件 $(1).txt'),
+    moved = join(dir, '文件 $(1).txt');
+  writeFileSync(other, 'other');
+  const [conflict, success] = await f.renameLocal('local', [source, other], [target, moved]);
+  assert.notEqual(conflict, 'ok');
+  assert.equal(success, 'ok');
+  assert.equal(readFileSync(moved, 'utf8'), 'other');
+  assert.equal(readFileSync(target, 'utf8'), 'existing');
+  assert.ok(existsSync(source));
+  const transfer = (conflict) =>
+    f.transfer({
+      from: { target: 'local', paths: [source] },
+      to: { target: 'local', dir },
+      conflict,
+    });
+  await assert.rejects(transfer('exclusive'));
+  await assert.rejects(transfer('resume'));
+  assert.equal(readFileSync(target, 'utf8'), 'existing');
+  await transfer('replace');
+  assert.equal(statSync(target).size, 0);
+});
+test('zero-byte files exist after SFTP upload, download and remote copy', { skip }, async (t) => {
+  const f = await fixture(t);
+  const dir = join(f.remote, 'to');
+  mkdirSync(dir);
+  const filename = 'empty.txt';
+  writeFileSync(join(f.local, filename), '');
+  const copy = (source, file, target, folder) =>
+    f.files.transfer({
+      from: { target: source, paths: [file] },
+      to: { target, dir: folder },
+      conflict: 'exclusive',
+    });
+  await copy('local', join(f.local, filename), 'server', f.at(f.remote));
+  const remote = f.at(join(f.remote, filename));
+  assert.equal(statSync(join(f.remote, filename)).size, 0);
+  await copy('server', remote, 'server', f.at(dir));
+  assert.equal(statSync(join(dir, filename)).size, 0);
+  mkdirSync(join(f.local, 'back'));
+  await copy('server', remote, 'local', join(f.local, 'back'));
+  assert.equal(statSync(join(f.local, 'back', filename)).size, 0);
+  writeFileSync(join(f.remote, filename), 'existing');
+  await assert.rejects(copy('local', join(f.local, filename), 'server', f.at(f.remote)));
+  assert.equal(readFileSync(join(f.remote, filename), 'utf8'), 'existing');
+});
+
 test(
   'copies between this computer and the service, folders whole, resuming a copy that stopped',
   { skip, timeout: 30000 },

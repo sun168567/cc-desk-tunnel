@@ -319,6 +319,9 @@ test('Electron: the file panel shows the project, previews files and copies, ren
     await expect(list).toContainText('README.md');
     await list.getByRole('row', { name: /src/ }).dblclick();
     await expect(list).toContainText('main.ts');
+    await expect(list.locator('tr.selected')).toHaveCount(0);
+    await page.keyboard.press('Delete');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
     await list.getByRole('row', { name: /main\.ts/ }).click();
     await expect(panel.getByRole('region', { name: '文件预览' })).toContainText('summarizeTasks');
     await expect(page.locator('.workspace')).toBeHidden();
@@ -906,6 +909,18 @@ test('Electron: the file panel picks entries as a file manager does, and its key
     await expect(rename.getByLabel('名称')).toHaveValue('Dockerfile');
     await rename.getByRole('button', { name: '取消' }).click();
 
+    // Only visible picks belong to a filtered tree's context menu.
+    await row('scratch.txt').click();
+    await row('data.bin').click({ modifiers: ['ControlOrMeta'] });
+    const filter = panel.locator('.file-filter input');
+    await filter.fill('scratch');
+    await expect(row('data.bin')).toHaveCount(0);
+    await row('scratch.txt').click({ button: 'right' });
+    await page.getByRole('menuitem', { name: '删除', exact: true }).click();
+    await expect(page.getByRole('dialog')).toContainText('scratch.txt');
+    await page.getByRole('button', { name: '取消', exact: true }).click();
+    await filter.clear();
+
     // Delete removes all that is picked, once asked.
     await row('scratch.txt').click();
     await row('data.bin').click({ modifiers: ['ControlOrMeta'] });
@@ -957,13 +972,24 @@ test('Electron: dragging in the file panel moves on one disk and copies with Ctr
   const base = mkdtempSync(join(tmpdir(), 'cc-file-move-'));
   const { project } = makeSampleProject(base);
   writeFileSync(join(project, 'notes.txt'), '同名');
+  writeFileSync(join(project, 'zero.txt'), '');
+  writeFileSync(join(project, 'keep.txt'), 'keep');
+  writeFileSync(join(project, 'cut-empty.txt'), '');
+  writeFileSync(join(project, 'drag-skip.txt'), 'other');
+  writeFileSync(join(project, 'src', 'notes.txt'), 'nested');
   const application = await _electron.launch({
     args: [resolve('apps/desktop'), '--smoke-test', '--lang=zh-CN', ...connectionArgs(profile)],
     env: launchEnv(),
   });
   try {
     const page = await signInWindow(application);
-    await application.evaluate(({ BrowserWindow, ipcMain }) => {
+    await application.evaluate(({ BrowserWindow, ipcMain, clipboard }) => {
+      // Keep the real ClipboardItem implementation, but never touch the user's clipboard.
+      let items: Electron.ClipboardItem[] = [];
+      clipboard.write = async (value) => {
+        items = value;
+      };
+      clipboard.read = async () => items;
       const win =
         BrowserWindow.getAllWindows().find((entry) => entry.isVisible()) ??
         BrowserWindow.getAllWindows()[0];
@@ -1038,6 +1064,49 @@ test('Electron: dragging in the file panel moves on one disk and copies with Ctr
     expect(readFileSync(join(project, 'notes.txt'), 'utf8')).toBe('同名');
     expect(readFileSync(join(project, 'src', 'docs', 'notes.txt'), 'utf8')).toContain('开发笔记');
 
+    // Names in the batch can collide even in an empty destination.
+    const same = panel.locator('.file-tree .file-row').filter({ hasText: 'notes.txt' });
+    await expect(same).toHaveCount(2);
+    await same.first().click();
+    await same.last().click({ modifiers: ['ControlOrMeta'] });
+    const paste = async () => {
+      await row('components').click({ button: 'right' });
+      await page.getByRole('menuitem', { name: '粘贴', exact: true }).click();
+    };
+    await drag('notes.txt', 'components');
+    await expect(notice).toContainText('有多项同名');
+    await page.keyboard.press('ControlOrMeta+KeyX');
+    await expect(same.first()).toHaveClass(/cut/);
+    await paste();
+    await expect(same.first()).not.toHaveClass(/cut/);
+    await expect(notice).toContainText('有多项同名');
+    expect(readFileSync(join(project, 'notes.txt'), 'utf8')).toBe('同名');
+    expect(readFileSync(join(project, 'src', 'notes.txt'), 'utf8')).toBe('nested');
+    expect(existsSync(join(project, 'src', 'components', 'notes.txt'))).toBe(false);
+
+    // An unrelated text paste or a changed system clipboard invalidates a local cut.
+    await row('keep.txt').click();
+    await page.keyboard.press('ControlOrMeta+KeyX');
+    await expect(row('keep.txt')).toHaveClass(/cut/);
+    await row('components').click();
+    await panel.locator('.file-tree').evaluate((el) => {
+      const data = new DataTransfer();
+      data.setData('text/plain', 'unrelated');
+      el.dispatchEvent(
+        new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }),
+      );
+    });
+    await expect(row('keep.txt')).not.toHaveClass(/cut/);
+    await row('keep.txt').click();
+    await page.keyboard.press('ControlOrMeta+KeyX');
+    await expect(row('keep.txt')).toHaveClass(/cut/);
+    await application.evaluate(async ({ clipboard }) => {
+      await clipboard.write([]);
+    });
+    await paste();
+    await expect(notice).toContainText('剪贴板已改变');
+    expect(readFileSync(join(project, 'keep.txt'), 'utf8')).toBe('keep');
+
     // Cut, the entry fades; pasted into a folder, it moves there, and the cut is done.
     await row('README.md').click();
     await page.keyboard.press('ControlOrMeta+KeyX');
@@ -1049,6 +1118,36 @@ test('Electron: dragging in the file panel moves on one disk and copies with Ctr
     await row('components').click({ button: 'right' });
     await expect(page.getByRole('menuitem', { name: '粘贴' })).toHaveCount(0);
     await page.keyboard.press('Escape');
+
+    // Force a volume boundary. Copy and removal still run against real temporary files.
+    const dest = join(project, 'src', 'components');
+    await application.evaluate(({ ipcMain }) => {
+      ipcMain.removeHandler('panel:rename');
+      ipcMain.handle('panel:rename', (_event, _place, source, target) => {
+        if (source.endsWith('keep.txt') || source.endsWith('drag-skip.txt'))
+          process.getBuiltinModule('node:fs').writeFileSync(target, 'existing');
+        throw new Error('EXDEV');
+      });
+    });
+    for (const [file, byCut] of [
+      ['zero.txt', false],
+      ['keep.txt', true],
+      ['cut-empty.txt', true],
+      ['drag-skip.txt', false],
+    ] as const) {
+      if (byCut) {
+        await row(file).click();
+        await page.keyboard.press('ControlOrMeta+KeyX');
+        await expect(row(file)).toHaveClass(/cut/);
+        await paste();
+      } else await drag(file, 'components');
+      const content = file === 'keep.txt' ? 'keep' : file === 'drag-skip.txt' ? 'other' : '';
+      if (content) await page.getByRole('button', { name: '跳过', exact: true }).click();
+      await expect.poll(() => existsSync(join(dest, file))).toBe(true);
+      await expect(notice).toContainText('原件保留');
+      expect(readFileSync(join(dest, file), 'utf8')).toBe(content ? 'existing' : '');
+      expect(readFileSync(join(project, file), 'utf8')).toBe(content);
+    }
   } finally {
     await application.close();
     rmSync(base, { recursive: true, force: true });

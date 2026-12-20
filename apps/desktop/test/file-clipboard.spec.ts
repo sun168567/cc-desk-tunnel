@@ -28,6 +28,10 @@ const filesOnClipboard = () =>
 // box pastes the file itself. Files another program copied are pasted into the panel's folder.
 test('Electron: Ctrl+C in the file panel puts the file on the clipboard; Ctrl+V there takes files from it', async () => {
   test.skip(process.platform !== 'win32', 'Windows clipboard');
+  test.skip(
+    !process.env.CI && process.env.CCDT_TEST_SYSTEM_CLIPBOARD !== '1',
+    'Requires a dedicated desktop clipboard',
+  );
   test.skip(clipboardDenied(), 'Windows denied clipboard access (OpenClipboard error 5)');
   test.slow();
   const env: Record<string, string> = {};
@@ -47,7 +51,6 @@ test('Electron: Ctrl+C in the file panel puts the file on the clipboard; Ctrl+V 
     args: [resolve('apps/desktop'), '--smoke-test', '--lang=zh-CN', ...connectionArgs(profile)],
     env,
   });
-  const previous = windowsClipboard('[Windows.Forms.Clipboard]::GetText()');
   try {
     const page = await signInWindow(application);
     await application.evaluate(({ dialog }, chosen) => {
@@ -106,11 +109,7 @@ test('Electron: Ctrl+C in the file panel puts the file on the clipboard; Ctrl+V 
     await expect.poll(() => existsSync(join(project, '归档', '说明 $(1).txt'))).toBe(true);
     expect(existsSync(file)).toBe(false);
   } finally {
-    windowsClipboard(
-      previous
-        ? `[Windows.Forms.Clipboard]::SetText('${previous.replaceAll("'", "''")}')`
-        : '[Windows.Forms.Clipboard]::Clear()',
-    );
+    // Never restore stale text over content another application has copied.
     await application.close();
     rmSync(base, { recursive: true, force: true });
   }

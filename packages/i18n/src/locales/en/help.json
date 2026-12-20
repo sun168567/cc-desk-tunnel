@@ -404,7 +404,7 @@
           },
           {
             "title": "Read, search and move files",
-            "text": "Click to select, double-click to open, Ctrl and Shift to select more; on a wide panel the “Preview pane” shows what is selected. Code gets syntax highlighting, folding, in-file search ([[find]]) and “Open ▾” for your editors. Files copied with Ctrl+C paste into other programs, and files copied elsewhere paste into the panel with Ctrl+V. Dropped on a folder, entries behave as in Explorer: on one disk they move, to another disk they are copied, and Ctrl copies; cut with Ctrl+X and pasted, they move too. Copying and pasting between places moves files between computers."
+            "text": "Click to select, double-click to open, Ctrl and Shift to select more; on a wide panel the “Preview pane” shows what is selected. Code gets syntax highlighting, folding, in-file search ([[find]]) and “Open ▾” for your editors. Files copied with Ctrl+C paste into other programs, and files copied elsewhere paste into the panel with Ctrl+V. Dropped on a folder, entries behave as in Explorer: on one disk they move, to another disk they are copied, and Ctrl copies. Cutting with Ctrl+X and pasting moves files on the same disk. Between disks or computers, the panel copies files and keeps the originals."
           }
         ],
         "list1": [

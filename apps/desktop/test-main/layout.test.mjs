@@ -17,6 +17,7 @@ test('a window keeps the panel it had with the shared choices of earlier version
   const { layout, items } = await windowWith({
     'proxy-prefs': JSON.stringify({
       theme: 'dark',
+      filePreview: true,
       filePanel: { open: true, width: 640 },
       elsewhereOpen: true,
     }),
@@ -24,6 +25,7 @@ test('a window keeps the panel it had with the shared choices of earlier version
   assert.deepEqual(layout.getLayout(), {
     filePanel: { open: true, width: 640 },
     elsewhereOpen: true,
+    filePreview: true,
   });
   assert.deepEqual(JSON.parse(items.get('proxy-layout')), layout.getLayout());
   // Its own from then on: a change is kept with it, not with the choices.
@@ -32,6 +34,18 @@ test('a window keeps the panel it had with the shared choices of earlier version
   assert.equal(JSON.parse(items.get('proxy-prefs')).filePanel.open, true);
   layout.openPanel();
   assert.equal(layout.getLayout().filePanel.open, true);
+});
+
+test('each connection migrates the preview preference once without losing its own panel width', async () => {
+  const { layout, items } = await windowWith({
+    'proxy-layout': JSON.stringify({ filePanel: { open: true, width: 744 } }),
+    'proxy-prefs': JSON.stringify({ filePreview: true }),
+  });
+  assert.equal(layout.getLayout().filePreview, true);
+  assert.equal(layout.getLayout().filePanel.width, 744);
+  layout.setLayout((l) => ({ ...l, filePreview: false }));
+  const reopened = await windowWith(Object.fromEntries(items));
+  assert.equal(reopened.layout.getLayout().filePreview, false);
 });
 
 test('a window with a layout of its own reads that one; odd values fall back to the defaults', async () => {
@@ -45,6 +59,7 @@ test('a window with a layout of its own reads that one; odd values fall back to 
   assert.deepEqual(layout.getLayout(), {
     filePanel: { open: false, width: 420 },
     elsewhereOpen: false,
+    filePreview: false,
   });
   assert.deepEqual(layout.readLayout({ filePanel: { open: true, width: 9000 } }).filePanel, {
     open: true,
@@ -53,5 +68,6 @@ test('a window with a layout of its own reads that one; odd values fall back to 
   assert.deepEqual((await windowWith({})).layout.getLayout(), {
     filePanel: { open: false, width: 420 },
     elsewhereOpen: false,
+    filePreview: false,
   });
 });

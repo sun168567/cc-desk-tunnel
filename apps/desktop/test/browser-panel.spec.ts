@@ -506,9 +506,11 @@ test('the files of this computer are asked about each time: the question offers 
 });
 
 test('the shield in the address bar says how the site stands with Claude, and changes it', async () => {
-  // Claude's tabs open behind the one the user is looking at: the user turns to the one on the third site.
-  await page.getByRole('tab', { name: 'Site Third' }).last().click();
-  await expect.poll(activeUrl).toBe(`${third.origin}/next`);
+  // The test must work when selected on its own as well as after the access prompts.
+  await browser.user('setSite', third.origin, 'allow');
+  const opened = await browser.claude('open', { url: third.origin + '/next', newTab: true });
+  await browser.user('select', /^Tab (\S+)/.exec(opened.text)![1]);
+  await expect.poll(activeUrl).toBe(third.origin + '/next');
   const chip = page.getByRole('button', { name: 'Claude 能否使用这个站点' });
   await expect(chip).toHaveClass(/access-allow/);
   await chip.click();
