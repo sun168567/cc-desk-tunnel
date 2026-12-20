@@ -348,6 +348,41 @@ const pagesRequested = (page: Page) =>
 const releaseHistory = (page: Page) =>
   page.evaluate(() => (window as unknown as HistoryGate).release!());
 
+test('a reply that fails to render on an earlier page stays searchable without losing the draft', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await login(page);
+  const title = await createSession(page, '上翻历史');
+  // An unpaired surrogate survives JSON but throws when the SVG preview builds its data URL.
+  const source = '旧回复原文\n\n```svg\n<svg>\ud800</svg>\n```';
+  // One full page of streamed events keeps the failing reply out of the initial view.
+  const part = thinking('片段');
+  await seed(page, title, [
+    [user('很早的问题'), reply(source)],
+    [
+      user('最近的问题'),
+      ...Array(1000).fill(part),
+      reply('正文。\n\n'.repeat(50) + '**最近的回答**'),
+    ],
+  ]);
+  const recent = page.locator('.message.assistant strong').filter({ hasText: '最近的回答' });
+  const draft = page.getByRole('textbox', { name: '消息' });
+  await expect(recent).toBeVisible();
+  await expect(page.getByText('很早的问题')).toHaveCount(0);
+  await draft.fill('还没发送');
+  await page.locator('.conversation').evaluate((box) => (box.scrollTop = 0));
+  await expect(page.getByText('很早的问题')).toBeVisible();
+  await expect(page.locator('.message.assistant .message-content').first()).toContainText('```svg');
+  await expect(page.locator('.session-row.selected')).toContainText(title);
+  await expect(draft).toHaveValue('还没发送');
+  await expect(recent).toBeVisible();
+  await page.keyboard.press('Control+f');
+  await box(page).fill('旧回复原文');
+  await expect(count(page)).toHaveText('1 / 1');
+  await expect.poll(() => currentShown(page)).toBe('shown');
+});
+
 test('looking back loads earlier pages until a match is found, shows it, and says when the whole session is searched', async ({
   page,
 }) => {

@@ -1,5 +1,6 @@
 import {
   lazy,
+  PureComponent,
   Suspense,
   useContext,
   useEffect,
@@ -78,11 +79,23 @@ import { pictureUrl, toolPictures } from './pictures.ts';
 import { Picture, PictureDialog } from './Picture.tsx';
 
 const RichText = lazy(() => import('./RichText.tsx'));
-const Rich = ({ text }: { text: string }) => (
-  <Suspense fallback={<p>{text}</p>}>
-    <RichText text={text} />
-  </Suspense>
-);
+// An earlier page can bring a reply that Markdown or one of its renderers cannot
+// display. Keep that message readable without unmounting the conversation and draft.
+class Rich extends PureComponent<{ text: string }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    const { text } = this.props;
+    if (this.state.failed) return <p className="plain-reply">{text}</p>;
+    return (
+      <Suspense fallback={<p>{text}</p>}>
+        <RichText text={text} />
+      </Suspense>
+    );
+  }
+}
 
 type Tool = Extract<TranscriptItem, { kind: 'tool' }>;
 // The service's time limit on a removal's approval (apps/server/src/approval-countdown.ts).
@@ -673,7 +686,7 @@ function Message({
         data-search-content={user ? 'user' : 'assistant'}
         data-copy-text={item.text}
       >
-        {user ? <Question text={item.text} /> : <Rich text={item.text} />}
+        {user ? <Question text={item.text} /> : <Rich key={item.id} text={item.text} />}
       </div>
       {user && (
         <div className="message-footer">
