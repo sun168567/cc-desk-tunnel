@@ -76,7 +76,8 @@ declare global {
         remove: (target: string, files: string[]) => Promise<void>;
         exists: (target: string, directory: string, names: string[]) => Promise<boolean[]>;
         // Files of this computer put on the system clipboard as files, for a paste in any program.
-        toClipboard: (paths: string[]) => Promise<void>;
+        // `cut`: marked to be moved, where the system's folder windows take such a mark (Windows).
+        toClipboard: (paths: string[], options?: { cut?: boolean }) => Promise<void>;
         // A new folder of this computer for files of another one fetched to be put on the clipboard.
         clipboardFolder: () => Promise<string>;
         // Copies into a directory of another target; `onProgress` hears of it under `id`.
@@ -91,8 +92,8 @@ declare global {
         cancel: (id: string) => Promise<void>;
         // What git sees changed in a project of this computer; null outside a repository or without git.
         changes: (directory: string) => Promise<{ path: string; status: string }[] | null>;
-        // Starts dragging a file of this computer out of the window.
-        drag: (file: string) => void;
+        // Starts dragging files of this computer out of the window.
+        drag: (files: string[]) => void;
         onProgress: (
           callback: (id: string, report: { done: number; total: number; name: string }) => void,
         ) => () => void;

@@ -38,6 +38,7 @@ test('Electron: Ctrl+C in the file panel puts the file on the clipboard; Ctrl+V 
   const base = mkdtempSync(join(tmpdir(), 'cc-file-clipboard-'));
   const project = join(base, '剪贴板项目');
   mkdirSync(join(project, '收件'), { recursive: true });
+  mkdirSync(join(project, '归档'));
   writeFileSync(join(project, '说明 $(1).txt'), '说明');
   const elsewhere = join(base, '别处');
   mkdirSync(elsewhere);
@@ -87,6 +88,23 @@ test('Electron: Ctrl+C in the file panel puts the file on the clipboard; Ctrl+V 
     await row('收件').click();
     await page.keyboard.press('Control+V');
     await expect.poll(() => existsSync(join(project, '收件', '外来.txt'))).toBe(true);
+
+    // Cut, the file is on the clipboard marked to be moved, as Explorer marks it; pasted in the panel, it moves.
+    await row('说明 $(1).txt').click();
+    await page.keyboard.press('Control+X');
+    await expect(row('说明 $(1).txt')).toHaveClass(/cut/);
+    await expect
+      .poll(() =>
+        windowsClipboard(
+          "$effect = [Windows.Forms.Clipboard]::GetData('Preferred DropEffect'); if ($effect) { $effect.ReadByte() } else { -1 }",
+        ),
+      )
+      .toBe('2');
+    await expect.poll(filesOnClipboard).toEqual([file]);
+    await row('归档').click({ button: 'right' });
+    await page.getByRole('menuitem', { name: '粘贴' }).click();
+    await expect.poll(() => existsSync(join(project, '归档', '说明 $(1).txt'))).toBe(true);
+    expect(existsSync(file)).toBe(false);
   } finally {
     windowsClipboard(
       previous

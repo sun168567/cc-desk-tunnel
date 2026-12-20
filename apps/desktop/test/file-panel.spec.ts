@@ -945,3 +945,112 @@ test('Electron: the file panel picks entries as a file manager does, and its key
     rmSync(base, { recursive: true, force: true });
   }
 });
+
+// Dropped on a folder of the panel, its own entries move there on one disk, as in Explorer, and are copied with
+// Ctrl; several picked go together, folders too. A name the folder has already, or a folder dropped into itself,
+// moves nothing. Cut and pasted, entries move too. The drag of this computer's files is the system's (stood in for
+// here, as the test cannot hold one), so that they also drop in other programs.
+test('Electron: dragging in the file panel moves on one disk and copies with Ctrl; a cut entry moves when pasted', async () => {
+  test.setTimeout(150_000);
+  const profile = resolve('.local/ui-test/profile-files-move');
+  rmSync(profile, { recursive: true, force: true });
+  const base = mkdtempSync(join(tmpdir(), 'cc-file-move-'));
+  const { project } = makeSampleProject(base);
+  writeFileSync(join(project, 'notes.txt'), '同名');
+  const application = await _electron.launch({
+    args: [resolve('apps/desktop'), '--smoke-test', '--lang=zh-CN', ...connectionArgs(profile)],
+    env: launchEnv(),
+  });
+  try {
+    const page = await signInWindow(application);
+    await application.evaluate(({ BrowserWindow, ipcMain }) => {
+      const win =
+        BrowserWindow.getAllWindows().find((entry) => entry.isVisible()) ??
+        BrowserWindow.getAllWindows()[0];
+      win?.setContentSize(1440, 900);
+      ipcMain.removeAllListeners('panel:drag');
+      ipcMain.on('panel:drag', (_event, files) => {
+        (globalThis as { dragged?: unknown }).dragged = files;
+      });
+    });
+    await application.evaluate(
+      ({ dialog }, { project }) => {
+        dialog.showOpenDialog = (async () => ({
+          canceled: false,
+          filePaths: [project],
+        })) as typeof dialog.showOpenDialog;
+      },
+      { project },
+    );
+    await page.getByRole('button', { name: '添加项目', exact: true }).click();
+    await page.getByRole('button', { name: `新建会话 · ${project}`, exact: true }).click();
+    await page.getByRole('button', { name: '收起侧栏', exact: true }).click();
+    await page.getByRole('button', { name: /打开文件面板/ }).click();
+    const panel = page.getByRole('complementary', { name: '文件' });
+    const row = (name: string) =>
+      panel.locator('.file-tree .file-row').filter({ hasText: name }).first();
+    await setPanelWidth(page, 760);
+    await expect(row('README.md')).toBeVisible();
+    const dragged = () =>
+      application.evaluate(() => (globalThis as { dragged?: unknown }).dragged ?? null);
+    // A drag of the system's: the file rides along, and the drop lands where the keys say.
+    const drag = async (from: string, to: string, keys: { ctrlKey?: boolean } = {}) => {
+      const transfer = await page.evaluateHandle((name) => {
+        const data = new DataTransfer();
+        data.items.add(new File(['x'], name));
+        return data;
+      }, from);
+      await row(from).dispatchEvent('dragstart', { dataTransfer: transfer });
+      await row(to).dispatchEvent('dragover', { dataTransfer: transfer, ...keys });
+      await expect(row(to)).toHaveClass(/drop-target/);
+      await row(to).dispatchEvent('drop', { dataTransfer: transfer, ...keys });
+      await expect(row(to)).not.toHaveClass(/drop-target/);
+    };
+
+    // On one disk the file moves, and its drag is the system's.
+    await drag('scratch.txt', 'src');
+    await expect.poll(() => existsSync(join(project, 'src', 'scratch.txt'))).toBe(true);
+    expect(existsSync(join(project, 'scratch.txt'))).toBe(false);
+    expect(await dragged()).toEqual([join(project, 'scratch.txt')]);
+
+    // With Ctrl it is copied.
+    await drag('Dockerfile', 'src', { ctrlKey: true });
+    await expect.poll(() => existsSync(join(project, 'src', 'Dockerfile'))).toBe(true);
+    expect(existsSync(join(project, 'Dockerfile'))).toBe(true);
+
+    // Several picked go together, a folder among them.
+    await row('data.bin').click();
+    await row('docs').click({ modifiers: ['ControlOrMeta'] });
+    await drag('data.bin', 'src');
+    await expect.poll(() => existsSync(join(project, 'src', 'docs', 'notes.txt'))).toBe(true);
+    expect(existsSync(join(project, 'src', 'data.bin'))).toBe(true);
+    expect(existsSync(join(project, 'docs'))).toBe(false);
+    expect(await dragged()).toEqual([join(project, 'data.bin'), join(project, 'docs')]);
+
+    // A folder is not moved into itself; a name the folder has already moves nothing.
+    const notice = panel.locator('.file-message');
+    await drag('src', 'src');
+    await expect(notice).toContainText('不能把文件夹移到它自己里面');
+    await row('src').click();
+    await expect(row('docs')).toBeVisible();
+    await drag('notes.txt', 'docs');
+    await expect(notice).toContainText('“notes.txt”已在目标文件夹里，没有移动');
+    expect(readFileSync(join(project, 'notes.txt'), 'utf8')).toBe('同名');
+    expect(readFileSync(join(project, 'src', 'docs', 'notes.txt'), 'utf8')).toContain('开发笔记');
+
+    // Cut, the entry fades; pasted into a folder, it moves there, and the cut is done.
+    await row('README.md').click();
+    await page.keyboard.press('ControlOrMeta+KeyX');
+    await expect(row('README.md')).toHaveClass(/cut/);
+    await row('components').click({ button: 'right' });
+    await page.getByRole('menuitem', { name: '粘贴' }).click();
+    await expect.poll(() => existsSync(join(project, 'src', 'components', 'README.md'))).toBe(true);
+    expect(existsSync(join(project, 'README.md'))).toBe(false);
+    await row('components').click({ button: 'right' });
+    await expect(page.getByRole('menuitem', { name: '粘贴' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+  } finally {
+    await application.close();
+    rmSync(base, { recursive: true, force: true });
+  }
+});
