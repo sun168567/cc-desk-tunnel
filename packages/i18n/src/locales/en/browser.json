@@ -57,7 +57,10 @@
     "pick": "Point it out to Claude"
   },
   "dialog": {
-    "ok": "OK"
+    "ok": "OK",
+    "says": "{{host}} says",
+    "page": "This page says",
+    "waiting": "A page is waiting for an answer"
   },
   "leave": {
     "message": "Leave this page?",

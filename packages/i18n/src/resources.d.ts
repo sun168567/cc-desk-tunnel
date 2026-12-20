@@ -284,6 +284,9 @@ export type Resources = {
     };
     dialog: {
       ok: '确定';
+      says: '{{host}} 显示';
+      page: '此网页显示';
+      waiting: '网页弹窗在等待回应';
     };
     leave: {
       message: '要离开此页面吗？';
@@ -5629,6 +5632,9 @@ export type Messages = {
   'browser:page.reload': Record<string, never>;
   'browser:page.pick': Record<string, never>;
   'browser:dialog.ok': Record<string, never>;
+  'browser:dialog.says': { host: Value };
+  'browser:dialog.page': Record<string, never>;
+  'browser:dialog.waiting': Record<string, never>;
   'browser:leave.message': Record<string, never>;
   'browser:leave.detail': Record<string, never>;
   'browser:leave.leave': Record<string, never>;

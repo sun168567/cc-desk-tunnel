@@ -90,25 +90,6 @@ export function createBrowser({
     deviceName: device,
     askWaitMs,
     loadPuppeteer: () => import('puppeteer-core/lib/puppeteer/puppeteer-core-browser.js'),
-    // A page's own alert or question, opened by what the user did there.
-    askUser: async ({ type, message, url }) => {
-      const window = getWindow();
-      if (!window || window.isDestroyed()) return { accept: false };
-      const buttons =
-        type === 'alert'
-          ? [words('browser:dialog.ok')]
-          : [words('browser:dialog.ok'), words('common:cancel')];
-      const { response } = await electron.dialog.showMessageBox(window, {
-        type: 'none',
-        title: hostOf(siteOf(url) ?? url),
-        message: String(message).slice(0, 2000),
-        buttons,
-        defaultId: 0,
-        cancelId: buttons.length - 1,
-        noLink: true,
-      });
-      return { accept: response === 0 };
-    },
   });
   const mcp = createBrowserMcp({ agent, device, version });
 
@@ -321,6 +302,9 @@ export function createBrowser({
     cancelPick,
     takeover: (on) => agent.setTakeover(on === true),
     handoff: (id, answer) => agent.answerHandoff(String(id), answer === 'done' ? 'done' : 'cancel'),
+    // The user's answer to a page's alert or confirm, shown in its tab.
+    dialog: (id, dialog, accept) =>
+      host.answerDialog(String(id), Number(dialog), accept === true, 'user'),
     // The user's answer to what the panel asks: to a site, or (ids of `a…`) to a file going down or up.
     decide: (id, answer) =>
       String(id).startsWith('a')

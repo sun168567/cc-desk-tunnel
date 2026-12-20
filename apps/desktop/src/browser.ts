@@ -32,6 +32,9 @@ export type BrowserTab = {
   busy: boolean;
   // Claude has used the tab (opened it, or used it once let): the strip shows it among Claude's.
   claude: boolean;
+  // The page's alert or confirm waiting for an answer, and the site of the frame that shows it (null for a page
+  // that has none, such as a file's).
+  dialog: { id: number; type: 'alert' | 'confirm'; message: string; site: string | null } | null;
 };
 // The certificate of a page, as the information on a page shows it (electron/browser-host.mjs).
 export type BrowserCertificate = {

@@ -437,8 +437,6 @@ export function createBrowserAgent({
   nativeImage,
   deviceName = 'this computer',
   pointer = { label: 'Claude', colour: '#d9652b' },
-  // Puts a page's dialog to the user: resolves `{ accept, text }`.
-  askUser = async () => ({ accept: false }),
   // How long a download or an upload of Claude's waits for the user's answer in the panel.
   askWaitMs = 25_000,
 }) {
@@ -808,6 +806,8 @@ export function createBrowserAgent({
   // Blocked by the user: not one of the browser's own pages (the frame the PDF viewer draws in is one).
   const blocked = (site) => isWebSite(site) && sites.policy(site) === 'block';
   function filterEvent(session, method, params) {
+    if (method === 'Page.javascriptDialogOpening')
+      session.opening = { type: params?.type, id: host.nextDialog(session.tab.id) };
     if (!method.startsWith('Network.') || host.settings().fullProtocol) return params;
     const known = session.requestSites;
     if (method === 'Network.requestWillBeSent') {
@@ -872,6 +872,23 @@ export function createBrowserAgent({
       );
   }
 
+  // What the page shows in its tab while Claude is not at work there (it answered a step later, or the user was
+  // there), as Claude comes back to it; before its session is attached, which a page waiting for an answer
+  // would hold up. An alert is closed, and Claude told what it said. A question Claude's session did not hear of
+  // (it came before the session) is the user's to answer.
+  async function caughtUp(tab) {
+    const shown = tab.dialog;
+    if (shown?.type === 'alert') {
+      if (!(await host.answerDialog(tab.id, shown.id, true, 'claude'))) return null;
+      return `Since your last step the page showed an alert: ${JSON.stringify(shown.message)}. It was closed.`;
+    }
+    if (shown && !sessions.get(tab.id)?.session?.dialog)
+      throw new BrowserRefusal(
+        `The page of ${tab.id} is asking (confirm) ${JSON.stringify(shown.message)}, from before you were at work there, and runs nothing until it is answered. It is shown to the user in the browser panel on ${deviceName}: ask them to answer it.`,
+      );
+    return null;
+  }
+
   // Claude's session on a tab's page, made on first use.
   async function sessionOf(tab) {
     // A call still at work when the user closed the browser to Claude does not begin a new one.
@@ -879,9 +896,14 @@ export function createBrowserAgent({
       throw new BrowserRefusal(
         `The user has turned off Claude's use of this browser on ${deviceName}. Nothing was done. Tell the user if the task needs it.`,
       );
+    const told = await caughtUp(tab);
+    const tell = (session) => {
+      if (told) session.notes.push(told);
+      return session;
+    };
     take(tab);
     const known = sessions.get(tab.id);
-    if (known) return known.ready;
+    if (known) return known.ready.then(tell);
     const entry = {};
     entry.ready = (async () => {
       host.realize(tab);
@@ -922,6 +944,17 @@ export function createBrowserAgent({
             : intercept(session, method, params);
         },
         filter: (method, params) => filterEvent(session, method, params),
+        // A page's alert or confirm is shown in its tab (browser-host.mjs), and is closed there: an answer given
+        // over the protocol alone would leave it shown. Not the question of leaving a page, which is not shown.
+        answer: (method, params) =>
+          method === 'Page.handleJavaScriptDialog' && session.opening?.type !== 'beforeunload'
+            ? host
+                .answerDialog(tab.id, session.opening?.id, params.accept === true, 'claude')
+                .then((done) => {
+                  if (!done) throw new Error('No dialog is showing');
+                  return {};
+                })
+            : undefined,
       });
       const { connect } = await loadPuppeteer();
       session.browser = await connect({
@@ -956,31 +989,29 @@ export function createBrowserAgent({
         if (/prompt\(\) is (and will )?not (be )?supported/i.test(String(error?.message)))
           if (!session.notes.includes(note)) session.notes.push(note);
       });
-      // With Claude's session on a page, the page's dialogs (alert, confirm, prompt) come here and not to the
-      // screen. One that opens while Claude is not at work is the user's, and is put to them. One that Claude's
-      // step opens: an alert is only read; a question is left open for Claude's code to answer.
+      // The page's alert or confirm is shown to the user in its tab (browser-host.mjs), and is Claude's to answer
+      // as well. One that Claude's step opens: an alert is only read; a question is left open for Claude's code
+      // to answer. One that opens between Claude's steps (the page answered later) waits for the user, or for
+      // Claude's next call (`caughtUp`). Whoever answers it, the page goes on.
       session.page.on('dialog', (dialog) => {
         const type = dialog.type();
-        const message = dialog.message();
         if (type === 'beforeunload') return void dialog.accept().catch(() => {});
-        if (tab.busy <= 0)
-          return void askUser({ type, message, value: dialog.defaultValue(), url: tab.url }).then(
-            (answer) => (answer.accept ? dialog.accept(answer.text) : dialog.dismiss()),
-            () => dialog.dismiss(),
-          );
-        if (type === 'alert') {
-          session.notes.push(`The page showed an alert: ${JSON.stringify(message)}.`);
+        if (type === 'alert' && tab.busy > 0) {
+          session.notes.push(`The page showed an alert: ${JSON.stringify(dialog.message())}.`);
           return void dialog.accept().catch(() => {});
         }
         session.dialog = dialog;
         for (const waiter of session.dialogWaiters.splice(0)) waiter();
+      });
+      session.cdp?.on('Page.javascriptDialogClosed', () => {
+        session.dialog = null;
       });
       entry.session = session;
       return session;
     })();
     sessions.set(tab.id, entry);
     try {
-      return await entry.ready;
+      return tell(await entry.ready);
     } catch (error) {
       sessions.delete(tab.id);
       throw error;
@@ -989,7 +1020,17 @@ export function createBrowserAgent({
 
   // While Claude holds a page, a click of Claude's that would leave for a site it has not been let into goes
   // nowhere: the user is asked, and Claude told.
-  host.onTab(({ type, tab, from, name, file, state, url, error }) => {
+  host.onTab(({ type, tab, from, name, file, state, url, error, dialog, accept, by }) => {
+    // The page's alert or confirm is answered: the session's is gone at once (the protocol tells of it later). One
+    // the user answered in the panel, Claude, at work there, is told how.
+    const known = type === 'dialog' && sessions.get(tab.id)?.session;
+    if (known) {
+      known.dialog = null;
+      if (by === 'user')
+        known.notes.push(
+          `The user answered the page's ${dialog.type} ${JSON.stringify(dialog.message)}: ${accept ? 'OK' : 'Cancel'}.`,
+        );
+    }
     if (type === 'closed') {
       const entry = sessions.get(tab.id);
       sessions.delete(tab.id);
