@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import type { FormEvent, KeyboardEvent, ReactNode } from 'react';
+import type { FormEvent, ReactNode } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -18,8 +18,6 @@ import {
   LockOpen,
   Settings,
   Upload,
-  Maximize2,
-  Minimize2,
   Play,
   Plus,
   RotateCw,
@@ -31,7 +29,6 @@ import {
   ShieldOff,
   ShieldQuestion,
   SquareDashedMousePointer,
-  SquareTerminal,
   TriangleAlert,
   X,
   ZoomIn,
@@ -57,7 +54,6 @@ import type {
   BrowserState,
   BrowserTab,
 } from './browser.ts';
-import HelpLink from './HelpLink.tsx';
 import { localeOf, useT } from './i18n.ts';
 import type { PanelLayout } from './FilePanel.tsx';
 import { IconButton, Menu, Modal } from './ui.tsx';
@@ -83,10 +79,6 @@ const asksAlways = (prompt: BrowserState['agent']['prompts'][number]) =>
 
 export default function BrowserPanel({
   layout,
-  setPage,
-  close,
-  toFiles,
-  bg,
   onPick,
   suggest,
   opening,
@@ -94,11 +86,6 @@ export default function BrowserPanel({
   openSettings,
 }: {
   layout: PanelLayout;
-  setPage: (page: boolean) => void;
-  close: () => void;
-  // Back to the files in the same panel.
-  toFiles: () => void;
-  bg?: { open: () => void; runningCount: number };
   // An element the user pointed at, for the message being written.
   onPick: (pick: BrowserPick) => void;
   // A prompt to try, put in the message field.
@@ -486,109 +473,10 @@ export default function BrowserPanel({
       : t('browser:status.run');
   const active = agent.busy || agent.takeover;
 
-  // The strip of tabs is one stop of the Tab key, on the tab in view. The arrows go from tab to tab as the tabs
-  // stand, the user's and then Claude's, as one row (from the last round to the first), and turn to the tab they
-  // reach; Home and End to the first and the last. Delete closes the tab, and the keyboard goes on with the tab
-  // shown in its place.
-  const strip = useRef<HTMLDivElement>(null);
-  const stop = tabs.some((item) => item.id === state.active) ? state.active : (tabs[0]?.id ?? null);
-  const closing = useRef(false);
-  useEffect(() => {
-    if (!closing.current) return;
-    closing.current = false;
-    strip.current?.querySelector<HTMLElement>('[role="tab"][tabindex="0"]')?.focus();
-  }, [stop, tabs.length]);
-  const tabKeys = (event: KeyboardEvent<HTMLDivElement>) => {
-    const all = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')];
-    const at = all.indexOf(event.target as HTMLElement);
-    if (at < 0) return;
-    if (event.key === 'Delete') {
-      event.preventDefault();
-      closing.current = true;
-      void browserCall('close', all[at]!.dataset.tab);
-      return;
-    }
-    const to =
-      event.key === 'ArrowRight'
-        ? (at + 1) % all.length
-        : event.key === 'ArrowLeft'
-          ? (at - 1 + all.length) % all.length
-          : event.key === 'Home'
-            ? 0
-            : event.key === 'End'
-              ? all.length - 1
-              : -1;
-    if (to < 0) return;
-    event.preventDefault();
-    all[to]!.focus();
-    void browserCall('select', all[to]!.dataset.tab);
-  };
-
   return (
     <div
       className={`browser-panel layout-${layout} ${tab?.busy && !agent.takeover ? 'by-claude' : ''}`}
     >
-      <header className="file-panel-head browser-head">
-        {/* The user's tabs, where a new one goes, and apart from them Claude's: the two do not take each
-            other's tabs by mistake. */}
-        <div
-          className="browser-tabs"
-          role="group"
-          aria-label={t('browser:tab.list')}
-          ref={strip}
-          onKeyDown={tabKeys}
-        >
-          <TabGroup tabs={tabs.filter((item) => !item.claude)} state={state} stop={stop} />
-          <IconButton
-            className="browser-new-tab"
-            title={`${t('browser:tab.new')} (${key('T')})`}
-            onClick={() => void browserCall('open', '')}
-          >
-            <Plus />
-          </IconButton>
-          {tabs.some((item) => item.claude) && (
-            <>
-              <span className="browser-tab-divider" aria-hidden="true" />
-              <TabGroup
-                tabs={tabs.filter((item) => item.claude)}
-                state={state}
-                stop={stop}
-                claude
-              />
-            </>
-          )}
-        </div>
-        <span className="grow" />
-        <IconButton
-          className="browser-mode-toggle active"
-          title={t('browser:toFiles')}
-          aria-pressed
-          onClick={toFiles}
-        >
-          <Globe />
-        </IconButton>
-        {bg && (
-          <IconButton className="bg-mode-toggle" title={t('files:bg.title')} onClick={bg.open}>
-            <SquareTerminal />
-            {bg.runningCount > 0 && (
-              <span className="panel-count-badge" aria-hidden="true">
-                {bg.runningCount > 9 ? '9+' : bg.runningCount}
-              </span>
-            )}
-          </IconButton>
-        )}
-        <HelpLink article="built-in-browser" title={t('browser:help')} />
-        <IconButton
-          title={layout === 'page' ? t('files:toSide') : t('files:toPage')}
-          onClick={() => setPage(layout !== 'page')}
-        >
-          {layout === 'page' ? <Minimize2 /> : <Maximize2 />}
-        </IconButton>
-        <IconButton title={t('files:close')} onClick={close}>
-          <X />
-        </IconButton>
-      </header>
-
       <div className="browser-toolbar">
         <IconButton
           title={t('browser:nav.back')}
@@ -981,24 +869,38 @@ export function BrowserBusyDot() {
 
 // One group of the tab strip, the user's or Claude's (`claude`), each in the order the tabs were opened. A
 // group too long for its room scrolls by itself, so that the other stays in view; the tab in view is kept in view.
-function TabGroup({
+// A group of the browser's tabs in the side panel's strip (SideTabs.tsx). `shown`: the browser is what the panel
+// shows, so that its tab in view is marked; `onSelect` turns the panel to it.
+export function TabGroup({
   tabs,
   state,
   stop,
+  shown,
+  onSelect,
   claude = false,
 }: {
   tabs: BrowserTab[];
   state: BrowserState;
   // The tab the Tab key stops at.
   stop: string | null;
+  shown: boolean;
+  onSelect: () => void;
   claude?: boolean;
 }) {
   const t = useT();
   const strip = useRef<HTMLDivElement>(null);
+  // The tab in view is kept in sight as tabs come and go, and as the panel narrows.
   useEffect(() => {
-    strip.current
-      ?.querySelector('.browser-tab.active')
-      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    const group = strip.current;
+    if (!group) return;
+    const reveal = () =>
+      group
+        .querySelector('.browser-tab.active')
+        ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    reveal();
+    const resized = new ResizeObserver(reveal);
+    resized.observe(group);
+    return () => resized.disconnect();
   }, [state.active, tabs.length]);
   return (
     <div
@@ -1019,9 +921,10 @@ function TabGroup({
         <TabButton
           key={item.id}
           tab={item}
-          active={item.id === state.active}
+          active={shown && item.id === state.active}
           focusable={item.id === stop}
           claude={item.id === state.agent.tab && (state.agent.busy || item.busy)}
+          onSelect={onSelect}
         />
       ))}
     </div>
@@ -1033,11 +936,13 @@ function TabButton({
   active,
   focusable,
   claude,
+  onSelect,
 }: {
   tab: BrowserTab;
   active: boolean;
   focusable: boolean;
   claude: boolean;
+  onSelect: () => void;
 }) {
   const t = useT();
   const title = tab.title || (tab.url ? shownAddress(tab.url) : t('browser:tab.new'));
@@ -1049,12 +954,17 @@ function TabButton({
       aria-selected={active}
       className={`browser-tab ${active ? 'active' : ''} ${claude ? 'claude' : ''}`}
       title={claude ? `${title} · ${t('browser:tab.claude')}` : title}
-      onClick={() => void browserCall('select', tab.id)}
+      onClick={() => {
+        void browserCall('select', tab.id);
+        onSelect();
+      }}
       onAuxClick={(event) => {
         if (event.button === 1) void browserCall('close', tab.id);
       }}
       onKeyDown={(event) => {
-        if (event.key === 'Enter' || event.key === ' ') void browserCall('select', tab.id);
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        void browserCall('select', tab.id);
+        onSelect();
       }}
     >
       {tab.loading ? (

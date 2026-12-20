@@ -1054,3 +1054,100 @@ test('Electron: dragging in the file panel moves on one disk and copies with Ctr
     rmSync(base, { recursive: true, force: true });
   }
 });
+
+// The side panel has one row of tabs: the files and the background tasks, then the browser's pages. `+` opens a new
+// tab's page: a path typed there goes to the files; its cards open the panel's parts; the files opened lately are
+// listed and opened again from there.
+test('Electron: the side panel is one row of tabs, and a new tab opens a path, the panel’s parts and recent files', async () => {
+  test.setTimeout(150_000);
+  const profile = resolve('.local/ui-test/profile-side-tabs');
+  rmSync(profile, { recursive: true, force: true });
+  const base = mkdtempSync(join(tmpdir(), 'cc-side-tabs-'));
+  const { project } = makeSampleProject(base);
+  const application = await _electron.launch({
+    args: [resolve('apps/desktop'), '--smoke-test', '--lang=zh-CN', ...connectionArgs(profile)],
+    env: launchEnv(),
+  });
+  try {
+    const page = await signInWindow(application);
+    await application.evaluate(({ BrowserWindow }) => {
+      const win =
+        BrowserWindow.getAllWindows().find((entry) => entry.isVisible()) ??
+        BrowserWindow.getAllWindows()[0];
+      win?.setContentSize(1440, 900);
+    });
+    await application.evaluate(
+      ({ dialog }, { project }) => {
+        dialog.showOpenDialog = (async () => ({
+          canceled: false,
+          filePaths: [project],
+        })) as typeof dialog.showOpenDialog;
+      },
+      { project },
+    );
+    await page.getByRole('button', { name: '添加项目', exact: true }).click();
+    await page.getByRole('button', { name: `新建会话 · ${project}`, exact: true }).click();
+    await page.getByRole('button', { name: '收起侧栏', exact: true }).click();
+    await page.getByRole('button', { name: /打开文件面板/ }).click();
+    await setPanelWidth(page, 760);
+    const side = page.locator('.file-column');
+    const strip = side.getByRole('group', { name: '标签页', exact: true });
+    const filesTab = strip.getByRole('tab', { name: '文件', exact: true });
+    const bgTab = strip.getByRole('tab', { name: '后台任务', exact: true });
+    const row = (name: string) =>
+      side.locator('.file-tree .file-row').filter({ hasText: name }).first();
+    await expect(filesTab).toHaveAttribute('aria-selected', 'true');
+    await expect(row('README.md')).toBeVisible();
+    await row('README.md').dblclick();
+    await expect(side.locator('.file-tab', { hasText: 'README.md' })).toBeVisible();
+    await shot(page, '侧栏-文件');
+
+    // The background tasks are a tab beside the files; the files are as they were left.
+    await bgTab.click();
+    await expect(page.getByRole('complementary', { name: '后台任务' })).toBeVisible();
+    await shot(page, '侧栏-后台任务');
+    await expect(side.locator('.file-tree')).toHaveCount(0);
+    await filesTab.click();
+    await expect(side.locator('.file-tab', { hasText: 'README.md' })).toBeVisible();
+
+    // `+` opens a new tab's page, to be typed in at once; it lists the file just opened.
+    await side.locator('.side-new-tab').click();
+    const newTab = page.getByRole('region', { name: '新标签页' });
+    await expect(strip.getByRole('tab', { name: '新标签页' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    const box = newTab.getByRole('textbox', { name: '输入网址或文件路径' });
+    await expect(box).toBeFocused();
+    await expect(newTab.locator('.new-tab-recent')).toContainText('示例项目/README.md');
+    await page.mouse.move(10, 10);
+    await shot(page, '侧栏-新标签页');
+
+    // A card turns the panel to its part; the page's tab closes back to the files.
+    await newTab.getByRole('button', { name: /^后台任务/ }).click();
+    await expect(bgTab).toHaveAttribute('aria-selected', 'true');
+    await side.locator('.side-new-tab').click();
+    await strip
+      .getByRole('tab', { name: '新标签页' })
+      .getByRole('button', { name: '关闭标签页' })
+      .click();
+    await expect(filesTab).toHaveAttribute('aria-selected', 'true');
+
+    // A path typed there goes to the files and shows the file.
+    await side.locator('.side-new-tab').click();
+    await newTab.getByRole('textbox').fill(join(project, 'src', 'main.ts'));
+    await newTab.getByRole('textbox').press('Enter');
+    await expect(filesTab).toHaveAttribute('aria-selected', 'true');
+    await expect(side.locator('.file-tab', { hasText: 'main.ts' })).toBeVisible();
+
+    // A recent file is opened again from the list.
+    await side.locator('.file-tab', { hasText: 'README.md' }).click({ button: 'middle' });
+    await side.locator('.side-new-tab').click();
+    await newTab.getByRole('button', { name: /README\.md/ }).click();
+    await expect(filesTab).toHaveAttribute('aria-selected', 'true');
+    await expect(side.locator('.file-tab', { hasText: 'README.md' })).toBeVisible();
+  } finally {
+    await application.close();
+    rmSync(base, { recursive: true, force: true });
+  }
+});

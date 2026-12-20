@@ -137,7 +137,11 @@ test('Electron: paths a reply writes as code are links, and a click shows them i
     await expect(preview.locator('.file-line-target')).toHaveCount(0);
 
     // With the browser in the panel's place, a link still shows its file: the panel turns back to the files.
-    await panel.getByRole('button', { name: '浏览器', exact: true }).click();
+    await page.locator('.side-new-tab').click();
+    await page
+      .getByRole('region', { name: '新标签页' })
+      .getByRole('button', { name: /^浏览器/ })
+      .click();
     const browserPanel = page.getByRole('complementary', { name: '浏览器' });
     await expect(browserPanel).toBeVisible();
     await link('src/main\\.ts:42').click();

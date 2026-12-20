@@ -91,7 +91,10 @@ import { countRunningBgServices, sessionRunningBgServices, singleLineCommand } f
 import type { BgServiceTarget, SessionBgEntry } from './bgTasks.ts';
 import FilePanel from './FilePanel.tsx';
 import BrowserPanel from './BrowserPanel.tsx';
-import { browserCalls, browserState, onBrowserState, useBrowser } from './browser.ts';
+import NewTabPage from './NewTabPage.tsx';
+import SideTabs from './SideTabs.tsx';
+import type { SideView } from './SideTabs.tsx';
+import { browserCall, browserCalls, browserState, onBrowserState, useBrowser } from './browser.ts';
 import type { BrowserPick } from './browser.ts';
 import { quote } from './attachments.ts';
 import { filePlaces, nativeLabels, serverFolders, sessionFolder, sftpPath } from './files.ts';
@@ -419,16 +422,20 @@ export function App({
   const filesAvailable = hasFiles && place.page === 'chat';
   const sidePanelAvailable = place.page === 'chat';
   const [webBgOpen, setWebBgOpen] = useState(false);
-  const [bgViewOpen, setBgViewOpen] = useState(false);
+  // What the side panel shows (SideTabs.tsx): one of the files, the browser, the background services and a new
+  // tab's page; the files stay beneath the others as they were left.
+  const [sideView, setSideView] = useState<SideView>('files');
   const [bgRequest, setBgRequest] = useState<(BgServiceTarget & { at: number }) | null>(null);
   // The built-in browser takes the panel's place while it is looked at (BrowserPanel.tsx, which reads the
   // browser's state itself). Of that state the window around it reads only what it uses: the whole is pushed many
   // times a second while Claude works or a file comes down, and is not a reason to draw the conversation again.
   const web = useBrowser((state) => !!state);
-  const [webViewOpen, setWebViewOpen] = useState(false);
+
   const [webOpening, setWebOpening] = useState<'sites' | null>(null);
   const webOpened = useCallback(() => setWebOpening(null), []);
-  const webShown = hasFiles && web && webViewOpen;
+  // The browser gone, its view gives way to the files.
+  const shownView: SideView = sideView === 'web' && !web ? 'files' : sideView;
+  const webShown = hasFiles && shownView === 'web';
   const sidePanelOpen = sidePanelAvailable && (hasFiles ? layout.filePanel.open : webBgOpen);
   const [filesPage, setFilesPage] = useState(false);
   const [filesWidth, setFilesWidth] = useState<number | null>(null);
@@ -449,7 +456,7 @@ export function App({
     setFilesPage(false);
     if (hasFiles) {
       // Opened while Claude is at work in the browser, the panel shows that.
-      if (!layout.filePanel.open && browserState()?.agent.busy) setWebViewOpen(true);
+      if (!layout.filePanel.open && browserState()?.agent.busy) setSideView('web');
       setLayout((current) => ({
         ...current,
         filePanel: { ...current.filePanel, open: !current.filePanel.open },
@@ -462,7 +469,7 @@ export function App({
     (target?: { deviceId?: string; name: string }) => {
       setFilesPage(false);
       if (hasFiles) {
-        setBgViewOpen(true);
+        setSideView('bg');
         openPanel();
       } else {
         setWebBgOpen(true);
@@ -480,7 +487,7 @@ export function App({
   const runningBgCount = useMemo(() => countRunningBgServices(state.devices), [state.devices]);
   // The browser brought into view in the side panel, without the keyboard leaving where it is.
   const showWeb = useCallback(() => {
-    setWebViewOpen(true);
+    setSideView('web');
     openPanel();
   }, []);
   // What Claude asks of the user in the browser (to be let into a site, to take a step) is put before them.
@@ -556,9 +563,7 @@ export function App({
   const showInFiles = (placeId: string, path: string, line?: number, endLine?: number) => {
     setFoundOn(null);
     setFilesPage(false);
-    setBgViewOpen(false);
-    // The browser, where it has the panel's place, gives it back to the files.
-    setWebViewOpen(false);
+    setSideView('files');
     openPanel();
     setFilesRequest({
       place: placeId,
@@ -1297,8 +1302,7 @@ export function App({
     window.desktop?.browser?.onAsk((what) => {
       if (what !== 'show') return;
       open('chat');
-      setBgViewOpen(false);
-      setWebViewOpen(true);
+      setSideView('web');
       openPanel();
     }),
   );
@@ -1311,18 +1315,14 @@ export function App({
     if (target.doing === 'addProject') void addProject();
     else if (target.doing === 'newSession') void newSession();
     else if (target.doing === 'files' || target.doing === 'filesPath') {
-      setBgViewOpen(false);
-      if (target.doing === 'filesPath') {
-        setWebViewOpen(false);
-        setFilesTypeAt(Date.now());
-      }
+      setSideView('files');
+      if (target.doing === 'filesPath') setFilesTypeAt(Date.now());
       if (!layout.filePanel.open) toggleFiles();
     } else if (target.doing === 'bg') {
       openBgService();
     } else if (target.doing === 'browser' || target.doing === 'browserSites') {
       if (!web) return;
-      setBgViewOpen(false);
-      setWebViewOpen(true);
+      setSideView('web');
       setWebOpening(target.doing === 'browserSites' ? 'sites' : null);
       if (!layout.filePanel.open) toggleFiles();
     } else if (target.doing === 'syncInstructions' && selectedSync) setSyncing(selectedSync);
@@ -3197,13 +3197,18 @@ export function App({
           </main>
           {sidePanelOpen && (
             <aside
-              className={`file-column ${webShown ? 'web-open' : ''}`}
+              className={`file-column ${webShown ? 'web-open' : shownView === 'new' ? 'new-open' : ''}`}
               aria-label={t(
-                webShown
-                  ? 'browser:title'
-                  : !hasFiles || bgViewOpen
-                    ? 'files:bg.title'
-                    : 'session:files.title',
+                !hasFiles
+                  ? 'files:bg.title'
+                  : (
+                      {
+                        files: 'session:files.title',
+                        web: 'browser:title',
+                        bg: 'files:bg.title',
+                        new: 'files:side.newTab',
+                      } as const
+                    )[shownView],
               )}
             >
               {!filesPage && (
@@ -3215,6 +3220,17 @@ export function App({
                   onPointerDown={resizeFiles}
                 />
               )}
+              {hasFiles && (
+                <SideTabs
+                  view={shownView}
+                  show={setSideView}
+                  web={!!web}
+                  bgCount={runningBgCount}
+                  layout={filesPage ? 'page' : filesShownWidth < 620 ? 'narrow' : 'wide'}
+                  setPage={setFilesPage}
+                  close={toggleFiles}
+                />
+              )}
               {hasFiles ? (
                 <FilePanel
                   places={filesPlaces}
@@ -3222,8 +3238,6 @@ export function App({
                   sessionKey={selected?.id ?? ''}
                   info={state.files}
                   layout={filesPage ? 'page' : filesShownWidth < 620 ? 'narrow' : 'wide'}
-                  setPage={setFilesPage}
-                  close={toggleFiles}
                   noticeKey={window.desktop?.boot.connection ?? ''}
                   project={selected && onThis(selected) ? selected.projectPath : null}
                   request={filesRequest}
@@ -3235,12 +3249,9 @@ export function App({
                     sessions: state.sessions,
                     hereId: state.device?.id,
                     connected,
-                    open: bgViewOpen,
-                    setOpen: setBgViewOpen,
-                    runningCount: runningBgCount,
+                    open: shownView === 'bg',
                     request: bgRequest,
                   }}
-                  web={web ? { open: () => setWebViewOpen(true) } : undefined}
                   typeAt={filesTypeAt}
                 />
               ) : (
@@ -3260,21 +3271,33 @@ export function App({
               {webShown && (
                 <BrowserPanel
                   layout={filesPage ? 'page' : filesShownWidth < 620 ? 'narrow' : 'wide'}
-                  setPage={setFilesPage}
-                  close={toggleFiles}
-                  toFiles={() => setWebViewOpen(false)}
-                  bg={{
-                    open: () => {
-                      setWebViewOpen(false);
-                      setBgViewOpen(true);
-                    },
-                    runningCount: runningBgCount,
-                  }}
                   onPick={pickForClaude}
                   opening={webOpening}
                   opened={webOpened}
                   openSettings={() => open('settings', 'browser')}
                   suggest={selected ? (text) => setDraft(selected.id, text) : undefined}
+                />
+              )}
+              {hasFiles && shownView === 'new' && (
+                <NewTabPage
+                  show={setSideView}
+                  web={!!web}
+                  filesDetail={
+                    selected && onThis(selected) && selected.projectPath
+                      ? (selected.projectPath.split(/[\\/]/).filter(Boolean).pop() ?? '')
+                      : (filesPlaces[0]?.label ?? '')
+                  }
+                  bgCount={runningBgCount}
+                  openWeb={(input) => {
+                    void browserCall('open', input);
+                    setSideView('web');
+                  }}
+                  openPath={(path) => showInFiles('local', path)}
+                  openFile={(placeId, path) => {
+                    setSideView('files');
+                    setFilesRequest({ place: placeId, path, at: Date.now() });
+                  }}
+                  placeLabel={(placeId) => filesPlaces.find((entry) => entry.id === placeId)?.label}
                 />
               )}
             </aside>

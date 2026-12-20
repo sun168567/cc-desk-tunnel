@@ -32,18 +32,14 @@ import {
   FolderOpen,
   FolderPlus,
   FolderSearch,
-  Globe,
   HardDrive,
   LoaderCircle,
-  Maximize2,
-  Minimize2,
   Pencil,
   RefreshCw,
   Search,
   ServerOff,
   ShieldAlert,
   SquareArrowOutUpRight,
-  SquareTerminal,
   TextCursorInput,
   Trash2,
   Upload,
@@ -55,7 +51,6 @@ import type { Session } from '@cc-desk-tunnel/protocol';
 import './file-panel.css';
 import { BgTasksPane } from './BgTasksPane.tsx';
 import type { BgServiceTarget } from './bgTasks.ts';
-import { BrowserBusyDot } from './BrowserPanel.tsx';
 import type { ConnectedDevice, ProxyClient } from './client.ts';
 import { copyText } from './copy.tsx';
 import FileHeader from './FileHeader.tsx';
@@ -77,9 +72,9 @@ import type { FileEntry, FilePlace, FilesInfo } from './files.ts';
 import FileTabs from './FileTabs.tsx';
 import { tabKey } from './fileViewer.ts';
 import FileViewerBody from './FileViewerBody.tsx';
-import HelpLink from './HelpLink.tsx';
 import { useT } from './i18n.ts';
 import { setPrefs, usePrefs } from './prefs.ts';
+import { noteRecentFile } from './recentFiles.ts';
 import { followLink } from './linkActions.ts';
 import { isMac } from './platform.ts';
 import { IconButton, Menu, Modal } from './ui.tsx';
@@ -278,15 +273,12 @@ export default function FilePanel({
   sessionKey,
   info,
   layout,
-  setPage,
-  close,
   noticeKey,
   project,
   request,
   aliasOf,
   sessionFolders,
   bg,
-  web,
   typeAt,
 }: {
   places: FilePlace[];
@@ -294,8 +286,6 @@ export default function FilePanel({
   sessionKey: string;
   info: FilesInfo | null;
   layout: PanelLayout;
-  setPage: (page: boolean) => void;
-  close: () => void;
   noticeKey: string;
   project: string | null;
   request?: { place: string; path: string; line?: number; endLine?: number; at: number } | null;
@@ -307,13 +297,10 @@ export default function FilePanel({
     sessions: readonly Session[];
     hereId?: string | null;
     connected: boolean;
+    // Whether the panel shows them (SideTabs.tsx); the files stay as they were beneath.
     open: boolean;
-    setOpen: (open: boolean) => void;
-    runningCount: number;
     request?: (BgServiceTarget & { at: number }) | null;
   };
-  // The built-in browser, which takes the panel's place: the way to it, marked while Claude is at work there.
-  web?: { open: () => void };
   // A time the help asked for the path to be typed in: the bar becomes a box once for each.
   typeAt?: number;
 }) {
@@ -564,6 +551,7 @@ export default function FilePanel({
         setCurrent(parentOf(targetStyle, path));
       }
       openFileTab(targetPlace, path, options);
+      noteRecentFile(targetPlace, path);
       setNarrowViewing(true);
     },
     [openFileTab, place.id, styleOf],
@@ -2134,82 +2122,41 @@ export default function FilePanel({
 
   return (
     <div className={`file-panel layout-${layout}`} onKeyDownCapture={handlePanelKeyDownCapture}>
-      <header className="file-panel-head">
-        {bgMode ? (
-          <span className="file-place-only">
-            <SquareTerminal />
-            {t('files:bg.title')}
-          </span>
-        ) : (
-          placesBar
-        )}
-        <span className="grow" />
-        {web && (
-          <IconButton className="browser-mode-toggle" title={t('browser:title')} onClick={web.open}>
-            <Globe />
-            <BrowserBusyDot />
-          </IconButton>
-        )}
-        {bg && (
+      {/* The tabs above (SideTabs.tsx) switch to the browser and the background services, and size and close the
+          panel; this bar is the files' own. */}
+      {!bgMode && (
+        <header className="file-panel-head">
+          {placesBar}
+          <span className="grow" />
           <IconButton
-            className={`bg-mode-toggle ${bgMode ? 'active' : ''}`}
-            title={t('files:bg.title')}
-            aria-pressed={bgMode}
-            onClick={() => bg.setOpen(!bgMode)}
+            title={t('files:uploadFiles')}
+            disabled={!root || isDrives(place, current ?? root)}
+            onClick={() => root && void upload(current ?? root)}
           >
-            <SquareTerminal />
-            {bg.runningCount > 0 && (
-              <span className="panel-count-badge" aria-hidden="true">
-                {bg.runningCount > 9 ? '9+' : bg.runningCount}
-              </span>
-            )}
+            <Upload />
           </IconButton>
-        )}
-        <HelpLink
-          article={bgMode ? 'bg-services' : 'files'}
-          title={t(bgMode ? 'files:bg.help' : 'files:help')}
-        />
-        {!bgMode && (
-          <>
+          <IconButton
+            title={t('files:newFolder')}
+            disabled={!root || isDrives(place, current ?? root)}
+            onClick={() => root && void makeFolder(current ?? root)}
+          >
+            <FolderPlus />
+          </IconButton>
+          <IconButton title={t('files:refresh')} onClick={refresh}>
+            <RefreshCw />
+          </IconButton>
+          {!narrow && (
             <IconButton
-              title={t('files:uploadFiles')}
-              disabled={!root || isDrives(place, current ?? root)}
-              onClick={() => root && void upload(current ?? root)}
+              className={`preview-pane-toggle ${filePreview ? 'active' : ''}`}
+              title={t('files:previewPane')}
+              aria-pressed={filePreview}
+              onClick={() => setPrefs((all) => ({ ...all, filePreview: !all.filePreview }))}
             >
-              <Upload />
+              <PanelRight />
             </IconButton>
-            <IconButton
-              title={t('files:newFolder')}
-              disabled={!root || isDrives(place, current ?? root)}
-              onClick={() => root && void makeFolder(current ?? root)}
-            >
-              <FolderPlus />
-            </IconButton>
-            <IconButton title={t('files:refresh')} onClick={refresh}>
-              <RefreshCw />
-            </IconButton>
-            {!narrow && (
-              <IconButton
-                className={`preview-pane-toggle ${filePreview ? 'active' : ''}`}
-                title={t('files:previewPane')}
-                aria-pressed={filePreview}
-                onClick={() => setPrefs((all) => ({ ...all, filePreview: !all.filePreview }))}
-              >
-                <PanelRight />
-              </IconButton>
-            )}
-          </>
-        )}
-        <IconButton
-          title={layout === 'page' ? t('files:toSide') : t('files:toPage')}
-          onClick={() => setPage(layout !== 'page')}
-        >
-          {layout === 'page' ? <Minimize2 /> : <Maximize2 />}
-        </IconButton>
-        <IconButton title={t('files:close')} onClick={close}>
-          <X />
-        </IconButton>
-      </header>
+          )}
+        </header>
+      )}
       {bgMode && bg ? (
         <BgTasksPane
           client={bg.client}
