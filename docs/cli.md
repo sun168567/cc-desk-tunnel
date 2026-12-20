@@ -298,11 +298,24 @@ ccdt -p "…" --permission-mode acceptEdits --model sonnet --effort high
 | --- | --- |
 | `ccdt status <会话>` | 在做什么、在等什么、任务清单做到哪 |
 | `ccdt wait <会话> [--timeout 秒]` | 等到这一轮结束，或 Claude 等人批准、回答，或 ccdt 终端在等确认 |
-| `ccdt tell <会话> "补充"` | 追加指示：Claude 正在做时加进这一轮，用来中途纠偏；会话开在 ccdt 终端里时发进那个终端。加 `--queue` 改为排队 |
+| `ccdt tell <会话> ["补充"]` | 追加指示：Claude 正在做时加进这一轮，用来中途纠偏；会话开在 ccdt 终端里时发进那个终端。加 `--queue` 改为排队。省略内容时从标准输入读取 |
 | `ccdt approve <会话>` · `ccdt deny <会话> ["意见"]` | 批准或拒绝 Claude 等待的请求，再等到它下次停下；计划被拒时，意见是让它怎么改 |
 | `ccdt answer <会话> "答案1" ["答案2" …]` | 按顺序回答 Claude 的提问，多选用逗号隔开，再等到它下次停下 |
 | `ccdt logs <会话> [--last N]` | 最近的对话和工具调用 |
 | `ccdt stop <会话>` | 停止这一轮；会话开在 ccdt 终端里时关闭终端 |
+
+多行指示请通过管道传入 UTF-8 文本。在 Windows 上，经 `ccdt.cmd` 传递的多行参数可能在换行处截断。命令行里已写了内容时，`tell` 优先使用它，不读取管道。每条消息最多 16,000 字。
+
+```bash
+printf '先复现问题\n再补上回归测试\n' | ccdt tell ab12cd34
+cat notes.txt | ccdt tell ab12cd34 --queue
+```
+
+```powershell
+# PowerShell 7
+"先复现问题`n再补上回归测试" | ccdt tell ab12cd34
+Get-Content -Raw -Encoding utf8 notes.txt | ccdt tell ab12cd34 --queue
+```
 
 这些命令都可以加 `--json`（`-p` 和 `wait` 用 `--output-format`，还有逐行输出事件的 `stream-json`：回复文字、工具调用与结果、状态和最后的结果；CLI 设置开了“显示思考过程”时也有思考）。结果写在标准输出，说明和下一步该怎么做写在标准错误。退出码：0 完成，2 在等批准或回答，3 失败，4 已停止，5 连不上或未登录，6 到 `--timeout` 时仍在运行。`ccdt help agents` 给出写给 agent 看的完整说明。
 
