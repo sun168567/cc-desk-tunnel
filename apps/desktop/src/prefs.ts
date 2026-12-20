@@ -48,8 +48,6 @@ export type Prefs = {
   // Whether Enter queues the message while a run goes on; the queue shortcut and holding the send button then send it
   // at once.
   enterQueues: boolean;
-  // Whether the file panel shows the file picked beside the list, as a file manager's preview pane does.
-  filePreview: boolean;
   // Whether the service is to keep the plan quota current while runs go on, reading it once a minute; off, the
   // quota shown is what the replies carry (see `quota.watch`).
   quotaReads: boolean;
@@ -102,7 +100,6 @@ const defaults: Prefs = {
   stats: { enabled: false, summary: {} },
   quota: false,
   enterQueues: false,
-  filePreview: false,
   quotaReads: true,
   view: defaultView,
   sessionBar: { enabled: false, summary: {} },
@@ -159,7 +156,6 @@ export function readPrefs(saved: any = shared('prefs') ?? stored()): Prefs {
       bypassPermissions: saved.bypassPermissions === true,
       quota: saved.quota === true,
       enterQueues: saved.enterQueues === true,
-      filePreview: saved.filePreview === true,
       quotaReads: saved.quotaReads !== false,
       view: {
         mode: viewModes.find((mode) => mode === saved.view?.mode) ?? defaultView.mode,

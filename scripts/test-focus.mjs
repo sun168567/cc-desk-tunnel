@@ -68,13 +68,13 @@ const areas = {
       'server config replace-file legacy native-roots native-controls throttle package-server',
   },
   files: {
-    desktop: 'file-* files disk-path git-branch',
+    desktop: 'file-* files clipboard-files layout disk-path git-branch',
     server: 'files',
     ui: 'file-panel file-clipboard path-links',
     build: true,
   },
   connections: {
-    desktop: 'connections proxy-bridge connect-errors',
+    desktop: 'connections proxy-bridge connect-errors layout',
     ui: 'connections service-identity',
     build: true,
   },

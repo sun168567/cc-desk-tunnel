@@ -73,11 +73,13 @@ declare global {
         ) => Promise<{ bytes: Uint8Array; size: number; truncated: boolean }>;
         mkdir: (target: string, directory: string) => Promise<void>;
         rename: (target: string, from: string, to: string) => Promise<void>;
+        renameLocal: (from: string[], to: string[]) => Promise<string[]>;
         remove: (target: string, files: string[]) => Promise<void>;
         exists: (target: string, directory: string, names: string[]) => Promise<boolean[]>;
         // Files of this computer put on the system clipboard as files, for a paste in any program.
         // `cut`: marked to be moved, where the system's folder windows take such a mark (Windows).
-        toClipboard: (paths: string[], options?: { cut?: boolean }) => Promise<void>;
+        toClipboard: (paths: string[], options?: { cut?: boolean }) => Promise<string>;
+        clipboardMatches: (receipt: string) => Promise<boolean>;
         // A new folder of this computer for files of another one fetched to be put on the clipboard.
         clipboardFolder: () => Promise<string>;
         // Copies into a directory of another target; `onProgress` hears of it under `id`.
@@ -86,7 +88,7 @@ declare global {
           request: {
             from: { target: string; paths: string[] };
             to: { target: string; dir: string };
-            conflict?: 'replace' | 'skip' | 'resume';
+            conflict?: 'replace' | 'skip' | 'resume' | 'exclusive';
           },
         ) => Promise<{ files: number; bytes: number; cancelled?: true }>;
         cancel: (id: string) => Promise<void>;

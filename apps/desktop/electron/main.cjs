@@ -12,6 +12,7 @@ const {
   dialog,
   shell,
   clipboard,
+  ClipboardItem,
   net,
   nativeTheme,
   protocol,
@@ -30,7 +31,7 @@ const {
 } = require('node:fs');
 const { copyFile, readFile, stat, writeFile } = require('node:fs/promises');
 const { gitBranch } = require('./git-branch.cjs');
-const { writeFiles } = require('./clipboard-files.cjs');
+const { writeFiles, stillCopied } = require('./clipboard-files.cjs');
 const fileLinks = require('./file-links.cjs');
 const { asOnDisk } = require('./disk-path.cjs');
 const { openLog } = require('./client-log.cjs');
@@ -297,6 +298,7 @@ async function panel() {
     panelFiles = {
       bridge: current,
       files: createFiles({
+        powershell: powershellPath(),
         open: () => {
           if (!current || bridge !== current) throw new Error(t('desktop:error.notConnected'));
           return current.openFiles();
@@ -338,6 +340,9 @@ handle('panel:mkdir', async (_event, target, directory) =>
 handle('panel:rename', async (_event, target, from, to) =>
   (await panel()).rename(text(target), text(from), text(to)),
 );
+handle('panel:rename-local', async (_event, from, to) => {
+  return (await panel()).renameLocal('local', texts(from), texts(to));
+});
 handle('panel:remove', async (_event, target, files) =>
   (await panel()).remove(text(target), texts(files)),
 );
@@ -354,9 +359,9 @@ handle('panel:transfer', async (event, id, request) => {
     ).transfer({
       from: { target: text(request?.from?.target), paths: texts(request?.from?.paths) },
       to: { target: text(request?.to?.target), dir: text(request?.to?.dir) },
-      conflict: ['replace', 'skip', 'resume'].includes(request?.conflict)
+      conflict: ['replace', 'skip', 'resume', 'exclusive'].includes(request?.conflict)
         ? request.conflict
-        : 'replace',
+        : 'exclusive',
       signal: controller.signal,
       progress: (report) => {
         if (!event.sender.isDestroyed()) event.sender.send('panel:progress', id, report);
@@ -404,8 +409,9 @@ handle('clipboard:files', async (_event, paths, options) => {
     paths.some((item) => typeof item !== 'string' || !path.isAbsolute(item))
   )
     throw new Error('Expected file paths');
-  await writeFiles(paths, { clipboard, powershell: powershellPath(), cut: options?.cut === true });
+  return writeFiles(paths, { clipboard, ClipboardItem, cut: options?.cut === true });
 });
+handle('clipboard:matches', (_event, receipt) => stillCopied(clipboard, receipt));
 // Files of another computer copied in the panel are fetched first, each copy into a folder of its own; a week later
 // the folder is removed at start.
 const copiedDirectory = () => path.join(own(), 'copied');

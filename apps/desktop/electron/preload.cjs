@@ -49,6 +49,7 @@ contextBridge.exposeInMainWorld('desktop', {
     read: (target, file, limit) => invoke('panel:read', target, file, limit),
     mkdir: (target, directory) => invoke('panel:mkdir', target, directory),
     rename: (target, from, to) => invoke('panel:rename', target, from, to),
+    renameLocal: (from, to) => invoke('panel:rename-local', from, to),
     remove: (target, files) => invoke('panel:remove', target, files),
     exists: (target, directory, names) => invoke('panel:exists', target, directory, names),
     transfer: (id, request) => invoke('panel:transfer', id, request),
@@ -56,6 +57,7 @@ contextBridge.exposeInMainWorld('desktop', {
     changes: (directory) => invoke('panel:changes', directory),
     drag: (files) => ipcRenderer.send('panel:drag', files),
     toClipboard: (paths, options) => invoke('clipboard:files', paths, options),
+    clipboardMatches: (receipt) => invoke('clipboard:matches', receipt),
     clipboardFolder: () => invoke('clipboard:folder'),
     onProgress: (callback) => {
       const listener = (_event, id, report) => callback(id, report);

@@ -3,6 +3,9 @@ import { test } from 'node:test';
 import { drives } from '../electron/files.mjs';
 import {
   crumbs,
+  sameDisk,
+  transferRoots,
+  duplicateName,
   isDrives,
   joinPath,
   parentOf,
@@ -15,6 +18,19 @@ import { fileBreadcrumbs } from '../src/fileViewer.ts';
 const here = { style: 'windows', drives: true };
 const windowsOver = { style: 'posix', drives: true };
 const posix = { style: 'posix' };
+test('drag defaults distinguish remote drives and UNC shares', () => {
+  assert.ok(sameDisk(windowsOver, ['/C:/foo', '/c:/bar'], '/C:/dst'));
+  assert.ok(!sameDisk(windowsOver, ['/C:/foo'], '/D:/dst'));
+  assert.ok(!sameDisk(here, ['C:\\a', 'D:\\b'], 'C:\\dst'));
+  assert.ok(!sameDisk(here, ['\\\\host\\one\\a'], '\\\\host\\two\\dst'));
+  assert.ok(sameDisk(here, ['\\\\host\\one\\a'], '\\\\HOST\\ONE\\dst'));
+  assert.ok(sameDisk(posix, ['/tmp/x'], '/home'));
+});
+test('a batch includes a picked ancestor once and checks names on the target', () => {
+  assert.deepEqual(transferRoots(here, ['C:\\a\\b', 'C:\\A', 'C:\\ab']), ['C:\\A', 'C:\\ab']);
+  assert.equal(duplicateName(windowsOver, ['a', 'A']), 'A');
+  assert.equal(duplicateName(posix, ['a', 'A']), undefined);
+});
 
 test('above a Windows drive’s root are the drives, here as `\\` and over SFTP as `/`', () => {
   assert.equal(parentOf('windows', 'D:\\work\\app'), 'D:\\work');

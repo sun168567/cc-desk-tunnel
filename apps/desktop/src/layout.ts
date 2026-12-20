@@ -11,10 +11,15 @@ export type Layout = {
   filePanel: { open: boolean; width: number };
   // Whether the sessions on the user's other computers are listed in the sidebar.
   elsewhereOpen: boolean;
+  filePreview: boolean;
 };
 
 const storageKey = 'proxy-layout';
-const defaults: Layout = { filePanel: { open: false, width: 420 }, elsewhereOpen: false };
+const defaults: Layout = {
+  filePanel: { open: false, width: 420 },
+  elsewhereOpen: false,
+  filePreview: false,
+};
 
 export function readLayout(saved: any): Layout {
   if (!saved || typeof saved !== 'object') return defaults;
@@ -26,6 +31,7 @@ export function readLayout(saved: any): Layout {
         Number.isFinite(width) && width >= 280 ? Math.min(width, 3000) : defaults.filePanel.width,
     },
     elsewhereOpen: saved.elsewhereOpen === true,
+    filePreview: saved.filePreview === true,
   };
 }
 
@@ -49,8 +55,9 @@ function save(layout: Layout) {
 // own last copy of those, or else from what the connections share, and keeps it from then on.
 function load(): Layout {
   const own = stored(storageKey);
-  if (own) return readLayout(own);
-  const earlier = readLayout(stored('proxy-prefs') ?? shared('prefs'));
+  if (own && typeof (own as Layout).filePreview === 'boolean') return readLayout(own);
+  const prefs = readLayout(stored('proxy-prefs') ?? shared('prefs'));
+  const earlier = own ? { ...readLayout(own), filePreview: prefs.filePreview } : prefs;
   save(earlier);
   return earlier;
 }

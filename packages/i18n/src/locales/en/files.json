@@ -18,6 +18,10 @@
   "copy": "Copy",
   "paste": "Paste",
   "move": {
+    "duplicate": "Several items are named “{{name}}”. Transfer them separately.",
+    "copyInto": "Cannot copy an item onto itself or into a subfolder of itself",
+    "kept": "Could not move directly. Copied instead and kept the originals.",
+    "expired": "The clipboard changed. Cut or copy again.",
     "exists": "“{{name}}” is already in that folder; nothing was moved",
     "into": "A folder cannot be moved into itself"
   },
