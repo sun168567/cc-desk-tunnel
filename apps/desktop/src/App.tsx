@@ -71,6 +71,7 @@ import { ProxyClient, RequestInterruptedError } from './client.ts';
 import { Trans } from 'react-i18next';
 import { say, useT } from './i18n.ts';
 import Composer from './Composer.tsx';
+import TerminalControl from './TerminalControl.tsx';
 import SessionBar from './SessionBar.tsx';
 import { deviceName, isHere, thisDevice } from './device.ts';
 import { clientInstallers, updatePolicy } from './client-update-policy.ts';
@@ -2483,6 +2484,18 @@ export function App({
     : undefined;
   const moved =
     menu?.kind === 'move' ? state.sessions.find((item) => item.id === menu.sessionId) : null;
+  // A session on an unreachable computer has no composer. Keep its terminal controls in the transcript.
+  const terminalInComposer = nativeMode && ownsRun;
+  const terminalControl = terminalRun && (
+    <TerminalControl
+      key={terminalRun.id}
+      run={terminalRun}
+      chip={terminalInComposer}
+      connected={connected}
+      busy={busy}
+      continueHere={continueHere}
+    />
+  );
   const queuePanel = selected && queue && queue.items.length > 0 && (
     <QueuePanel
       key={selected.id}
@@ -2940,7 +2953,7 @@ export function App({
                 });
               }}
               stop={stopRun}
-              continueHere={continueHere}
+              terminalControl={!terminalInComposer && terminalControl}
               holdApproval={(runId, approvalId) => {
                 void act(async () => {
                   await client.request({
@@ -3152,6 +3165,7 @@ export function App({
                 queueKey={prefs.shortcuts.enabled ? keyFor(prefs, 'queueSend') : ''}
                 enterQueues={prefs.enterQueues}
                 enqueue={(text) => void send(text, true)}
+                terminalControl={terminalInComposer && terminalControl}
                 queuePanel={queuePanel}
                 pending={pending.length > 0}
                 takeBack={inputDisabled || !ownsRun ? undefined : takeBack}

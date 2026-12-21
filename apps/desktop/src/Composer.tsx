@@ -15,7 +15,6 @@ import {
   Square,
   SquareSlash,
   SquareTerminal,
-  Terminal,
 } from 'lucide-react';
 import { isWindowsPath } from '@cc-desk-tunnel/protocol';
 import type { SessionBgEntry } from './bgTasks.ts';
@@ -101,6 +100,7 @@ export default function Composer({
   enqueue,
   queueKey,
   enterQueues,
+  terminalControl,
   queuePanel,
   pending,
   takeBack,
@@ -157,6 +157,7 @@ export default function Composer({
   queueKey: string;
   // While a run goes on, Enter and the send button queue the draft, and the queue key and a hold send it at once.
   enterQueues: boolean;
+  terminalControl?: ReactNode;
   queuePanel: ReactNode;
   // Continues an interrupted turn or a paused queue when the draft is empty.
   resume?: () => void;
@@ -176,8 +177,6 @@ export default function Composer({
   const draft = useSyncExternalStore(drafts.subscribe, () => drafts.get(session.id));
   const setDraft = (text: string) => drafts.set(session.id, text);
   const running = !!session.activeRun && session.activeRun.surface !== 'terminal';
-  // The terminal of ccdt that holds the session, where one does.
-  const terminal = session.activeRun?.surface === 'terminal' ? session.activeRun : null;
   // While a run goes on, Enter and a click send one way and the queue key and a hold the other.
   const first = () => (running && enterQueues ? enqueue : send)(drafts.get(session.id));
   const second = () => (running && enterQueues ? send : enqueue)(drafts.get(session.id));
@@ -419,25 +418,13 @@ export default function Composer({
             <span>{branch}</span>
           </span>
         )}
-        {/* How Claude takes what is written here: this app through the Agent SDK, or a terminal's Claude Code CLI. */}
-        {native && (
-          <span
-            className={`chip surface-chip ${terminal ? 'cli' : 'sdk'}`}
-            title={
-              !terminal
-                ? t('session:composer.surfaceSdk')
-                : terminal.holder
-                  ? t('session:composer.surfaceCliOn', { holder: terminal.holder })
-                  : t('session:composer.surfaceCli')
-            }
-          >
-            {terminal?.activity === 'working' && (
-              <span className={`running-dot${connected ? ' breathing' : ''}`} aria-hidden="true" />
-            )}
-            {terminal ? <Terminal /> : <AppWindow />}
-            <span>{terminal ? 'CLI' : 'SDK'}</span>
-          </span>
-        )}
+        {native &&
+          (terminalControl || (
+            <span className="chip surface-chip sdk" title={t('session:composer.surfaceSdk')}>
+              <AppWindow />
+              <span>SDK</span>
+            </span>
+          ))}
         {runningBg && runningBg.length > 0 && onOpenBg && (
           <button
             type="button"
