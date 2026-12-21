@@ -30,6 +30,7 @@ import { IconButton } from './ui.tsx';
 import { terminalState } from './RunStatus.tsx';
 import type { MenuPosition } from './ui.tsx';
 import HelpLink from './HelpLink.tsx';
+import { useDragScroll } from './useDragScroll.ts';
 
 function activity(t: T, session: Session) {
   if (!session.activeRun)
@@ -224,6 +225,8 @@ export default function Sidebar({
   // search lists only part of them, so it cannot be.
   const [dragged, setDragged] = useState<string>();
   const [dropAt, setDropAt] = useState<{ key: string; after: boolean }>();
+  const list = useRef<HTMLElement>(null);
+  useDragScroll(list, !!dragged);
   const pinnedProject = (key: string) => prefs.pinnedProjects.includes(key);
   function dropProject(target: string, after: boolean) {
     if (!dragged) return;
@@ -435,6 +438,7 @@ export default function Sidebar({
         {t('nav:newSession')}
       </button>
       <nav
+        ref={list}
         className="session-list"
         aria-label={t('nav:sessionList')}
         onDragLeave={(event) => {
