@@ -2,7 +2,12 @@ import { appendFileSync, readFileSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { FORCED_UPGRADE_SINCE, projectOf } from '@cc-desk-tunnel/protocol';
+import {
+  FORCED_UPGRADE_SINCE,
+  MAX_FRAME_BYTES,
+  MESSAGE_LIMIT,
+  projectOf,
+} from '@cc-desk-tunnel/protocol';
 import { upgradeService } from '../../desktop/electron/service-upgrade.mjs';
 import { Config, hostOf, sameService, serviceKey } from './config.mjs';
 import { Service, proxyFor } from './connection.mjs';
@@ -24,7 +29,7 @@ import { mcpCommand } from './mcp.mjs';
 import { memoryCommand, sessionMemoryLine } from './memory.mjs';
 import { devicesCommand } from './devices.mjs';
 import { FIRST_UPGRADABLE, download, install } from './upgrade.mjs';
-import { EXIT } from './agent.mjs';
+import { EXIT, said } from './agent.mjs';
 import { serveAcp } from './acp.mjs';
 import { failureText, t, useLanguage, wordsOf } from './i18n.mjs';
 import {
@@ -1005,16 +1010,36 @@ async function agentCommand(config, values, command, rest) {
     await context.done();
   }
 }
-async function commandFor(context, values, command, rest) {
+
+// Bound the raw input as it arrives, then apply the protocol's character limit after trimming.
+async function readPipedText(text, input) {
+  if (text.trim() || input.isTTY) return text;
+  const tooLong = () => said(t('cli:task.pipeTooLong', { limit: MESSAGE_LIMIT }));
+  const chunks = [];
+  let bytes = 0;
+  for await (const chunk of input) {
+    bytes += Buffer.byteLength(chunk);
+    if (bytes > MAX_FRAME_BYTES) throw tooLong();
+    chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
+  }
+  const message = Buffer.concat(chunks).toString('utf8').trim();
+  if (message.length > MESSAGE_LIMIT) throw tooLong();
+  return message;
+}
+
+export async function commandFor(context, values, command, rest, input = process.stdin) {
   if (values.print) {
-    let prompt = [command, ...rest].filter((word) => word !== undefined).join(' ');
-    if (!prompt.trim() && !process.stdin.isTTY) {
-      for await (const chunk of process.stdin) prompt += chunk;
-    }
+    const prompt = await readPipedText(
+      [command, ...rest].filter((word) => word !== undefined).join(' '),
+      input,
+    );
     return await printTask(context, values, prompt);
   }
   const [ref, ...words] = rest;
-  if (command === 'tell') return await tell(context, values, ref, words.join(' '));
+  if (command === 'tell') {
+    if (!ref?.trim()) throw said(t('cli:session.idNeeded'));
+    return await tell(context, values, ref, await readPipedText(words.join(' '), input));
+  }
   if (command === 'deny') return await deny(context, values, ref, words.join(' '));
   if (command === 'answer') return await answer(context, values, ref, words);
   return await AGENT_COMMANDS[command](context, values, ref);

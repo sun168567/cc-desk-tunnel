@@ -16,11 +16,11 @@ import {
 import { createServer as createHttpsServer } from 'node:https';
 import { tmpdir } from 'node:os';
 import { createInterface } from 'node:readline';
-import { PassThrough } from 'node:stream';
+import { PassThrough, Readable } from 'node:stream';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { MESSAGE_LIMIT, PROTOCOL_VERSION } from '@cc-desk-tunnel/protocol';
+import { MAX_FRAME_BYTES, MESSAGE_LIMIT, PROTOCOL_VERSION } from '@cc-desk-tunnel/protocol';
 import { WebSocketServer } from 'ws';
 import { pieces } from '../../desktop/src/attachments.ts';
 import { createProxyServer } from '../../server/src/server.ts';
@@ -28,7 +28,7 @@ import { defaultCertificate } from '../../server/test/fixtures/web-certificates.
 import { PASTED_LIMIT, promptText, serveAcp } from '../src/acp.mjs';
 import { EXIT, Follow, findSession, follow } from '../src/agent.mjs';
 import { Service } from '../src/connection.mjs';
-import { printing } from '../src/main.mjs';
+import { commandFor, printing } from '../src/main.mjs';
 import {
   answer,
   approve,
@@ -1824,4 +1824,65 @@ test('ccdt tell types into the terminal a session is open in, and at rest return
   out.length = err.length = 0;
   assert.equal(await tell(context, {}, sessionId.slice(0, 8), '再改'), EXIT.done);
   assert.match(err[0], /已追加到正在进行的这一轮/);
+});
+
+test('ccdt tell, tell --queue and -p accept multi-line UTF-8 split across pipe chunks', async () => {
+  const sessionId = randomUUID();
+  const ref = sessionId.slice(0, 8);
+  const terminalId = randomUUID();
+  const activeRun = { id: terminalId, surface: 'terminal', activity: 'working' };
+  const requests = [];
+  const service = {
+    sessions: new Map([[sessionId, { id: sessionId, activeRun }]]),
+    async request(command) {
+      requests.push(command);
+      return { requestId: randomUUID() };
+    },
+  };
+  const context = {
+    out() {},
+    err() {},
+    connect: async () => service,
+    release: async () => {},
+    keep: async () => service,
+    carried: () => true,
+  };
+  const multi = '第一行任务\n第二行细节\n第三行要求';
+  const raw = Buffer.from(multi + '\n');
+  // Cut inside the first Chinese character.
+  const split = () => Readable.from([raw.subarray(0, 2), raw.subarray(2)]);
+  assert.equal(await commandFor(context, {}, 'tell', [ref], split()), EXIT.done);
+  assert.deepEqual(requests.pop(), { type: 'terminal.send', sessionId, terminalId, text: multi });
+  assert.equal(await commandFor(context, { queue: true }, 'tell', [ref, '  '], split()), EXIT.done);
+  const { itemId, ...queued } = requests.pop();
+  assert.ok(itemId);
+  assert.deepEqual(queued, { type: 'queue.add', sessionId, text: multi });
+
+  service.sessions.set(sessionId, { id: sessionId });
+  const print = { print: true, bg: true, session: ref };
+  assert.equal(await commandFor(context, print, undefined, [], split()), EXIT.done);
+  assert.deepEqual(requests.pop(), { type: 'message.send', sessionId, text: multi });
+  const limit = '字'.repeat(MESSAGE_LIMIT);
+  await commandFor(context, {}, 'tell', [ref], Readable.from([limit, '\r\n']));
+  assert.deepEqual(requests.pop(), { type: 'message.send', sessionId, text: limit });
+
+  // Inline text never waits for an open pipe.
+  await commandFor(context, {}, 'tell', [ref, '单行内容'], new PassThrough());
+  assert.deepEqual(requests.pop(), { type: 'message.send', sessionId, text: '单行内容' });
+});
+
+test('ccdt tell rejects missing, empty or oversized input before connecting', async () => {
+  const run = (input, args = ['abcd']) => commandFor({}, {}, 'tell', args, input);
+  const tty = new PassThrough();
+  tty.isTTY = true;
+  await assert.rejects(run(tty), /或从标准输入传入/);
+  await assert.rejects(run(new PassThrough(), []), /要写会话 ID/);
+  await assert.rejects(run(Readable.from([])), /或从标准输入传入/);
+  await assert.rejects(run(Readable.from([' \r\n'])), /或从标准输入传入/);
+  const tooLong = new RegExp(String(MESSAGE_LIMIT));
+  await assert.rejects(run(Readable.from(['字'.repeat(MESSAGE_LIMIT + 1)])), tooLong);
+  // The byte cap applies even to whitespace, before EOF.
+  const open = new PassThrough();
+  open.write(Buffer.alloc(MAX_FRAME_BYTES + 1, 32));
+  await assert.rejects(run(open), tooLong);
 });
