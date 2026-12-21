@@ -346,6 +346,42 @@ test('a project dragged above another stays there', async ({ page }) => {
   await expect.poll(order).toEqual([folders[1], folders[0]]);
 });
 
+test('a project dragged past the end of the list scrolls it', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 420 });
+  await page.goto('/');
+  await login(page);
+  const stamp = Date.now();
+  for (let index = 0; index < 8; index++) {
+    await page.getByRole('button', { name: '添加项目', exact: true }).click();
+    await page.getByLabel('本机项目目录').fill(`D:\\拖动滚动 ${stamp}\\${index}`);
+    await page.getByRole('button', { name: '添加', exact: true }).click();
+  }
+  const list = page.locator('.session-list');
+  const row = page.locator(`.project-group > h2[title$="${stamp}\\\\7"]`);
+  await row.scrollIntoViewIfNeeded();
+  const top = () => list.evaluate((element) => element.scrollTop);
+  const start = await top();
+  expect(start).toBeGreaterThan(0);
+  const from = (await row.boundingBox())!;
+  const box = (await list.boundingBox())!;
+  const x = from.x + 60;
+  await page.mouse.move(x, from.y + 10);
+  await page.mouse.down();
+  // Held just above the list, then at its bottom, which is the window's. The browser repeats dragover in a real drag;
+  // here each move sends one.
+  const hold = async (y: number) => {
+    await page.mouse.move(x, y, { steps: 2 });
+    return top();
+  };
+  await expect.poll(() => hold(box.y - 10)).toBe(0);
+  await expect.poll(() => hold(box.y + box.height - 4)).toBeGreaterThanOrEqual(start);
+  await page.mouse.up();
+  // Let go, it stays where it is.
+  const end = await top();
+  await page.waitForTimeout(300);
+  expect(await top()).toBe(end);
+});
+
 test('a project moves up and down from its menu, and pinned ones lead the order kept for every window', async ({
   page,
 }) => {
