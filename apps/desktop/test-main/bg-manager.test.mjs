@@ -304,14 +304,15 @@ test('BgServiceManager runs real processes, merges and rotates raw logs, kills o
   );
   assert.equal(deletedLogExists, false);
 
-  // 5. Git Bash on Windows (when installed) runs cleanly with preserved cwd and UTF-8 output.
+  // 5. Git Bash on Windows (when installed) runs cleanly with preserved cwd and UTF-8 output, a Windows
+  // program's included: cmd.exe writes in the code page of the service's console.
   if (process.platform === 'win32') {
     const bash = await findGitBash();
     if (bash) {
       const bashRun = await manager.run({
         name: 'git-bash-svc',
         shell: 'bash',
-        command: 'pwd && echo "bash-ok"',
+        command: 'pwd && echo "bash-ok" && MSYS_NO_PATHCONV=1 cmd.exe /d /c "echo 中文-cmd"',
         cwd: projectDir,
       });
       assert.equal(bashRun.ok, true, bashRun.message);
@@ -321,6 +322,7 @@ test('BgServiceManager runs real processes, merges and rotates raw logs, kills o
       );
       const bashLog = await manager.log('git-bash-svc', 20);
       assert.match(bashLog.log, /bash-ok/);
+      assert.match(bashLog.log, /中文-cmd/);
     }
   }
 });

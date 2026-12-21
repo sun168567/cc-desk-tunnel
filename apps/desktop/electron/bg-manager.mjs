@@ -786,7 +786,11 @@ export class BgServiceManager {
         const { gitBash } = await this.#resolveShells();
         if (!gitBash) throw new Error('Git Bash is not installed.');
         executable = gitBash;
-        commandLine = `"${gitBash}" -c "__cc_bg_cmd=\\"$__CC_BG_CMD\\"; unset __CC_BG_CMD; eval \\"$__cc_bg_cmd\\""`;
+        // The service's console, one without a window, is first switched to UTF-8, as for `device-bash` and as
+        // PWSH_BG_RUNNER does by [Console]::OutputEncoding: Windows programs the command runs, cmd.exe and ping
+        // among them, write in its code page, which is otherwise the system's, GBK on a Chinese Windows, and the
+        // log is read as UTF-8.
+        commandLine = `"${gitBash}" -c "chcp.com 65001 >/dev/null 2>&1; __cc_bg_cmd=\\"$__CC_BG_CMD\\"; unset __CC_BG_CMD; eval \\"$__cc_bg_cmd\\""`;
       } else {
         executable = this.#powershell;
         commandLine = `"${this.#powershell}" -NoLogo -NoProfile -NonInteractive -Command "${PWSH_BG_RUNNER}"`;
