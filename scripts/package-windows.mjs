@@ -94,7 +94,12 @@ checkCcdt(join(output, 'win-unpacked/resources/ccdt/ccdt.cmd'), version);
 // Always use an isolated profile and stay offline, even if the caller configured native testing.
 execFileSync(
   process.execPath,
-  [join(root, 'node_modules/@playwright/test/cli.js'), 'test', 'package.spec.ts'],
+  [
+    join(root, 'node_modules/@playwright/test/cli.js'),
+    'test',
+    '--config',
+    'apps/desktop/playwright.package.config.ts',
+  ],
   {
     cwd: root,
     windowsHide: true,
