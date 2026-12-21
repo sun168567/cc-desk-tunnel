@@ -122,8 +122,9 @@ test('a session a terminal of ccdt holds says where and what the terminal does, 
   // The terminal's turns show here as its CLI writes them, with the computer it is open on; a message written here
   // goes to the terminal.
   await expect(page.locator('.transcript')).toContainText('终端里答的');
-  await expect(status).toContainText('办公室电脑 · 终端运行中');
-  await expect(status.locator('.running-dot')).toHaveClass(/breathing/);
+  await page.mouse.move(10, 10);
+  await expect(status).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '接着聊' })).toHaveCount(0);
   await expect(row).toContainText('终端运行中');
   await expect(input).toBeEnabled();
   await expect(input).toHaveAttribute('placeholder', '发到终端');
@@ -145,7 +146,7 @@ test('a session a terminal of ccdt holds says where and what the terminal does, 
   send({ type: 'session.updated', session: held('waiting') });
   await expect(status).toContainText('终端等你确认');
   await expect(row).toContainText('终端等你确认');
-  await expect(status.locator('.running-dot')).not.toHaveClass(/breathing/);
+  await expect(surface.locator('.running-dot')).toHaveCount(0);
   // Waiting on a choice there, it takes nothing from here: a message would answer it.
   await expect(input).toBeDisabled();
   await expect(input).toHaveAttribute('placeholder', '终端在等确认');
@@ -153,6 +154,7 @@ test('a session a terminal of ccdt holds says where and what the terminal does, 
   await expect(row).toContainText('终端打开中');
   await expect(surface).toHaveText('CLI');
   await expect(surface.locator('.running-dot')).toHaveCount(0);
+  await expect(status).toHaveCount(0);
   await shot(page, '02-终端打开中');
 
   // What the service alone sees of the terminal is noted while the window is out of sight.
@@ -176,8 +178,17 @@ test('a session a terminal of ccdt holds says where and what the terminal does, 
   });
 
   // Asked once; at rest, closing the terminal cuts nothing short.
-  const go = status.getByRole('button', { name: '接着聊' });
+  const cli = page.getByRole('button', { name: 'CLI', exact: true });
+  const go = page.getByRole('menuitem', { name: '接着聊' });
   const dialog = page.getByRole('dialog');
+  await cli.click();
+  await expect(page.getByRole('menu')).toContainText('办公室电脑 · 终端打开中');
+  await expect(dialog).toHaveCount(0);
+  await shot(page, '02b-终端菜单');
+  await go.press('Escape');
+  await expect(go).toHaveCount(0);
+  expect(closed).toBeUndefined();
+  await cli.press('Enter');
   await go.click();
   await expect(dialog).toContainText('在这里接着聊？');
   await expect(dialog).toContainText('“办公室电脑”上的终端将关闭。');
@@ -189,7 +200,9 @@ test('a session a terminal of ccdt holds says where and what the terminal does, 
 
   // At work, it says the turn is cut short; once it is closed, the session is this window's again.
   send({ type: 'session.updated', session: held('working') });
-  await expect(status).toContainText('终端运行中');
+  await expect(surface.locator('.running-dot')).toHaveClass(/breathing/);
+  await cli.click();
+  await expect(page.getByRole('menu')).toContainText('办公室电脑 · 终端运行中');
   await go.click();
   await expect(dialog).toContainText('当前这一轮会中断。');
   await shot(page, '04-确认-运行中');
@@ -205,11 +218,34 @@ test('a session a terminal of ccdt holds says where and what the terminal does, 
     terminalId: runId,
   });
 
-  // On a phone the button stays beside what the terminal does, or under it.
+  // On a phone the CLI menu shows the holder without needing hover.
   send({ type: 'session.updated', session: held('working') });
   await page.setViewportSize({ width: 390, height: 844 });
   // The list is laid away on a narrow window.
   await expect(row).toBeHidden();
-  await expect(status.getByRole('button', { name: '接着聊' })).toBeInViewport();
+  await expect(cli).toBeInViewport();
+  await expect(status).toHaveCount(0);
   await shot(page, '05-窄屏');
+  await cli.click();
+  await expect(go).toBeInViewport();
+  await shot(page, '05b-窄屏菜单');
+  await go.click();
+  await expect(dialog).toContainText('当前这一轮会中断。');
+  // A different terminal cannot be taken over through an old confirmation.
+  const next = held('working');
+  next.activeRun!.id = randomUUID();
+  send({ type: 'session.updated', session: next });
+  await expect(dialog).toHaveCount(0);
+  await expect(cli).toBeVisible();
+  // With the session's computer offline there is no input or CLI chip.
+  send({
+    type: 'session.updated',
+    session: {
+      ...held('idle'),
+      device: { id: randomUUID(), name: '远端电脑', platform: 'win32' },
+    },
+  });
+  await expect(surface).toHaveCount(0);
+  await expect(status).toContainText('办公室电脑 · 终端打开中');
+  await expect(status.getByRole('button', { name: '接着聊' })).toBeVisible();
 });
