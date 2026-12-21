@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useMemo } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useMemo } from 'react';
 import {
   ArrowLeft,
   Bot,
@@ -16,7 +16,7 @@ import type { ProxyClient } from './client.ts';
 import type { Clock } from './RunStatus.tsx';
 import Conversation from './Conversation.tsx';
 import { useT } from './i18n.ts';
-import { agentHistory, agentList, combine, visibleAgents } from './subagents.ts';
+import { AgentCache, agentHistory, agentList, combine, visibleAgents } from './subagents.ts';
 import type { AgentPage } from './subagents.ts';
 import './subagents.css';
 
@@ -35,12 +35,25 @@ export function useAgents(
   const [retry, setRetry] = useState(0);
   const { status, connectionId, sessions, adapter } = client.state;
   const selectedId = selected?.id;
+  // Detail pages belong to a single selected parent and connection. Leaving it
+  // drops the cache, even if another session happens to reuse the same agent ID.
+  const cache = useMemo(() => new AgentCache(), [client, selectedId, connectionId]);
+  const previous = useRef(selectedId);
   const active =
     choice && choice.sessionId === selectedId
       ? (directory[choice.sessionId]?.agents.find((a) => a.agentId === choice.agent.agentId) ??
         choice.agent)
       : undefined;
   useEffect(() => {
+    const left = previous.current;
+    previous.current = selectedId;
+    if (left && left !== selectedId)
+      setExpanded((prev) => {
+        if (!(left in prev)) return prev;
+        const next = { ...prev };
+        delete next[left];
+        return next;
+      });
     choose((prev) => (prev?.sessionId === selectedId ? prev : null));
   }, [selectedId]);
 
@@ -67,6 +80,7 @@ export function useAgents(
       reads.current.clear();
       if (status === 'disconnected') {
         setDirectory({});
+        setExpanded({});
         choose(null);
       }
       return;
@@ -136,7 +150,13 @@ export function useAgents(
     const timer = setTimeout(() => reload(selectedId), 1800);
     return () => clearTimeout(timer);
   }, [pendingLink, status, selectedId]);
+  // Manual folding wins over live events. An explicit jump to a child reveals it.
+  const isOpen = (id: string) =>
+    expanded[id] ??
+    (id === selectedId &&
+      (!!active || !!directory[id]?.failed || agents.some((a) => a.status === 'running')));
   return {
+    cache,
     active,
     open,
     approvalJump,
@@ -150,9 +170,8 @@ export function useAgents(
       [agents],
     ),
     byId: useMemo(() => new Map(agents.map((a) => [a.agentId, a])), [agents]),
-    isOpen: (id: string) => expanded[id] ?? id === selectedId,
-    toggle: (id: string) =>
-      setExpanded((prev) => ({ ...prev, [id]: !(prev[id] ?? id === selectedId) })),
+    isOpen,
+    toggle: (id: string) => setExpanded((prev) => ({ ...prev, [id]: !isOpen(id) })),
     retry: reload,
   };
 }
@@ -206,17 +225,41 @@ export function AgentRows({
   agents: Agents;
   selected: boolean;
 }) {
-  const t = useT();
   const entry = agents.directory[session.id];
-  const [full, setFull] = useState(false);
   if (
     !agents.isOpen(session.id) ||
     (!session.subagentCount && !entry?.agents.length && !entry?.failed)
   )
     return null;
+  return <OpenRows session={session} agents={agents} selected={selected} />;
+}
+
+// Closing a branch also resets its history disclosure.
+function OpenRows({
+  session,
+  agents,
+  selected,
+}: {
+  session: Session;
+  agents: Agents;
+  selected: boolean;
+}) {
+  const t = useT();
+  const entry = agents.directory[session.id];
+  const [history, setHistory] = useState(false);
+  const [full, setFull] = useState(false);
   const members = entry?.agents ?? [];
   const active = selected ? agents.active : undefined;
-  const visible = full ? members : visibleAgents(members, active?.agentId);
+  const running = members.some((a) => a.status === 'running');
+  const live = members.filter((a) => a.status === 'running' || a.agentId === active?.agentId);
+  const past = members.filter((a) => a.status !== 'running' && a.agentId !== active?.agentId);
+  const items = running && !history ? live : members;
+  // Opening history must reveal past work even when five or more agents are live.
+  const visible = full
+    ? items
+    : running && history
+      ? [...visibleAgents(live, active?.agentId), ...past.slice(-5)]
+      : visibleAgents(items, active?.agentId);
   return (
     <div className="agent-rows">
       {visible.map((agent) => {
@@ -237,11 +280,26 @@ export function AgentRows({
           </button>
         );
       })}
-      {members.length > 5 && (
+      {(full || items.length > visible.length) && (
         <button type="button" className="project-more" onClick={() => setFull(!full)}>
           {full
             ? t('common:collapse')
-            : t('nav:showMore', { count: members.length - visible.length })}
+            : t('nav:showMore', { count: items.length - visible.length })}
+        </button>
+      )}
+      {running && past.length > 0 && (
+        <button
+          type="button"
+          className="project-more agent-history"
+          aria-expanded={history}
+          onClick={() => {
+            setHistory(!history);
+            setFull(false);
+          }}
+        >
+          {history
+            ? t('session:agent.hideHistory')
+            : t('session:agent.history', { count: past.length })}
         </button>
       )}
       {entry?.failed ? (
@@ -259,6 +317,7 @@ export function AgentRows({
 
 const noop = () => {};
 export function AgentView({
+  cache,
   client,
   session,
   agent,
@@ -266,6 +325,7 @@ export function AgentView({
   findRequest,
   clock,
 }: {
+  cache: AgentCache;
   client: ProxyClient;
   session: Session;
   agent: Agent;
@@ -275,14 +335,19 @@ export function AgentView({
 }) {
   const t = useT();
   const connected = client.state.status === 'connected';
-  const [page, setPage] = useState<AgentPage>();
+  const [saved] = useState(() => cache.get(agent));
+  const [page, setPage] = useState<AgentPage | undefined>(saved.page);
+  useLayoutEffect(() => {
+    saved.page = page;
+  }, [page, saved]);
+  useLayoutEffect(() => () => cache.put(agent.agentId, saved), [cache, agent.agentId, saved]);
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
   const [earlier, loadingEarlier] = useState(false);
   const active = useRef(0);
   const { agentId, status } = agent;
   const sessionId = session.id;
-  const wasRunning = useRef(status === 'running');
+  const wasRunning = useRef(saved.agent.status === 'running');
   const backButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     backButton.current?.focus({ preventScroll: true });
@@ -290,10 +355,19 @@ export function AgentView({
   // Just the visible running agent refreshes. Reconnect and task completion trigger an
   // immediate read; the CLI may flush its final block a moment after the notification.
   useEffect(() => {
-    if (!connected) return;
+    if (!connected) {
+      saved.until = 0;
+      return;
+    }
     const epoch = ++active.current;
     let timer: ReturnType<typeof setTimeout>;
     const finished = wasRunning.current && status !== 'running';
+    // Only reuse a settled response for the exact same task snapshot. A resumed
+    // task, reconnect, or a completion still awaiting a final flush always reads.
+    if (!retry && !finished && saved.agent === agent && saved.until > Date.now() && saved.page)
+      return;
+    saved.agent = agent;
+    saved.until = 0;
     wasRunning.current = status === 'running';
     let settled = false;
     let delay = 2000;
@@ -308,6 +382,10 @@ export function AgentView({
         if (epoch !== active.current) return;
         setPage((old) => combine(old, latest));
         setFailed(false);
+        const answered =
+          status === 'completed' &&
+          latest.events.findLast((e) => e.payload.type !== 'run.status')?.payload.type ===
+            'text.delta';
         if (status === 'running') {
           // An idle tool can take minutes. Back off when the transcript hasn't grown.
           const next = latest.events.at(-1)?.sequence ?? 0;
@@ -319,12 +397,12 @@ export function AgentView({
           (finished ||
             latest.preparing ||
             !latest.events.length ||
-            (status === 'completed' &&
-              latest.events.findLast((e) => e.payload.type !== 'run.status')?.payload.type !==
-                'text.delta'))
+            (status === 'completed' && !answered))
         ) {
           settled = true;
           timer = setTimeout(refresh, 1500);
+        } else if (answered) {
+          saved.until = Date.now() + 30000;
         }
       } catch {
         if (epoch === active.current) setFailed(true);
@@ -411,6 +489,7 @@ export function AgentView({
       {page?.events.length ? (
         <Conversation
           readOnly
+          reading={saved}
           session={{ ...session, activeRun: null }}
           here={false}
           events={page.events}

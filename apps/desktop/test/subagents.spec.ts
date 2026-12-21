@@ -148,6 +148,7 @@ async function setup(page: Page, long = false) {
     result('r1', 'const previous = this.state.history[id];'),
     tool('r2', 'Read', { file_path: 'apps/server/src/server.ts' }),
     result('r2', 'peer.subscriptions.add(command.sessionId);'),
+    ...(long ? [reply('核对历史记录。\n\n'.repeat(90))] : []),
     reply(
       '已核对恢复流程。客户端会保留最后收到的事件序号，重连时从该序号之后继续。\n\n需要验证的边界是：最后一条回复已经显示，但尚未写入本地缓存时断开连接。',
     ),
@@ -174,6 +175,7 @@ async function setup(page: Page, long = false) {
   ]);
   const byId: Record<string, SessionEvent[]> = { alpha: transcript, beta: live, third: other };
   const requests: string[] = [];
+  const reads: string[] = [];
   let send: (message: unknown) => void = () => {};
   let delayed: string | undefined;
   let release = () => {};
@@ -219,6 +221,7 @@ async function setup(page: Page, long = false) {
           agents: old ? [metadata] : agents,
         });
       if (m.type === 'subagent.history') {
+        reads.push(m.agentId);
         if (transient === 'failure') {
           return send({
             type: 'response',
@@ -276,7 +279,12 @@ async function setup(page: Page, long = false) {
     view,
     back,
     requests,
+    reads,
     previous,
+    runAgain: () => {
+      agents[1]!.status = 'running';
+      send({ type: 'subagent.updated', sessionId: session.id, agent: agents[1] });
+    },
     delay: (id: string) => {
       delayed = id;
     },
@@ -372,6 +380,7 @@ test('switch agents before an answer comes back, page earlier messages and retur
     .poll(() => requests.filter((m) => m === 'subagent.history').length)
     .toBeGreaterThan(0);
   pageHistory();
+  await page.locator('.agent-history').click();
   await row('alpha').click();
   await expect(view).toContainText('已核对恢复流程');
   release();
@@ -427,6 +436,7 @@ test('search and scroll stay local to the visible transcript', async ({ page }) 
     e.scrollTop = 460;
   });
   await expect.poll(() => parent.evaluate((e) => Math.round(e.scrollTop))).toBe(460);
+  await page.locator('.agent-history').click();
   await row('alpha').click();
   await expect(view).toContainText('已核对恢复流程');
   await page.keyboard.press('Control+f');
@@ -464,4 +474,71 @@ test('open a tool row, retry an unavailable record and follow new parent output 
     .toBeGreaterThan(1000);
   await view.locator('.agent-approval').click();
   await expect(page.getByRole('button', { name: '允许', exact: true })).toBeInViewport();
+});
+
+test('only live agents auto-expand, leaving clears history expansion and manual collapse wins', async ({
+  page,
+}) => {
+  const { parent, row, finish, runAgain, previous, view } = await setup(page);
+  const toggle = parent.locator('.agent-toggle');
+  const history = page.locator('.agent-history');
+  await expect(row('beta')).toBeVisible();
+  await expect(row('alpha')).not.toBeVisible();
+  await expect(history).toContainText('查看历史子代理（1）');
+  await history.click();
+  await expect(row('alpha')).toBeVisible();
+  await history.click();
+  finish();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  runAgain();
+  await expect(row('beta')).toBeVisible();
+  await toggle.click();
+  finish();
+  runAgain();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await toggle.click();
+  await row('beta').click();
+  finish();
+  await expect(view).toContainText('断线重连测试全部通过');
+  await expect(row('beta')).toHaveClass(/active/);
+  await page.locator('.session-select').filter({ hasText: previous.title }).click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await parent.locator('.session-select').click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await toggle.click();
+  await expect(row('alpha')).toBeVisible();
+});
+
+test('a recent completed agent restores earlier pages and scroll, never across parents', async ({
+  page,
+}) => {
+  const { row, view, parent, previous, reads, pageHistory } = await setup(page, true);
+  pageHistory();
+  await page.locator('.agent-history').click();
+  await row('alpha').click();
+  await view.locator('.agent-earlier').click();
+  await expect(view).toContainText('梳理服务端与客户端的会话恢复流程');
+  const pane = view.locator('.conversation');
+  await expect
+    .poll(() => pane.evaluate((e) => e.scrollHeight - e.clientHeight))
+    .toBeGreaterThan(800);
+  await pane.evaluate((e) => {
+    e.scrollTop = 540;
+  });
+  await expect.poll(() => pane.evaluate((e) => Math.round(e.scrollTop))).toBe(540);
+  const count = () => reads.filter((id) => id === 'alpha').length;
+  const before = count();
+  await row('beta').click();
+  await expect(view).toContainText('现有测试覆盖了首次连接');
+  await row('alpha').click();
+  await expect(view).toContainText('梳理服务端与客户端的会话恢复流程');
+  await expect.poll(() => pane.evaluate((e) => Math.round(e.scrollTop))).toBe(540);
+  expect(count()).toBe(before);
+  await page.locator('.session-select').filter({ hasText: previous.title }).click();
+  await expect(view).not.toBeVisible();
+  await parent.locator('.session-select').click();
+  await page.locator('.agent-history').click();
+  await row('alpha').click();
+  await expect(view.locator('.agent-earlier')).toBeVisible();
+  expect(count()).toBeGreaterThan(before);
 });

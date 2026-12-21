@@ -993,6 +993,7 @@ function TurnView({
 
 export default function Conversation({
   agents,
+  reading,
   readOnly,
   session,
   events,
@@ -1023,6 +1024,7 @@ export default function Conversation({
   moreExamples,
 }: {
   agents?: Agents;
+  reading?: { top?: number };
   readOnly?: boolean;
   session: Session | undefined;
   // This window can open the files of the session's project: a desktop on the computer they are on.
@@ -1352,9 +1354,41 @@ export default function Conversation({
   useLayoutEffect(() => {
     prependAnchor.current = null;
     setLoadError('');
+    const box = scroll.current;
+    const root = transcriptRoot.current;
+    let pending = reading?.top;
+    let observer: ResizeObserver | undefined;
+    if (reading && pending !== undefined && box && root) {
+      // Markdown can leave the first layout shorter than the saved offset.
+      // Stop retrying once the offset fits, or as soon as the reader scrolls.
+      leave();
+      const restore = () => {
+        if (pending === undefined || box.scrollHeight - box.clientHeight < pending) return;
+        box.scrollTop = pending;
+        lastTop.current = box.scrollTop;
+        cancel();
+      };
+      const cancel = () => {
+        pending = undefined;
+        observer?.disconnect();
+        box.removeEventListener('scroll', cancel);
+      };
+      observer = new ResizeObserver(restore);
+      observer.observe(root);
+      box.addEventListener('scroll', cancel);
+      restore();
+      return () => {
+        reading.top = follow.current ? undefined : (pending ?? box.scrollTop);
+        cancel();
+      };
+    }
     rejoin();
     toEnd();
-  }, [session?.id]);
+    if (reading && box)
+      return () => {
+        reading.top = follow.current ? undefined : box.scrollTop;
+      };
+  }, [session?.id, reading]);
   useLayoutEffect(() => {
     // The approval banner is an explicit jump to the pending decision. Ordinary Back
     // keeps the reader's place, or catches up if they were already following the end.

@@ -83,3 +83,36 @@ export function visibleAgents(agents: SubagentSummary[], active?: string) {
   }
   return agents.filter((a) => keep.has(a.agentId));
 }
+
+type SavedAgent = { agent: SubagentSummary; page?: AgentPage; top?: number; until: number };
+
+// Keep just the three most recently viewed transcripts in this parent. Retain
+// already fetched pages, but don't pin an arbitrarily large backscroll in memory.
+export class AgentCache {
+  private pages = new Map<string, SavedAgent>();
+  get(agent: SubagentSummary): SavedAgent {
+    const saved = this.pages.get(agent.agentId);
+    if (saved?.agent === agent) return saved;
+    // The child can finish while the reader is looking at its sibling. Keep
+    // the backscroll but always fetch the end notification's final output.
+    if (
+      saved?.agent.status === 'running' &&
+      agent.status !== 'running' &&
+      saved.agent.toolUseId === agent.toolUseId
+    )
+      return saved;
+    return { agent, until: 0 };
+  }
+  put(id: string, saved: SavedAgent) {
+    this.pages.delete(id);
+    const page = saved.page;
+    if (!page?.events.length || page.events.length > 2000) return;
+    let remaining = 2 * 1024 * 1024;
+    for (const event of page.events) {
+      remaining -= JSON.stringify(event).length;
+      if (remaining < 0) return;
+    }
+    this.pages.set(id, saved);
+    if (this.pages.size > 3) this.pages.delete(this.pages.keys().next().value!);
+  }
+}

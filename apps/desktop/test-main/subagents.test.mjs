@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { agentList, agentHistory, combine, visibleAgents } from '../src/subagents.ts';
+import { AgentCache, agentList, agentHistory, combine, visibleAgents } from '../src/subagents.ts';
 import { RequestInterruptedError } from '../src/client.ts';
 
 const page = (agentId, ...values) => ({
@@ -62,4 +62,19 @@ test('long directories keep the selected agent, running work, and recent history
     visibleAgents(agents, '0').map((a) => a.agentId),
     ['0', '1', '497', '498', '499'],
   );
+});
+
+test('agent history keeps three recent snapshots, invalidates updates and bounds oversized pages', () => {
+  const cache = new AgentCache();
+  const agents = ['a', 'b', 'c', 'd'].map((agentId) => ({ agentId, status: 'completed' }));
+  for (const agent of agents)
+    cache.put(agent.agentId, { agent, page: page(agent.agentId, 1), until: 0 });
+  assert.equal(cache.get(agents[0]).page, undefined);
+  assert.equal(cache.get(agents[1]).page.agentId, 'b');
+  assert.equal(cache.get({ ...agents[1], status: 'running' }).page, undefined);
+  cache.put('c', {
+    agent: agents[2],
+    page: page('c', ...Array.from({ length: 2001 }, (_, i) => i + 1)),
+  });
+  assert.equal(cache.get(agents[2]).page, undefined);
 });

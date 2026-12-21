@@ -2878,6 +2878,7 @@ export function App({
               <AgentView
                 key={selected.id + ':' + agents.active.agentId}
                 client={client}
+                cache={agents.cache}
                 agent={agents.active}
                 session={selected}
                 back={agents.close}

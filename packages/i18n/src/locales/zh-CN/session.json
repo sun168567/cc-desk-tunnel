@@ -1,5 +1,7 @@
 {
   "agent": {
+    "history": "查看历史子代理（{{count}}）",
+    "hideHistory": "收起历史子代理",
     "title": "子代理",
     "back": "返回主会话",
     "open": "查看子代理",

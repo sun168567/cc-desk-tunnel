@@ -1,5 +1,7 @@
 {
   "agent": {
+    "history": "Show past subagents ({{count}})",
+    "hideHistory": "Hide past subagents",
     "title": "Subagent",
     "back": "Back to parent",
     "open": "View subagent",
