@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { existsSync, realpathSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -30,7 +30,9 @@ test(
   'CLI subagents stay isolated and remain readable after the parent process exits',
   { skip: !cli, timeout: 45000 },
   async () => {
-    const home = mkdtempSync(join(tmpdir(), 'ccdt-agents-'));
+    // Windows runners can expose TEMP as RUNNER~1. The CLI keys history by the
+    // spelling passed to it, but SDK reads resolve the long path. Use one spelling.
+    const home = mkdtempSync(join(realpathSync.native(tmpdir()), 'ccdt-agents-'));
     const cwd = join(home, 'test');
     mkdirSync(cwd);
     writeFileSync(join(cwd, 'note.txt'), 'child-read-marker');
