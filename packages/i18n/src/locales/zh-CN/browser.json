@@ -56,7 +56,10 @@
     "pick": "指给 Claude 看"
   },
   "dialog": {
-    "ok": "确定"
+    "ok": "确定",
+    "says": "{{host}} 显示",
+    "page": "此网页显示",
+    "waiting": "网页弹窗在等待回应"
   },
   "leave": {
     "message": "要离开此页面吗？",

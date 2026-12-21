@@ -301,6 +301,22 @@ test('the list of sites finds each cookie its sites at once, however many there 
   assert.ok(took < 500, `took ${Math.round(took)} ms`);
 });
 
+test('a cancelled or lost page no longer has a question to answer', (t) => {
+  const host = makeHost(t, fakeElectron());
+  t.after(() => host.dispose());
+  const tab = host.open('https://shop.test/');
+  const contents = tab.view.webContents;
+  for (const event of ['-cancel-dialogs', 'render-process-gone', 'destroyed']) {
+    contents.emit('-run-dialog', { dialogType: 'confirm', messageText: 'Still here?' }, () =>
+      assert.fail('late answer'),
+    );
+    const { id } = tab.dialog;
+    contents.emit(event);
+    assert.equal(tab.dialog, null);
+    assert.equal(host.answerDialog(tab.id, id, true, 'user'), false);
+  }
+});
+
 test('the page let back while its picture is still being taken stays in view', async (t) => {
   const fake = fakeElectron();
   const host = makeHost(t, fake);

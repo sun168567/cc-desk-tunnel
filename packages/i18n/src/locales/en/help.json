@@ -760,7 +760,7 @@
     "built-in-browser": {
       "title": "Built-in browser (experimental)",
       "lead": "A full browser in the side panel: yours to use, and Claude can open pages, click and fill in forms there too. You watch it work and take over whenever you like.",
-      "words": "browser web page site built-in browser click screenshot sign in cookie import Chrome sites access take over hand back pointer pick element automation MCP local development localhost certificate HTTPS not secure self-signed private connection HSTS proceed",
+      "words": "browser web page site built-in browser click screenshot sign in cookie import Chrome sites access dialogs take over hand back pointer pick element automation MCP local development localhost certificate HTTPS not secure self-signed private connection HSTS proceed",
       "blocks": {
         "fig1": "While Claude works: its tabs are a group of their own with a robot mark, the one it works on and the bar below take Claude’s colour, and its pointer is on the page; take over at the bottom right.",
         "steps1": [
@@ -775,7 +775,7 @@
           },
           {
             "title": "Watch it work",
-            "text": "With the panel open you see its pointer and every step. To do something yourself choose “Take over”, then “Hand back to Claude”."
+            "text": "With the panel open you see its pointer and every step. To do something yourself choose “Take over”, then “Hand back to Claude”. Alerts and confirmation requests stay in their own tab. A dot marks one waiting out of view. Claude reads and closes alerts and can answer confirmations. You can answer first or take over."
           }
         ],
         "prompts1": {

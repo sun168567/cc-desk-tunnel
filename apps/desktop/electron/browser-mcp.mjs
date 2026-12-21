@@ -183,7 +183,7 @@ Debugging:
   save('trace.json', data) -> writes a string, bytes or JSON to the folder downloads go to, and says where: for what is too large to return. Both may wait for the user as upload does
 Other:
   state  an object kept from one call to the next (listeners you add to page stay too)
-  dialog.type / dialog.message / dialog.accept() / dialog.dismiss()   for a confirm: the click that opens one returns with it open, and the next line answers it (await click('e5'); await dialog.accept();). Alerts are accepted and reported by themselves. This browser has no prompt()
+  dialog.type / dialog.message   A click or key that opens a confirm returns with it open. End the run and read the question in the result. In a NEW run on that tab, await dialog.accept("ID") or await dialog.dismiss("ID") with the exact ID from that result. If stale, read snapshot again. The user sees it in the browser panel and may answer first. Leave consequential choices (deleting, restarting, paying) to the user via handoff. Alerts are closed and reported, including on your next call for one that opened between steps. No prompt()
   const other = await tab('t2') -> these same helpers on another tab (other.click, other.text ..., with .page and .id), to work on two in one call; tab() without a name is the tab this page has just opened, null if none     await openTab(url) -> the same on a new tab     closeTab('t2')
 A window a page opens (a sign-in pop-up, a link to a new tab) is a new tab, named in the result: work it in the same call with tab() (page.on('popup') does not tell of it); it closes when its page closes it.
 Not there: the system clipboard (it is the user's: move text with text() and fill()).

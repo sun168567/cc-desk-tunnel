@@ -407,6 +407,13 @@ export function createBrowserHost({
       busy: tab.busy > 0,
       // Claude has used the tab (browser-agent.mjs says when): it is shown among Claude's.
       claude: tab.claude,
+      // The page's alert or confirm waiting for an answer, and the site of the frame that shows it.
+      dialog: tab.dialog && {
+        id: tab.dialog.id,
+        type: tab.dialog.type,
+        message: tab.dialog.message,
+        site: tab.dialog.site,
+      },
     };
   }
   function state() {
@@ -758,6 +765,7 @@ export function createBrowserHost({
       changed();
     });
     contents.on('render-process-gone', () => {
+      tab.dialog = null;
       tab.crashed = true;
       tab.error = { code: 0, description: 'crashed', url: tab.url };
       place();
@@ -810,7 +818,41 @@ export function createBrowserHost({
       tab.loading = false;
       changed();
     });
+    // A page's alert or confirm is shown in its tab, over the page, as a browser shows it: not as a box of the
+    // system's over the whole window, which is what Electron's own is (on its internal `-run-dialog`, taken over
+    // here). The user answers it there, or Claude does (`answerDialog`). prompt() Electron does not have at all.
+    contents.removeAllListeners('-run-dialog');
+    contents.on('-run-dialog', ({ frame, dialogType, messageText }, callback) => {
+      if (dialogType !== 'alert' && dialogType !== 'confirm') return void callback(false, '');
+      let url = '';
+      try {
+        url = frame?.url ?? '';
+      } catch {
+        // The frame is gone.
+      }
+      // This text travels with every update of the tab strip.
+      const message = String(messageText ?? '');
+      tab.dialog = {
+        id: ++tab.dialogs,
+        type: dialogType,
+        message: message.length > 2000 ? message.slice(0, 2000) + '…' : message,
+        site: siteOf(url || tab.url),
+        answer: callback,
+      };
+      for (const listener of tabListeners) listener({ type: 'show-dialog', tab });
+      changed();
+    });
+    // The page went on without an answer: it was left, or closed.
+    contents.on('-cancel-dialogs', () => {
+      if (!tab.dialog) return;
+      tab.dialog = null;
+      changed();
+    });
     contents.on('destroyed', () => {
+      if (tab.dialog) {
+        tab.dialog = null;
+        changed();
+      }
       tab.view = null;
       tab.where = null;
       clearTimeout(tab.closing);
@@ -964,6 +1006,9 @@ export function createBrowserHost({
       target: '',
       busy: 0,
       claude: false,
+      dialog: null,
+      // How many the page has shown: each is known by its number.
+      dialogs: 0,
       kept: 0,
       warmUntil: 0,
       picking: false,
@@ -1023,6 +1068,7 @@ export function createBrowserHost({
   function close(id, { ask = false } = {}) {
     const index = tabs.findIndex((tab) => tab.id === id);
     if (index < 0) return;
+    dismissDialog(tabs[index]);
     const contents = tabs[index].view?.webContents;
     if (ask && contents && !contents.isDestroyed()) {
       // Chromium goes on without a page that does not answer within a second, but not while a debugger is
@@ -1064,6 +1110,7 @@ export function createBrowserHost({
     if (!tab) return;
     const url = resolveInput(input, settings().searchEngine);
     if (!url) return;
+    dismissDialog(tab);
     tab.url = url;
     tab.title = '';
     tab.loading = true;
@@ -1077,15 +1124,22 @@ export function createBrowserHost({
   };
   function back(id) {
     const contents = contentsOf(id);
-    if (contents?.navigationHistory.canGoBack()) contents.navigationHistory.goBack();
+    if (contents?.navigationHistory.canGoBack()) {
+      dismissDialog(find(id));
+      contents.navigationHistory.goBack();
+    }
   }
   function forward(id) {
     const contents = contentsOf(id);
-    if (contents?.navigationHistory.canGoForward()) contents.navigationHistory.goForward();
+    if (contents?.navigationHistory.canGoForward()) {
+      dismissDialog(find(id));
+      contents.navigationHistory.goForward();
+    }
   }
   function reload(id) {
     const tab = find(id);
     if (!tab) return;
+    dismissDialog(tab);
     if (tab.error || tab.crashed || !tab.view) return load(tab);
     tab.view.webContents.reload();
   }
@@ -1156,6 +1210,25 @@ export function createBrowserHost({
     panel = { ...panel, ...next };
     watchWindow();
     place();
+  }
+  // A pending question can hold navigation up before Chromium sends -cancel-dialogs.
+  function dismissDialog(tab) {
+    if (tab.dialog) answerDialog(tab.id, tab.dialog.id, false, 'navigation');
+  }
+  // The panel names its numbered dialog. For a confirm Claude must present the token
+  // returned with that very question. Consume it before calling back into the page.
+  function answerDialog(id, dialog, accept, by) {
+    const tab = find(id);
+    const open = tab?.dialog;
+    if (!open || tab.closing) return false;
+    const expected = by === 'claude' && open.type === 'confirm' ? open.token : open.id;
+    if (!expected || expected !== dialog) return false;
+    tab.dialog = null;
+    open.answer(accept === true, '');
+    for (const listener of tabListeners)
+      listener({ type: 'dialog', tab, dialog: open, accept: accept === true, by });
+    changed();
+    return true;
   }
   // While something of the window lies over the page's place (a menu, a dialog), the page gives way to a picture
   // of itself the window draws there: a page is a view of its own above the window's, and nothing of the window
@@ -1328,6 +1401,7 @@ export function createBrowserHost({
     findInPage,
     setPanel,
     freeze,
+    answerDialog,
     capture,
     audience,
     hold,

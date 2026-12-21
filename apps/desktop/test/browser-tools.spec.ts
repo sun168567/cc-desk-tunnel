@@ -480,6 +480,13 @@ test('a page is read at once whatever state its frames are in', async () => {
   expect(Date.now() - again).toBeLessThan(5_000);
 });
 
+// A confirm can only be answered with the ID the tool returned with the question.
+function question(result: { text: string }) {
+  const id = /dialog\.accept\("([\w-]+)"\)/.exec(result.text)?.[1];
+  expect(id, result.text).toBeTruthy();
+  return JSON.stringify(id);
+}
+
 test('what a page asks: an alert is read and accepted, a confirm is left for the code to answer', async () => {
   await browser.claude('open', { url: `${site.origin}/widgets` });
   const alerted = await browser.run(`await click('#alert'); return 'went on';`);
@@ -491,10 +498,13 @@ test('what a page asks: an alert is read and accepted, a confirm is left for the
   expect(asked.text).toContain('The page is asking (confirm): "Delete it?"');
   // Until it is answered the page does nothing: the other tools say so.
   expect((await browser.claude('snapshot')).text).toContain('The page is asking (confirm)');
-  const answered = await browser.run(`await dialog.accept(); return await text('#answer');`);
+  const answered = await browser.run(
+    `await dialog.accept(${question(asked)}); return await text('#answer');`,
+  );
   expect(answered.text).toMatch(/^deleted/);
+  const again = await browser.run(`await click('#confirm');`);
   const refused = await browser.run(
-    `await click('#confirm'); await dialog.dismiss(); return await text('#answer');`,
+    `await dialog.dismiss(${question(again)}); return await text('#answer');`,
   );
   expect(refused.text).toMatch(/^kept/);
   // Keys the page answers with a question return with it open, as a click does.
@@ -502,17 +512,142 @@ test('what a page asks: an alert is read and accepted, a confirm is left for the
     `await click('#ask'); await press('Enter'); return [dialog.type, dialog.message];`,
   );
   expect(returned(pressed)).toEqual(['confirm', 'Send it?']);
-  expect((await browser.run(`await dialog.dismiss(); return await text('#answer');`)).text).toMatch(
-    /^not sent/,
-  );
+  expect(
+    (await browser.run(`await dialog.dismiss(${question(pressed)}); return await text('#answer');`))
+      .text,
+  ).toMatch(/^not sent/);
   const typed = await browser.run(`await click('#ask'); await type('?'); return dialog.message;`);
   expect(typed.text.split('\n\n')[0]).toBe('Why?');
-  expect((await browser.run(`await dialog.accept(); return await text('#answer');`)).text).toMatch(
-    /^why yes/,
+  expect(
+    (await browser.run(`await dialog.accept(${question(typed)}); return await text('#answer');`))
+      .text,
+  ).toMatch(/^why yes/);
+  expect((await browser.run(`await dialog.accept();`)).text).toMatch(/Missing or stale dialog ID/);
+});
+
+test('a confirm ID cannot answer a second identical question or survive takeover', async () => {
+  const address = site.origin + '/widgets?twice';
+  await browser.claude('open', { url: address });
+  const tab = (await browser.state()).agent.tab;
+  const pending = async () =>
+    (await browser.state()).tabs.find((item: any) => item.id === tab)?.dialog;
+  await browser.inTab(
+    address,
+    `document.querySelector('#confirm').onclick = () => {
+    window.answers = [confirm('Same?'), confirm('Same?')];
+  }; 0`,
   );
-  expect((await browser.run(`await dialog.accept();`)).text).toMatch(
-    /dialog\.accept\(\): no dialog is open on the page/,
+  const first = await browser.run("await click('#confirm'); return dialog.message;");
+  const old = question(first);
+  const a = await pending();
+  expect(await browser.user('dialog', tab, a.id, false)).toBe(true);
+  await expect.poll(pending).toMatchObject({ message: 'Same?', id: a.id + 1 });
+  const b = await pending();
+  expect(await browser.user('dialog', tab, a.id, true)).toBe(false);
+  for (const code of [
+    'await dialog.accept();',
+    `await dialog.accept(${old});`,
+    `await dialog.dismiss(${old});`,
+    "await (await page.createCDPSession()).send('Page.handleJavaScriptDialog', {accept: true});",
+  ]) {
+    const rejected = await browser.run(code);
+    expect(rejected.error, rejected.text).toBe(true);
+    expect(await pending()).toEqual(b);
+  }
+  const current = question(await browser.claude('snapshot'));
+  expect(current).not.toBe(old);
+  await browser.user('takeover', true);
+  await browser.user('takeover', false);
+  expect((await browser.run(`await dialog.accept(${current});`)).error).toBe(true);
+  expect(await pending()).toEqual(b);
+  const fresh = question(await browser.claude('snapshot'));
+  expect(fresh).not.toBe(current);
+  const answer = await browser.run(`await dialog.dismiss(${fresh});`);
+  expect(answer.error, answer.text).toBe(false);
+  expect(await browser.inTab(address, 'window.answers')).toEqual([false, false]);
+});
+
+test('a confirm cannot use an answer on another tab, page or a closed tab', async () => {
+  const address = site.origin + '/widgets?first';
+  await browser.claude('open', { url: address, newTab: true });
+  const first = (await browser.state()).agent.tab;
+  const same = await browser.run("await click('#confirm'); await dialog.accept(dialog.id);");
+  expect(same.text).toContain('Missing or stale dialog ID');
+  const old = question(await browser.claude('snapshot'));
+  const other = site.origin + '/widgets?other';
+  await browser.claude('open', { url: other, newTab: true });
+  const second = (await browser.state()).agent.tab;
+  const next = question(await browser.run("await click('#confirm');"));
+  const late = () => browser.run(`await dialog.accept(${old});`, { tab: second });
+  expect((await late()).error).toBe(true);
+  await browser.user('navigate', first, site.origin + '/widgets?new');
+  const state = async () => (await browser.state()).tabs.find((item: any) => item.id === first);
+  await expect
+    .poll(state)
+    .toMatchObject({ loading: false, dialog: null, url: site.origin + '/widgets?new' });
+  const renewed = question(await browser.run("await click('#confirm');", { tab: first }));
+  expect((await browser.run(`await dialog.accept(${old});`, { tab: first })).error).toBe(true);
+  await browser.user('close', first);
+  await expect.poll(state).toBeUndefined();
+  expect((await browser.run(`await dialog.accept(${renewed});`, { tab: first })).error).toBe(true);
+  expect((await late()).error).toBe(true);
+  const good = await browser.run(`await dialog.accept(${next}); return await text('#answer');`, {
+    tab: second,
+  });
+  expect(good.text).toMatch(/^deleted/);
+  await browser.user('close', second);
+});
+
+test("a page's alert or confirm waits in its tab, for the user or for Claude", async () => {
+  const address = `${site.origin}/widgets`;
+  await browser.claude('open', { url: address });
+  const tabOf = async () =>
+    (await browser.state()).tabs.find((tab: any) => tab.url.startsWith(address));
+  // One Claude's step opened and answered is not left in the tab.
+  await browser.run(`await click('#alert');`);
+  expect((await tabOf()).dialog).toBeNull();
+  // One the page opens later is shown there, and the user answers it; Claude is told how.
+  await browser.inTab(address, `setTimeout(() => document.getElementById('confirm').click()); 0`);
+  await expect
+    .poll(async () => (await tabOf())?.dialog)
+    .toMatchObject({ type: 'confirm', message: 'Delete it?', site: site.origin });
+  const { id, dialog } = await tabOf();
+  expect(await browser.user('dialog', id, dialog.id, false)).toBe(true);
+  // An answer to it given again, as Claude's might come late, is not given to anything else.
+  expect(await browser.user('dialog', id, dialog.id, true)).toBe(false);
+  const told = await browser.run(`return await text('#answer');`);
+  expect(told.text).toMatch(/^kept/);
+  expect(told.text).toContain(`The user answered the page's confirm "Delete it?": Cancel.`);
+  // An alert the user leaves open is closed by Claude's next call.
+  await browser.inTab(address, `setTimeout(() => document.getElementById('alert').click()); 0`);
+  await expect.poll(async () => (await tabOf())?.dialog?.message).toBe('Saved!');
+
+  expect((await browser.claude('snapshot')).text).toContain(
+    'Since your last step the page showed an alert: "Saved!". It was closed.',
   );
+  expect((await tabOf()).dialog).toBeNull();
+  // One shown before Claude's session is on the page holds nothing up, and is closed the same way.
+  const other = `${site.origin}/widgets?again`;
+  const tab = await browser.user<string>('open', other);
+  await browser.inTab(other, `setTimeout(() => document.getElementById('alert').click()); 0`);
+  await expect
+    .poll(async () => (await browser.state()).tabs.find((item: any) => item.id === tab)?.dialog)
+    .toBeTruthy();
+  expect((await browser.claude('snapshot', { tab })).text).toContain(
+    'Since your last step the page showed an alert: "Saved!". It was closed.',
+  );
+  await browser.user('close', tab);
+  // A question already waiting when Claude first comes to the page belongs to the user.
+  const waiting = await browser.user<string>('open', other);
+  await browser.inTab(other, "setTimeout(() => confirm('Proceed?')); 0");
+  const questionOf = async () =>
+    (await browser.state()).tabs.find((item: any) => item.id === waiting)?.dialog;
+  await expect.poll(questionOf).toBeTruthy();
+  const before = await browser.claude('snapshot', { tab: waiting });
+  expect(before.text).toContain('ask them to answer it');
+  expect(before.text).not.toContain('dialog.accept');
+  expect(await browser.user('dialog', waiting, (await questionOf()).id, false)).toBe(true);
+  await browser.user('close', waiting);
 });
 
 test('a dialog over the page: given first, and named to the step it bars', async () => {
