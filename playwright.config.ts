@@ -22,6 +22,7 @@ const mocked = [
   'session-bar',
   'settings',
   'slash-commands',
+  'subagents',
   'task-controls',
   'terminal-held',
   'terminal-turns',

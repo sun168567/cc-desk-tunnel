@@ -658,6 +658,8 @@ export function statusLineContext(
 // terminal's own, which the service reads as it grows.
 const HOOKED = [
   'SessionStart',
+  'SubagentStart',
+  'SubagentStop',
   'UserPromptSubmit',
   'PermissionRequest',
   'PostToolUse',
@@ -750,6 +752,12 @@ function userStatusLine(path: string) {
 }
 
 export type TerminalHook = {
+  agent_id?: unknown;
+  agent_type?: unknown;
+  tool_use_id?: unknown;
+  tool_name?: unknown;
+  tool_input?: { description?: unknown; subagent_type?: unknown };
+  tool_response?: { agentId?: unknown; status?: unknown };
   hook_event_name?: unknown;
   session_id?: unknown;
   transcript_path?: unknown;
@@ -796,6 +804,24 @@ export function activitySteps(was: TerminalActivity | undefined, said: TerminalA
 export function focusIn(data: string) {
   const at = Math.max(data.lastIndexOf('\x1b[I'), data.lastIndexOf('\x1b[O'));
   return at < 0 ? undefined : data[at + 2] === 'I';
+}
+
+// A background child finishing a Read must not mark a parent at its prompt as working,
+// or dismiss its permission request. A child's own prompt is still answered in this terminal.
+export function childActivity(
+  hook: TerminalHook,
+  waiting: Set<string>,
+): TerminalActivity | undefined {
+  if (typeof hook.agent_id !== 'string') return;
+  const id = hook.agent_id;
+  const activity = terminalActivity(hook);
+  if (activity === 'waiting') {
+    waiting.add(id);
+    return 'waiting';
+  }
+  if ((activity === 'working' || hook.hook_event_name === 'SubagentStop') && waiting.delete(id)) {
+    return waiting.size ? 'waiting' : 'working';
+  }
 }
 
 // What a hook says the CLI is doing: working on a prompt, waiting for the user to allow a tool or answer it, or done

@@ -19,7 +19,7 @@ export * from './pictures.ts';
 export * from './hosts.ts';
 export * from './remote.ts';
 
-export const PROTOCOL_VERSION = 37;
+export const PROTOCOL_VERSION = 38;
 // The release each protocol version began with, from 0.2.4 on: a client newer than its service signs in with
 // the service's number to have it upgrade (see the README). A new number adds its line here.
 export const PROTOCOL_HISTORY: Readonly<Record<string, number>> = {
@@ -51,6 +51,7 @@ export const PROTOCOL_HISTORY: Readonly<Record<string, number>> = {
   '0.3.29': 35,
   '0.3.30': 36,
   '0.3.31': 37,
+  '0.3.32': 38,
 };
 export const MAX_FRAME_BYTES = 256 * 1024;
 // The longest chat or terminal message in characters; keeps every control frame within MAX_FRAME_BYTES.
@@ -605,10 +606,25 @@ export const deviceAliasSchema = z
 export const platformOf = (device?: { platform?: DevicePlatform } | null): DevicePlatform =>
   device?.platform ?? 'win32';
 export type Device = z.infer<typeof deviceSchema>;
+// An opaque CLI identifier, never a client-supplied directory or filename.
+export const subagentIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/);
+export const subagentSummarySchema = z.object({
+  agentId: subagentIdSchema,
+  toolUseId: z.string().min(1).max(256).optional(),
+  description: z.string().max(300).optional(),
+  agentType: z.string().max(100).optional(),
+  status: z.enum(['running', 'completed', 'failed', 'stopped', 'unknown']),
+  background: z.boolean().optional(),
+});
+export type SubagentSummary = z.infer<typeof subagentSummarySchema>;
+
 export const sessionSchema = z.object({
   id,
   title: z.string().min(1).max(120),
   autoTitle: z.boolean().default(false),
+  subagentCount: z.number().int().nonnegative().optional(),
+  // An expanded, unsubscribed row can refresh without another session subscription.
+  subagentRevision: z.number().int().nonnegative().optional(),
   projectPath: z.string().min(1).max(2048),
   // The computer the project directory is on, and so where the session's runs and commands are, whichever of
   // the user's computers sends its messages. A session from before 0.2.11 has none until a computer sends it one.
@@ -1189,6 +1205,23 @@ export const commandSchema = z.discriminatedUnion('type', [
     .strict(),
   z
     .object({
+      type: z.literal('subagent.list'),
+      ...request,
+      sessionId: id,
+      offset: z.number().int().nonnegative().optional(),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('subagent.history'),
+      ...request,
+      sessionId: id,
+      agentId: subagentIdSchema,
+      beforeSequence: z.number().int().positive().optional(),
+    })
+    .strict(),
+  z
+    .object({
       type: z.literal('session.history'),
       ...request,
       sessionId: id,
@@ -1541,6 +1574,25 @@ export const serverMessageSchema = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('session.queue'), sessionId: id, queue: queueSchema }),
   z.object({ type: z.literal('session.snapshot'), ...historyPageSchema.shape }),
+  z.object({
+    type: z.literal('subagent.list'),
+    ...request,
+    sessionId: id,
+    agents: z.array(subagentSummarySchema),
+    nextOffset: z.number().int().positive().optional(),
+  }),
+  z.object({ type: z.literal('subagent.updated'), sessionId: id, agent: subagentSummarySchema }),
+  z.object({
+    type: z.literal('subagent.page'),
+    ...request,
+    sessionId: id,
+    agentId: subagentIdSchema,
+    events: z.array(eventSchema),
+    firstSequence: z.number().int().nonnegative(),
+    hasEarlier: z.boolean(),
+    preparing: z.boolean().optional(),
+    truncated: z.boolean().optional(),
+  }),
   z.object({ type: z.literal('session.updated'), session: sessionSchema }),
   // What the service alone sees of a session that the user is to be told of: the Claude of a `ccdt` terminal has said
   // what it had to (`done`), or the terminal waits for a choice (`waiting`). It is not sent while that terminal is in

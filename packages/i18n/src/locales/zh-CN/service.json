@@ -80,6 +80,7 @@
     "compact": "压缩上下文只能排队执行。"
   },
   "session": {
+    "agentUnavailable": "这段子代理记录不可用。",
     "manageRunActive": "请先结束当前运行再管理会话。",
     "updateFailed": "Claude Code 会话更新失败，这里的记录保留。请检查服务端的存储和权限。",
     "forkRunActive": "请先结束当前运行再分叉会话。",
