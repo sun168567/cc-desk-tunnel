@@ -694,9 +694,11 @@ async function show(config, values, service, session, fresh) {
   };
   // Windows sends SIGHUP when the console window is closed, and waits a few seconds before ending the process. On
   // Linux and macOS the terminal is gone with the window, and writing to it or reading from it fails, at times
-  // before the signal arrives: that is the window closing too.
-  process.once('SIGHUP', close);
-  process.once('SIGTERM', close);
+  // before the signal arrives: that is the window closing too. The signal may come more than once, from the terminal
+  // program and again as the shell that started ccdt ends: the later ones are taken too, or they would end ccdt before
+  // the service has heard to end the terminal.
+  process.on('SIGHUP', close);
+  process.on('SIGTERM', close);
   for (const stream of [process.stdin, process.stdout]) stream.on('error', close);
   // A title of ccdt's own, with the service's name in front where it has one.
   const named = (title) => (service.identity ? `${service.identity.name} · ${title}` : title);

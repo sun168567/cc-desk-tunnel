@@ -1,6 +1,9 @@
 import './zh.mjs';
 import assert from 'node:assert/strict';
+import { randomUUID, X509Certificate } from 'node:crypto';
+import { once } from 'node:events';
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:https';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -101,6 +104,120 @@ process.stdout.write('DONE ' + result.how + '\\r\\n');
     assert.ok(
       messages.some((m) => m.type === 'terminal.resize' && m.cols === 100 && m.rows === 30),
     );
+  },
+);
+
+// Closing the window sends SIGHUP more than once: from the terminal program, and again from the kernel as the shell
+// that started ccdt ends. The service is asked to end the terminal all the same, and answers before ccdt ends. The
+// service is a stand-in, a simulated one, which ccdt needs no command channel for.
+test(
+  'closing the window ends the terminal, however often the hangup is told',
+  { skip: process.platform === 'win32' },
+  async (t) => {
+    const pty = require('node-pty');
+    const { WebSocketServer } = await import('ws');
+    const { PROTOCOL_VERSION } = await import('@cc-desk-tunnel/protocol');
+    const { defaultCertificate } = await import('../../server/test/fixtures/web-certificates.ts');
+    const sessionId = randomUUID();
+    const at = { sessionId, terminalId: randomUUID() };
+    const https = createServer(defaultCertificate);
+    const wss = new WebSocketServer({ server: https, path: '/ws' });
+    https.listen(0, '127.0.0.1');
+    await once(https, 'listening');
+    t.after(() => {
+      for (const client of wss.clients) client.terminate();
+      wss.close();
+      https.close();
+    });
+    let child;
+    let answered = false;
+    wss.on('connection', (socket) => {
+      const send = (message) => socket.send(JSON.stringify(message));
+      socket.on('message', async (raw) => {
+        const message = JSON.parse(raw);
+        if (message.type === 'device') {
+          send({
+            type: 'ready',
+            protocolVersion: PROTOCOL_VERSION,
+            connectionId: randomUUID(),
+            adapter: 'simulation',
+            version: '0.3.31',
+            sessions: [
+              {
+                id: sessionId,
+                title: 'closed',
+                projectPath: '/work',
+                createdAt: '2026-12-01T00:00:00.000Z',
+                updatedAt: '2026-12-01T00:00:00.000Z',
+                activeRun: null,
+              },
+            ],
+            projects: [],
+            serverDeviceId: randomUUID(),
+          });
+          send({ type: 'devices', devices: [{ id: message.id, name: 'here', ready: true }] });
+        } else if (message.type === 'terminal.open') {
+          send({ type: 'terminal.opened', ...at });
+          send({ type: 'response', requestId: message.requestId, ok: true });
+          send({ type: 'terminal.data', ...at, data: 'READY\r\n', bytes: 7 });
+        } else if (message.type === 'terminal.close') {
+          // The hangup again, while ccdt waits for the answer.
+          process.kill(child.pid, 'SIGHUP');
+          await new Promise((resolve) => setTimeout(resolve, 200));
+          answered = socket.readyState === socket.OPEN;
+          if (!answered) return;
+          send({ type: 'terminal.closed', ...at, exitCode: 0 });
+          send({ type: 'response', requestId: message.requestId, ok: true });
+        } else if (message.requestId)
+          send({ type: 'response', requestId: message.requestId, ok: true });
+      });
+    });
+    const directory = mkdtempSync(join(tmpdir(), 'ccdt-hangup-'));
+    t.after(() => rmSync(directory, { recursive: true, force: true }));
+    const url = `wss://127.0.0.1:${https.address().port}/ws`;
+    writeFileSync(
+      join(directory, 'config.json'),
+      JSON.stringify({
+        servers: [
+          {
+            url,
+            fingerprint: new X509Certificate(defaultCertificate.cert).fingerprint256,
+            token: { store: 'file', data: 'token' },
+          },
+        ],
+        current: url,
+      }),
+    );
+    child = pty.spawn(
+      process.execPath,
+      [join(import.meta.dirname, '../bin/ccdt.mjs'), 'open', sessionId],
+      {
+        cols: 80,
+        rows: 24,
+        cwd: directory,
+        env: {
+          ...process.env,
+          HOME: directory,
+          XDG_CONFIG_HOME: directory,
+          CCDT_CONFIG_DIR: directory,
+          CCDT_TOKEN: '',
+          CC_DESK_TUNNEL_SERVICE: '',
+        },
+        name: 'xterm-256color',
+      },
+    );
+    let screen = '';
+    child.onData((data) => (screen += data));
+    const exited = new Promise((resolve) => child.onExit(resolve));
+    // A test that fails part way leaves no terminal behind to keep the run going.
+    t.after(() => child.kill('SIGKILL'));
+    for (let i = 0; i < 100 && !/READY/.test(screen); i++)
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    assert.match(screen, /READY/);
+    process.kill(child.pid, 'SIGHUP');
+    const { signal } = await exited;
+    assert.ok(!signal, `ended by signal ${signal}`);
+    assert.ok(answered);
   },
 );
 
