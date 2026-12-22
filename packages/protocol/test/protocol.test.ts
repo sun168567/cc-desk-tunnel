@@ -911,3 +911,31 @@ test('a path after its host is read as both', () => {
   ])
     assert.equal(hostPath(other), null, other);
 });
+
+test('subagent reads accept only parent-scoped identifiers and positive cursors', () => {
+  const request = {
+    type: 'subagent.history',
+    requestId: randomUUID(),
+    sessionId: randomUUID(),
+    agentId: 'a12345',
+  };
+  assert.ok(commandSchema.safeParse(request).success);
+  for (const invalid of [
+    { agentId: '../another' },
+    { agentId: 'a/b' },
+    { agentId: 'a\\b' },
+    { agentId: '' },
+    { agentId: 'a'.repeat(129) },
+    { dir: '/elsewhere' },
+    { beforeSequence: 0 },
+  ])
+    assert.ok(!commandSchema.safeParse({ ...request, ...invalid }).success);
+  const list = {
+    type: 'subagent.list',
+    requestId: request.requestId,
+    sessionId: request.sessionId,
+  };
+  assert.ok(commandSchema.safeParse(list).success);
+  assert.ok(!commandSchema.safeParse({ ...list, offset: -1 }).success);
+  assert.ok(!commandSchema.safeParse({ ...list, offset: 1.5 }).success);
+});

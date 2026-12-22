@@ -1872,10 +1872,12 @@ kbd {
   background: var(--selection);
   color: var(--selection-text);
 }
+::highlight(subagent-matches),
 ::highlight(conversation-matches) {
   background: var(--match);
   color: var(--match-text);
 }
+::highlight(subagent-current),
 ::highlight(conversation-current) {
   background: var(--match-current);
   color: var(--match-text);

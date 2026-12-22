@@ -30,6 +30,12 @@ const areas = {
     ui: 'conversation-follow conversation-tools history-cache transcript-view',
     build: true,
   },
+  subagents: {
+    desktop: 'client transcript subagents',
+    server: 'claude-stream terminal-transcript subagents*',
+    protocol: 'protocol',
+    ui: 'subagents terminal-turns task-controls',
+  },
   performance: { desktop: 'conversation-search', ui: 'conversation-find transcript-view-long' },
   approvals: {
     server: 'approval-countdown plan-mode* question',

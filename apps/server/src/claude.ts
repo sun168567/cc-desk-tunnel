@@ -24,6 +24,7 @@ import { autoModeRules, withAutoMode } from './auto-mode.ts';
 import type { AutoModeRules } from './auto-mode.ts';
 import type { Confinement } from './confinement.ts';
 import type { Execution } from './device-terms.ts';
+import { AgentTasks } from './subagents.ts';
 import { ClaudeStream } from './claude-stream.ts';
 import type { SshConnection } from './tunnel.ts';
 import { cacheTtl, cacheWrites } from './idle-compaction.ts';
@@ -150,6 +151,7 @@ export function sdkMcpOptions(
     : {};
 }
 export type ClaudeRun = {
+  agent?: Parameters<AgentTasks['observe']>[1];
   sessionId: string;
   // The session whose Linux directory holds this session's native history; itself unless it is a fork.
   nativeRoot: string;
@@ -623,7 +625,9 @@ export async function runClaude(
     let turnStartedAt = Date.now();
     // What each background task last said of itself, and when it was passed on.
     const progress = new Map<string, { said: string; at: number }>();
+    const agents = new AgentTasks();
     for await (const message of session) {
+      if (run.agent) agents.observe(message, run.agent);
       if (message.type === 'rate_limit_event') quotas.observe(login, message);
       if (message.type === 'system' && message.subtype === 'init') {
         capabilities = message.capabilities ?? [];
@@ -681,7 +685,9 @@ export async function runClaude(
           }, 3000);
       } else if (
         (message.type === 'system' && message.subtype === 'init') ||
-        ['user', 'assistant', 'stream_event'].includes(message.type)
+        (['user', 'assistant', 'stream_event'].includes(message.type) &&
+          !('parent_tool_use_id' in message && message.parent_tool_use_id) &&
+          !('agent_id' in message && message.agent_id))
       ) {
         if (told && !run.signal.aborted) run.waiting(false);
         told = false;

@@ -117,9 +117,11 @@ import {
   writeTerminalMcpConfig,
 } from './mcp.ts';
 import type { SessionMcpRegistration } from './mcp.ts';
+import { Subagents, terminalAgent } from './subagents.ts';
 import type { NativeTerminal } from './native-terminal.ts';
 import {
   activitySteps,
+  childActivity,
   focusIn,
   statusLineContext,
   terminalActivity,
@@ -281,6 +283,7 @@ type Terminal = {
     offset: number;
     heard: Promise<void>;
     activity?: TerminalActivity;
+    childWaits: Set<string>;
     at: string;
     // The connection showing it and the name of its computer, as the session tells them.
     connectionId: string;
@@ -359,6 +362,10 @@ export function createProxyServer(options: ServerOptions) {
   const queues = new MessageQueues(store, (sessionId, queue) => {
     broadcast({ type: 'session.queue', sessionId, queue }, sessionId);
     broadcast({ type: 'session.updated', session: store.get(sessionId).session });
+  });
+  const subagents = new Subagents(store, (sessionId, agent) => {
+    if (agent) broadcast({ type: 'subagent.updated', sessionId, agent }, sessionId);
+    updated(sessionId);
   });
   const usage = new UsageLog(store.database);
   usage.attribute((sessionId) => {
@@ -628,7 +635,10 @@ export function createProxyServer(options: ServerOptions) {
     // History benefits from compression; small live events and control replies do not need it.
     if (peer.socket.readyState === WebSocket.OPEN)
       peer.socket.send(JSON.stringify(nameOut(message)), {
-        compress: message.type === 'session.snapshot' || message.type === 'session.history.part',
+        compress:
+          message.type === 'session.snapshot' ||
+          message.type === 'session.history.part' ||
+          message.type === 'subagent.page',
       });
   }
   function broadcast(message: ServerMessage, sessionId?: string) {
@@ -1031,6 +1041,7 @@ export function createProxyServer(options: ServerOptions) {
         exitCode: null,
       });
     }
+    subagents.finish(run.sessionId, status === 'cancelled' ? 'stopped' : 'unknown');
     emit(run, { type: 'run.status', status, reason, connectionId: run.connectionId });
     runs.delete(run.sessionId);
     run.controller.abort();
@@ -1130,6 +1141,7 @@ export function createProxyServer(options: ServerOptions) {
       const said = store.promptValues(run.sessionId);
       const memory = store.memoryOf(session);
       const status = await runClaude(chatClaude(), {
+        agent: (change) => subagents.change(run.sessionId, change),
         sessionId: run.sessionId,
         nativeRoot: session.nativeRoot ?? session.id,
         projectPath: said.projectPath,
@@ -1474,6 +1486,7 @@ export function createProxyServer(options: ServerOptions) {
         offset: 0,
         heard: Promise.resolve(),
         activity: 'idle',
+        childWaits: new Set(),
         at: new Date().toISOString(),
         connectionId: peer.id,
         holder: peerName(peer),
@@ -1615,6 +1628,7 @@ export function createProxyServer(options: ServerOptions) {
                 ? { by: actor(current.closedBy) }
                 : {}),
             });
+          subagents.finish(current.sessionId, 'stopped');
           terminals.delete(current.sessionId);
           // What the terminal's CLI did not compact before it ended is the service's again.
           if (compactions.settings.enabled) armCompaction(current.sessionId);
@@ -1722,7 +1736,26 @@ export function createProxyServer(options: ServerOptions) {
         const { hooks, offset } = terminalHooks(continued.hooksPath, continued.offset);
         continued.offset = offset;
         const said: TerminalActivity[] = [];
+        let parentHooks = false;
         for (const hook of hooks) {
+          if (!continued.elsewhere && hook.session_id === terminal.sessionId) {
+            const agent = terminalAgent(hook);
+            if (agent) subagents.change(terminal.sessionId, agent);
+          }
+          // Child hooks never supply the parent's transcript path or suppress its PTY status.
+          if (
+            hook.agent_id ||
+            hook.hook_event_name === 'SubagentStart' ||
+            hook.hook_event_name === 'SubagentStop'
+          ) {
+            const activity = childActivity(hook, continued.childWaits);
+            if (activity) {
+              parentHooks = true;
+              said.push(activity);
+            }
+            continue;
+          }
+          parentHooks = true;
           if (typeof hook.session_id === 'string' && hook.session_id !== terminal.sessionId)
             continued.elsewhere = true;
           else if (!continued.follow.reader && typeof hook.transcript_path === 'string' && !ended)
@@ -1732,9 +1765,10 @@ export function createProxyServer(options: ServerOptions) {
           const activity = terminalActivity(hook);
           if (activity) said.push(activity);
         }
-        if (told && !hooks.length) said.push(told);
-        const stopped = told === 'idle' && !hooks.length && continued.activity !== 'idle';
-        if (ended || stopped || hooks.some((hook) => terminalActivity(hook) === 'idle')) {
+        if (told && !parentHooks) said.push(told);
+        const stopped = told === 'idle' && !parentHooks && continued.activity !== 'idle';
+        if (ended || stopped || (parentHooks && said.includes('idle'))) {
+          continued.childWaits.clear();
           if (!ended) await turnWritten(terminal);
           await settleTerminal(terminal);
           terminalTurnEnded(terminal);
@@ -2632,7 +2666,10 @@ export function createProxyServer(options: ServerOptions) {
     }
     // Native status reads leave the stored history available, including to other windows.
     const readingHistory =
-      command.type === 'session.subscribe' || command.type === 'session.history';
+      command.type === 'session.subscribe' ||
+      command.type === 'session.history' ||
+      command.type === 'subagent.list' ||
+      command.type === 'subagent.history';
     if (
       mutations.has(command.sessionId) &&
       !(readingHistory && mutations.get(command.sessionId) === 'status')
@@ -2658,6 +2695,19 @@ export function createProxyServer(options: ServerOptions) {
       case 'terminal.open':
         await openTerminal(peer, command, session);
         return command.sessionId;
+      case 'subagent.list':
+      case 'subagent.history': {
+        if (!options.claude)
+          throw new DomainError('subagent_unavailable', phrase('service:session.agentUnavailable'));
+        send(
+          peer,
+          await subagents.read(
+            command,
+            nativeDirectory(store.directory, session.nativeRoot ?? session.id),
+          ),
+        );
+        return session.id;
+      }
       case 'session.subscribe': {
         // History a client kept goes on from its last event only while that event is still the one stored.
         const reset =

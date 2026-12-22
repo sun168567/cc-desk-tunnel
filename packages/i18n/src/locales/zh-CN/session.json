@@ -1,4 +1,25 @@
 {
+  "agent": {
+    "history": "查看历史子代理（{{count}}）",
+    "hideHistory": "收起历史子代理",
+    "title": "子代理",
+    "back": "返回主会话",
+    "open": "查看子代理",
+    "readOnly": "只读",
+    "toggle": "展开或收起子代理（{{count}}）",
+    "running": "运行中",
+    "completed": "已完成",
+    "stopped": "已停止",
+    "failed": "失败",
+    "unknown": "状态未知",
+    "empty": "没有可用的子代理记录。",
+    "preparing": "正在等待 Claude Code 写入记录…",
+    "truncated": "部分过长的内容已截短。",
+    "retry": "重试",
+    "request": "读取子代理记录失败",
+    "approval": "主会话等待确认",
+    "offline": "连接中断，恢复后会自动刷新。"
+  },
   "terminal": {
     "working": "终端运行中",
     "waiting": "终端等你确认",
@@ -56,9 +77,9 @@
     },
     "agent": {
       "running": "子任务",
-      "done": "子任务完成",
+      "done": "已派发子任务",
       "doing": "执行子任务",
-      "did_other": "执行了 {{count}} 个子任务"
+      "did_other": "派发了 {{count}} 个子任务"
     },
     "other": {
       "running": "调用",

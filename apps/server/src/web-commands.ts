@@ -7,6 +7,8 @@ export const browserCommands = new Set<Command['type']>([
   'session.create',
   'session.subscribe',
   'session.history',
+  'subagent.list',
+  'subagent.history',
   'session.status',
   'session.stats',
   'session.rename',

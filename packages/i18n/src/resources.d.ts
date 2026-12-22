@@ -1963,6 +1963,8 @@ export type Resources = {
           };
           queue: '排队发送';
           queueActions: readonly ['打开外观设置', '打开快捷键设置'];
+          subagents: '查看子代理';
+          subagentsUsage: '运行时侧栏优先显示进行中的子代理，历史记录可按需展开。切换子代理时，当前会话会临时保留最近查看的记录和阅读位置。在主会话点 Agent 调用或正在运行的代理，也可以展开侧栏会话前的箭头，选择正在运行或已结束的子代理。这里可以查看任务、工具输入和输出、最终答复。子代理记录来自 Claude Code，写入后才显示，旧记录可能缺失。这个视图只读，点「返回主会话」就能继续输入、处理审批或停止任务。由 ccdt 终端发起的确认仍在终端处理。';
           queueUsage: '插话在 Claude 下一步时生效；排队则等这一轮做完，再作为新的一轮发出。运行中按 [[queueSend]] 或长按发送键排队（设置的“外观”里可以改成 Enter 排队），每轮发一条，压缩上下文也可排队。排着的消息显示在输入框上方，每条只显示第一行：鼠标停在上面一会儿，或在手机上点它，就展开全文。按住左侧拖动柄排序，也可立即插话、撤回修改或删除。停止、出错或服务重启后队列暂停，点队列上方的「继续」接着发，会话列表里也标着。还在等后台任务做完时，队列上方会写明。会话开在 `ccdt` 终端里时，排着的消息等终端关掉后暂停，同样点「继续」接着发。';
           tasks: '任务清单';
           p2: '较长的工作，Claude 会先列出步骤，做完一步勾一步。没做完时清单显示在输入框上方，点标题可以折叠；`ccdt status` 和 ACP 编辑器里也看得到进度。较新的模型本来不列清单，本服务替它打开了；不需要时在 CLI 设置里关掉“任务清单”。';
@@ -3786,6 +3788,7 @@ export type Resources = {
       compact: '压缩上下文只能排队执行。';
     };
     session: {
+      agentUnavailable: '这段子代理记录不可用。';
       manageRunActive: '请先结束当前运行再管理会话。';
       updateFailed: 'Claude Code 会话更新失败，这里的记录保留。请检查服务端的存储和权限。';
       forkRunActive: '请先结束当前运行再分叉会话。';
@@ -3981,6 +3984,27 @@ export type Resources = {
     };
   };
   session: {
+    agent: {
+      history: '查看历史子代理（{{count}}）';
+      hideHistory: '收起历史子代理';
+      title: '子代理';
+      back: '返回主会话';
+      open: '查看子代理';
+      readOnly: '只读';
+      toggle: '展开或收起子代理（{{count}}）';
+      running: '运行中';
+      completed: '已完成';
+      stopped: '已停止';
+      failed: '失败';
+      unknown: '状态未知';
+      empty: '没有可用的子代理记录。';
+      preparing: '正在等待 Claude Code 写入记录…';
+      truncated: '部分过长的内容已截短。';
+      retry: '重试';
+      request: '读取子代理记录失败';
+      approval: '主会话等待确认';
+      offline: '连接中断，恢复后会自动刷新。';
+    };
     terminal: {
       working: '终端运行中';
       waiting: '终端等你确认';
@@ -4038,9 +4062,9 @@ export type Resources = {
       };
       agent: {
         running: '子任务';
-        done: '子任务完成';
+        done: '已派发子任务';
         doing: '执行子任务';
-        did_other: '执行了 {{count}} 个子任务';
+        did_other: '派发了 {{count}} 个子任务';
       };
       other: {
         running: '调用';
@@ -6897,6 +6921,8 @@ export type Messages = {
   'help:articles.conversation.blocks.queue': Record<string, never>;
   'help:articles.conversation.blocks.queueActions.0': Record<string, never>;
   'help:articles.conversation.blocks.queueActions.1': Record<string, never>;
+  'help:articles.conversation.blocks.subagents': Record<string, never>;
+  'help:articles.conversation.blocks.subagentsUsage': Record<string, never>;
   'help:articles.conversation.blocks.queueUsage': Record<string, never>;
   'help:articles.conversation.blocks.tasks': Record<string, never>;
   'help:articles.conversation.blocks.p2': Record<string, never>;
@@ -8035,6 +8061,7 @@ export type Messages = {
   'service:queue.full': Record<string, never>;
   'service:queue.gone': Record<string, never>;
   'service:queue.compact': Record<string, never>;
+  'service:session.agentUnavailable': Record<string, never>;
   'service:session.manageRunActive': Record<string, never>;
   'service:session.updateFailed': Record<string, never>;
   'service:session.forkRunActive': Record<string, never>;
@@ -8187,6 +8214,25 @@ export type Messages = {
   'service:certificate.byProxy': Record<string, never>;
   'service:certificate.noHttps': Record<string, never>;
   'service:certificate.saveFailed': Record<string, never>;
+  'session:agent.history': { count: Value };
+  'session:agent.hideHistory': Record<string, never>;
+  'session:agent.title': Record<string, never>;
+  'session:agent.back': Record<string, never>;
+  'session:agent.open': Record<string, never>;
+  'session:agent.readOnly': Record<string, never>;
+  'session:agent.toggle': { count: Value };
+  'session:agent.running': Record<string, never>;
+  'session:agent.completed': Record<string, never>;
+  'session:agent.stopped': Record<string, never>;
+  'session:agent.failed': Record<string, never>;
+  'session:agent.unknown': Record<string, never>;
+  'session:agent.empty': Record<string, never>;
+  'session:agent.preparing': Record<string, never>;
+  'session:agent.truncated': Record<string, never>;
+  'session:agent.retry': Record<string, never>;
+  'session:agent.request': Record<string, never>;
+  'session:agent.approval': Record<string, never>;
+  'session:agent.offline': Record<string, never>;
   'session:terminal.working': Record<string, never>;
   'session:terminal.waiting': Record<string, never>;
   'session:terminal.open': Record<string, never>;

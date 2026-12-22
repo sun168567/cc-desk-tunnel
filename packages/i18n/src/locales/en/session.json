@@ -1,4 +1,25 @@
 {
+  "agent": {
+    "history": "Show past subagents ({{count}})",
+    "hideHistory": "Hide past subagents",
+    "title": "Subagent",
+    "back": "Back to parent",
+    "open": "View subagent",
+    "readOnly": "Read only",
+    "toggle": "Show or hide subagents ({{count}})",
+    "running": "Running",
+    "completed": "Completed",
+    "stopped": "Stopped",
+    "failed": "Failed",
+    "unknown": "Unknown",
+    "empty": "No subagent history is available.",
+    "preparing": "Waiting for Claude Code to save the transcript…",
+    "truncated": "Some long entries were shortened.",
+    "retry": "Retry",
+    "request": "Could not load subagent history",
+    "approval": "The parent session needs your attention",
+    "offline": "Disconnected. History will refresh on reconnect."
+  },
   "terminal": {
     "working": "Terminal running",
     "waiting": "Terminal waiting for you",
@@ -61,10 +82,10 @@
     },
     "agent": {
       "running": "Subtask",
-      "done": "Subtask done",
+      "done": "Delegated subtask",
       "doing": "running subtasks",
-      "did_one": "ran {{count}} subtask",
-      "did_other": "ran {{count}} subtasks"
+      "did_one": "delegated {{count}} subtask",
+      "did_other": "delegated {{count}} subtasks"
     },
     "other": {
       "running": "Calling",

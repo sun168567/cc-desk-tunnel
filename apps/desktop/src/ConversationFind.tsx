@@ -130,6 +130,7 @@ function nearest(all: Found[], scroller: HTMLElement) {
 }
 
 export default function ConversationFind({
+  highlights = 'conversation',
   store,
   root,
   scroll,
@@ -138,6 +139,7 @@ export default function ConversationFind({
   history,
   loadEarlier,
 }: {
+  highlights?: 'conversation' | 'subagent';
   store: FindStore;
   root: RefObject<HTMLDivElement | null>;
   scroll: RefObject<HTMLDivElement | null>;
@@ -199,7 +201,7 @@ export default function ConversationFind({
     known.current = current ? { block: current.block, at: current.at } : null;
     const highlight = new Highlight(...(current ? [current.range] : []));
     highlight.priority = 1;
-    CSS.highlights.set('conversation-current', highlight);
+    CSS.highlights.set(highlights + '-current', highlight);
     setResult({ index: current ? active.current + 1 : 0, count: all.length });
     const box = scroll.current;
     if (!current || !scrollTo || !box) return;
@@ -277,8 +279,8 @@ export default function ConversationFind({
     setEnding(null);
     const clear = () => {
       found.current = [];
-      CSS.highlights.delete('conversation-matches');
-      CSS.highlights.delete('conversation-current');
+      CSS.highlights.delete(highlights + '-matches');
+      CSS.highlights.delete(highlights + '-current');
     };
     if (!content || !pattern) {
       clear();
@@ -307,7 +309,7 @@ export default function ConversationFind({
       found.current = all;
       const highlight = new Highlight();
       for (const match of all) highlight.add(match.range);
-      CSS.highlights.set('conversation-matches', highlight);
+      CSS.highlights.set(highlights + '-matches', highlight);
       if (navigate) {
         if (all.length && scroll.current) navigate = false;
         select(all.length && scroll.current ? nearest(all, scroll.current) : 0, true);
@@ -348,7 +350,7 @@ export default function ConversationFind({
       seek.current = null;
       clear();
     };
-  }, [pattern, scope.join(), root]);
+  }, [pattern, scope.join(), root, highlights]);
 
   const toggle = (option: keyof FindOptions) =>
     setOptions({ ...options, [option]: !options[option] });
