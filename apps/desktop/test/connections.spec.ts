@@ -112,6 +112,47 @@ async function signIn(page: Page, values: { url?: string; token?: string }) {
   await page.getByRole('button', { name: '连接', exact: true }).click();
 }
 
+test('Electron: a lost renderer reconnects in the same window after sign-in', async () => {
+  test.skip(process.platform !== 'win32', 'Windows desktop smoke test');
+  test.setTimeout(90_000);
+  const desk = program('profile-recover-renderer');
+  const { serverUrl, token } = connection();
+  try {
+    const application = await desk.start('--disable-breakpad');
+    await signIn(await application.firstWindow(), { url: serverUrl, token });
+    await connected(await connectionWindow(application));
+    await expect.poll(() => titles(application)).toHaveLength(1);
+    const before = await application.evaluate(({ BrowserWindow }) => {
+      const window = BrowserWindow.getAllWindows()[0]!;
+      const pid = window.webContents.getOSProcessId();
+      window.webContents.forcefullyCrashRenderer();
+      return { id: window.id, pid };
+    });
+    // The Playwright page belonged to the process that just died.
+    await expect
+      .poll(
+        async () =>
+          application.evaluate(async ({ BrowserWindow }, before) => {
+            const window = BrowserWindow.fromId(before.id);
+            if (!window || window.webContents.isCrashed()) return false;
+            const contents = window.webContents;
+            if (!contents.getOSProcessId() || contents.getOSProcessId() === before.pid)
+              return false;
+            return contents
+              .executeJavaScript(
+                "document.querySelector('.connection-status')?.textContent.includes('已连接')",
+              )
+              .catch(() => false);
+          }, before),
+        { timeout: 30_000 },
+      )
+      .toBe(true);
+    expect(await titles(application)).toHaveLength(1);
+  } finally {
+    await desk.close();
+  }
+});
+
 test('Electron: a sign-in window signs in to a service in its own process, one window to a service', async () => {
   test.skip(process.platform !== 'win32', 'Windows desktop smoke test');
   // Starts of the program one after another, each some seconds.

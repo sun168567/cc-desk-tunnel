@@ -27,7 +27,7 @@ const areas = {
   history: {
     desktop: 'transcript history-cache conversation-search',
     server: 'history history-delivery',
-    ui: 'conversation-follow conversation-tools history-cache transcript-view',
+    ui: 'conversation-follow conversation-tools history-cache transcript-view switch-render',
     build: true,
   },
   subagents: {
@@ -39,7 +39,7 @@ const areas = {
   performance: { desktop: 'conversation-search', ui: 'conversation-find transcript-view-long' },
   approvals: {
     server: 'approval-countdown plan-mode* question',
-    ui: 'approval-reason plan-mode remote-operation',
+    ui: 'approval-reason plan-mode remote-operation switch-render',
   },
   background: { desktop: 'bg-*', server: 'bg', ui: 'bg-services task-controls', build: true },
   links: {
