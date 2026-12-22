@@ -928,6 +928,11 @@ dialog:has(.release-notes) {
 .project-group {
   position: relative;
 }
+/* Keep the margins of the heading and last child inside the drop target.
+   Otherwise the insertion line can land in a gap that won't accept a drop. */
+.project-group[data-project-index] {
+  display: flow-root;
+}
 .project-group.dragging > h2 {
   opacity: 0.45;
 }
