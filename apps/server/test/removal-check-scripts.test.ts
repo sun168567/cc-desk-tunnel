@@ -289,6 +289,16 @@ Remove-Item -Recurse -Force D:` + '\\',
     'pass',
     bash("python - <<'EOF'\nimport shutil\nshutil.rmtree('build')\nEOF"),
   ],
+  [
+    'ssh python stdin with print',
+    'pass',
+    `ssh device 'python3 -' <<'PY'
+import os
+for p in ['/tmp', '/no-such-dir']:
+    if not os.path.exists(p): print('no', p); continue
+    print('yes', p)
+PY`,
+  ],
   ['sh echo function()', 'pass', bash('echo "run main()"\nrm -rf dist')],
   ['sh comment with :)', 'pass', bash('# done :)\nrm -rf dist')],
   [

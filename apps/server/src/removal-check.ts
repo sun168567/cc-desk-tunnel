@@ -23,7 +23,7 @@ export type Removal = {
 
 // How deep the check follows commands run by other commands; past that, one that names a removal is asked about.
 const DEPTH = 6;
-const REMOVES = /(^|[^w.-])(rm|rmdir|rd|del|erase|ri|remove-item)([^w.-]|$)/i;
+const REMOVES = /(^|[^\w.-])(rm|rmdir|rd|del|erase|ri|remove-item)([^\w.-]|$)/i;
 const unchecked = (text: string, host: string): Removal | undefined =>
   REMOVES.test(text)
     ? { target: text.trim().replace(/\s+/g, ' ').slice(0, 120), host, rm: true, unchecked: true }
