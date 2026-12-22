@@ -117,6 +117,87 @@ test('parallel SDK tasks and terminal hooks are joined by ID, not by description
   );
 });
 
+test('a suggestion stop cannot create a task, and an early finish survives the launch result', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'ccdt-agent-stop-'));
+  const store = new SessionStore(dir);
+  t.after(() => {
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const sessionId = store.create(randomUUID(), 'test', dir, { id: randomUUID(), name: 'dev' }).id;
+  const published: unknown[] = [];
+  const agents = new Subagents(store, (_, agent) => published.push(agent));
+  const hook = (input: Parameters<typeof terminalAgent>[0]) => {
+    const change = terminalAgent(input);
+    if (change) agents.change(sessionId, change);
+  };
+  hook({ hook_event_name: 'SubagentStop', agent_id: 'suggestion', agent_type: '' });
+  assert.deepEqual(store.subagents(sessionId), []);
+  assert.equal(store.get(sessionId).session.subagentCount ?? 0, 0);
+  assert.deepEqual(published, []);
+  hook({ hook_event_name: 'SubagentStart', agent_id: 'real', agent_type: 'general-purpose' });
+  hook({ hook_event_name: 'SubagentStop', agent_id: 'real' });
+  hook({
+    hook_event_name: 'PostToolUse',
+    tool_name: 'Agent',
+    tool_use_id: 'call',
+    tool_input: { description: 'Write a poem' },
+    tool_response: { agentId: 'real', status: 'async_launched' },
+  });
+  assert.equal(store.subagent(sessionId, 'real')?.status, 'completed');
+  assert.equal(store.subagent(sessionId, 'real')?.description, 'Write a poem');
+});
+
+test('upgrade removes only orphan stop entries and refreshes counts once', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'ccdt-agent-prune-'));
+  const store = new SessionStore(dir);
+  t.after(() => {
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const session = store.create(randomUUID(), 'test', dir, { id: randomUUID(), name: 'dev' });
+  const sessionId = session.id;
+  const done = { status: 'completed' } as const;
+  for (let i = 0; i < 45; i++) store.saveSubagent(sessionId, { ...done, agentId: 'ghost' + i });
+  const keep = [
+    { ...done, agentId: 'native' },
+    { ...done, agentId: 'linked', toolUseId: 'tool' },
+    { ...done, agentId: 'named', description: 'task' },
+    { ...done, agentId: 'typed', agentType: 'Explore' },
+    { ...done, agentId: 'foreground', background: false },
+    { agentId: 'live', status: 'running' as const },
+  ];
+  for (const agent of keep) store.saveSubagent(sessionId, agent);
+  const other = store.create(randomUUID(), 'other', dir, { id: randomUUID(), name: 'dev' });
+  store.saveSubagent(other.id, { ...done, agentId: 'ghost0' });
+  const unaffected = store.create(randomUUID(), 'unaffected', dir, {
+    id: randomUUID(),
+    name: 'dev',
+  });
+  store.saveSubagent(unaffected.id, { ...done, agentId: 'named', description: 'task' });
+  await assert.rejects(
+    store.pruneSubagentStops(async () => {
+      throw new Error('unavailable');
+    }),
+    /unavailable/,
+  );
+  assert.equal(store.subagents(sessionId).length, 45 + keep.length);
+  const revision = store.get(sessionId).session.subagentRevision!;
+  const checked = new Set<string>();
+  await store.pruneSubagentStops(async ({ id }) => {
+    checked.add(id);
+    return id === sessionId ? ['native'] : [];
+  });
+  assert.deepEqual(checked, new Set([sessionId, other.id]));
+  assert.deepEqual(store.subagents(sessionId), keep);
+  assert.equal(store.get(other.id).session.subagentCount, 0);
+  const after = store.get(sessionId).session;
+  assert.equal(after.subagentCount, keep.length);
+  assert.equal(after.subagentRevision, revision + 1);
+  assert.equal(after.updatedAt, session.updatedAt);
+  await store.pruneSubagentStops(async () => assert.fail('migration already completed'));
+});
+
 test('index survives reopen without mutating parent history, requires native membership, and cascades on delete', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'ccdt-agent-'));
   let store = new SessionStore(dir);

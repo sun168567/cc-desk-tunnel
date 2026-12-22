@@ -20,7 +20,7 @@ import { phrase } from '@cc-desk-tunnel/i18n';
 import { DomainError } from './errors.ts';
 import { terminalEvents } from './terminal-transcript.ts';
 import type { TerminalHook } from './terminal-transcript.ts';
-import type { SessionStore } from './store.ts';
+import { stopOnly, type SessionStore } from './store.ts';
 
 type Agent = SubagentSummary;
 type Change = Partial<Agent> & { agentId: string };
@@ -149,6 +149,7 @@ export class Subagents {
     const patch = Object.fromEntries(Object.entries(change).filter(([, v]) => v !== undefined));
     const next = subagentSummarySchema.safeParse({ status: 'unknown', ...previous, ...patch });
     if (!next.success || JSON.stringify(previous) === JSON.stringify(next.data)) return;
+    if (!previous && stopOnly(next.data)) return;
     this.store.saveSubagent(sessionId, next.data);
     if (!quiet) this.publish(sessionId, next.data);
     return true;
