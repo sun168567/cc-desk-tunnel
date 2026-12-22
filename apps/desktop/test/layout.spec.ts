@@ -346,6 +346,70 @@ test('a project dragged above another stays there', async ({ page }) => {
   await expect.poll(order).toEqual([folders[1], folders[0]]);
 });
 
+test('a stationary project drag scrolls the list and drops at the updated line', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 420 });
+  await page.goto('/');
+  await login(page);
+  const stamp = Date.now();
+  for (let index = 0; index < 8; index++) {
+    await page.getByRole('button', { name: '添加项目', exact: true }).click();
+    await page.getByLabel('本机项目目录').fill(`D:\\拖动滚动 ${stamp}\\${index}`);
+    await page.getByRole('button', { name: '添加', exact: true }).click();
+  }
+  const list = page.locator('.session-list');
+  const ours = page.locator(`.project-group:has(> h2[title*="${stamp}"])`);
+  const row = ours.last().locator('h2');
+  const title = (await row.getAttribute('title'))!;
+  await row.scrollIntoViewIfNeeded();
+  const top = () => list.evaluate((element) => element.scrollTop);
+  const start = await top();
+  expect(start).toBeGreaterThan(0);
+  const from = (await row.boundingBox())!;
+  const box = (await list.boundingBox())!;
+  const x = from.x + 60;
+  await page.mouse.move(x, from.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(x, from.y + 18, { steps: 2 });
+  await expect(list.locator('.dragging')).toHaveCount(1);
+  // One move is enough. A stationary pointer above the list keeps scrolling.
+  await page.mouse.move(x, box.y - 10, { steps: 3 });
+  await expect.poll(async () => (await top()) < start).toBe(true);
+  // An exit (no next target) stops scrolling without waiting for dragend.
+  await list.dispatchEvent('dragleave', { relatedTarget: null });
+  const stopped = await top();
+  await page.waitForTimeout(150);
+  expect(await top()).toBe(stopped);
+  await page.mouse.move(x + 2, box.y - 12, { steps: 2 });
+  await expect.poll(top).toBe(0);
+  await page.mouse.move(x, box.y + box.height - 4, { steps: 3 });
+  await expect.poll(top).toBeGreaterThanOrEqual(start);
+  // Scroll under the pointer without another dragover. Both the line and the
+  // actual drop should follow the project now under it, even halfway down.
+  await page.mouse.move(x, box.y + box.height / 2, { steps: 3 });
+  const target = ours.nth(3);
+  const center = box.y + box.height / 2;
+  const align = async (offset: number) => {
+    const rect = (await target.boundingBox())!;
+    await list.evaluate(
+      (el, dy) => {
+        el.scrollTop += dy;
+      },
+      rect.y + rect.height / 2 - center + offset,
+    );
+  };
+  await align(-10);
+  await expect(target).toHaveClass(/drop-before/);
+  await align(10);
+  await expect(target).toHaveClass(/drop-after/);
+  await page.mouse.up();
+  await expect(ours.nth(4).locator('h2')).toHaveAttribute('title', title);
+  const end = await top();
+  await page.waitForTimeout(300);
+  expect(await top()).toBe(end);
+});
+
 test('a project moves up and down from its menu, and pinned ones lead the order kept for every window', async ({
   page,
 }) => {

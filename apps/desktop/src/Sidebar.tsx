@@ -31,6 +31,7 @@ import { terminalState } from './RunStatus.tsx';
 import type { MenuPosition } from './ui.tsx';
 import { AgentToggle, AgentRows, type Agents } from './Agents.tsx';
 import HelpLink from './HelpLink.tsx';
+import { useDragScroll } from './useDragScroll.ts';
 
 function activity(t: T, session: Session) {
   if (!session.activeRun)
@@ -227,16 +228,35 @@ export default function Sidebar({
   // search lists only part of them, so it cannot be.
   const [dragged, setDragged] = useState<string>();
   const [dropAt, setDropAt] = useState<{ key: string; after: boolean }>();
+  const list = useRef<HTMLElement>(null);
   const pinnedProject = (key: string) => prefs.pinnedProjects.includes(key);
-  function dropProject(target: string, after: boolean) {
-    if (!dragged) return;
-    const order = groups.filter((group) => group.key !== dragged);
-    order.splice(
-      order.findIndex((group) => group.key === target) + (after ? 1 : 0),
-      0,
-      groups.find((group) => group.key === dragged)!,
-    );
-    orderProjects?.(order.map((group) => group.project.path));
+  const from = dragged ? groups.findIndex((group) => group.key === dragged) : -1;
+  // A scroll can move a different project under a stationary pointer. Use the
+  // same hit test for the line and for the drop, never the previous dragover.
+  function projectAt(x: number, y: number) {
+    if (!dragged || from < 0 || !orderProjects || search.trim()) return;
+    const row = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-project-index]');
+    if (!row || !list.current?.contains(row)) return;
+    const to = Number(row.dataset.projectIndex);
+    const key = groups[to]?.key;
+    if (!key || pinnedProject(dragged) !== pinnedProject(key)) return;
+    const box = row.getBoundingClientRect();
+    const after = y > box.top + box.height / 2;
+    // Account for removing the source before inserting it at the new position.
+    const index = to + Number(after) - Number(to > from);
+    if (to !== from && index !== from) return { key, after, index };
+  }
+  function preview(x: number, y: number) {
+    const next = projectAt(x, y);
+    if (next?.key !== dropAt?.key || next?.after !== dropAt?.after) setDropAt(next);
+    return next;
+  }
+  useDragScroll(list, !!dragged, preview);
+  function dropProject(index: number) {
+    const order = groups.map((group) => group.project.path);
+    const [path] = order.splice(from, 1);
+    order.splice(index, 0, path);
+    orderProjects?.(order);
   }
 
   // A card beside the row tells what the short line cannot: the whole title, the project and the time.
@@ -441,8 +461,25 @@ export default function Sidebar({
         {t('nav:newSession')}
       </button>
       <nav
+        ref={list}
         className="session-list"
         aria-label={t('nav:sessionList')}
+        // Scrolling can change the element under the pointer just before release.
+        // Accept the drag on entry too, even if no further dragover arrives.
+        onDragEnter={(event) => {
+          if (!dragged) return;
+          event.preventDefault();
+          preview(event.clientX, event.clientY);
+        }}
+        onDragOver={(event) => {
+          if (dragged && preview(event.clientX, event.clientY)) event.preventDefault();
+        }}
+        onDrop={(event) => {
+          if (!dragged) return;
+          event.preventDefault();
+          const target = projectAt(event.clientX, event.clientY);
+          if (target) dropProject(target.index);
+        }}
         onDragLeave={(event) => {
           if (!event.currentTarget.contains(event.relatedTarget as Node | null))
             setDropAt(undefined);
@@ -465,7 +502,7 @@ export default function Sidebar({
             </IconButton>
           </div>
         )}
-        {groups.map(({ key, project, sessions: members }) => {
+        {groups.map(({ key, project, sessions: members }, index) => {
           const { path } = project;
           // A search shows what it found, folded or not.
           const collapsed = !search.trim() && prefs.collapsedProjects.includes(key);
@@ -480,25 +517,7 @@ export default function Sidebar({
                 .filter(Boolean)
                 .join(' ')}
               key={key}
-              onDragOver={(event) => {
-                if (!dragged) return;
-                const box = event.currentTarget.getBoundingClientRect();
-                const after = event.clientY > box.top + box.height / 2;
-                // No line where the project already is (right after the one above it, right before the one below) or
-                // across the pinned and the rest.
-                const keys = groups.map((group) => group.key);
-                const place = keys.indexOf(key) + (after ? 1 : 0) - keys.indexOf(dragged);
-                if (place === 0 || place === 1 || pinnedProject(dragged) !== pinnedProject(key)) {
-                  setDropAt(undefined);
-                  return;
-                }
-                event.preventDefault();
-                if (dropAt?.key !== key || dropAt.after !== after) setDropAt({ key, after });
-              }}
-              onDrop={(event) => {
-                event.preventDefault();
-                if (dropAt) dropProject(dropAt.key, dropAt.after);
-              }}
+              data-project-index={index}
             >
               <h2
                 title={path}
