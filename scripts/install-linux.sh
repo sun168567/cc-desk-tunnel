@@ -2,7 +2,7 @@
 set -euo pipefail
 
 NODE_VERSION=v24.22.2
-CLAUDE_VERSION=2.1.346
+CLAUDE_VERSION=2.1.354
 RUNTIME="${CC_DESK_TUNNEL_RUNTIME:-$HOME/.local/share/cc-desk-tunnel/runtime}"
 case "$(uname -m)" in
   x86_64) ARCH=x64 ;;
