@@ -3767,7 +3767,7 @@ export function createProxyServer(options: ServerOptions) {
           options.claude ? 'service:stopped.disconnectedNative' : 'service:stopped.disconnected',
         );
         if (peer.left || !waiting || !graceMs) vacate(seat, gone);
-        else
+        else {
           seat.away = setTimeout(
             () =>
               vacate(
@@ -3776,6 +3776,9 @@ export function createProxyServer(options: ServerOptions) {
               ),
             graceMs,
           );
+          // A service that stops drops its connections as well: this must not keep its process waiting.
+          seat.away.unref();
+        }
       }
     }
     for (const sessionId of withdrawn) refreshRunMcp(runs.get(sessionId));
