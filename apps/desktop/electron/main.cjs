@@ -1026,9 +1026,16 @@ let attemptToken = '';
 // The sign-in window offers the service it was started for, the one that signs in by itself when nothing else is
 // open, or the latest one whose window is not open; with `signIn` it signs in at once. A remembered token is not
 // read there but when the sign-in starts (see `launcher:start`). A connection's window has what was handed over.
-handle('login:load', (event) =>
-  event.sender === mainWindow?.webContents && handed ? { ...handed } : null,
-);
+handle('login:load', (event) => {
+  if (event.sender !== mainWindow?.webContents || !handed) return null;
+  if (!entered) return { ...handed };
+  // Reuse the live token on reload, but respect changes to sign-in settings since the first login.
+  return {
+    ...handed,
+    remember: !!connections.loginOf(base, connectionId)?.token,
+    autoLogin: connections.autoLogin(base) === connectionId,
+  };
+});
 handle('launcher:load', (event) => {
   if (event.sender !== launcherWindow?.webContents) return {};
   const accounts = connections.accounts(base);
