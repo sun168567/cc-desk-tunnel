@@ -635,5 +635,10 @@
       "plain": "The session’s own memory (default)",
       "hint": "With another project chosen, this session reads and writes that project’s memory, from its next run on."
     }
+  },
+  "limit": {
+    "continues": "Quota used up; continues by itself at {{at}}",
+    "resets": "Quota used up; resets at {{at}}",
+    "label": "Quota used up"
   }
 }

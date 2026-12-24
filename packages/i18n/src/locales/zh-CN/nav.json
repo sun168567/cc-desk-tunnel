@@ -4,7 +4,8 @@
     "running": "运行中",
     "question": "等待回答",
     "approval": "等待审批",
-    "queuePaused": "队列已暂停"
+    "queuePaused": "队列已暂停",
+    "limit": "等待额度"
   },
   "unknownDevice": "未知设备",
   "showMore_other": "展开显示（还有 {{count}} 个）",
@@ -85,6 +86,8 @@
     "approval": "等待审批",
     "terminalWaiting": "终端等你确认",
     "taskFailed": "任务失败",
+    "limit": "额度已用尽",
+    "limitBody": "{{title}}：{{at}} 自动继续",
     "mcpFailed": "MCP「{{name}}」连接失败",
     "bgFailed": "后台服务「{{name}}」意外退出",
     "bgFailedCode": "退出码 {{code}}",

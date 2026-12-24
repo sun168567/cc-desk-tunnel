@@ -1035,6 +1035,10 @@
             ],
             ["`ccdt wait <session>`", "Wait until the turn ends"],
             [
+              "`ccdt stop <session>`",
+              "Stop this turn; while it waits for the quota to reset, keep it from continuing"
+            ],
+            [
               "`ccdt approve` · `deny`",
               "When Claude needs an approval (exit code 2), the caller answers"
             ]
@@ -1179,10 +1183,6 @@
         "table3": {
           "head": ["Setting", "In the desktop client"],
           "rows": [
-            [
-              "Carry on after the quota runs out",
-              "The turn ends when the quota runs out; you can [send “continue” when it is back](#unattended#limit)"
-            ],
             ["When a question goes unanswered", "The question card waits for your answer"],
             ["File checkpoints", "Nothing is recorded; the desktop client has no `/rewind`"],
             [
@@ -1273,7 +1273,7 @@
     "unattended": {
       "title": "Letting tasks finish on their own",
       "lead": "Long tasks, night tasks and scheduled tasks suffer most from stopping at one question and waiting. With a few settings working together, a task can go all the way.",
-      "words": "unattended night long task scheduled automatic deny instead of asking question timeout quota runs out continue sleep",
+      "words": "unattended night long task scheduled automatic deny instead of asking question timeout quota runs out continue sleep waiting for quota reset",
       "blocks": {
         "stops": "Where a task stops",
         "table1": {
@@ -1287,7 +1287,10 @@
               "A question from Claude",
               "Say in the task not to ask questions; see [below](#unattended#question)"
             ],
-            ["The quota runs out", "[Send “continue” when it is back](#unattended#limit)"],
+            [
+              "The quota runs out",
+              "[Continues by itself](#unattended#limit) after the reset, if the computer is online then"
+            ],
             [
               "Your computer sleeps or drops off",
               "The computer doesn’t go to sleep on its own while the client is open; a task stops only after 5 minutes offline"
@@ -1311,15 +1314,14 @@
         },
         "p2": "In `ccdt` there is also the CLI setting “When a question goes unanswered”: after a while it carries on by itself with the options chosen.",
         "limit": "The quota runs out",
-        "p3": "In the desktop client, the turn ends when the quota runs out. To have it carry on after the quota resets, tell Claude, and it sets up a [scheduled task](#schedules):",
-        "prompts2": {
-          "items": [
-            {
-              "text": "Once the quota resets, send “carry on with the task” in this session"
-            }
-          ]
-        },
-        "p4": "See when it resets in [Account and quota](settings:account). `ccdt` needs none of this: the CLI setting “Carry on after the quota runs out” is on by default, and the terminal waits for the reset and carries on.",
+        "p3": "When the plan quota runs out, the turn stops, and continues by itself once the quota resets; no scheduled task is needed. The line above the message box says when, and the session list shows “Waiting for quota”. If you’d rather not wait for it, click “Cancel”.",
+        "limitList": [
+          "**The computer has to be online**: the session’s computer must be connected by then, with the client open or `ccdt online` running. A little late will do: it continues up to half an hour after the reset.",
+          "**When it doesn’t continue**: you sent a new message, quit the client or switched accounts, or the reset is more than 24 hours away (as with the weekly quota). You can click “Continue” at any time after that.",
+          "**Queued messages** stay in the queue, and go one at a time once the continued turn is done.",
+          "**In a `ccdt` terminal**, Claude Code itself waits and continues, so the terminal has to stay open; once you close it, nothing continues."
+        ],
+        "p4": "If you don’t want this, turn off “Carry on after the quota runs out” in the [CLI settings](settings:claude); the client and `ccdt` share it. See when the quota resets in [Account and quota](settings:account).",
         "recipe": "A combination that works",
         "steps1": [
           {
@@ -1341,6 +1343,9 @@
             "action": "Notification settings"
           }
         ]
+      },
+      "news": {
+        "limit": "A task the quota stopped continues by itself after the reset"
       }
     },
     "model-settings": {

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { MouseEvent, PointerEvent } from 'react';
+import type { MouseEvent, PointerEvent, ReactNode } from 'react';
 import { CornerDownLeft, Ellipsis, GripVertical, Pencil, Shrink, Trash2 } from 'lucide-react';
 import type { Command, MessageQueue, QueueItem } from '@cc-desk-tunnel/protocol';
 import { useT } from './i18n.ts';
@@ -43,12 +43,15 @@ const EXPAND_DELAY = 500;
 
 export default function QueuePanel({
   queue,
+  notice,
   hold,
   resume,
   disabled,
   request,
 }: {
   queue: MessageQueue;
+  // What else holds the session back, on a line above the queue.
+  notice?: ReactNode;
   // Why nothing is sent yet, where it is not plain to see; a paused queue goes on with `resume`.
   hold?: 'paused' | 'terminal' | 'background';
   resume: () => void;
@@ -192,6 +195,7 @@ export default function QueuePanel({
   const selected = menu && items.find((item) => item.id === menu.id);
   return (
     <section className="queue-panel" aria-label={t('session:queue.label')}>
+      {notice}
       {hold && (
         <div className="queue-hold">
           <span>

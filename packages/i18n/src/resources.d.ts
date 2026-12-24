@@ -2666,6 +2666,7 @@ export type Resources = {
               readonly ['`ccdt status <会话>`', '在做什么、在等什么、任务清单做到哪'],
               readonly ['`ccdt tell <会话> "…"`', '中途追加指示；加 `--queue` 等这一轮做完再发'],
               readonly ['`ccdt wait <会话>`', '等到这一轮结束'],
+              readonly ['`ccdt stop <会话>`', '停止这一轮；在等额度重置时，取消自动继续'],
               readonly ['`ccdt approve` · `deny`', 'Claude 要批准时（退出码 2），由调用方回答'],
             ];
           };
@@ -2796,10 +2797,6 @@ export type Resources = {
           table3: {
             head: readonly ['设置', '在图形客户端里'];
             rows: readonly [
-              readonly [
-                '额度用尽后自动继续',
-                '这一轮随额度用尽结束；可以[到点发一句“继续”](#unattended#limit)',
-              ],
               readonly ['提问无人回答时', '提问卡片一直等你回答'],
               readonly ['文件检查点', '不记录；图形客户端里没有 `/rewind`'],
               readonly ['触发安全拦截时换模型（关闭时）', '不会暂停让你选，这一轮出错结束'],
@@ -2887,7 +2884,7 @@ export type Resources = {
       unattended: {
         title: '让任务自己跑完';
         lead: '长任务、夜里的任务、定时任务，最怕停在一个问题上干等。几项设置配合起来，任务能自己走到底。';
-        words: '无人值守 夜里 长任务 定时 自动 不等审批 直接拒绝 提问 超时 额度用尽 继续 睡眠';
+        words: '无人值守 夜里 长任务 定时 自动 不等审批 直接拒绝 提问 超时 额度用尽 继续 睡眠 等待额度 重置';
         blocks: {
           stops: '任务会停在哪里';
           table1: {
@@ -2898,7 +2895,7 @@ export type Resources = {
                 '用**自动审批**，再打开[“不等审批，直接拒绝”](#unattended#deny)',
               ],
               readonly ['Claude 提问', '在任务里写明不要提问，见[下文](#unattended#question)'],
-              readonly ['额度用尽', '[到点发一句“继续”](#unattended#limit)'],
+              readonly ['额度用尽', '重置后[自动继续](#unattended#limit)，电脑那时要在线'],
               readonly [
                 '你的电脑睡了或断了',
                 '客户端开着时电脑不会自动睡眠；离线超过 5 分钟任务才停下',
@@ -2922,15 +2919,14 @@ export type Resources = {
           };
           p2: '`ccdt` 里还可以用 CLI 设置“提问无人回答时”：过一会儿带着已选的选项自己继续。';
           limit: '额度用尽';
-          p3: '图形客户端里，额度用尽这一轮就结束了。想让它在额度重置后接着做，直接跟 Claude 说，它会建一个[定时任务](#schedules)：';
-          prompts2: {
-            items: readonly [
-              {
-                text: '额度重置以后，在这个会话里发一句“继续刚才的任务”';
-              },
-            ];
-          };
-          p4: '重置时间在[账号与额度](settings:account)里看。`ccdt` 里不用这样做：CLI 设置“额度用尽后自动继续”默认开，终端会等到重置后接着做。';
+          p3: '套餐额度用尽时这一轮会停下，等额度重置后自动继续，不用再设定时任务。输入框上方写明几点继续，侧栏里这个会话显示“等待额度”；不想等了就点“取消”。';
+          limitList: readonly [
+            '**电脑要在线**：会话所在的电脑到时要连着，客户端开着或 `ccdt online` 在运行都行。晚一点连上也可以，重置后半小时内都会接着做。',
+            '**什么时候不再继续**：你发了新消息、退出了客户端、换了账号，或者要等 24 小时以上（如每周额度）。之后随时可以点“继续”接着做。',
+            '**排队的消息**：留在队列里，等续上的这一轮做完，再逐条发出。',
+            '**在 `ccdt` 终端里**：由 Claude Code 自己等、自己继续，终端要一直开着；关掉终端就不再继续。',
+          ];
+          p4: '不想要自动继续，就在 [CLI 设置](settings:claude)里关掉“额度用尽后自动继续”，客户端和 `ccdt` 共用这一项。重置时间在[账号与额度](settings:account)里看。';
           recipe: '一套可靠的搭配';
           steps1: readonly [
             {
@@ -2952,6 +2948,9 @@ export type Resources = {
               action: '通知设置';
             },
           ];
+        };
+        news: {
+          limit: '额度用尽的任务，重置后自动继续';
         };
       };
       'model-settings': {
@@ -3442,6 +3441,7 @@ export type Resources = {
       question: '等待回答';
       approval: '等待审批';
       queuePaused: '队列已暂停';
+      limit: '等待额度';
     };
     unknownDevice: '未知设备';
     showMore_other: '展开显示（还有 {{count}} 个）';
@@ -3522,6 +3522,8 @@ export type Resources = {
       approval: '等待审批';
       terminalWaiting: '终端等你确认';
       taskFailed: '任务失败';
+      limit: '额度已用尽';
+      limitBody: '{{title}}：{{at}} 自动继续';
       mcpFailed: 'MCP「{{name}}」连接失败';
       bgFailed: '后台服务「{{name}}」意外退出';
       bgFailedCode: '退出码 {{code}}';
@@ -4605,6 +4607,11 @@ export type Resources = {
         hint: '选了别的项目，这个会话读写的就是那个项目的记忆，从下一次运行起生效。';
       };
     };
+    limit: {
+      continues: '额度已用尽，{{at}} 自动继续';
+      resets: '额度已用尽，{{at}} 重置';
+      label: '额度用尽';
+    };
   };
   settings: {
     wait: {
@@ -4729,7 +4736,7 @@ export type Resources = {
       };
       autoContinueAtUsageLimit: {
         title: '额度用尽后自动继续';
-        detail: '等额度重置后接着做；只在 ccdt 里有用';
+        detail: '等额度重置后接着做';
       };
       switchModelsOnFlag: {
         title: '触发安全拦截时换模型';
@@ -7311,6 +7318,8 @@ export type Messages = {
   'help:articles.agents.blocks.table1.rows.2.1': Record<string, never>;
   'help:articles.agents.blocks.table1.rows.3.0': Record<string, never>;
   'help:articles.agents.blocks.table1.rows.3.1': Record<string, never>;
+  'help:articles.agents.blocks.table1.rows.4.0': Record<string, never>;
+  'help:articles.agents.blocks.table1.rows.4.1': Record<string, never>;
   'help:articles.agents.blocks.tip1.title': Record<string, never>;
   'help:articles.agents.blocks.tip1.text': Record<string, never>;
   'help:articles.acp.title': Record<string, never>;
@@ -7398,8 +7407,6 @@ export type Messages = {
   'help:articles.settings.blocks.table3.rows.1.1': Record<string, never>;
   'help:articles.settings.blocks.table3.rows.2.0': Record<string, never>;
   'help:articles.settings.blocks.table3.rows.2.1': Record<string, never>;
-  'help:articles.settings.blocks.table3.rows.3.0': Record<string, never>;
-  'help:articles.settings.blocks.table3.rows.3.1': Record<string, never>;
   'help:articles.settings.blocks.actions1.0': Record<string, never>;
   'help:articles.settings.blocks.version': Record<string, never>;
   'help:articles.settings.blocks.p2': Record<string, never>;
@@ -7480,7 +7487,10 @@ export type Messages = {
   'help:articles.unattended.blocks.p2': Record<string, never>;
   'help:articles.unattended.blocks.limit': Record<string, never>;
   'help:articles.unattended.blocks.p3': Record<string, never>;
-  'help:articles.unattended.blocks.prompts2.items.0.text': Record<string, never>;
+  'help:articles.unattended.blocks.limitList.0': Record<string, never>;
+  'help:articles.unattended.blocks.limitList.1': Record<string, never>;
+  'help:articles.unattended.blocks.limitList.2': Record<string, never>;
+  'help:articles.unattended.blocks.limitList.3': Record<string, never>;
   'help:articles.unattended.blocks.p4': Record<string, never>;
   'help:articles.unattended.blocks.recipe': Record<string, never>;
   'help:articles.unattended.blocks.steps1.0.title': Record<string, never>;
@@ -7493,6 +7503,7 @@ export type Messages = {
   'help:articles.unattended.blocks.steps1.3.title': Record<string, never>;
   'help:articles.unattended.blocks.steps1.3.text': Record<string, never>;
   'help:articles.unattended.blocks.steps1.3.action': Record<string, never>;
+  'help:articles.unattended.news.limit': Record<string, never>;
   'help:articles.model-settings.title': Record<string, never>;
   'help:articles.model-settings.lead': Record<string, never>;
   'help:articles.model-settings.words': Record<string, never>;
@@ -7785,6 +7796,7 @@ export type Messages = {
   'nav:activity.question': Record<string, never>;
   'nav:activity.approval': Record<string, never>;
   'nav:activity.queuePaused': Record<string, never>;
+  'nav:activity.limit': Record<string, never>;
   'nav:unknownDevice': Record<string, never>;
   'nav:showMore': { count: number };
   'nav:unpin': Record<string, never>;
@@ -7855,6 +7867,8 @@ export type Messages = {
   'nav:notice.approval': Record<string, never>;
   'nav:notice.terminalWaiting': Record<string, never>;
   'nav:notice.taskFailed': Record<string, never>;
+  'nav:notice.limit': Record<string, never>;
+  'nav:notice.limitBody': { title: Value; at: Value };
   'nav:notice.mcpFailed': { name: Value };
   'nav:notice.bgFailed': { name: Value };
   'nav:notice.bgFailedCode': { code: Value };
@@ -8703,6 +8717,9 @@ export type Messages = {
   'session:memory.session.own': Record<string, never>;
   'session:memory.session.plain': Record<string, never>;
   'session:memory.session.hint': Record<string, never>;
+  'session:limit.continues': { at: Value };
+  'session:limit.resets': { at: Value };
+  'session:limit.label': Record<string, never>;
   'settings:wait.connect.title': Record<string, never>;
   'settings:wait.connect.detail': Record<string, never>;
   'settings:wait.ssh.title': Record<string, never>;

@@ -4,7 +4,8 @@
     "running": "Running",
     "question": "Waiting for an answer",
     "approval": "Waiting for approval",
-    "queuePaused": "Queue paused"
+    "queuePaused": "Queue paused",
+    "limit": "Waiting for quota"
   },
   "unknownDevice": "Unknown computer",
   "showMore_one": "Show all ({{count}} more)",
@@ -87,6 +88,8 @@
     "question": "Claude has a question for you",
     "approval": "Waiting for approval",
     "taskFailed": "Task failed",
+    "limit": "Quota used up",
+    "limitBody": "{{title}}: continues by itself at {{at}}",
     "mcpFailed": "MCP “{{name}}” failed",
     "bgFailed": "Background service “{{name}}” exited",
     "bgFailedCode": "Exit code {{code}}",

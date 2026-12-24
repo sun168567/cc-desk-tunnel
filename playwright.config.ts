@@ -28,6 +28,7 @@ const mocked = [
   'terminal-turns',
   'transcript-view',
   'turn-stats',
+  'usage-limit',
 ].map((name) => `**/${name}.spec.ts`);
 // Timing measurements and the OS clipboard need the machine to themselves.
 // A shared teardown project runs last even if one of the other projects fails.
