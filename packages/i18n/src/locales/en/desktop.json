@@ -90,6 +90,10 @@
   "bg": {
     "quitQuestion_one": "{{count}} background service is running. Leaving will stop it.",
     "quitQuestion_other": "{{count}} background services are running. Leaving will stop them.",
+    "quitWorking_one": "{{count}} session is working. Leaving will stop it.",
+    "quitWorking_other": "{{count}} sessions are working. Leaving will stop them.",
+    "quitWaiting_one": "{{count}} session is waiting for the quota to reset. After you leave, it won’t continue by itself.",
+    "quitWaiting_other": "{{count}} sessions are waiting for the quota to reset. After you leave, they won’t continue by themselves.",
     "quitConfirm": "Quit and stop",
     "leaveConfirm": "Stop and sign out"
   },

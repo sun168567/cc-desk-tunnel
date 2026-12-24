@@ -23,8 +23,12 @@ declare global {
       onSharedChanged: (
         callback: (key: keyof import('./shared.ts').Shared, value: unknown) => void,
       ) => () => void;
-      // The sessions running in this window, for the other connections' windows to warn about.
-      setBusy: (runs: import('./shared.ts').Run[]) => Promise<void>;
+      // The sessions running in this window, for the other connections' windows to warn about, and what quitting
+      // ends of them, to warn about then.
+      setBusy: (
+        runs: import('./shared.ts').Run[],
+        ending?: import('./shared.ts').Ending,
+      ) => Promise<void>;
       // Each connection is a window of its own, signed in to one service; the ones that have signed in somewhere,
       // the latest first.
       accounts: () => Promise<import('./shared.ts').Account[]>;

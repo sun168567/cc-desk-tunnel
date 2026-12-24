@@ -1267,6 +1267,8 @@ export type Resources = {
     };
     bg: {
       quitQuestion_other: '有 {{count}} 个后台服务在运行，退出会结束它们。';
+      quitWorking_other: '有 {{count}} 个会话正在工作，退出会停止它们。';
+      quitWaiting_other: '有 {{count}} 个会话在等额度重置，退出后不会自动继续。';
       quitConfirm: '退出并结束';
       leaveConfirm: '结束并退出登录';
     };
@@ -6449,6 +6451,8 @@ export type Messages = {
   'desktop:forward.portUsed': { port: Value };
   'desktop:forward.tooMany': { count: Value };
   'desktop:bg.quitQuestion': { count: number };
+  'desktop:bg.quitWorking': { count: number };
+  'desktop:bg.quitWaiting': { count: number };
   'desktop:bg.quitConfirm': Record<string, never>;
   'desktop:bg.leaveConfirm': Record<string, never>;
   'desktop:mcp.invalidName': { max: Value };

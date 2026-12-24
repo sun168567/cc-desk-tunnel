@@ -1,7 +1,7 @@
 import { test, expect, _electron } from '@playwright/test';
 import { rmSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { connectionArgs, signInWindow, screenshots } from './helpers.ts';
+import { closeAtWork, connectionArgs, signInWindow, screenshots } from './helpers.ts';
 
 // Files put in a message show as files where they stand, in the box and in the question sent; the text holds
 // their quoted paths, as before.
@@ -93,6 +93,6 @@ test('Electron: files in a message show as files, and are sent as their paths', 
     await viewer.getByRole('button', { name: '关闭', exact: true }).click();
     await page.screenshot({ path: resolve(screenshots, 'redesign', '18-问题里的文件.png') });
   } finally {
-    await application.close();
+    await closeAtWork(application);
   }
 });

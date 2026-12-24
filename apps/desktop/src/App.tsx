@@ -106,7 +106,7 @@ import type { ConnectionForm } from './LoginPage.tsx';
 import type { SignInReport } from './Launcher.tsx';
 import { exportSession } from './exportSession.ts';
 import ExportDialog from './ExportDialog.tsx';
-import { useShared } from './shared.ts';
+import { endedByLeaving, useShared } from './shared.ts';
 import type { Account } from './shared.ts';
 import { IdentityMark } from './identity.tsx';
 import { useNotifications } from './notifications.ts';
@@ -663,15 +663,18 @@ export function App({
   // the others what it has running, and says so when another's session works where the shown one does. A
   // session this window lists too is the same service's and no other. Closed, the note stays closed for the
   // shown session until a session it did not name works there too.
-  const running = JSON.stringify(
+  // The program itself is told what quitting it would end, so that it can ask first.
+  const running = JSON.stringify([
     connected
       ? sessions
           .filter((session) => session.activeRun)
           .map((session) => ({ id: session.id, folder: session.projectPath }))
       : [],
-  );
+    endedByLeaving(connected ? sessions : []),
+  ]);
   useEffect(() => {
-    void window.desktop?.setBusy(JSON.parse(running));
+    const [runs, ending] = JSON.parse(running);
+    void window.desktop?.setBusy(runs, ending);
   }, [running]);
   const overlaps = (one: string, other: string) =>
     pathKey(one) === pathKey(other) || isInside(one, [other]) || isInside(other, [one]);
