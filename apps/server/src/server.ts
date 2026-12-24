@@ -1086,8 +1086,8 @@ export function createProxyServer(options: ServerOptions) {
       if (runs.get(run.sessionId) === run) end(run);
     });
   }
+  // The adapter closes the input itself: before that the CLI is told to drop its work (see `dropWork`).
   function end(run: Run) {
-    run.input?.close();
     run.controller.abort();
     for (const decide of run.approvals.values()) decide(false);
     run.approvals.clear();

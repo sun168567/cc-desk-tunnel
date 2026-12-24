@@ -3,7 +3,8 @@ import type { Server } from 'node:http';
 
 // A stand-in for the Anthropic Messages API that Claude Code talks to through ANTHROPIC_BASE_URL, as it would to a
 // gateway: each request of the conversation is answered by the script with the blocks of the next reply, text or a
-// tool call. What the CLI sent is kept, to see what Claude was told. No model, account or network is involved.
+// tool call; or refused with an HTTP status, as an overloaded provider does. What the CLI sent is kept, to see what
+// Claude was told. No model, account or network is involved.
 export type Block = { text: string } | { tool: string; input: Record<string, unknown> };
 export type ModelRequest = {
   model?: string;
@@ -11,7 +12,9 @@ export type ModelRequest = {
   tools?: { name: string }[];
   messages?: { role: string; content: unknown }[];
 };
-export type Script = (request: ModelRequest) => Block[];
+export type Refusal = { status: number };
+export type Reply = Block[] | Refusal;
+export type Script = (request: ModelRequest) => Reply | Promise<Reply>;
 
 // What the conversation has been answered with so far, and the results the last user turn carries.
 export const turns = (request: ModelRequest) =>
@@ -46,7 +49,15 @@ export async function scriptedModel(script: Script) {
     }
     const request = JSON.parse(body) as ModelRequest;
     requests.push(request);
-    const content = (conversing(request) ? script(request) : [{ text: '标题' }]).map((block) =>
+    const reply = conversing(request) ? await script(request) : [{ text: '标题' }];
+    if ('status' in reply) {
+      response.writeHead(reply.status, { 'content-type': 'application/json' });
+      response.end(
+        JSON.stringify({ type: 'error', error: { type: 'overloaded_error', message: 'Refused' } }),
+      );
+      return;
+    }
+    const content = reply.map((block) =>
       'tool' in block
         ? { type: 'tool_use', id: `toolu_${++tools}`, name: block.tool, input: block.input }
         : { type: 'text', text: block.text },
