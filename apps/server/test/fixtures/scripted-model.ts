@@ -3,8 +3,8 @@ import type { Server } from 'node:http';
 
 // A stand-in for the Anthropic Messages API that Claude Code talks to through ANTHROPIC_BASE_URL, as it would to a
 // gateway: each request of the conversation is answered by the script with the blocks of the next reply, text or a
-// tool call; or refused with an HTTP status, as an overloaded provider does. What the CLI sent is kept, to see what
-// Claude was told. No model, account or network is involved.
+// tool call; or refused with an HTTP status, as an overloaded provider does, or by the plan quota until it resets. What
+// the CLI sent is kept, to see what Claude was told. No model, account or network is involved.
 export type Block = { text: string } | { tool: string; input: Record<string, unknown> };
 export type ModelRequest = {
   model?: string;
@@ -12,7 +12,7 @@ export type ModelRequest = {
   tools?: { name: string }[];
   messages?: { role: string; content: unknown }[];
 };
-export type Refusal = { status: number };
+export type Refusal = { status: number } | { resetsAt: number };
 export type Reply = Block[] | Refusal;
 export type Script = (request: ModelRequest) => Reply | Promise<Reply>;
 
@@ -54,6 +54,17 @@ export async function scriptedModel(script: Script) {
       response.writeHead(reply.status, { 'content-type': 'application/json' });
       response.end(
         JSON.stringify({ type: 'error', error: { type: 'overloaded_error', message: 'Refused' } }),
+      );
+      return;
+    }
+    if ('resetsAt' in reply) {
+      response.writeHead(429, {
+        'content-type': 'application/json',
+        'x-should-retry': 'false',
+        ...refusedQuota(reply.resetsAt),
+      });
+      response.end(
+        JSON.stringify({ type: 'error', error: { type: 'rate_limit_error', message: 'Refused' } }),
       );
       return;
     }
@@ -117,6 +128,18 @@ export async function scriptedModel(script: Script) {
   };
 }
 
+// What a subscription's request is refused with once its five-hour window is used up, until a Unix time in seconds.
+const refusedQuota = (resetsAt: number) => ({
+  'anthropic-ratelimit-unified-status': 'rejected',
+  'anthropic-ratelimit-unified-reset': String(resetsAt),
+  'anthropic-ratelimit-unified-representative-claim': 'five_hour',
+  'anthropic-ratelimit-unified-5h-status': 'rejected',
+  'anthropic-ratelimit-unified-5h-reset': String(resetsAt),
+  'anthropic-ratelimit-unified-5h-utilization': '1.0',
+  'anthropic-ratelimit-unified-overage-status': 'rejected',
+  'anthropic-ratelimit-unified-overage-disabled-reason': 'org_level_disabled',
+});
+
 // What Claude Code needs to talk to the scripted model only: its own home, a credential for the gateway, and no
 // traffic of its own to anywhere else.
 export const scriptedEnvironment = (url: string, home: string): Record<string, string> => ({
@@ -133,3 +156,18 @@ export const scriptedEnvironment = (url: string, home: string): Record<string, s
   DISABLE_ERROR_REPORTING: '1',
   DISABLE_AUTOUPDATER: '1',
 });
+// The same for a CLI that takes itself for a subscription's, whose requests the plan quota may refuse. The proxy leads
+// nowhere, so that nothing of it reaches the real service.
+export const scriptedSubscription = (url: string, home: string): Record<string, string> => {
+  const {
+    ANTHROPIC_AUTH_TOKEN: _token,
+    ANTHROPIC_API_KEY: _key,
+    ...rest
+  } = scriptedEnvironment(url, home);
+  return {
+    ...rest,
+    CLAUDE_CODE_OAUTH_TOKEN: 'scripted-subscription',
+    HTTPS_PROXY: 'http://127.0.0.1:9',
+    NO_PROXY: '127.0.0.1',
+  };
+};

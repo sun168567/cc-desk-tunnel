@@ -4,6 +4,7 @@ import { query, getSessionInfo } from '@anthropic-ai/claude-agent-sdk';
 import type {
   McpHttpServerConfig,
   Query,
+  SDKResultMessage,
   SDKSessionInfo,
   SDKUserMessage,
 } from '@anthropic-ai/claude-agent-sdk';
@@ -210,6 +211,8 @@ export type ClaudeRun = {
     promptIds: string[];
     background: boolean;
   }) => void;
+  // Told when the plan quota refused the turn that ended just now, and when it resets.
+  limited?: (resetsAt: number) => void;
   // Filled in while the CLI is running, so the service can ask it for fresh account quota mid-run and end
   // one of its background tasks.
   controls: {
@@ -392,6 +395,10 @@ function unapproved(flagged: string | undefined, times?: number) {
     `user what you wanted to delete and why, and leave the removal to them. What was flagged: ${flagged ?? 'this command'}`
   );
 }
+
+// The HTTP status of the request a turn failed on, which only a result of a turn that ran to it carries.
+const errorStatus = (result: SDKResultMessage) =>
+  'api_error_status' in result ? result.api_error_status : undefined;
 
 export async function runClaude(
   options: ClaudeOptions,
@@ -661,9 +668,16 @@ export async function runClaude(
     // What each background task last said of itself, and when it was passed on.
     const progress = new Map<string, { said: string; at: number }>();
     const agents = new AgentTasks();
+    // When the plan quota resets, while the CLI's last request was refused by it. The CLI says so whenever it changes,
+    // of subagents' requests as well: a turn that ends as refused is what counts.
+    let refusedUntil: number | undefined;
     for await (const message of session) {
       if (run.agent) agents.observe(message, run.agent);
-      if (message.type === 'rate_limit_event') quotas.observe(login, message);
+      if (message.type === 'rate_limit_event') {
+        quotas.observe(login, message);
+        const { status, resetsAt } = message.rate_limit_info;
+        refusedUntil = status === 'rejected' && resetsAt ? resetsAt * 1000 : undefined;
+      }
       if (message.type === 'system' && message.subtype === 'init') {
         capabilities = message.capabilities ?? [];
         terminal = message.terminal_slash_commands ?? [];
@@ -768,6 +782,8 @@ export async function runClaude(
         if (stopped && !done && !run.signal.aborted)
           run.emit({ type: 'turn.stopped', reason: phrase('service:stopped.userNative') });
         if (stopped && done) stoppedRun = true;
+        if (refusedUntil && message.is_error && errorStatus(message) === 429)
+          run.limited?.(refusedUntil);
         const outputTotal = Object.values(message.modelUsage ?? {}).reduce(
           (sum, model) => sum + model.outputTokens,
           0,

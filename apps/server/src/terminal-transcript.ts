@@ -210,9 +210,15 @@ export class TerminalTranscript {
       messageId: randomUUID(),
       text: unpasted(text),
       scenario: 'chat',
+      ...(text === CONTINUE ? { continued: true } : {}),
     });
   }
 }
+
+// What the "continue" button sends in the user's place. The turn before it was stopped or cut off, and a
+// command that was under way then may or may not have taken effect. A terminal is told the same once the plan quota reset (see usage-limit.ts).
+export const CONTINUE =
+  'Continue from where the last turn stopped. A command that was running when it stopped may or may not have taken effect: check its result before repeating it.';
 
 // What was pasted into a prompt the CLI tells the model between marks of its own, which the terminal does not show:
 // nor does the session. The same ID closes what it opens, so that a mark inside what was pasted ends nothing. The CLI
@@ -393,6 +399,8 @@ export class RecordReader {
   private title = false;
   ended: string | undefined;
   model: string | undefined;
+  // When the plan quota resets, if that is what ended the last turn.
+  limitedUntil: number | undefined;
   // The last entry of the conversation read, unknown until one is.
   private tip: string | undefined;
   // What the boundary before a compaction's summary says of it, by the boundary's ID: the summary may come in a later
@@ -472,6 +480,8 @@ export class RecordReader {
         this.awaiting = false;
         this.ended = raw.uuid;
       } else if (prompt(raw)) this.open = true;
+      if (raw.type === 'assistant') this.limitedUntil = refusedUntil(raw);
+      else if (prompt(raw)) this.limitedUntil = undefined;
       const model = (raw.message as { model?: unknown } | undefined)?.model;
       if (raw.type === 'assistant' && typeof model === 'string' && model !== '<synthetic>')
         this.model = model;
@@ -504,6 +514,12 @@ function printedLocally(raw: Record<string, unknown>) {
     typeof content === 'string' &&
     tag(content, 'local-command-stdout') !== undefined
   );
+}
+
+// When the plan quota resets that an answer of the CLI's own says it refused the request by.
+function refusedUntil(raw: Record<string, unknown>) {
+  const at = (raw.quotaLimits as { resetsAt?: unknown } | null | undefined)?.resetsAt;
+  return raw.error === 'rate_limit' && typeof at === 'number' ? at * 1000 : undefined;
 }
 
 const TAIL_BYTES = 256 * 1024;
@@ -666,6 +682,7 @@ const HOOKED = [
   'PostToolUseFailure',
   'Notification',
   'Stop',
+  'StopFailure',
 ];
 // Its status line command also keeps the last of what the CLI hands it at `statusPath`, which carries the quota its
 // replies were answered with (see `statusLineQuota`). A status line of the user's own, from these settings or the user
@@ -845,6 +862,8 @@ export function terminalActivity(hook: TerminalHook): TerminalActivity | undefin
         : undefined;
     case 'SessionStart':
     case 'Stop':
+    // The turn ended on an API error, as when the plan quota is used up; the CLI may go on by itself after the reset.
+    case 'StopFailure':
       return 'idle';
   }
 }
