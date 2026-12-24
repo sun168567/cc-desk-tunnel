@@ -122,12 +122,49 @@ let tried = null;
 let launcherWindow = null;
 let mainWindow = null;
 let entered = false;
+// Reload only the lost connection's renderer. Its sign-in handoff stays in this process.
+let recovering = false;
+let lastRecovery = 0;
+let recoveryPrompt = false;
+let retryOnShow = false;
+let rendererCleanup = Promise.resolve();
+function currentConnection(window) {
+  return window && mainWindow === window && !quitting && !closing && !window.isDestroyed();
+}
+function reloadConnection(window) {
+  if (!currentConnection(window)) return;
+  lastRecovery = Date.now();
+  retryOnShow = false;
+  recovering = true;
+  window.webContents.reload();
+}
+async function retryConnection(window) {
+  if (!currentConnection(window) || recoveryPrompt) return;
+  recoveryPrompt = true;
+  try {
+    const answer = await dialog.showMessageBox(window, {
+      type: 'warning',
+      message: t('desktop:error.windowExited'),
+      buttons: [t('common:retry'), t('common:cancel')],
+      cancelId: 1,
+    });
+    if (answer.response === 0) reloadConnection(window);
+    else if (currentConnection(window) && activeTray) {
+      retryOnShow = true;
+      window.hide();
+    }
+  } finally {
+    recoveryPrompt = false;
+  }
+}
 const shownWindow = () => (entered ? mainWindow : launcherWindow);
 function showWindow() {
   const window = shownWindow();
   if (!window || window.isDestroyed()) return;
   if (window.isMinimized()) window.restore();
   window.show();
+  if (entered && !recoveryPrompt && (retryOnShow || window.webContents.isCrashed()))
+    reloadConnection(window);
   window.focus();
 }
 // macOS: a click on the Dock icon while the window is hidden.
@@ -789,7 +826,7 @@ handle('proxy:connect', async (event, config) => {
   const generation = ++connectionGeneration;
   const previous = bridge;
   bridge = null;
-  await previous?.close();
+  await Promise.all([rendererCleanup, previous?.close(recovering)]);
   if (generation !== connectionGeneration) throw new Error('Connection cancelled');
   const {
     openProxyBridge,
@@ -989,9 +1026,16 @@ let attemptToken = '';
 // The sign-in window offers the service it was started for, the one that signs in by itself when nothing else is
 // open, or the latest one whose window is not open; with `signIn` it signs in at once. A remembered token is not
 // read there but when the sign-in starts (see `launcher:start`). A connection's window has what was handed over.
-handle('login:load', (event) =>
-  event.sender === mainWindow?.webContents && handed ? { ...handed } : null,
-);
+handle('login:load', (event) => {
+  if (event.sender !== mainWindow?.webContents || !handed) return null;
+  if (!entered) return { ...handed };
+  // Reuse the live token on reload, but respect changes to sign-in settings since the first login.
+  return {
+    ...handed,
+    remember: !!connections.loginOf(base, connectionId)?.token,
+    autoLogin: connections.autoLogin(base) === connectionId,
+  };
+});
 handle('launcher:load', (event) => {
   if (event.sender !== launcherWindow?.webContents) return {};
   const accounts = connections.accounts(base);
@@ -1091,9 +1135,27 @@ handle('launcher:start', async (event, form) => {
     // Its pages go with the window, the unseen windows Claude's pages are drawn on among them.
     void closeBrowser();
   });
-  window.webContents.on('render-process-gone', () => {
-    if (!entered && mainWindow === window)
-      endAttempt({ status: 'disconnected', error: t('desktop:error.windowExited') });
+  window.webContents.on('render-process-gone', (_event, details) => {
+    if (!currentConnection(window)) return;
+    log(`Connection renderer exited (${details.reason}, ${details.exitCode}).`);
+    if (!entered)
+      return endAttempt({ status: 'disconnected', error: t('desktop:error.windowExited') });
+    if (details.reason === 'clean-exit') return;
+    // Let the server keep the running turn across a lost renderer. Closing normally sends leave.
+    const lost = bridge;
+    bridge = null;
+    connectionGeneration++;
+    keepAwake(false);
+    // Finish clearing the old execution channel's online marker before opening the new one.
+    if (lost)
+      rendererCleanup = lost.close(true).catch(() => log('Lost renderer bridge cleanup failed.'));
+    if (Date.now() - lastRecovery < 60_000) void retryConnection(window);
+    else reloadConnection(window);
+  });
+  window.webContents.on('did-fail-load', (_event, code, _description, _url, mainFrame) => {
+    if (!mainFrame || code === -3 || !currentConnection(window)) return;
+    log(`Connection page load failed (${code}).`);
+    if (entered) void retryConnection(window);
   });
   return {};
 });
@@ -1138,7 +1200,15 @@ function endAttempt(report) {
 // How the connection's window is getting on until it has connected: the sign-in window shows it. Once connected,
 // the window is shown and the sign-in window closes; refused or failed, the window goes.
 handle('signin:report', (event, report) => {
-  if (entered || !mainWindow || event.sender !== mainWindow.webContents) return;
+  if (!mainWindow || event.sender !== mainWindow.webContents) return;
+  if (entered) {
+    if (recovering && report?.status === 'connected') {
+      recovering = false;
+      log('Connection renderer recovered.');
+    } else if (recovering && report?.status === 'disconnected')
+      log('Connection renderer could not reconnect.');
+    return;
+  }
   const text = (value) => (typeof value === 'string' ? value.slice(0, 4000) : null);
   const clean = {
     status: ['connecting', 'connected', 'disconnected'].includes(report?.status)

@@ -2480,9 +2480,22 @@ export function App({
       </main>
     );
 
-  // Not connected yet, the window is not shown: its sign-in window tells how the sign-in goes.
-  if (state.status === 'disconnected' || state.status === 'connecting')
-    return <main className="app-waiting" aria-busy="true" />;
+  // On the first sign-in this page is hidden. After a renderer reload it is already visible.
+  if (state.status === 'disconnected' || state.status === 'connecting') {
+    const failed = state.status === 'disconnected' && !!form.token;
+    return (
+      <main className="empty-state" aria-busy={!failed}>
+        <p role="status">
+          {failed ? (currentError ?? t('connection:connectFailed')) : t('connection:connecting')}
+        </p>
+        {failed && (
+          <button className="button primary" type="button" onClick={() => void login(form)}>
+            {t('connection:reconnect.button')}
+          </button>
+        )}
+      </main>
+    );
+  }
   const menuSession =
     menu?.kind === 'session' ? state.sessions.find((item) => item.id === menu.sessionId) : null;
   const menuProject =

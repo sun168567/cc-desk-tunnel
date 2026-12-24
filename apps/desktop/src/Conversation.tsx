@@ -1,7 +1,4 @@
 import {
-  lazy,
-  PureComponent,
-  Suspense,
   useContext,
   useEffect,
   useLayoutEffect,
@@ -78,25 +75,7 @@ import type { FilesWhere, Link, Place } from './links.ts';
 import { followLink, linkMenu } from './linkActions.ts';
 import { pictureUrl, toolPictures } from './pictures.ts';
 import { Picture, PictureDialog } from './Picture.tsx';
-
-const RichText = lazy(() => import('./RichText.tsx'));
-// An earlier page can bring a reply that Markdown or one of its renderers cannot
-// display. Keep that message readable without unmounting the conversation and draft.
-class Rich extends PureComponent<{ text: string }> {
-  state = { failed: false };
-  static getDerivedStateFromError() {
-    return { failed: true };
-  }
-  render() {
-    const { text } = this.props;
-    if (this.state.failed) return <p className="plain-reply">{text}</p>;
-    return (
-      <Suspense fallback={<p>{text}</p>}>
-        <RichText text={text} />
-      </Suspense>
-    );
-  }
-}
+import { Rich } from './Rich.tsx';
 
 type Tool = Extract<TranscriptItem, { kind: 'tool' }>;
 // The service's time limit on a removal's approval (apps/server/src/approval-countdown.ts).

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, ChevronUp, ListChecks, Maximize2, Pencil, Undo2 } from 'lucide-react';
 import { PLAN_LIMIT } from '@cc-desk-tunnel/protocol';
 import type { PlanMode } from '@cc-desk-tunnel/protocol';
@@ -7,13 +7,7 @@ import { CopyButton } from './copy.tsx';
 import { IconButton, Modal } from './ui.tsx';
 import { modeDetail, modeName } from './modes.ts';
 import { useReveals } from './ConversationFind.tsx';
-
-const RichText = lazy(() => import('./RichText.tsx'));
-const Rich = ({ text }: { text: string }) => (
-  <Suspense fallback={<p className="plan-loading">{text}</p>}>
-    <RichText text={text} />
-  </Suspense>
-);
+import { Rich } from './Rich.tsx';
 
 // What the user said in sending a plan back, as the service passed it on to Claude.
 const FEEDBACK = 'Their feedback:\n';
@@ -145,7 +139,7 @@ export default function PlanCard({
               className={`plan-body message-content${whole ? ' whole' : long ? ' clipped' : ''}`}
               data-search-content="assistant"
             >
-              <Rich text={plan} />
+              <Rich text={plan} loadingClass="plan-loading" />
             </div>
             {(long || whole) && !found && (
               <button
@@ -282,7 +276,7 @@ export default function PlanCard({
           onClose={() => setReading(false)}
         >
           <div className="plan-reader message-content">
-            <Rich text={editing ?? plan} />
+            <Rich text={editing ?? plan} loadingClass="plan-loading" />
           </div>
         </Modal>
       )}
