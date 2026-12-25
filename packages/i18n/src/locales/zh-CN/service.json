@@ -210,7 +210,8 @@
   },
   "status": {
     "readFailed": "读取 Claude Code 状态失败",
-    "readTimeout": "读取 Claude Code 状态超时"
+    "readTimeout": "读取 Claude Code 状态超时",
+    "quotaNotApplicable": "当前登录方式不能主动查询额度，额度会随 Claude 的回复更新"
   },
   "web": {
     "rateLimited": "尝试过于频繁，请稍后重试。",

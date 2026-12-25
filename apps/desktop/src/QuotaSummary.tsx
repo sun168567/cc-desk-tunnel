@@ -10,6 +10,7 @@ export function QuotaSummary({
   connected,
   emptyMessage,
   apiKey = false,
+  setupToken = false,
   onOpen,
 }: {
   quota: AccountQuota | null;
@@ -17,11 +18,13 @@ export function QuotaSummary({
   emptyMessage?: string;
   // The service uses an API key, billed by usage, to which no plan quota applies.
   apiKey?: boolean;
+  // Its quota comes with the replies alone: none yet is not that there is none.
+  setupToken?: boolean;
   onOpen: () => void;
 }) {
   const t = useT();
   const figures = quotaFigures(t, quota?.rateLimits);
-  const unavailable = quota?.rateLimits?.available === false;
+  const unavailable = quota?.rateLimits?.available === false && !setupToken;
   return (
     <div className="sidebar-quota">
       <button

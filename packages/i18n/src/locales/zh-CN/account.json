@@ -97,13 +97,15 @@
     "noReset": "重置时间未提供",
     "period_other": "本周期 {{n}} 次请求 · {{tokens}} tokens · 等价 {{cost}}",
     "measured": "更新于 {{time}}",
+    "changed": "最近变化于 {{time}}",
     "help": "额度怎么算、怎么省",
     "periodLog": "查看本周期的调用日志",
     "noWindows": "Claude Code 没有返回额度。",
     "notProvided": "当前账号未提供订阅额度",
     "waiting": "正在读取额度",
     "poll": "运行中每分钟读取一次额度",
-    "pollDetail": "各会话、各设备共用这一次读取；关闭后只记录回复里自带的额度，上方的刷新照常读取"
+    "pollDetail": "各会话、各设备共用这一次读取；关闭后只记录回复里自带的额度，仍可手动刷新",
+    "pollToken": "Setup token 不能主动查询额度，额度随 Claude 的回复更新"
   },
   "stat": {
     "tokens": "Token 用量",

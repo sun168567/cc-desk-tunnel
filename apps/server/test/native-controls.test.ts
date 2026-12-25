@@ -677,6 +677,84 @@ test('the service is told of the quota each time it stands otherwise, and only t
   assert.deepEqual(told.at(-1), { rateLimits: null });
 });
 
+test('a read that brings no quota says why, to whoever waited for it as well', async () => {
+  const usage =
+    (read: () => Promise<unknown>) =>
+    (asked = true) => {
+      const quotas = new Quotas();
+      const query = {
+        usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET: read,
+      } as unknown as Query;
+      return Promise.all([
+        quotas.through('a', query, { asked, timeoutMs: 20 }),
+        quotas.through('a', query, { asked: true, timeoutMs: 20 }),
+      ]).then((answers) => ({ quotas, reasons: answers.map((answer) => answer.error?.key) }));
+    };
+  const none = await usage(async () => ({ rate_limits_available: false, rate_limits: null }))();
+  assert.deepEqual(none.reasons, Array(2).fill('service:status.quotaNotApplicable'));
+  assert.equal(none.quotas.current().error, undefined, 'the read itself did not fail');
+  const failed = await usage(async () => {
+    throw new Error('unavailable');
+  })(false);
+  assert.deepEqual(failed.reasons, Array(2).fill('service:status.readFailed'));
+  const stalled = await usage(() => new Promise(() => {}))(false);
+  assert.deepEqual(stalled.reasons, Array(2).fill('service:status.readTimeout'));
+  const read = await usage(async () => ({
+    rate_limits_available: true,
+    rate_limits: { seven_day: { utilization: 3, resets_at: null } },
+  }))();
+  assert.deepEqual(read.reasons, [undefined, undefined]);
+});
+
+test('each reading is reported as its source gave it, before the quota made of them', async () => {
+  const now = Date.now();
+  const later = new Date(Math.ceil(now / 1000) * 1000 + 3600_000).toISOString();
+  const row = (name: string, utilization: number) => ({ name, utilization, resetsAt: later });
+  const heard: unknown[] = [];
+  const quotas = new Quotas();
+  quotas.reported = (reading) => heard.push(reading);
+  quotas.changed = () => heard.push('changed');
+  const at = (ms: number) => new Date(now + ms).toISOString();
+  quotas.observe(
+    'a',
+    rateLimitEvent({
+      status: 'allowed',
+      rateLimitType: 'seven_day',
+      utilization: 0.4,
+      resetsAt: Date.parse(later) / 1000,
+    }),
+    now,
+  );
+  quotas.observeTerminal([row('five_hour', 5)], now + 1000);
+  const query = {
+    async usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET() {
+      return {
+        rate_limits_available: true,
+        rate_limits: { five_hour: { utilization: 6, resets_at: later } },
+      };
+    },
+  } as unknown as Query;
+  await quotas.through('a', query, { now: now + 2000 });
+  // An event of the account's state alone, without a figure, is no reading.
+  quotas.observe('a', rateLimitEvent({ status: 'allowed' }), now + 3000);
+  const failing = {
+    async usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET() {
+      throw new Error('unavailable');
+    },
+  } as unknown as Query;
+  await quotas.through('a', failing, { asked: true, now: now + 4000 });
+  assert.deepEqual(heard, [
+    { source: 'reply', windows: [row('seven_day', 40)], measuredAt: at(0) },
+    'changed',
+    { source: 'terminal', windows: [row('five_hour', 5)], measuredAt: at(1000) },
+    'changed',
+    { source: 'query', windows: [row('five_hour', 6)], measuredAt: at(2000) },
+    'changed',
+    { source: 'query', windows: [], measuredAt: at(4000), error: 'service:status.readFailed' },
+    'changed',
+  ]);
+});
+
 test('a window that resets is dropped and told of when its reset time comes, without a reply or a read', (t) => {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.parse('2026-10-08T12:00:00Z') });
   const now = Date.now();

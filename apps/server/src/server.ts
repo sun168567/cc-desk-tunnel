@@ -89,7 +89,7 @@ import type { ClaudeOptions, ClaudeRun, PlanDecision, Unanswered } from './claud
 import { Countdowns } from './approval-countdown.ts';
 import { autoModeRules } from './auto-mode.ts';
 import { ClientReleases } from './client-release.ts';
-import { phrase, type Words } from '@cc-desk-tunnel/i18n';
+import { phrase, type Phrase, type Words } from '@cc-desk-tunnel/i18n';
 import { DomainError, said, wordsOf } from './errors.ts';
 import { MessageQueues } from './message-queue.ts';
 import { HistoryDelivery } from './history-delivery.ts';
@@ -386,11 +386,13 @@ export function createProxyServer(options: ServerOptions) {
   quotas.wanted = () =>
     readCredentials(store.directory).use !== 'api-key' &&
     [...peers].some((peer) => peer.quotaWanted);
-  // The quota is the account's: every connection hears each change, and the usage periods follow it.
-  quotas.changed = (quota) => {
-    if (quota.rateLimits?.available) usage.observe(quota.rateLimits);
-    broadcast({ type: 'quota', ...quota });
+  // The usage periods follow the readings of the quota, which are kept to look back on.
+  quotas.reported = (reading) => {
+    usage.keep(reading);
+    usage.observe(reading);
   };
+  // The quota is the account's: every connection hears each change.
+  quotas.changed = (quota) => broadcast({ type: 'quota', ...quota });
   // One run or one terminal per session, each a CLI process of its own in the session's directory. What reads
   // or changes the state the CLI keeps for all of them — a status read or session change (`mutations`), an
   // account change — waits until none is going.
@@ -1464,11 +1466,15 @@ export function createProxyServer(options: ServerOptions) {
       throw new DomainError('native_unavailable', phrase('service:simulation.noAccountState'));
     // An API key has no plan quota to read.
     const quota = command.quota && readCredentials(store.directory).use !== 'api-key';
+    // Whoever asked for the quota is told why none came. What was read all the same, the service has taken in by then.
+    const answer = (unread?: Phrase) => {
+      if (quota && unread) throw new DomainError('quota_unread', unread);
+    };
     // During a run its own CLI answers, so quota can be reread without waiting for the turn to end.
     const active =
       runs.get(command.sessionId) ?? [...runs.values()].find((run) => run.controls.refresh);
     if (active?.controls.refresh && !mutations.size) {
-      await active.controls.refresh(quota);
+      answer(await active.controls.refresh(quota));
       return;
     }
     // A terminal's session is read by a CLI of its own that does not take it up (its figures stay as they were).
@@ -1481,7 +1487,7 @@ export function createProxyServer(options: ServerOptions) {
     const closed = () => controller.abort();
     peer.socket.once('close', closed);
     try {
-      const events = await readNativeStatus(
+      const { events, unread } = await readNativeStatus(
         chatClaude(),
         store.directory,
         nativeRoot(command.sessionId),
@@ -1499,6 +1505,7 @@ export function createProxyServer(options: ServerOptions) {
           send(peer, { type: 'session.event', event });
       }
       updated(command.sessionId);
+      answer(unread);
     } finally {
       peer.socket.removeListener('close', closed);
       mutations.delete(command.sessionId);
