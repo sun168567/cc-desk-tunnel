@@ -5,6 +5,7 @@ import { basename, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { MESSAGE_LIMIT, TaskList, terminalStatuses, toolPictures } from '@cc-desk-tunnel/protocol';
+import { availableCommands, commandNames } from './acp-commands.mjs';
 import { AcpMcps } from './acp-mcp.mjs';
 import { Follow, catchUp, findSession, questionsOf } from './agent.mjs';
 import { clock, t } from './i18n.mjs';
@@ -211,7 +212,8 @@ function resourceName(uri) {
   const name = last.replace(/[^\p{L}\p{N}._-]+/gu, '_').slice(-60);
   return /\.[A-Za-z0-9]{1,10}$/.test(name) ? `-${name}` : `-${name || 'prompt'}.txt`;
 }
-const tooLarge = () => Object.assign(new Error(t('cli:acp.promptTooLarge')), { code: -32602 });
+const invalid = (message) => Object.assign(new Error(message), { code: -32602 });
+const tooLarge = () => invalid(t('cli:acp.promptTooLarge'));
 
 export function clearPastedImages(directory, now = Date.now()) {
   const cutoff = now - PASTED_TTL_MS;
@@ -264,8 +266,9 @@ const pictured = (blocks) =>
 // written so a rejected prompt leaves nothing on disk.
 // A message holds MESSAGE_LIMIT characters at most. Beyond it, with `saveText`, the files an editor embeds are written
 // on this computer and quoted the same way, as their own files: what the user wrote stays in the message. Where that
-// alone is still too long, the whole of it is, and the message says where.
-export function promptText(blocks = [], { saveImage, saveText, where = '' } = {}) {
+// alone is still too long, the whole of it is, and the message says where; not one of the session's `commands`, which
+// Claude Code takes only from the start of the message itself.
+export function promptText(blocks = [], { saveImage, saveText, where = '', commands } = {}) {
   const list = Array.isArray(blocks) ? blocks : [];
   const parts = [];
   for (const block of list) {
@@ -335,6 +338,8 @@ export function promptText(blocks = [], { saveImage, saveText, where = '' } = {}
   if (whole.length <= MESSAGE_LIMIT || typeof saveText !== 'function') return whole;
   const kept = words(true);
   if (kept.length <= MESSAGE_LIMIT) return kept;
+  if (commands?.has(/^\/(\S+)/.exec(kept)?.[1]))
+    throw invalid(t('cli:acp.commandTooLarge', { limit: MESSAGE_LIMIT }));
   return t('cli:acp.promptFile', { file: saved(kept, '.txt') });
 }
 
@@ -420,8 +425,10 @@ export async function serveAcp(context, { input = process.stdin, output = proces
   const sessions = new Map();
   const mcps = new AcpMcps(context);
   const asked = new Map();
-  // The account's models as Claude Code last gave them in any session served, for the sessions made after.
-  let models = [];
+  // What Claude Code last said it offers in any session served, for those that have no reading of their own: the
+  // account's models, and the commands.
+  let capabilities;
+  const models = () => capabilities?.models ?? [];
   let canElicitForm = false;
   let nextId = 1;
   const { pastedDir } = context;
@@ -520,10 +527,25 @@ export async function serveAcp(context, { input = process.stdin, output = proces
     if ('effort' in session) served.effort = session.effort ?? null;
     if (JSON.stringify([served.mode, served.model, served.effort]) !== before) offered(served);
   }
-  const options = (served) => sessionOptions(served, models);
+  const options = (served) => sessionOptions(served, models());
   function offered(served) {
     if (served.open)
       notify(served.id, { sessionUpdate: 'config_option_update', configOptions: options(served) });
+  }
+  // The commands the client offers after "/", told when they change: every run reads them again.
+  function offerCommands(served) {
+    const read = served.capabilities ?? capabilities;
+    if (!served.open || !read) return;
+    const commands = availableCommands(read);
+    const told = JSON.stringify(commands);
+    if (told === served.commands) return;
+    served.commands = told;
+    notify(served.id, { sessionUpdate: 'available_commands_update', availableCommands: commands });
+  }
+  // The client has the answer that names the session: it is told of it from here on.
+  function opened(served) {
+    served.open = true;
+    offerCommands(served);
   }
 
   // A recorded event as ACP says it. Text is passed on as it streams; a stretch recorded whole is said here only where
@@ -594,12 +616,13 @@ export async function serveAcp(context, { input = process.stdin, output = proces
       case 'native.mode':
         chosen(served, { permissionMode: payload.permissionMode });
         break;
-      case 'native.capabilities':
-        if (JSON.stringify(payload.models) !== JSON.stringify(models)) {
-          models = payload.models;
-          offered(served);
-        }
+      case 'native.capabilities': {
+        const before = JSON.stringify(models());
+        served.capabilities = capabilities = payload;
+        if (JSON.stringify(models()) !== before) offered(served);
+        offerCommands(served);
         break;
+      }
       case 'native.title':
         notify(id, { sessionUpdate: 'session_info_update', title: payload.title });
         break;
@@ -755,6 +778,9 @@ export async function serveAcp(context, { input = process.stdin, output = proces
       effort: session.effort ?? null,
       // Told to the client: before it has the session's ID, nothing is said of it.
       open: false,
+      // What Claude Code last said it offers in this session, and the commands the client was told of.
+      capabilities: undefined,
+      commands: undefined,
       // The message whose figures are awaited, and those figures; what the session has cost, as a usage update says.
       counting: undefined,
       stats: undefined,
@@ -805,7 +831,7 @@ export async function serveAcp(context, { input = process.stdin, output = proces
         agentInfo: { name: 'ccdt', title: 'CC Desk Tunnel', version: context.version },
       };
     },
-    async 'session/new'({ cwd, mcpServers }) {
+    async 'session/new'({ cwd, mcpServers }, after) {
       let made = await connected();
       const response = await made.request({
         type: 'session.create',
@@ -819,19 +845,18 @@ export async function serveAcp(context, { input = process.stdin, output = proces
       if (mcpServers !== undefined && (!Array.isArray(mcpServers) || mcpServers.length))
         await mcps.replace(made, session, mcpServers, cwd);
       const entry = serve(session);
-      // The models are what Claude Code says it offers. A new session holds them as Claude Code last gave them in
-      // any session; failing that they are read once, for the first session, as the desktop client reads them. A run
-      // gives them again; a service that cannot read them now leaves the model chosen alone.
-      if (!models.length)
-        await catchUp(made, entry.follow, (event, live) =>
-          translate(entry, event.payload, live),
-        ).catch(() => {});
-      if (!models.length)
+      // The models and the commands are what Claude Code says it offers. A new session holds them as Claude Code last
+      // gave them in any session; where that gives no models they are read once, for the first session, as the desktop
+      // client reads them. A run gives them again; a service that cannot read them now leaves the model chosen alone.
+      await catchUp(made, entry.follow, (event, live) =>
+        translate(entry, event.payload, live),
+      ).catch(() => {});
+      if (!models().length)
         await Promise.race([
           made.request({ type: 'session.status', sessionId: session.id }).catch(() => {}),
           new Promise((resolve) => setTimeout(resolve, 15000).unref?.()),
         ]);
-      entry.open = true;
+      after(() => opened(entry));
       return {
         sessionId: session.id,
         modes: modes(entry.mode),
@@ -839,7 +864,7 @@ export async function serveAcp(context, { input = process.stdin, output = proces
       };
     },
     // The newest page of its history is replayed; what is earlier stays in the windows.
-    async 'session/load'({ sessionId, mcpServers = [], cwd }) {
+    async 'session/load'({ sessionId, mcpServers = [], cwd }, after) {
       let made = await connected();
       const session = findSession([...made.sessions.values()], sessionId);
       if (mcpServers?.length && mcps.supports(made, session)) made = await reached(made);
@@ -850,7 +875,7 @@ export async function serveAcp(context, { input = process.stdin, output = proces
       if (snapshot?.session) chosen(entry, snapshot.session);
       if (sessions.get(session.id) === entry)
         await mcps.replace(made, session, mcpServers, cwd ?? context.here);
-      entry.open = true;
+      after(() => opened(entry));
       if (made.adapter === 'claude-code') void costed(entry);
       return { modes: modes(entry.mode), configOptions: options(entry) };
     },
@@ -918,8 +943,10 @@ export async function serveAcp(context, { input = process.stdin, output = proces
       };
       let words;
       try {
+        const read = entry.capabilities ?? capabilities;
         words = promptText(prompt, {
           where,
+          commands: read && commandNames(read),
           saveImage: (bytes, extension) => savePasted(bytes, `.${extension}`),
           saveText: savePasted,
         });
@@ -1105,8 +1132,11 @@ export async function serveAcp(context, { input = process.stdin, output = proces
         id: message.id,
         error: { code: -32601, message: t('cli:acp.unsupported', { method: message.method }) },
       });
+    // What a method has to say once its answer is written: the client does not know a session before that.
+    const steps = [];
+    const after = (step) => steps.push(step);
     try {
-      write({ id: message.id, result: (await method(message.params ?? {})) ?? null });
+      write({ id: message.id, result: (await method(message.params ?? {}, after)) ?? null });
     } catch (error) {
       write({
         id: message.id,
@@ -1115,7 +1145,9 @@ export async function serveAcp(context, { input = process.stdin, output = proces
           message: error.message,
         },
       });
+      return;
     }
+    for (const step of steps) step();
   }
 
   const lines = createInterface({ input });

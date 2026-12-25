@@ -892,6 +892,7 @@ export type Resources = {
       fileOn: '（在电脑“{{name}}”上）';
       promptFile: '完整提示保存在 {{file}}，请完整读取后按其中内容回复。';
       resourceFile: '{{uri}} 的内容保存在 {{file}}';
+      commandTooLarge: '命令太长：连同参数不能超过 {{limit}} 字。';
       promptTooLarge: '提示太长：存成文件的每一份不能超过 20 MB。';
       badImageType: '不支持的图片格式：{{type}}，只支持 PNG、JPEG、GIF 和 WebP。';
       emptyImage: '图片内容为空。';
@@ -2694,6 +2695,7 @@ export type Resources = {
           list1: readonly [
             '会话建在编辑器打开的文件夹对应的项目里，这里同样看得到。',
             '编辑器提供的 MCP 服务（stdio、Streamable HTTP 或 SSE）仅供新建或载入的会话使用；编辑器连着期间，其他窗口里的同一会话也能用。再次载入时更新清单，关闭会话或断开编辑器连接时撤销。请求头和环境变量只保存在运行 ccdt acp 的电脑内存中。服务端本机的会话不接入这些服务，只用服务端自己的 MCP 配置。',
+            '输入 / 就能用 Claude Code 的斜杠命令和 skills。',
             '审批变成编辑器里的权限请求；模型、推理强度和审批模式在编辑器里直接选。',
             'Claude 的任务清单作为 ACP 的计划（plan）交给编辑器；上下文用了多少、会话累计的估算费用作为用量更新（usage_update），每轮用了多少 token 随这一轮的回复一起交给编辑器。编辑器支持就会显示。',
             '编辑器里发的图片保存在这台电脑上，提示超过 16,000 字时，编辑器附带的文件内容（放不下时整段提示）也一样，由 Claude 经执行通道读取，与图形客户端粘贴截图相同，载入的会话在别的电脑上也能读到；工具返回的图片也会交给编辑器。',
@@ -6146,6 +6148,7 @@ export type Messages = {
   'cli:acp.fileOn': { name: Value };
   'cli:acp.promptFile': { file: Value };
   'cli:acp.resourceFile': { uri: Value; file: Value };
+  'cli:acp.commandTooLarge': { limit: Value };
   'cli:acp.promptTooLarge': Record<string, never>;
   'cli:acp.badImageType': { type: Value };
   'cli:acp.emptyImage': Record<string, never>;
@@ -7340,6 +7343,7 @@ export type Messages = {
   'help:articles.acp.blocks.list1.4': Record<string, never>;
   'help:articles.acp.blocks.list1.5': Record<string, never>;
   'help:articles.acp.blocks.list1.6': Record<string, never>;
+  'help:articles.acp.blocks.list1.7': Record<string, never>;
   'help:articles.acp.blocks.note1.title': Record<string, never>;
   'help:articles.acp.blocks.note1.text': Record<string, never>;
   'help:articles.quota.title': Record<string, never>;

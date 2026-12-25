@@ -630,6 +630,59 @@ async function waitUntil(predicate, timeout = 2000) {
   }
 }
 
+// A service as ccdt acp sees it, for what the simulation does not do: `sessions` with the page of history each has, to
+// which `past` adds and `event` adds as it happens. `answer` sees each request and may answer it.
+function scripted(sessions, answer = () => {}) {
+  const pages = new Map();
+  let sequence = 0;
+  const past = (sessionId, payload, runId = 'run') => {
+    const event = { sessionId, runId, sequence: ++sequence, payload };
+    pages.set(sessionId, [...(pages.get(sessionId) ?? []), event]);
+    return event;
+  };
+  const service = Object.assign(new EventEmitter(), {
+    deviceId: 'here',
+    devices: [],
+    sessions: new Map(sessions.map((session) => [session.id, session])),
+    async request(command) {
+      return (await answer(command)) ?? { ok: true };
+    },
+    send({ sessionId, requestId }) {
+      service.emit('message', {
+        type: 'session.snapshot',
+        requestId,
+        session: service.sessions.get(sessionId),
+        events: pages.get(sessionId) ?? [],
+      });
+    },
+    async close() {},
+  });
+  const said = (message) => service.emit('message', message);
+  const client = (choose = () => ({ outcome: 'cancelled' }), extra = {}) =>
+    acpClient(null, choose, {
+      here,
+      connect: async () => service,
+      keep: async (made) => made,
+      reach: async (made) => made,
+      ...extra,
+    });
+  return {
+    service,
+    past,
+    event: (...given) => said({ type: 'session.event', event: past(...given) }),
+    // The session as changed in a window.
+    updated(sessionId, change) {
+      const session = { ...service.sessions.get(sessionId), ...change };
+      service.sessions.set(sessionId, session);
+      said({ type: 'session.updated', session });
+    },
+    client,
+  };
+}
+// Everything written before the answer to this has been read once it comes.
+const flushed = (client) => client.request('session/none', {});
+const kindsOf = (updates) => updates.map((update) => update.sessionUpdate);
+
 test('ccdt acp: a session of this directory, its reply streamed, and a tool put to the client and allowed', async (t) => {
   const f = await fixture(t);
   const asked = [];
@@ -1056,6 +1109,130 @@ test('ccdt acp: a new session offers the models Claude Code last gave in any ses
     created.result.configOptions[0].options.map((option) => option.value),
     ['default', 'haiku'],
   );
+  client.end();
+  await client.served;
+});
+
+test('ccdt acp: a session’s commands are offered once the client has it, and again only when they change', async () => {
+  const offers = (...commandDetails) => ({
+    type: 'native.capabilities',
+    models: [{ value: 'default', displayName: 'Default', description: '' }],
+    commands: commandDetails.map((command) => command.name),
+    commandDetails,
+    account: {},
+  });
+  const release = { name: 'release', description: '发布', argumentHint: '' };
+  const asked = [];
+  const f = scripted(
+    [
+      { id: 'made', title: 'agent', projectPath: here },
+      { id: 'terminal', title: '终端里用过', projectPath: here },
+    ],
+    (command) => {
+      asked.push(command.type);
+      if (command.type === 'session.create') return { sessionId: 'made' };
+    },
+  );
+  const client = f.client();
+  const commands = (sessionId) =>
+    client
+      .updates(sessionId)
+      .filter((update) => update.sessionUpdate === 'available_commands_update')
+      .map((update) => update.availableCommands);
+  await client.request('initialize', { protocolVersion: 1 });
+  // Nothing was ever read of what Claude Code offers: nothing is said of it.
+  const bare = await client.request('session/load', { sessionId: 'terminal', cwd: here });
+  await flushed(client);
+  assert.equal(bare.error, undefined);
+  assert.deepEqual(commands('terminal'), []);
+
+  f.past('made', offers(release, { name: 'clear', description: '', argumentHint: '' }));
+  const created = await client.request('session/new', { cwd: here, mcpServers: [] });
+  await flushed(client);
+  assert.deepEqual(commands('made'), [[{ name: 'release', description: '发布' }]]);
+  const place = (found) => client.messages.findIndex(found);
+  assert.ok(
+    place((message) => message.id === created.id) <
+      place((message) => message.params?.sessionId === 'made'),
+  );
+  // What the service holds for the new session is enough: Claude Code is not asked, and the client does not wait.
+  assert.equal(asked.includes('session.status'), false);
+
+  // The same again as a run starts, then with an argument.
+  f.event('made', offers(release));
+  f.event('made', offers({ ...release, argumentHint: '<版本>' }));
+  await flushed(client);
+  assert.deepEqual(commands('made').slice(1), [
+    [{ name: 'release', description: '发布', input: { hint: '<版本>' } }],
+  ]);
+
+  // A session whose history has no reading, such as one used in a terminal only, has those last read of any.
+  const loaded = await client.request('session/load', { sessionId: 'terminal', cwd: here });
+  await flushed(client);
+  assert.deepEqual(commands('terminal'), [commands('made').at(-1)]);
+  assert.ok(
+    place((message) => message.id === loaded.id) <
+      place(
+        (message) =>
+          message.params?.sessionId === 'terminal' &&
+          message.params.update.sessionUpdate === 'available_commands_update',
+      ),
+  );
+  client.end();
+  await client.served;
+});
+
+test('ccdt acp: a command longer than a message is refused and leaves no file; other words with a slash first are saved', async (t) => {
+  const f = await fixture(t);
+  const earlier = await f.connect();
+  const made = await earlier.request({ type: 'session.create', title: '先前', projectPath: here });
+  f.server.store.append(made.sessionId, randomUUID(), {
+    type: 'native.capabilities',
+    models: [{ value: 'default', displayName: 'Default', description: '' }],
+    commands: ['release', 'clear'],
+    commandDetails: [
+      { name: 'release', description: '', argumentHint: '', aliases: ['ship'] },
+      { name: 'clear', description: '', argumentHint: '' },
+    ],
+    account: {},
+  });
+  const client = acpClient(f, () => ({ outcome: 'cancelled' }));
+  await client.request('initialize', { protocolVersion: 1 });
+  const { sessionId } = (await client.request('session/new', { cwd: here, mcpServers: [] })).result;
+  const long = '长'.repeat(MESSAGE_LIMIT);
+  const files = () => (existsSync(f.pastedDir) ? readdirSync(f.pastedDir) : []);
+  const embedded = {
+    type: 'resource',
+    resource: { uri: 'file:///a.txt', mimeType: 'text/plain', text: long },
+  };
+  for (const name of ['release', 'ship', 'clear']) {
+    const refused = await client.request('session/prompt', {
+      sessionId,
+      prompt: [{ type: 'text', text: `/${name} ${long}` }, embedded],
+    });
+    assert.equal(refused.error.code, -32602);
+    assert.equal(refused.error.message, '命令太长：连同参数不能超过 16000 字。');
+    assert.deepEqual(files(), []);
+  }
+  // With the file apart the command has room, and goes as it is.
+  const sent = () =>
+    f.server.store
+      .get(sessionId)
+      .events.filter((event) => event.payload.type === 'message.user')
+      .at(-1).payload.text;
+  await client.request('session/prompt', {
+    sessionId,
+    prompt: [{ type: 'text', text: '/release 1.2' }, embedded],
+  });
+  assert.match(sent(), /^\/release 1\.2\nfile:\/\/\/a\.txt 的内容保存在 "/);
+  assert.equal(files().length, 1);
+  const { result } = await client.request('session/prompt', {
+    sessionId,
+    prompt: [{ type: 'text', text: `/tmp 满了：${long}` }],
+  });
+  assert.equal(result.stopReason, 'end_turn');
+  assert.match(sent(), /^完整提示保存在 "/);
+  assert.equal(files().length, 2);
   client.end();
   await client.served;
 });
