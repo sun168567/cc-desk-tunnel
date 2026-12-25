@@ -121,7 +121,7 @@
     },
     "autoContinueAtUsageLimit": {
       "title": "额度用尽后自动继续",
-      "detail": "等额度重置后接着做；只在 ccdt 里有用"
+      "detail": "等额度重置后接着做"
     },
     "switchModelsOnFlag": {
       "title": "触发安全拦截时换模型",

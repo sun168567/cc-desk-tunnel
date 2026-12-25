@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { MESSAGE_LIMIT, TaskList, terminalStatuses, toolPictures } from '@cc-desk-tunnel/protocol';
 import { AcpMcps } from './acp-mcp.mjs';
 import { Follow, catchUp, findSession, questionsOf } from './agent.mjs';
-import { t } from './i18n.mjs';
+import { clock, t } from './i18n.mjs';
 
 // `ccdt acp`: Claude Code on the service as an agent of the Agent Client Protocol (agentclientprotocol.com), over
 // standard input and output, for the editors and agents that speak it (Zed, JetBrains, acpx…). It is a translation of
@@ -1031,15 +1031,20 @@ export async function serveAcp(context, { input = process.stdin, output = proces
       if (entry.question) return 'end_turn';
       if (entry.follow.started && status) {
         if (status.status === 'cancelled') return 'cancelled';
-        if (status.status === 'failed')
+        if (status.status === 'failed') {
+          const error =
+            entry.follow.errors.join(t('cli:next.errorSeparator')) || t('cli:next.failed');
+          // This connection stays, so the service takes the session up again, and what comes then is shown here.
+          const limit = made?.sessions.get(entry.id)?.usageLimit;
           throw Object.assign(
             new Error(
-              entry.follow.errors.join(t('cli:next.errorSeparator')) || t('cli:next.failed'),
+              limit?.continues
+                ? t('cli:acp.failedContinues', { error, at: clock(limit.resetsAt) })
+                : error,
             ),
-            {
-              code: -32603,
-            },
+            { code: -32603 },
           );
+        }
         if (terminalStatuses.has(status.status) || status.waiting === 'background')
           return 'end_turn';
         // A terminal's turn is over, or it waits for a choice made in that terminal.
@@ -1082,7 +1087,9 @@ export async function serveAcp(context, { input = process.stdin, output = proces
     }
     if (message.method === 'session/cancel') {
       const entry = sessions.get(message.params?.sessionId);
-      const run = entry && service?.sessions.get(entry.id)?.activeRun;
+      const { activeRun: run, usageLimit } = (entry && service?.sessions.get(entry.id)) ?? {};
+      if (!run && usageLimit?.continues)
+        await service.request({ type: 'run.continue.cancel', sessionId: entry.id }).catch(() => {});
       if (run) {
         entry.cancelledRunId = run.id;
         await service

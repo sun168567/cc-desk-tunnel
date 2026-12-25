@@ -470,7 +470,7 @@ export type Resources = {
   cli: {
     help: {
       main: 'ccdt：在自己的终端里使用 CC Desk Tunnel 服务端上的原版 Claude Code，与图形客户端共用会话。\n\n用法：\n  ccdt                   接着当前目录这个项目最近的会话；没有就新建\n  ccdt -r                从当前项目的会话里选一个打开（加 --all 从全部会话里选）\n  ccdt new [标题]        在当前目录新建会话\n  ccdt sessions [--all]  列出当前项目的会话；--all 列出全部；--json 输出 JSON\n  ccdt online            不开终端，让这台电脑保持在线，Claude 可以在这里执行命令、留后台服务；\n                         断线自动重连，Ctrl+C 结束。无图形界面的服务器上可放到后台运行\n  ccdt forward           端口转发：列出；add <端口> <地址> [名称] 添加，remove 删除，on|off 开关；\n                         添加和打开须在终端里确认\n  ccdt mcp               本机 MCP：list 列出，get 查看，add|add-json 添加，remove 删除，enable|disable 开关；\n                         写法同 claude mcp，修改后即时生效\n  ccdt memory            当前项目的记忆：单独一份还是和哪些项目共用；--json 输出 JSON。\n                         link <项目> 关联到另一个项目的记忆，unlink 取消关联，\n                         use <项目|default> --session <会话> 让一个会话用别的项目的记忆\n  ccdt devices           你的各台电脑：名字、主机名、是否在线、Claude 连接用的主机名；--json 输出 JSON。\n                         rename <电脑> <名字> 起名，rename <电脑> 不写名字时恢复为主机名\n  ccdt usage [--here]    订阅额度与调用统计；--here 只统计这台电脑\n  ccdt account           Claude 账号：当前用订阅还是 API key；api-key 添加或更换 API key，\n                         api-key remove 删除，use subscription|api-key 切换；--json 输出 JSON\n  ccdt config            查看和修改设置：在终端里用方向键逐项选择\n  ccdt config 名称 [值]  查看或修改一项，供脚本使用；值写 default 恢复默认\n  ccdt server            已登录的服务端：选一个作为默认连接的，或登录新的\n  ccdt login [wss 地址]  登录服务端；不写地址时从图形客户端保存的里选。--fingerprint 证书指纹，\n                         --token-stdin 从标准输入读凭据，--no-save 不保存\n  ccdt logout            退出一个服务端（登录了几个时先选），其他的不受影响\n  ccdt open <会话 ID>    按 ID 打开（ID 可只写开头几位），供脚本使用\n  ccdt upgrade [--yes]   升级服务端（升级前会问；--yes 不问），再把 ccdt 换成与服务端相同的版本；\n                         有会话正在运行时会说明，可以选择强行升级（--force 不问）\n  ccdt upgrade --check   只检查有没有新版本\n  ccdt --version         版本，须与服务端相同\n\n供程序和其他 agent 使用（写法同 claude -p；详见 ccdt help agents）：\n  ccdt -p "任务"         在当前目录的项目里新建会话、发出任务，这一轮结束后输出 Claude 的回复\n                         -c 接最近的会话，-r <会话> 接指定的会话，--bg 发出后立即返回，\n                         --queue 排进队列，等前面的做完再作为新的一轮发出\n  ccdt status <会话>     在做什么、在等什么、任务清单做到哪\n  ccdt tell <会话> "…"   追加指示，运行中就加进这一轮。可通过管道传入内容，加 --queue 改为排队\n  ccdt wait <会话>       等到这一轮结束，或 Claude 等人批准、回答\n  ccdt approve|deny <会话>  批准或拒绝 Claude 等待的请求，再等到它下次停下；ccdt answer <会话> "答案" 回答提问\n  ccdt logs <会话>       最近的对话和工具调用\n  ccdt stop <会话>       停止正在进行的这一轮；会话开在 ccdt 终端里时关闭终端\n  ccdt mute|unmute <会话>  免打扰：各窗口不提醒、插件不推送这个会话；unmute 恢复\n  ccdt acp               作为 ACP（Agent Client Protocol）agent 运行，供 Zed、JetBrains、acpx 等接入\n\n选项：\n  -s                     先选服务端，再做后面的事，如 ccdt -s -r\n  --server <名称>        直接指定服务端：图形客户端里的连接名、主机名或地址，写出能区分的一段即可\n  --compose              本次一开始就打开本地输入框；一直如此：ccdt config ccdt.composeOpen on\n  --no-compose           本次不用本地输入框，打开键照常交给 Claude Code；一直不用：ccdt config ccdt.compose off\n不指定服务端时连接上一次连接的服务端。\n\n终端里：\n  Ctrl+]                 在底部打开本地输入框：在本机写好整条消息，打字不用等网络，上方 Claude Code 照常显示；\n                         Enter 发出，再按一次收起。换成 F2：ccdt config ccdt.compose f2\n\n用法和本地的 claude 一样：窗口开着它就一直运行，断网会自动接回；退出 Claude Code 或关掉窗口就结束。';
-      agents: 'ccdt 供程序和其他 agent 使用：把任务交给服务端上的 Claude Code，跟进到它完成。\n会话和图形客户端里的是同一个：窗口里能看到它在做什么，也能插话、批准。\n\n派发（写法同 claude -p）：\n  ccdt -p "任务" [选项]\n    默认在当前目录的项目里新建会话；-c 接这个项目最近的会话；-r <会话> 接指定会话\n    --bg                    发出后立即返回会话 ID，不等结果\n    --queue                 排进会话的队列：前面的这一轮（和排着的）做完后作为新的一轮发出，\n                            等的就是它那一轮；会话空闲、队列为空时立即发出\n    --output-format text|json|stream-json   默认 text：只输出 Claude 最后的回复；\n                            stream-json 逐行输出文字、思考、工具调用与结果、状态\n    --permission-mode auto|default|plan|acceptEdits|bypassPermissions\n    --model <模型>  --effort low|medium|high|xhigh|max  --title <标题>\n    --timeout <秒>          最多等这么久；到时仍在运行就返回（退出码 6）\n  任务也可以从标准输入传入：echo "任务" | ccdt -p\n\n跟进（<会话> 写会话 ID，可只写开头几位）：\n  ccdt status <会话> [--json]     在做什么、在等什么、任务清单做到哪\n  ccdt wait <会话> [--timeout 秒] [--output-format …]   等到这一轮结束或需要人处理\n  ccdt tell <会话> "补充"          追加指示；Claude 正在做时加进这一轮，用来中途纠偏；\n                                  加 --queue 改为排队，等这一轮做完再发。\n                                  多行内容请通过标准输入传入，例如 cat notes.txt | ccdt tell ab12cd34\n  ccdt approve <会话> [--mode auto|acceptEdits|default]   批准请求；--mode 只用于计划\n  ccdt deny <会话> ["意见"]        拒绝；对计划，意见是让它怎么改\n  ccdt answer <会话> "答案1" ["答案2" …]   按顺序回答 Claude 的提问；多选用逗号隔开\n  ccdt logs <会话> [--last N] [--json]   最近 N 条（默认 20）对话和工具调用\n  ccdt stop <会话>                停止这一轮；会话开在 ccdt 终端里时关闭终端\n  ccdt mute|unmute <会话>         免打扰或恢复：派发的会话不想打扰人时用\n  ccdt sessions [--all] --json    列出会话\n\n本机 MCP（写法同 claude mcp，非交互即可执行，改完即时生效）：\n  ccdt mcp list [--json] [--server <名称>]        列出这台电脑配置的 MCP（密钥已打码）\n  ccdt mcp get <名称> [--json] [--server <名称>]  查看一项配置（密钥已打码）\n  ccdt mcp add [选项] <名称> <命令|URL> [-- 参数…]  添加：-t stdio|http|sse、-e KEY=VAL、-H "K: V"、--cwd、--server、--all-services\n  ccdt mcp add-json [--server <名称>|--all-services] <名称> <JSON|->  用 JSON 添加（- 表示从标准输入读）\n  ccdt mcp remove <名称>                          删除\n  ccdt mcp enable|disable [--server <名称>|--all-services] <名称>     开关\n  新加的默认只给当前服务端用，enable/disable 默认只改当前服务端；--server 指定服务端，--all-services 给所有服务端。\n\nACP：会说 Agent Client Protocol 的编辑器和 agent（Zed、JetBrains、acpx 等）把 ccdt acp 配成 agent 命令即可，\n会话就在启动它的目录对应的项目里。\n\n退出码：0 完成（或 --bg 已发出）；2 在等批准、回答或终端里的确认；3 失败；4 已停止（排着的消息因队列暂停或被撤回而没发出也是 4）；5 连不上或未登录；\n6 到 --timeout 时仍在运行；1 其他错误。结果在标准输出，说明和下一步该怎么做在标准错误。\n\njson 结果：{"session_id","state","result","is_error","approval"?,"queued"?}。state 为 completed、background（这一轮\n结束，后台任务还在运行，完成后 Claude 会自动接着做）、awaiting_approval、awaiting_answer、awaiting_terminal（ccdt 终端在等确认）、\nfailed、cancelled、running，以及 --queue 时的 queue_paused（队列暂停，这条还排着）、withdrawn（被撤回）。\nqueued 是会话队列里还排着的：{"count","paused"}，ccdt status --json 里也有。\napproval 说明在等什么：{"kind":"tool","tool","input","reason"?}、{"kind":"plan","plan"}\n或 {"kind":"question","questions":[{"question","options","multiSelect"}]}。\n\n审批：Claude 请求批准或提问时，ccdt -p 和 ccdt wait 停下来，交给调用方用 approve、deny、answer 处理。\n这三个命令回复后像 ccdt -p 一样接着等、输出结果、退出码相同，等待期间提供这台电脑的执行通道；\n加 --bg 只回复不等（之后命令要在这台电脑上运行时，需图形客户端或 ccdt online 开着）。\n图形客户端里同时也能处理，谁先回答算谁的。要少被问，派发时带 --permission-mode。\n\n会话开在 ccdt 终端里时：tell、-p -r 和 acp 像在终端里输入一样发进去（Claude 正在做时加进这一轮），\nwait 等到 Claude 说完；终端在等确认时返回 awaiting_terminal，要在终端里处理。\n\n用法提示：\n- 任务长时，把 ccdt -p 放进你自己的后台任务里跑，它结束时你就会得知；或用 --bg 发出，之后 ccdt wait。\n- Claude 在哪台电脑上执行命令：会话所在的那台，新建的会话就是运行 ccdt 的这台。\n  ccdt -p 等待期间自己提供这台电脑的执行通道；用 --bg 发出后，要有图形客户端或 ccdt online 开着。\n- 从服务端发到这台电脑的命令里，ccdt 默认用那个服务端（不改用户的默认服务端）；没有登录那个服务端时会报错，用 --server 指定。';
+      agents: 'ccdt 供程序和其他 agent 使用：把任务交给服务端上的 Claude Code，跟进到它完成。\n会话和图形客户端里的是同一个：窗口里能看到它在做什么，也能插话、批准。\n\n派发（写法同 claude -p）：\n  ccdt -p "任务" [选项]\n    默认在当前目录的项目里新建会话；-c 接这个项目最近的会话；-r <会话> 接指定会话\n    --bg                    发出后立即返回会话 ID，不等结果\n    --queue                 排进会话的队列：前面的这一轮（和排着的）做完后作为新的一轮发出，\n                            等的就是它那一轮；会话空闲、队列为空时立即发出\n    --output-format text|json|stream-json   默认 text：只输出 Claude 最后的回复；\n                            stream-json 逐行输出文字、思考、工具调用与结果、状态\n    --permission-mode auto|default|plan|acceptEdits|bypassPermissions\n    --model <模型>  --effort low|medium|high|xhigh|max  --title <标题>\n    --timeout <秒>          最多等这么久；到时仍在运行就返回（退出码 6）\n  任务也可以从标准输入传入：echo "任务" | ccdt -p\n\n跟进（<会话> 写会话 ID，可只写开头几位）：\n  ccdt status <会话> [--json]     在做什么、在等什么、任务清单做到哪\n  ccdt wait <会话> [--timeout 秒] [--output-format …]   等到这一轮结束或需要人处理\n  ccdt tell <会话> "补充"          追加指示；Claude 正在做时加进这一轮，用来中途纠偏；\n                                  加 --queue 改为排队，等这一轮做完再发。\n                                  多行内容请通过标准输入传入，例如 cat notes.txt | ccdt tell ab12cd34\n  ccdt approve <会话> [--mode auto|acceptEdits|default]   批准请求；--mode 只用于计划\n  ccdt deny <会话> ["意见"]        拒绝；对计划，意见是让它怎么改\n  ccdt answer <会话> "答案1" ["答案2" …]   按顺序回答 Claude 的提问；多选用逗号隔开\n  ccdt logs <会话> [--last N] [--json]   最近 N 条（默认 20）对话和工具调用\n  ccdt stop <会话>                停止这一轮；会话开在 ccdt 终端里时关闭终端；在等额度重置时，取消自动继续\n  ccdt mute|unmute <会话>         免打扰或恢复：派发的会话不想打扰人时用\n  ccdt sessions [--all] --json    列出会话\n\n本机 MCP（写法同 claude mcp，非交互即可执行，改完即时生效）：\n  ccdt mcp list [--json] [--server <名称>]        列出这台电脑配置的 MCP（密钥已打码）\n  ccdt mcp get <名称> [--json] [--server <名称>]  查看一项配置（密钥已打码）\n  ccdt mcp add [选项] <名称> <命令|URL> [-- 参数…]  添加：-t stdio|http|sse、-e KEY=VAL、-H "K: V"、--cwd、--server、--all-services\n  ccdt mcp add-json [--server <名称>|--all-services] <名称> <JSON|->  用 JSON 添加（- 表示从标准输入读）\n  ccdt mcp remove <名称>                          删除\n  ccdt mcp enable|disable [--server <名称>|--all-services] <名称>     开关\n  新加的默认只给当前服务端用，enable/disable 默认只改当前服务端；--server 指定服务端，--all-services 给所有服务端。\n\nACP：会说 Agent Client Protocol 的编辑器和 agent（Zed、JetBrains、acpx 等）把 ccdt acp 配成 agent 命令即可，\n会话就在启动它的目录对应的项目里。\n\n退出码：0 完成（或 --bg 已发出）；2 在等批准、回答或终端里的确认；3 失败；4 已停止（排着的消息因队列暂停或被撤回而没发出也是 4）；5 连不上或未登录；\n6 到 --timeout 时仍在运行；1 其他错误。结果在标准输出，说明和下一步该怎么做在标准错误。\n\njson 结果：{"session_id","state","result","is_error","approval"?,"queued"?,"continues_at"?}。state 为 completed、background（这一轮\n结束，后台任务还在运行，完成后 Claude 会自动接着做）、awaiting_approval、awaiting_answer、awaiting_terminal（ccdt 终端在等确认）、\nfailed、cancelled、running，以及 --queue 时的 queue_paused（队列暂停，这条还排着）、withdrawn（被撤回）。\ncontinues_at 只在套餐额度用尽、服务端会自动继续时才有，是额度重置的时间；ccdt status --json 里是\n"usage_limit":{"resets_at","continues"}。\nqueued 是会话队列里还排着的：{"count","paused"}，ccdt status --json 里也有。\napproval 说明在等什么：{"kind":"tool","tool","input","reason"?}、{"kind":"plan","plan"}\n或 {"kind":"question","questions":[{"question","options","multiSelect"}]}。\n\n审批：Claude 请求批准或提问时，ccdt -p 和 ccdt wait 停下来，交给调用方用 approve、deny、answer 处理。\n这三个命令回复后像 ccdt -p 一样接着等、输出结果、退出码相同，等待期间提供这台电脑的执行通道；\n加 --bg 只回复不等（之后命令要在这台电脑上运行时，需图形客户端或 ccdt online 开着）。\n图形客户端里同时也能处理，谁先回答算谁的。要少被问，派发时带 --permission-mode。\n\n会话开在 ccdt 终端里时：tell、-p -r 和 acp 像在终端里输入一样发进去（Claude 正在做时加进这一轮），\nwait 等到 Claude 说完；终端在等确认时返回 awaiting_terminal，要在终端里处理。\n\n额度用尽：这一轮报 failed（退出码 3）。额度重置后服务端会在同一会话里自动继续，会话所在的电脑那时要在线\n（图形客户端或 ccdt online 开着）；不需要的话用 ccdt stop <会话> 取消。发新消息也会取消它，不要重复派发同一个任务。\n\n用法提示：\n- 任务长时，把 ccdt -p 放进你自己的后台任务里跑，它结束时你就会得知；或用 --bg 发出，之后 ccdt wait。\n- Claude 在哪台电脑上执行命令：会话所在的那台，新建的会话就是运行 ccdt 的这台。\n  ccdt -p 等待期间自己提供这台电脑的执行通道；用 --bg 发出后，要有图形客户端或 ccdt online 开着。\n- 从服务端发到这台电脑的命令里，ccdt 默认用那个服务端（不改用户的默认服务端）；没有登录那个服务端时会报错，用 --server 指定。';
     };
     cancelled: '已取消。';
     unknownCommand: '没有这个命令：{{command}}';
@@ -718,6 +718,7 @@ export type Resources = {
       pick: '选择会话：';
       pickHere: '选择 {{here}} 的会话：';
       muted: '免打扰';
+      limited: '等待额度';
     };
     usage: {
       line_other: '{{name}} 已用 {{used}} · {{count}} 次请求 · 约 ${{cost}}';
@@ -777,6 +778,7 @@ export type Resources = {
       failedWith: '运行失败：{{errors}}';
       errorSeparator: '；';
       failed: '运行失败。';
+      continues: '额度 {{at}} 重置后会自动继续；不需要的话运行 ccdt stop {{id}}。';
       cancelled: '运行已停止。';
       terminalWaiting: '终端在等你确认，到终端里处理；之后 ccdt wait {{id}} 接着等。';
       queuePaused: '队列已暂停（停止、出错或服务重启后），这条还排着没发：在图形客户端点「继续」接着发，之后 ccdt wait {{id}} 等结果。';
@@ -798,6 +800,7 @@ export type Resources = {
       toTerminal: '已发到终端，和在那里输入一样。ccdt wait {{id}} 等结果。';
       notRunning: '这个会话没有在运行。';
       stopped: '已停止。';
+      continueCancelled: '已取消自动继续。';
       nothingWaiting: '这个会话现在没有等待批准或回答的请求：ccdt status 看它在做什么。';
       replied: '已回复。ccdt wait {{id}} 等它接着做。';
       askingNotApproval: 'Claude 在提问，不是请求批准：用 ccdt answer {{id}} "答案"。';
@@ -825,6 +828,8 @@ export type Resources = {
       tasksNow: '任务清单：完成 {{done}}/{{count}}，正在做：{{now}}';
       queued_other: '排队：{{count}} 条，前面的做完后逐条发出';
       queuedPaused_other: '排队：{{count}} 条，已暂停（在图形客户端点「继续」接着发）';
+      limitContinues: '额度已用尽，{{at}} 重置后自动继续（ccdt stop {{id}} 取消）';
+      limit: '额度已用尽，{{at}} 重置';
     };
     logs: {
       status: '（{{status}}）';
@@ -883,6 +888,7 @@ export type Resources = {
       noOption: '没有这个选项：{{id}}';
       noValue: '{{option}}没有这个值：{{value}}';
       noText: '提示里没有内容。';
+      failedContinues: '{{error}}；额度 {{at}} 重置后会自动继续。';
       fileOn: '（在电脑“{{name}}”上）';
       promptFile: '完整提示保存在 {{file}}，请完整读取后按其中内容回复。';
       resourceFile: '{{uri}} 的内容保存在 {{file}}';
@@ -1261,6 +1267,8 @@ export type Resources = {
     };
     bg: {
       quitQuestion_other: '有 {{count}} 个后台服务在运行，退出会结束它们。';
+      quitWorking_other: '有 {{count}} 个会话正在工作，退出会停止它们。';
+      quitWaiting_other: '有 {{count}} 个会话在等额度重置，退出后不会自动继续。';
       quitConfirm: '退出并结束';
       leaveConfirm: '结束并退出登录';
     };
@@ -2660,6 +2668,7 @@ export type Resources = {
               readonly ['`ccdt status <会话>`', '在做什么、在等什么、任务清单做到哪'],
               readonly ['`ccdt tell <会话> "…"`', '中途追加指示；加 `--queue` 等这一轮做完再发'],
               readonly ['`ccdt wait <会话>`', '等到这一轮结束'],
+              readonly ['`ccdt stop <会话>`', '停止这一轮；在等额度重置时，取消自动继续'],
               readonly ['`ccdt approve` · `deny`', 'Claude 要批准时（退出码 2），由调用方回答'],
             ];
           };
@@ -2790,10 +2799,6 @@ export type Resources = {
           table3: {
             head: readonly ['设置', '在图形客户端里'];
             rows: readonly [
-              readonly [
-                '额度用尽后自动继续',
-                '这一轮随额度用尽结束；可以[到点发一句“继续”](#unattended#limit)',
-              ],
               readonly ['提问无人回答时', '提问卡片一直等你回答'],
               readonly ['文件检查点', '不记录；图形客户端里没有 `/rewind`'],
               readonly ['触发安全拦截时换模型（关闭时）', '不会暂停让你选，这一轮出错结束'],
@@ -2881,7 +2886,7 @@ export type Resources = {
       unattended: {
         title: '让任务自己跑完';
         lead: '长任务、夜里的任务、定时任务，最怕停在一个问题上干等。几项设置配合起来，任务能自己走到底。';
-        words: '无人值守 夜里 长任务 定时 自动 不等审批 直接拒绝 提问 超时 额度用尽 继续 睡眠';
+        words: '无人值守 夜里 长任务 定时 自动 不等审批 直接拒绝 提问 超时 额度用尽 继续 睡眠 等待额度 重置';
         blocks: {
           stops: '任务会停在哪里';
           table1: {
@@ -2892,7 +2897,7 @@ export type Resources = {
                 '用**自动审批**，再打开[“不等审批，直接拒绝”](#unattended#deny)',
               ],
               readonly ['Claude 提问', '在任务里写明不要提问，见[下文](#unattended#question)'],
-              readonly ['额度用尽', '[到点发一句“继续”](#unattended#limit)'],
+              readonly ['额度用尽', '重置后[自动继续](#unattended#limit)，电脑那时要在线'],
               readonly [
                 '你的电脑睡了或断了',
                 '客户端开着时电脑不会自动睡眠；离线超过 5 分钟任务才停下',
@@ -2916,15 +2921,14 @@ export type Resources = {
           };
           p2: '`ccdt` 里还可以用 CLI 设置“提问无人回答时”：过一会儿带着已选的选项自己继续。';
           limit: '额度用尽';
-          p3: '图形客户端里，额度用尽这一轮就结束了。想让它在额度重置后接着做，直接跟 Claude 说，它会建一个[定时任务](#schedules)：';
-          prompts2: {
-            items: readonly [
-              {
-                text: '额度重置以后，在这个会话里发一句“继续刚才的任务”';
-              },
-            ];
-          };
-          p4: '重置时间在[账号与额度](settings:account)里看。`ccdt` 里不用这样做：CLI 设置“额度用尽后自动继续”默认开，终端会等到重置后接着做。';
+          p3: '套餐额度用尽时这一轮会停下，等额度重置后自动继续，不用再设定时任务。输入框上方写明几点继续，侧栏里这个会话显示“等待额度”；不想等了就点“取消”。';
+          limitList: readonly [
+            '**电脑要在线**：会话所在的电脑到时要连着，客户端开着或 `ccdt online` 在运行都行。晚一点连上也可以，重置后半小时内都会接着做。',
+            '**什么时候不再继续**：你发了新消息、退出了客户端、换了账号，或者要等 24 小时以上（如每周额度）。之后随时可以点“继续”接着做。',
+            '**排队的消息**：留在队列里，等续上的这一轮做完，再逐条发出。',
+            '**在 `ccdt` 终端里**：由 Claude Code 自己等、自己继续，终端要一直开着；关掉终端就不再继续。',
+          ];
+          p4: '不想要自动继续，就在 [CLI 设置](settings:claude)里关掉“额度用尽后自动继续”，客户端和 `ccdt` 共用这一项。重置时间在[账号与额度](settings:account)里看。';
           recipe: '一套可靠的搭配';
           steps1: readonly [
             {
@@ -2946,6 +2950,9 @@ export type Resources = {
               action: '通知设置';
             },
           ];
+        };
+        news: {
+          limit: '额度用尽的任务，重置后自动继续';
         };
       };
       'model-settings': {
@@ -3436,6 +3443,7 @@ export type Resources = {
       question: '等待回答';
       approval: '等待审批';
       queuePaused: '队列已暂停';
+      limit: '等待额度';
     };
     unknownDevice: '未知设备';
     showMore_other: '展开显示（还有 {{count}} 个）';
@@ -3516,6 +3524,8 @@ export type Resources = {
       approval: '等待审批';
       terminalWaiting: '终端等你确认';
       taskFailed: '任务失败';
+      limit: '额度已用尽';
+      limitBody: '{{title}}：{{at}} 自动继续';
       mcpFailed: 'MCP「{{name}}」连接失败';
       bgFailed: '后台服务「{{name}}」意外退出';
       bgFailedCode: '退出码 {{code}}';
@@ -4599,6 +4609,11 @@ export type Resources = {
         hint: '选了别的项目，这个会话读写的就是那个项目的记忆，从下一次运行起生效。';
       };
     };
+    limit: {
+      continues: '额度已用尽，{{at}} 自动继续';
+      resets: '额度已用尽，{{at}} 重置';
+      label: '额度用尽';
+    };
   };
   settings: {
     wait: {
@@ -4723,7 +4738,7 @@ export type Resources = {
       };
       autoContinueAtUsageLimit: {
         title: '额度用尽后自动继续';
-        detail: '等额度重置后接着做；只在 ccdt 里有用';
+        detail: '等额度重置后接着做';
       };
       switchModelsOnFlag: {
         title: '触发安全拦截时换模型';
@@ -5995,6 +6010,7 @@ export type Messages = {
   'cli:sessions.pick': Record<string, never>;
   'cli:sessions.pickHere': { here: Value };
   'cli:sessions.muted': Record<string, never>;
+  'cli:sessions.limited': Record<string, never>;
   'cli:usage.line': { count: number; name: Value; used: Value; cost: Value };
   'cli:usage.lineReset': { count: number; name: Value; used: Value; reset: Value; cost: Value };
   'cli:usage.here': { name: Value };
@@ -6042,6 +6058,7 @@ export type Messages = {
   'cli:next.failedWith': { errors: Value };
   'cli:next.errorSeparator': Record<string, never>;
   'cli:next.failed': Record<string, never>;
+  'cli:next.continues': { at: Value; id: Value };
   'cli:next.cancelled': Record<string, never>;
   'cli:next.terminalWaiting': { id: Value };
   'cli:next.queuePaused': { id: Value };
@@ -6061,6 +6078,7 @@ export type Messages = {
   'cli:task.toTerminal': { id: Value };
   'cli:task.notRunning': Record<string, never>;
   'cli:task.stopped': Record<string, never>;
+  'cli:task.continueCancelled': Record<string, never>;
   'cli:task.nothingWaiting': Record<string, never>;
   'cli:task.replied': { id: Value };
   'cli:task.askingNotApproval': { id: Value };
@@ -6084,6 +6102,8 @@ export type Messages = {
   'cli:status.tasksNow': { done: Value; count: Value; now: Value };
   'cli:status.queued': { count: number };
   'cli:status.queuedPaused': { count: number };
+  'cli:status.limitContinues': { at: Value; id: Value };
+  'cli:status.limit': { at: Value };
   'cli:logs.status': { status: Value };
   'cli:acp.mode.title': Record<string, never>;
   'cli:acp.mode.auto.name': Record<string, never>;
@@ -6122,6 +6142,7 @@ export type Messages = {
   'cli:acp.noOption': { id: Value };
   'cli:acp.noValue': { option: Value; value: Value };
   'cli:acp.noText': Record<string, never>;
+  'cli:acp.failedContinues': { error: Value; at: Value };
   'cli:acp.fileOn': { name: Value };
   'cli:acp.promptFile': { file: Value };
   'cli:acp.resourceFile': { uri: Value; file: Value };
@@ -6430,6 +6451,8 @@ export type Messages = {
   'desktop:forward.portUsed': { port: Value };
   'desktop:forward.tooMany': { count: Value };
   'desktop:bg.quitQuestion': { count: number };
+  'desktop:bg.quitWorking': { count: number };
+  'desktop:bg.quitWaiting': { count: number };
   'desktop:bg.quitConfirm': Record<string, never>;
   'desktop:bg.leaveConfirm': Record<string, never>;
   'desktop:mcp.invalidName': { max: Value };
@@ -7299,6 +7322,8 @@ export type Messages = {
   'help:articles.agents.blocks.table1.rows.2.1': Record<string, never>;
   'help:articles.agents.blocks.table1.rows.3.0': Record<string, never>;
   'help:articles.agents.blocks.table1.rows.3.1': Record<string, never>;
+  'help:articles.agents.blocks.table1.rows.4.0': Record<string, never>;
+  'help:articles.agents.blocks.table1.rows.4.1': Record<string, never>;
   'help:articles.agents.blocks.tip1.title': Record<string, never>;
   'help:articles.agents.blocks.tip1.text': Record<string, never>;
   'help:articles.acp.title': Record<string, never>;
@@ -7386,8 +7411,6 @@ export type Messages = {
   'help:articles.settings.blocks.table3.rows.1.1': Record<string, never>;
   'help:articles.settings.blocks.table3.rows.2.0': Record<string, never>;
   'help:articles.settings.blocks.table3.rows.2.1': Record<string, never>;
-  'help:articles.settings.blocks.table3.rows.3.0': Record<string, never>;
-  'help:articles.settings.blocks.table3.rows.3.1': Record<string, never>;
   'help:articles.settings.blocks.actions1.0': Record<string, never>;
   'help:articles.settings.blocks.version': Record<string, never>;
   'help:articles.settings.blocks.p2': Record<string, never>;
@@ -7468,7 +7491,10 @@ export type Messages = {
   'help:articles.unattended.blocks.p2': Record<string, never>;
   'help:articles.unattended.blocks.limit': Record<string, never>;
   'help:articles.unattended.blocks.p3': Record<string, never>;
-  'help:articles.unattended.blocks.prompts2.items.0.text': Record<string, never>;
+  'help:articles.unattended.blocks.limitList.0': Record<string, never>;
+  'help:articles.unattended.blocks.limitList.1': Record<string, never>;
+  'help:articles.unattended.blocks.limitList.2': Record<string, never>;
+  'help:articles.unattended.blocks.limitList.3': Record<string, never>;
   'help:articles.unattended.blocks.p4': Record<string, never>;
   'help:articles.unattended.blocks.recipe': Record<string, never>;
   'help:articles.unattended.blocks.steps1.0.title': Record<string, never>;
@@ -7481,6 +7507,7 @@ export type Messages = {
   'help:articles.unattended.blocks.steps1.3.title': Record<string, never>;
   'help:articles.unattended.blocks.steps1.3.text': Record<string, never>;
   'help:articles.unattended.blocks.steps1.3.action': Record<string, never>;
+  'help:articles.unattended.news.limit': Record<string, never>;
   'help:articles.model-settings.title': Record<string, never>;
   'help:articles.model-settings.lead': Record<string, never>;
   'help:articles.model-settings.words': Record<string, never>;
@@ -7773,6 +7800,7 @@ export type Messages = {
   'nav:activity.question': Record<string, never>;
   'nav:activity.approval': Record<string, never>;
   'nav:activity.queuePaused': Record<string, never>;
+  'nav:activity.limit': Record<string, never>;
   'nav:unknownDevice': Record<string, never>;
   'nav:showMore': { count: number };
   'nav:unpin': Record<string, never>;
@@ -7843,6 +7871,8 @@ export type Messages = {
   'nav:notice.approval': Record<string, never>;
   'nav:notice.terminalWaiting': Record<string, never>;
   'nav:notice.taskFailed': Record<string, never>;
+  'nav:notice.limit': Record<string, never>;
+  'nav:notice.limitBody': { title: Value; at: Value };
   'nav:notice.mcpFailed': { name: Value };
   'nav:notice.bgFailed': { name: Value };
   'nav:notice.bgFailedCode': { code: Value };
@@ -8691,6 +8721,9 @@ export type Messages = {
   'session:memory.session.own': Record<string, never>;
   'session:memory.session.plain': Record<string, never>;
   'session:memory.session.hint': Record<string, never>;
+  'session:limit.continues': { at: Value };
+  'session:limit.resets': { at: Value };
+  'session:limit.label': Record<string, never>;
   'settings:wait.connect.title': Record<string, never>;
   'settings:wait.connect.detail': Record<string, never>;
   'settings:wait.ssh.title': Record<string, never>;

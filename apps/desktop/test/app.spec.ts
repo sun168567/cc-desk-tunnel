@@ -1,6 +1,7 @@
 import { test, expect, _electron } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import {
+  closeAtWork,
   connection,
   connectionArgs,
   connectionDirectory,
@@ -276,7 +277,7 @@ test('Electron loads the built UI with sandbox and closes its execution connecti
     ).toBe('undefined');
     await page.screenshot({ path: resolve(screenshots, 'electron.png') });
   } finally {
-    await application.close();
+    await closeAtWork(application);
   }
   const directory = resolve('.local/ui-test/sessions');
   await expect

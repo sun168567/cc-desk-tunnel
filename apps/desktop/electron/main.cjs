@@ -5,6 +5,7 @@ const {
   Notification,
   Tray,
   nativeImage,
+  powerMonitor,
   powerSaveBlocker,
   safeStorage,
   session,
@@ -1237,10 +1238,7 @@ handle('login:leave', (event, error) => {
   app.quit();
 });
 handle('bg:confirmLeave', (event) =>
-  allowQuitWithBackgroundServices(
-    BrowserWindow.fromWebContents(event.sender),
-    t('desktop:bg.leaveConfirm'),
-  ),
+  allowQuit(BrowserWindow.fromWebContents(event.sender), t('desktop:bg.leaveConfirm')),
 );
 // Replaces a file whole through a flushed temporary file, so a crash or power loss in the middle of a write
 // leaves the previous content in place.
@@ -1493,9 +1491,11 @@ nativeTheme.on('updated', () => {
     if (process.platform !== 'darwin') window.setTitleBarOverlay({ ...colours, height: 40 });
   }
 });
-// The sessions this connection has running, with their folders: see `busy` in connections.cjs.
-handle('busy:set', (_event, runs) => {
+// The sessions this connection has running, with their folders: see `busy` in connections.cjs. `ending`: how many of this
+// computer's end as the program quits (see `endedByLeaving` in shared.ts), none while it is not connected.
+handle('busy:set', (_event, runs, ending) => {
   if (!connectionId) return;
+  sessionsEnding = ending ?? {};
   connections.mark(
     base,
     connectionId,
@@ -1607,17 +1607,24 @@ const updater = require('./desktop-updater.cjs').applicationUpdater({
 });
 handle('update:cancel', () => updater.cancel());
 handle('update:install', async (event, version) => {
-  if (!(await allowQuitWithBackgroundServices(BrowserWindow.fromWebContents(event.sender)))) {
+  if (!(await allowQuit(BrowserWindow.fromWebContents(event.sender)))) {
     return { cancelled: true };
   }
-  return updater.install(version, {
-    bridge: lastBridge,
-    report(step) {
-      if (event.sender.isDestroyed()) return;
-      if (step.reason !== undefined) step = { ...step, reason: words.say(step.reason) };
-      event.sender.send('update:progress', step);
-    },
-  });
+  let installed;
+  try {
+    installed = await updater.install(version, {
+      bridge: lastBridge,
+      report(step) {
+        if (event.sender.isDestroyed()) return;
+        if (step.reason !== undefined) step = { ...step, reason: words.say(step.reason) };
+        event.sender.send('update:progress', step);
+      },
+    });
+    return installed;
+  } finally {
+    // Without the upgrade the program stays, and quitting it later is asked about anew.
+    if (!installed || installed.cancelled) quitConfirmed = false;
+  }
 });
 ipcMain.on('update:ready', (event) => {
   if (BrowserWindow.fromWebContents(event.sender)) updater.onRendererReady?.();
@@ -1755,7 +1762,8 @@ function enter() {
       mainWindow?.setAlwaysOnTop(true);
       mainWindow?.setAlwaysOnTop(false);
     },
-    quit: () => void confirmAndQuit(),
+    // An upgrade asks this of the other connections and is not held up by their sessions, only by services.
+    quit: () => void confirmAndQuit(shownWindow(), {}),
   });
   takeShared();
   present(window);
@@ -1804,7 +1812,7 @@ function attend(window) {
   refreshTray = buildMenu;
   window.on('close', (event) => {
     if (quitting || !closeToTray()) {
-      if (!quitConfirmed && (bgManager?.runningCount() ?? 0) > 0) {
+      if (!quitConfirmed && endedByQuitting().length) {
         event.preventDefault();
         void confirmAndQuit(window);
         return;
@@ -1870,6 +1878,8 @@ app.whenReady().then(async () => {
       })
       .catch((error) => log(`ccdt command not linked: ${error.message}`));
   setInterval(takeShared, 2000);
+  // A system that shuts down is not held up by a question (macOS and Linux; Windows ends the program without asking it).
+  powerMonitor.on('shutdown', () => (quitConfirmed = true));
   applicationMenu();
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) =>
     callback(false),
@@ -1885,15 +1895,26 @@ let quitConfirmed = false;
 let confirmingQuit = null;
 // The connection's window is closing: its page, which goes with it, has not signed out.
 let closing = false;
-async function allowQuitWithBackgroundServices(
+// What the page last said of the sessions that quitting ends.
+let sessionsEnding = {};
+// What quitting ends, a line for each kind; nothing to ask about where there is none.
+function endedByQuitting({ working, waiting } = sessionsEnding) {
+  const services = bgManager?.runningCount() ?? 0;
+  return [
+    services > 0 && t('desktop:bg.quitQuestion', { count: services }),
+    working > 0 && t('desktop:bg.quitWorking', { count: working }),
+    waiting > 0 && t('desktop:bg.quitWaiting', { count: waiting }),
+  ].filter(Boolean);
+}
+async function allowQuit(
   parentWindow = shownWindow(),
   confirmLabel = t('desktop:bg.quitConfirm'),
+  sessions = sessionsEnding,
 ) {
-  if (quitConfirmed || (bgManager?.runningCount() ?? 0) === 0) return true;
+  const ended = endedByQuitting(sessions);
+  if (quitConfirmed || !ended.length) return true;
   if (confirmingQuit) return confirmingQuit;
   confirmingQuit = (async () => {
-    const count = bgManager?.runningCount() ?? 0;
-    if (count === 0) return true;
     const targetWindow =
       parentWindow && !parentWindow.isDestroyed() && parentWindow.isVisible()
         ? parentWindow
@@ -1904,7 +1925,7 @@ async function allowQuitWithBackgroundServices(
       defaultId: 0,
       cancelId: 1,
       noLink: true,
-      message: t('desktop:bg.quitQuestion', { count }),
+      message: ended.join('\n'),
     };
     const { response } = targetWindow
       ? await dialog.showMessageBox(targetWindow, options)
@@ -1919,15 +1940,16 @@ async function allowQuitWithBackgroundServices(
   });
   return confirmingQuit;
 }
-async function confirmAndQuit(parentWindow = shownWindow()) {
-  if (await allowQuitWithBackgroundServices(parentWindow)) {
+async function confirmAndQuit(parentWindow = shownWindow(), sessions = sessionsEnding) {
+  if (await allowQuit(parentWindow, undefined, sessions)) {
+    quitConfirmed = true;
     app.quit();
     return true;
   }
   return false;
 }
 app.on('before-quit', (event) => {
-  if (!quitConfirmed && (bgManager?.runningCount() ?? 0) > 0) {
+  if (!quitConfirmed && endedByQuitting().length) {
     event.preventDefault();
     void confirmAndQuit();
     return;

@@ -24,6 +24,14 @@ function formattersOf(locale: string) {
   return set;
 }
 
+// A time ahead, as “18:30”, with the date where that is not today.
+export function timeAhead(t: T, at: string, now = new Date()) {
+  const date = new Date(at);
+  const { clock, day } = formattersOf(localeOf(t));
+  const time = clock.format(date);
+  return date.toDateString() === now.toDateString() ? time : `${day.format(date)} ${time}`;
+}
+
 export function messageTime(t: T, at: string, now = new Date()) {
   const date = new Date(at);
   if (!Number.isFinite(date.getTime())) return null;

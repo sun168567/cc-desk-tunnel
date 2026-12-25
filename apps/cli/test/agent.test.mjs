@@ -24,10 +24,12 @@ import { MAX_FRAME_BYTES, MESSAGE_LIMIT, PROTOCOL_VERSION } from '@cc-desk-tunne
 import { WebSocketServer } from 'ws';
 import { pieces } from '../../desktop/src/attachments.ts';
 import { createProxyServer } from '../../server/src/server.ts';
+import { SessionStore } from '../../server/src/store.ts';
 import { defaultCertificate } from '../../server/test/fixtures/web-certificates.ts';
 import { PASTED_LIMIT, promptText, serveAcp } from '../src/acp.mjs';
 import { EXIT, Follow, findSession, follow } from '../src/agent.mjs';
 import { Service } from '../src/connection.mjs';
+import { clock } from '../src/i18n.mjs';
 import { commandFor, printing } from '../src/main.mjs';
 import {
   answer,
@@ -50,9 +52,12 @@ import {
 const token = 'agent-test-' + randomUUID();
 const here = process.platform === 'win32' ? 'D:\\工作\\agent' : '/work/agent';
 
-async function fixture(t, stepMs = 2) {
+async function fixture(t, stepMs = 2, seed = () => {}) {
   const directory = mkdtempSync(join(tmpdir(), 'ccdt-agent-test-'));
   const pastedDir = join(directory, 'pasted');
+  const store = new SessionStore(directory);
+  const seeded = seed(store);
+  store.close();
   const server = createProxyServer({ token, dataDir: directory, stepMs });
   const url = (await server.listen(0)).replace('http', 'ws') + '/ws';
   const deviceId = randomUUID();
@@ -97,7 +102,7 @@ async function fixture(t, stepMs = 2) {
     await service.request({ type: 'message.send', sessionId, text, scenario });
     return service;
   }
-  return { connect, pastedDir, run, send, server };
+  return { connect, pastedDir, run, seeded, send, server };
 }
 
 // The token is read from the system's store while the connection is made: given as a promise, it signs in once it
@@ -1706,6 +1711,98 @@ test('ccdt acp: a turn after which the session has cost no more, as after /cost,
   assert.ok(Date.now() - started < 3000);
   client.end();
   await client.served;
+});
+
+// Sessions the plan quota refused, which the service takes up again after the reset, as it finds them when it starts.
+const refused = (count) => (store) =>
+  Array.from({ length: count }, () => {
+    const { id } = store.create(randomUUID(), '额度用尽', here, {
+      id: randomUUID(),
+      name: 'PC',
+    });
+    const runId = randomUUID();
+    const said = [
+      { type: 'message.user', messageId: randomUUID(), text: '做完它' },
+      { type: 'run.error', code: 'claude_failed', message: 'You’ve hit your 5-hour limit' },
+      { type: 'run.status', status: 'failed', connectionId: randomUUID() },
+    ];
+    for (const payload of said) store.append(id, runId, payload);
+    store.saveLimit(id, Date.now() + 3600_000, 0);
+    return id;
+  });
+
+test('a run the quota refused still fails, and says when it goes on by itself; status tells, a queued message waits, stop cancels', async (t) => {
+  const f = await fixture(t, 2, refused(1));
+  const [id] = f.seeded;
+  const { resetsAt } = f.server.store.get(id).session.usageLimit;
+  const at = clock(resetsAt);
+  const a = f.run();
+  assert.equal(await wait(a.context, { json: true }, id), EXIT.failed);
+  assert.equal(a.json().state, 'failed');
+  assert.equal(a.json().continues_at, resetsAt);
+  assert.ok(a.err.length === 0 && next(a.json()).includes(`额度 ${at} 重置后会自动继续`));
+  // On this computer it goes on only with something else that keeps it online: without, nothing is promised.
+  const b = f.run();
+  assert.equal(await wait({ ...b.context, carried: () => false }, {}, id), EXIT.failed);
+  assert.doesNotMatch(b.err.join('\n'), /自动继续/);
+  const seen = f.run();
+  await status(seen.context, { json: true }, id);
+  assert.deepEqual(seen.json().usage_limit, { resets_at: resetsAt, continues: true });
+  await status(seen.context, {}, id);
+  assert.ok(seen.out.at(-1).includes(`额度已用尽，${at} 重置后自动继续`));
+  const told = f.run();
+  await tell(told.context, { queue: true, json: true }, id, '之后做这个');
+  assert.deepEqual(told.json(), {
+    session_id: id,
+    sent: false,
+    queued: { count: 1, paused: false },
+  });
+  const stopped = f.run();
+  assert.equal(await stop(stopped.context, {}, id), EXIT.done);
+  assert.deepEqual(stopped.err, ['已取消自动继续。']);
+  assert.equal(f.server.store.get(id).session.usageLimit, undefined);
+  assert.equal(await stop(stopped.context, {}, id), EXIT.done);
+  assert.equal(stopped.err.at(-1), '这个会话没有在运行。');
+});
+
+test('a time ahead is the clock’s alone today, with its date on another day', () => {
+  const now = new Date(2026, 11, 24, 20, 0);
+  assert.equal(clock(new Date(2026, 11, 24, 23, 5), now), '23:05');
+  assert.equal(clock(new Date(2026, 11, 25, 0, 30), now), '12月25日 00:30');
+});
+
+test('ccdt acp: a prompt the quota refused fails and says when it goes on; cancelling then cancels that', async (t) => {
+  const f = await fixture(t);
+  const resetsAt = new Date(Date.now() + 3600_000).toISOString();
+  const client = acpClient(f, () => ({ outcome: 'cancelled' }), {
+    // The simulation's failed run, which the service says is to be taken up again.
+    connect: async () => {
+      const service = await f.connect();
+      const request = service.request.bind(service);
+      service.request = (command) =>
+        request(command.type === 'message.send' ? { ...command, scenario: 'error' } : command);
+      return service;
+    },
+    said: (message) => {
+      if (message.type === 'session.updated')
+        message.session.usageLimit = { resetsAt, continues: true };
+    },
+  });
+  await client.request('initialize', { protocolVersion: 1, clientCapabilities: {} });
+  const created = await client.request('session/new', { cwd: here, mcpServers: [] });
+  const { sessionId } = created.result;
+  const answer = await client.request('session/prompt', {
+    sessionId,
+    prompt: [{ type: 'text', text: '做完它' }],
+  });
+  assert.ok(answer.error.message.endsWith(`；额度 ${clock(resetsAt)} 重置后会自动继续。`));
+  await waitUntil(() => !f.server.store.get(sessionId).session.activeRun);
+  client.notify('session/cancel', { sessionId });
+  await waitUntil(() =>
+    client.serviceRequests.some((command) => command.type === 'run.continue.cancel'),
+  );
+  client.end();
+  assert.equal(await client.served, 0);
 });
 
 test('ccdt stop closes the terminal of ccdt a session is open in', async () => {

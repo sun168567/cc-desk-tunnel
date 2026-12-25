@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Session } from '@cc-desk-tunnel/protocol';
 import type { ProxyClient } from './client.ts';
 import { say, t } from './i18n.ts';
+import { timeAhead } from './messageTime.ts';
 import { getPrefs, onPrefs } from './prefs.ts';
 import type { NotifyKind, Prefs } from './prefs.ts';
 
@@ -236,6 +237,20 @@ export function useNotifications(client: ProxyClient, viewing: () => string | nu
         const outcome = status?.type === 'run.status' ? status.status : undefined;
         // Stopping a run is the user's own doing.
         if (outcome === 'cancelled') return;
+        // Only a run the plan quota refused leaves the session waiting for it.
+        const limit = client.state.sessions.find((other) => other.id === session.id)?.usageLimit;
+        if (limit?.continues) {
+          push({
+            kind: 'failed',
+            title: t('nav:notice.limit'),
+            body: t('nav:notice.limitBody', {
+              title: session.title,
+              at: timeAhead(t, limit.resetsAt),
+            }),
+            sessionId: session.id,
+          });
+          return;
+        }
         const error = events.findLast((event) => event.payload.type === 'run.error')?.payload;
         if (outcome === 'failed' || error)
           push({

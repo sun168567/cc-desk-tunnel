@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { basename } from 'node:path';
 import { tasksOf } from '@cc-desk-tunnel/protocol';
 import { EXIT, Follow, exitOf, findSession, follow, said, subscribe, takenUp } from './agent.mjs';
-import { t } from './i18n.mjs';
+import { clock, t } from './i18n.mjs';
 
 // The commands of ccdt for programs and other agents: `ccdt -p` as `claude -p` is written, and the commands that
 // follow a session afterwards. `context` brings what main.mjs knows: how to sign in, and how to make sure this
@@ -72,9 +72,14 @@ export function next(result) {
     case 'running':
       return t('cli:next.running', { id });
     case 'failed':
-      return result.errors?.length
-        ? t('cli:next.failedWith', { errors: result.errors.join(t('cli:next.errorSeparator')) })
-        : t('cli:next.failed');
+      return [
+        result.errors?.length
+          ? t('cli:next.failedWith', { errors: result.errors.join(t('cli:next.errorSeparator')) })
+          : t('cli:next.failed'),
+        result.continues_at && t('cli:next.continues', { id, at: clock(result.continues_at) }),
+      ]
+        .filter(Boolean)
+        .join('\n');
     case 'cancelled':
       return t('cli:next.cancelled');
     case 'awaiting_terminal':
@@ -150,8 +155,14 @@ async function await_(
       const stop = await follow(service, followed, { deadline, past, onEvent, queued });
       await context.release(service);
       // What still waits in the session's queue, to go as turns of their own.
-      const waiting = service.sessions.get(session.id)?.queued;
-      const result = { ...followed.result(stop), ...(waiting ? { queued: waiting } : {}) };
+      const { queued: waiting, usageLimit } = service.sessions.get(session.id) ?? {};
+      // Taken up again by the service once the quota resets, which on this computer needs it online then.
+      const continues = usageLimit?.continues && context.carried(session);
+      const result = {
+        ...followed.result(stop),
+        ...(waiting ? { queued: waiting } : {}),
+        ...(continues ? { continues_at: usageLimit.resetsAt } : {}),
+      };
       if (format === 'stream-json') {
         context.out(JSON.stringify({ type: 'result', ...result }));
         const words = next(result);
@@ -286,6 +297,12 @@ async function opened(context, ref, channel = false) {
   return { service, session };
 }
 
+// The plan quota the session waits for, as programs read it: `continues` where the service takes the session up again.
+export const limitOf = ({ usageLimit }) =>
+  usageLimit
+    ? { usage_limit: { resets_at: usageLimit.resetsAt, continues: !!usageLimit.continues } }
+    : {};
+
 function state(session, stop) {
   const run = session.activeRun;
   if (run?.surface === 'terminal') return 'terminal';
@@ -333,6 +350,7 @@ export async function status(context, values, ref) {
       : {}),
     ...(tasks.length ? { tasks } : {}),
     ...(current.queued ? { queued: current.queued } : {}),
+    ...limitOf(current),
     reply: followed.reply(),
     updated_at: current.updatedAt,
   };
@@ -361,6 +379,11 @@ export async function status(context, values, ref) {
         current.queued &&
           t(current.queued.paused ? 'cli:status.queuedPaused' : 'cli:status.queued', {
             count: current.queued.count,
+          }),
+        current.usageLimit &&
+          t(current.usageLimit.continues ? 'cli:status.limitContinues' : 'cli:status.limit', {
+            id: short(current.id),
+            at: clock(current.usageLimit.resetsAt),
           }),
         result.reply && t('cli:status.reply', { reply: clip(result.reply, 300) }),
       ]
@@ -415,7 +438,7 @@ export async function tell(context, values, ref, text) {
 // `ccdt tell --queue`: the message waits in the session's queue for the turns before it, and goes as a turn of its own;
 // at once if nothing runs or waits.
 async function tellQueued(context, values, service, session, text) {
-  const now = !session.activeRun && !session.queued;
+  const now = !session.activeRun && !session.queued && !session.usageLimit?.continues;
   service = await context.keep(service, session);
   await queue(service, session, text);
   // The service tells every window of the queue before it answers.
@@ -451,22 +474,24 @@ export async function wait(context, values, ref) {
   });
 }
 
-// `ccdt stop <ID>`: ends the turn under way, as the stop button does, or the terminal of ccdt the session is open in.
+// `ccdt stop <ID>`: ends the turn under way, as the stop button does, or the terminal of ccdt the session is open in;
+// or has a session that waits for the plan quota not go on by itself.
 export async function stop(context, values, ref) {
   const { service, session } = await opened(context, ref);
   const run = session.activeRun;
-  if (!run) {
+  if (!run && !session.usageLimit?.continues) {
     await context.release(service);
     context.err(t('cli:task.notRunning'));
     return EXIT.done;
   }
+  if (!run) await service.request({ type: 'run.continue.cancel', sessionId: session.id });
   // A terminal of ccdt is closed, wherever it is open, as its window closing would.
-  if (run.surface === 'terminal')
+  else if (run.surface === 'terminal')
     await service.request({ type: 'terminal.close', sessionId: session.id, terminalId: run.id });
   else await service.request({ type: 'run.cancel', sessionId: session.id, runId: run.id });
   await context.release(service);
   if (values.json) context.out(JSON.stringify({ session_id: session.id, stopped: true }));
-  else context.err(t('cli:task.stopped'));
+  else context.err(t(run ? 'cli:task.stopped' : 'cli:task.continueCancelled'));
   return EXIT.done;
 }
 

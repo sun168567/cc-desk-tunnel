@@ -77,6 +77,7 @@ import { deviceName, isHere, thisDevice } from './device.ts';
 import { clientInstallers, updatePolicy } from './client-update-policy.ts';
 import { useClientUpgrade } from './client-upgrade.ts';
 import QueuePanel from './QueuePanel.tsx';
+import UsageLimitNotice from './UsageLimitNotice.tsx';
 import { queueHold } from './queue.ts';
 import { useDrafts } from './drafts.ts';
 import { useDrawerSwipe } from './useDrawerSwipe.ts';
@@ -105,7 +106,7 @@ import type { ConnectionForm } from './LoginPage.tsx';
 import type { SignInReport } from './Launcher.tsx';
 import { exportSession } from './exportSession.ts';
 import ExportDialog from './ExportDialog.tsx';
-import { useShared } from './shared.ts';
+import { endedByLeaving, useShared } from './shared.ts';
 import type { Account } from './shared.ts';
 import { IdentityMark } from './identity.tsx';
 import { useNotifications } from './notifications.ts';
@@ -662,15 +663,18 @@ export function App({
   // the others what it has running, and says so when another's session works where the shown one does. A
   // session this window lists too is the same service's and no other. Closed, the note stays closed for the
   // shown session until a session it did not name works there too.
-  const running = JSON.stringify(
+  // The program itself is told what quitting it would end, so that it can ask first.
+  const running = JSON.stringify([
     connected
       ? sessions
           .filter((session) => session.activeRun)
           .map((session) => ({ id: session.id, folder: session.projectPath }))
       : [],
-  );
+    endedByLeaving(connected ? sessions : []),
+  ]);
   useEffect(() => {
-    void window.desktop?.setBusy(JSON.parse(running));
+    const [runs, ending] = JSON.parse(running);
+    void window.desktop?.setBusy(runs, ending);
   }, [running]);
   const overlaps = (one: string, other: string) =>
     pathKey(one) === pathKey(other) || isInside(one, [other]) || isInside(other, [one]);
@@ -1712,13 +1716,23 @@ export function App({
       setDraft(sessionId, '');
     });
   }
-  // Continue the interrupted turn first, so the queue waits for that turn to finish.
+  // The session is not taken up by itself once the plan quota resets.
+  function cancelContinue() {
+    if (!selected) return;
+    const sessionId = selected.id;
+    void act(async () => {
+      await client.request({ type: 'run.continue.cancel', sessionId });
+    });
+  }
+  // Continue the interrupted turn first, so the queue waits for that turn to finish. Continued before the quota
+  // resets, the service pauses the queue that was to go on after it.
   function resume() {
     if (!selected) return;
     const sessionId = selected.id;
     void act(async () => {
       if (stopped) await client.request({ type: 'run.continue', sessionId });
-      if (queue?.paused) await client.request({ type: 'queue.resume', sessionId });
+      if (queue?.paused || (queue?.items.length && selected.usageLimit?.continues))
+        await client.request({ type: 'queue.resume', sessionId });
     });
   }
   async function compact() {
@@ -2520,32 +2534,47 @@ export function App({
       continueHere={continueHere}
     />
   );
-  const queuePanel = selected && queue && queue.items.length > 0 && (
-    <QueuePanel
-      key={selected.id}
-      queue={queue}
-      hold={queueHold(queue, selected)}
-      resume={resume}
-      disabled={!connected || busy || !!history?.loading || (away && !remote)}
-      request={async (command, withdrawn) => {
-        // As a message sent now from the message box is.
-        if (command.type === 'queue.send' && selected.activeRun && !nativeMode) {
-          setError(t('session:queue.noSimulatedNow'));
-          return false;
-        }
-        let accepted = false;
-        await act(async () => {
-          await client.request({ ...command, sessionId: selected.id });
-          if (withdrawn)
-            setDraft(selected.id, (current) =>
-              current ? [current, withdrawn].join('\n\n') : withdrawn,
-            );
-          accepted = true;
-        });
-        return accepted;
-      }}
+  const limitNotice = selected?.usageLimit && (
+    <UsageLimitNotice
+      limit={selected.usageLimit}
+      disabled={!connected || busy}
+      cancel={cancelContinue}
     />
   );
+  const queuePanel =
+    selected && queue && queue.items.length > 0 ? (
+      <QueuePanel
+        key={selected.id}
+        queue={queue}
+        notice={limitNotice}
+        hold={queueHold(queue, selected)}
+        resume={resume}
+        disabled={!connected || busy || !!history?.loading || (away && !remote)}
+        request={async (command, withdrawn) => {
+          // As a message sent now from the message box is.
+          if (command.type === 'queue.send' && selected.activeRun && !nativeMode) {
+            setError(t('session:queue.noSimulatedNow'));
+            return false;
+          }
+          let accepted = false;
+          await act(async () => {
+            await client.request({ ...command, sessionId: selected.id });
+            if (withdrawn)
+              setDraft(selected.id, (current) =>
+                current ? [current, withdrawn].join('\n\n') : withdrawn,
+              );
+            accepted = true;
+          });
+          return accepted;
+        }}
+      />
+    ) : (
+      limitNotice && (
+        <section className="queue-panel" aria-label={t('session:limit.label')}>
+          {limitNotice}
+        </section>
+      )
+    );
   // The service this window is connected to, at the top of the rail (see Rail.tsx), and the connections it lists:
   // another's window is brought forward, or opened with its remembered sign-in.
   const thisConnection = connectionList.find(

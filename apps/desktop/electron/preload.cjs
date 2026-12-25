@@ -23,7 +23,7 @@ contextBridge.exposeInMainWorld('desktop', {
     ipcRenderer.on('shared:changed', listener);
     return () => ipcRenderer.removeListener('shared:changed', listener);
   },
-  setBusy: (runs) => invoke('busy:set', runs),
+  setBusy: (runs, ending) => invoke('busy:set', runs, ending),
   accounts: () => invoke('accounts:list'),
   openAccount: (id) => invoke('accounts:open', id),
   renameAccount: (id, name) => invoke('accounts:rename', id, name),

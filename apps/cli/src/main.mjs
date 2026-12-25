@@ -36,6 +36,7 @@ import {
   answer,
   approve,
   deny,
+  limitOf,
   logs,
   mute,
   printTask,
@@ -94,7 +95,7 @@ const using = (run) =>
     ? t('cli:using.window')
     : `${t(`cli:using.${['working', 'waiting'].includes(run.activity) ? run.activity : 'idle'}`)}${run.holder ? ` · ${run.holder}` : ''}`;
 const status = (session) =>
-  `${session.activeRun ? ` [${using(session.activeRun)}]` : ''}${session.muted ? ` ${dim(t('cli:sessions.muted'))}` : ''}`;
+  `${session.activeRun ? ` [${using(session.activeRun)}]` : ''}${session.usageLimit?.continues ? ` [${t('cli:sessions.limited')}]` : ''}${session.muted ? ` ${dim(t('cli:sessions.muted'))}` : ''}`;
 
 async function readSecret(prompt) {
   const input = process.stdin;
@@ -1362,6 +1363,7 @@ export async function main(argv) {
                     ? 'background'
                     : 'running',
             ...(session.muted ? { muted: true } : {}),
+            ...limitOf(session),
             updated_at: session.updatedAt,
           })),
         )}\n`,

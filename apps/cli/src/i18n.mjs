@@ -12,5 +12,16 @@ followLanguage('system', systemLanguages());
 export const useLanguage = (choice) => followLanguage(choice ?? 'system', systemLanguages());
 // What a failure says, a phrase of the bridge's said in ccdt's language.
 export { failureText, followLanguage, t };
+// A time ahead in the user's own zone, as “18:30”, with the date where that is not today.
+export function clock(at, now = new Date()) {
+  const date = new Date(at);
+  const today = date.toDateString() === now.toDateString();
+  return new Intl.DateTimeFormat(t('common:locale'), {
+    ...(today ? {} : { month: 'short', day: 'numeric' }),
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(date);
+}
 // What the service said, as text: a phrase in ccdt's language, or the text of a version before phrases.
 export const wordsOf = (words, fallback) => say(words, fallback);

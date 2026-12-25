@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import type { Session } from '@cc-desk-tunnel/protocol';
 
 // What all of this computer's connections have in common. Each connection is a window of its own with its own
 // profile (see electron/connections.cjs); these values live outside the profiles, and a change made in one
@@ -25,6 +26,8 @@ export type Account = Connection & {
 };
 // A running session of a connection and the folder on this computer it works in.
 export type Run = { id: string; folder: string };
+// How many of this computer's sessions quitting the program ends: at work, or waiting for the plan quota to go on.
+export type Ending = { working: number; waiting: number };
 export type Shared = {
   prefs?: unknown;
   connections: Connection[];
@@ -80,4 +83,14 @@ export function useConnectionName() {
   return connections.filter((entry) => entry.label).length > 1
     ? (connections.find((entry) => entry.id === boot?.connection)?.label ?? '')
     : '';
+}
+
+// Of the sessions of this computer, those that stop once it leaves the service. One open in a terminal is held by that
+// terminal's own connection. Whether something else keeps the computer connected is not known here.
+export function endedByLeaving(sessions: Session[]): Ending {
+  const own = sessions.filter((session) => session.activeRun?.surface !== 'terminal');
+  return {
+    working: own.filter((session) => session.activeRun).length,
+    waiting: own.filter((session) => !session.activeRun && session.usageLimit?.continues).length,
+  };
 }

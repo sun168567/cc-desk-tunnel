@@ -5,7 +5,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { resolve } from 'node:path';
 import { WebSocketServer } from 'ws';
-import { connectionArgs, signInWindow } from './helpers.ts';
+import { closeAtWork, connectionArgs, signInWindow } from './helpers.ts';
 
 // What the tests of the built-in browser share: web sites on this computer that note every request made of
 // them (so that "nothing was asked of the site" can be seen), the program started and signed in, and the two
@@ -1139,7 +1139,7 @@ export async function startBrowser(profileName: string, { keep = false } = {}): 
         },
         [address, script] as const,
       ) as Promise<never>,
-    close: () => application.close(),
+    close: () => closeAtWork(application),
   };
 }
 
