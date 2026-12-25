@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import type { DatabaseSync } from 'node:sqlite';
 import type { ServerMessage } from '@cc-desk-tunnel/protocol';
+import type { QuotaReading } from './native-controls.ts';
 
 type Summary = Omit<Extract<ServerMessage, { type: 'usage.summary' }>, 'type' | 'requestId'>;
 type Page = Omit<Extract<ServerMessage, { type: 'usage.page' }>, 'type' | 'requestId'>;
@@ -26,6 +27,81 @@ const lengthOf = (name: string) =>
 // Two readings taken at the same moment can differ by a point, and the later one may be the lower; a reset
 // takes away far more than that.
 const resetDrop = 5;
+// How long the utilization has to stay down for a reset to be believed that no reset time tells of.
+const resetHolds = 10 * 60_000;
+// The same reset time is not given to the second each time.
+const sameReset = (a: number, b: number) => Math.abs(a - b) <= 5 * 60_000;
+
+// A fall of the utilization while the reset time stayed: the reset time, how much was used before and when that was
+// last read, and when it was first read as fallen.
+type Fall = { resetsAt: number; utilization: number; after: number; at: number };
+// A quota period as its readings tell it, the last of them at `observedAt`. `fall` waits to be believed; `early` is
+// one that was, the start of the period as long as the reset time stays.
+type Period = {
+  name: string;
+  startedAt: number;
+  resetsAt: number | null;
+  utilization: number | null;
+  observedAt: number;
+  fall: Fall | null;
+  early: Fall | null;
+};
+
+// Where the reset time puts the start of a period last read at `at`: its length before, or at the early reset within.
+// None for a window whose length is not known.
+function startOf(name: string, resetsAt: number, early: Fall | null, at: number) {
+  const length = lengthOf(name);
+  if (!length) return undefined;
+  const start = resetsAt - length;
+  return Math.min(
+    at,
+    early && sameReset(early.resetsAt, resetsAt) ? Math.max(start, early.after) : start,
+  );
+}
+
+// The period after one more reading. The reset time gives its start, anew with each reading, so that one out of line
+// is put right by the next. The exception is a reset granted early (a reset card), which clears the utilization while
+// the reset time stays: a fall that the readings after it hold for `resetHolds` is one, dated from the last reading
+// before it, while a source that lags or errs is soon contradicted.
+function follow(
+  previous: Period | undefined,
+  { name, utilization, ...window }: RateLimits['windows'][number],
+  at: number,
+): Period | undefined {
+  const resetsAt = (window.resetsAt && Date.parse(window.resetsAt)) || null;
+  // A long turn repeats its last reading with every context refresh, by then possibly older than another session's;
+  // only a newer reading says anything, and only of a period not over by then.
+  if ((previous && at <= previous.observedAt) || (resetsAt && resetsAt <= at)) return previous;
+  let { fall, early } = previous ?? { fall: null, early: null };
+  const stays = resetsAt && previous?.resetsAt ? sameReset(resetsAt, previous.resetsAt) : undefined;
+  const fell =
+    utilization !== null &&
+    previous?.utilization != null &&
+    previous.utilization - utilization >= resetDrop;
+  if (fall && resetsAt && utilization !== null && sameReset(fall.resetsAt, resetsAt)) {
+    if (fall.utilization - utilization < resetDrop) fall = null;
+    else if (at - fall.at >= resetHolds) [early, fall] = [fall, null];
+  } else if (stays && fell)
+    fall = {
+      resetsAt: resetsAt!,
+      utilization: previous!.utilization!,
+      after: previous!.observedAt,
+      at,
+    };
+  // Without a reset time, or for a window of unknown length, the period goes on until a reading shows it reset.
+  const goesOn = previous && !fell && stays !== false ? previous.startedAt : at;
+  return {
+    name,
+    startedAt: (resetsAt && startOf(name, resetsAt, early, at)) ?? goesOn,
+    // An expired window is reported without a reset time until its next period begins; the last one known stays.
+    resetsAt: resetsAt ?? previous?.resetsAt ?? null,
+    utilization,
+    observedAt: at,
+    fall,
+    early,
+  };
+}
+
 const totals = `COUNT(*) AS requests, COALESCE(SUM(input_tokens), 0) AS inputTokens, COALESCE(SUM(output_tokens), 0) AS outputTokens,
   COALESCE(SUM(cache_read_tokens), 0) AS cacheReadTokens, COALESCE(SUM(cache_creation_tokens), 0) AS cacheCreationTokens,
   COALESCE(SUM(cost_usd), 0) AS costUsd`;
@@ -69,6 +145,15 @@ export class UsageLog {
       CREATE TABLE IF NOT EXISTS usage_windows (
         name TEXT PRIMARY KEY, started_at INTEGER NOT NULL, resets_at INTEGER, utilization REAL, observed_at INTEGER NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS usage_falls (
+        name TEXT NOT NULL, held INTEGER NOT NULL, resets_at INTEGER NOT NULL, utilization REAL NOT NULL,
+        after INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (name, held)
+      );
+      CREATE TABLE IF NOT EXISTS quota_readings (
+        id INTEGER PRIMARY KEY, at INTEGER NOT NULL, source TEXT NOT NULL, windows TEXT, error TEXT
+      );
+      CREATE INDEX IF NOT EXISTS quota_readings_at ON quota_readings(at);
+      CREATE INDEX IF NOT EXISTS quota_readings_source ON quota_readings(source);
       CREATE TABLE IF NOT EXISTS migrations (name TEXT PRIMARY KEY);
     `);
     // The prompt a request belongs to, which is how one turn's requests, subagents included, are told apart.
@@ -85,58 +170,54 @@ export class UsageLog {
     this.restoreStarts();
     this.prune();
   }
-  // Periods that a one-point dip in the reported utilization had cut short get back the start their reset time
-  // implies. Only the period boundary is corrected; the request records were never touched.
+  // Versions before kept the start of a period from one reading to the next, so that a reading out of line for a
+  // moment, a point lower or with another reset time, cut the period short for good. The start goes back to what the
+  // reset time implies; the request records were never touched. A reset card's start left the same mark as such a cut:
+  // it is kept where the quota readings once stored with the sessions show it, and is lost to the reset time otherwise.
   private restoreStarts(now = Date.now()) {
-    if (this.database.prepare("SELECT 1 FROM migrations WHERE name = 'usage-window-start'").get())
-      return;
-    const windows = (
-      this.database.prepare('SELECT name, started_at, resets_at FROM usage_windows').all() as {
-        name: string;
-        started_at: number;
-        resets_at: number | null;
-      }[]
-    ).flatMap((window) => {
-      const length = lengthOf(window.name);
-      if (!length || !window.resets_at || window.resets_at <= now) return [];
-      const expected = window.resets_at - length;
-      return window.started_at > expected
-        ? [{ ...window, resets_at: window.resets_at, expected }]
-        : [];
+    const names = ['usage-window-start', 'usage-window-reset-time'];
+    const done = this.database.prepare('SELECT 1 FROM migrations WHERE name = ?');
+    if (names.every((name) => done.get(name))) return;
+    const cut = this.periods().filter((period) => {
+      const length = lengthOf(period.name);
+      return (
+        length &&
+        period.resetsAt &&
+        period.resetsAt > now &&
+        period.startedAt > period.resetsAt - length
+      );
     });
     this.database.exec('BEGIN');
     try {
-      // The stored start alone cannot tell a cut-short period from one a reset card began, so the quota readings
-      // kept with the sessions are read once, and only when some period needs it.
-      const resets = windows.length ? this.earlyResets(windows, now) : new Map<string, number>();
-      for (const window of windows)
-        this.database
-          .prepare('UPDATE usage_windows SET started_at = ? WHERE name = ?')
-          .run(
-            Math.min(window.started_at, Math.max(window.expected, resets.get(window.name) ?? 0)),
-            window.name,
-          );
-      this.database.prepare("INSERT INTO migrations VALUES ('usage-window-start')").run();
+      // The old readings are gone through once, and only when some period needs it.
+      const readings = cut.length ? this.sessionReadings(now) : [];
+      for (const period of cut) {
+        const seen = readings.reduce<Period | undefined>((seen, { at, windows }) => {
+          const window = windows.find((item) => item.name === period.name);
+          return window ? follow(seen, window, at) : seen;
+        }, undefined);
+        const early = seen?.early ?? null;
+        const startedAt = startOf(period.name, period.resetsAt!, early, period.startedAt)!;
+        this.savePeriod({ ...period, early, startedAt });
+      }
+      const mark = this.database.prepare('INSERT OR IGNORE INTO migrations VALUES (?)');
+      for (const name of names) mark.run(name);
       this.database.exec('COMMIT');
     } catch (error) {
       this.database.exec('ROLLBACK');
       throw error;
     }
   }
-  // The last time each period's utilization fell as a reset makes it fall while its reset time stayed the same.
-  private earlyResets(
-    windows: { name: string; resets_at: number; expected: number }[],
-    now: number,
-  ) {
-    const resets = new Map<string, number>();
+  // The quota readings versions before kept with the sessions, oldest first.
+  private sessionReadings(now: number) {
     if (
       !this.database
         .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'events'")
         .get()
     )
-      return resets;
+      return [];
     // The text test spares parsing every event of every session; few of them are quota readings.
-    const readings = (
+    return (
       this.database
         .prepare(
           `SELECT COALESCE(json_extract(data, '$.payload.rateLimits.measuredAt'), json_extract(data, '$.createdAt')) AS at,
@@ -153,23 +234,6 @@ export class UsageLog {
       }))
       .filter((reading) => reading.at <= now)
       .sort((a, b) => a.at - b.at);
-    for (const window of windows) {
-      let previous: { at: number; utilization: number | null } | undefined;
-      for (const { at, windows } of readings) {
-        const reading = windows.find((item) => item.name === window.name);
-        const end = reading?.resetsAt && Date.parse(reading.resetsAt);
-        if (!reading || !end || Math.abs(end - window.resets_at) > 5 * 60_000) continue;
-        if (at < window.expected || (previous && at <= previous.at)) continue;
-        if (
-          reading.utilization !== null &&
-          previous?.utilization != null &&
-          previous.utilization - reading.utilization >= resetDrop
-        )
-          resets.set(window.name, previous.at);
-        previous = { at, utilization: reading.utilization };
-      }
-    }
-    return resets;
   }
   // Tells which computer a session is on, for the requests that arrive from now on. The requests recorded before
   // computers were kept take, once, the computer their session is on now; those of deleted sessions stay without.
@@ -249,84 +313,100 @@ export class UsageLog {
         }
     return stored;
   }
-  // Statistics follow the official quota periods. A period ends when the reported reset time moves or the utilization
-  // falls by more than the jitter between readings, which also covers resets granted outside the normal schedule.
+  // Keeps a reading of the quota as its source gave it, for a figure or a period to be traced back later: nothing of
+  // whose account it is. One that says what its source said last is not kept again; `/usage` gives the same reset time
+  // a fraction of a second apart.
+  keep({ source, windows, measuredAt, error }: QuotaReading) {
+    const said = (windows: RateLimits['windows']) =>
+      JSON.stringify(
+        windows.map(({ name, utilization, resetsAt }) => [
+          name,
+          utilization,
+          resetsAt && Math.round(Date.parse(resetsAt) / 60_000),
+        ]),
+      );
+    const last = this.database
+      .prepare(
+        'SELECT windows, error FROM quota_readings WHERE source = ? ORDER BY id DESC LIMIT 1',
+      )
+      .get(source) as { windows: string | null; error: string | null } | undefined;
+    if (
+      last &&
+      last.error === (error ?? null) &&
+      said(JSON.parse(last.windows ?? '[]')) === said(windows)
+    )
+      return;
+    this.database
+      .prepare('INSERT INTO quota_readings (at, source, windows, error) VALUES (?, ?, ?, ?)')
+      .run(Date.parse(measuredAt), source, error ? null : JSON.stringify(windows), error ?? null);
+  }
+  // Statistics follow the official quota periods, window by window (see `follow`).
   observe(rateLimits: RateLimits, now = Date.now()) {
     const measuredAt = (rateLimits.measuredAt && Date.parse(rateLimits.measuredAt)) || now;
+    const periods = new Map(this.periods().map((period) => [period.name, period]));
     for (const window of rateLimits.windows) {
-      const previous = this.database
-        .prepare(
-          'SELECT started_at, resets_at, utilization, observed_at FROM usage_windows WHERE name = ?',
-        )
-        .get(window.name) as
-        | {
-            started_at: number;
-            resets_at: number | null;
-            utilization: number | null;
-            observed_at: number;
-          }
-        | undefined;
-      // A long turn repeats its last reading with every context refresh, by then possibly older than another
-      // session's; only a newer reading says anything.
-      if (previous && measuredAt <= previous.observed_at) continue;
-      const resetsAt = window.resetsAt ? Date.parse(window.resetsAt) || null : null;
-      const length = lengthOf(window.name);
-      const expected = resetsAt && length ? resetsAt - length : undefined;
-      let startedAt = previous?.started_at ?? Math.min(measuredAt, expected ?? measuredAt);
-      if (
-        previous &&
-        ((resetsAt !== null &&
-          previous.resets_at !== null &&
-          Math.abs(resetsAt - previous.resets_at) > 5 * 60_000) ||
-          (window.utilization !== null &&
-            previous.utilization !== null &&
-            previous.utilization - window.utilization >= resetDrop))
-      )
-        // The reset happened between the two observations; the reported period start is used when it falls in between.
-        startedAt = Math.min(measuredAt, Math.max(previous.observed_at, expected ?? measuredAt));
-      // An expired window is reported without a reset time until its next period begins; the last one known
-      // stays, so that the next period is recognised by its new reset time however little had been used.
+      const previous = periods.get(window.name);
+      const period = follow(previous, window, measuredAt);
+      if (period && period !== previous) this.savePeriod(period, previous);
+    }
+  }
+  private periods(): Period[] {
+    const falls = this.database
+      .prepare('SELECT name, held, resets_at AS resetsAt, utilization, after, at FROM usage_falls')
+      .all() as (Fall & { name: string; held: number })[];
+    const fallOf = (name: string, held: number) =>
+      falls.find((fall) => fall.name === name && fall.held === held) ?? null;
+    return (
       this.database
         .prepare(
-          `INSERT INTO usage_windows (name, started_at, resets_at, utilization, observed_at) VALUES (?, ?, ?, ?, ?)
+          `SELECT name, started_at AS startedAt, resets_at AS resetsAt, utilization, observed_at AS observedAt
+          FROM usage_windows ORDER BY rowid`,
+        )
+        .all() as Omit<Period, 'fall' | 'early'>[]
+    ).map((row) => ({ ...row, fall: fallOf(row.name, 0), early: fallOf(row.name, 1) }));
+  }
+  private savePeriod(period: Period, previous?: Period) {
+    const { name, startedAt, resetsAt, utilization, observedAt } = period;
+    this.database
+      .prepare(
+        `INSERT INTO usage_windows (name, started_at, resets_at, utilization, observed_at) VALUES (?, ?, ?, ?, ?)
         ON CONFLICT(name) DO UPDATE SET started_at = excluded.started_at, resets_at = excluded.resets_at,
           utilization = excluded.utilization, observed_at = excluded.observed_at`,
-        )
-        .run(
-          window.name,
-          startedAt,
-          resetsAt ?? previous?.resets_at ?? null,
-          window.utilization,
-          measuredAt,
-        );
+      )
+      .run(name, startedAt, resetsAt, utilization, observedAt);
+    for (const [held, fall, before] of [
+      [0, period.fall, previous?.fall],
+      [1, period.early, previous?.early],
+    ] as const) {
+      if (fall === before) continue;
+      if (!fall)
+        this.database
+          .prepare('DELETE FROM usage_falls WHERE name = ? AND held = ?')
+          .run(name, held);
+      else
+        this.database
+          .prepare('INSERT OR REPLACE INTO usage_falls VALUES (?, ?, ?, ?, ?, ?)')
+          .run(name, held, fall.resetsAt, fall.utilization, fall.after, fall.at);
     }
   }
   // The periods are the account's, and so is how much of each is used; the totals are those of one computer
   // when one is named.
   summary(now = Date.now(), deviceId?: string): Summary {
-    const windows = this.database
-      .prepare('SELECT name, started_at, resets_at, utilization FROM usage_windows ORDER BY rowid')
-      .all() as {
-      name: string;
-      started_at: number;
-      resets_at: number | null;
-      utilization: number | null;
-    }[];
     const first = this.database.prepare('SELECT MIN(at) AS at FROM api_requests').get() as {
       at: number | null;
     };
     return {
       retentionDays: this.retentionDays,
       firstRecordAt: first.at ? new Date(first.at).toISOString() : null,
-      windows: windows.map((window) => {
+      windows: this.periods().map(({ name, resetsAt, utilization, ...period }) => {
         // Past the reset time nothing has been reported yet for the next period; only later requests can belong to it.
-        const expired = window.resets_at !== null && window.resets_at <= now;
-        const startedAt = expired ? window.resets_at! : window.started_at;
+        const expired = resetsAt !== null && resetsAt <= now;
+        const startedAt = expired ? resetsAt : period.startedAt;
         return {
-          name: window.name,
+          name,
           startedAt: new Date(startedAt).toISOString(),
-          resetsAt: window.resets_at && !expired ? new Date(window.resets_at).toISOString() : null,
-          utilization: expired ? null : window.utilization,
+          resetsAt: resetsAt && !expired ? new Date(resetsAt).toISOString() : null,
+          utilization: expired ? null : utilization,
           ...(this.database
             .prepare(
               `SELECT ${totals} FROM api_requests WHERE at >= ?${deviceId ? ' AND device_id = ?' : ''}`,
@@ -495,14 +575,16 @@ export class UsageLog {
     };
   }
   prune(now = Date.now()) {
-    this.database
-      .prepare('DELETE FROM api_requests WHERE at < ?')
-      .run(now - this.retentionDays * 24 * 3600_000);
-    this.database
-      .prepare(
-        'DELETE FROM api_requests WHERE id <= (SELECT id FROM api_requests ORDER BY id DESC LIMIT 1 OFFSET ?)',
-      )
-      .run(this.maxRows);
+    for (const table of ['api_requests', 'quota_readings']) {
+      this.database
+        .prepare(`DELETE FROM ${table} WHERE at < ?`)
+        .run(now - this.retentionDays * 24 * 3600_000);
+      this.database
+        .prepare(
+          `DELETE FROM ${table} WHERE id <= (SELECT id FROM ${table} ORDER BY id DESC LIMIT 1 OFFSET ?)`,
+        )
+        .run(this.maxRows);
+    }
   }
 }
 function asArray(value: unknown): any[] {

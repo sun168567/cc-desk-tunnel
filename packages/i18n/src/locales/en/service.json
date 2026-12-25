@@ -219,7 +219,8 @@
   },
   "status": {
     "readFailed": "Could not read Claude Code’s status",
-    "readTimeout": "Reading Claude Code’s status timed out"
+    "readTimeout": "Reading Claude Code’s status timed out",
+    "quotaNotApplicable": "This sign-in can’t look up the quota; it updates with Claude’s replies"
   },
   "web": {
     "rateLimited": "Too many attempts. Try again later.",

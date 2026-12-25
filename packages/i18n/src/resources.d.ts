@@ -101,13 +101,15 @@ export type Resources = {
       noReset: '重置时间未提供';
       period_other: '本周期 {{n}} 次请求 · {{tokens}} tokens · 等价 {{cost}}';
       measured: '更新于 {{time}}';
+      changed: '最近变化于 {{time}}';
       help: '额度怎么算、怎么省';
       periodLog: '查看本周期的调用日志';
       noWindows: 'Claude Code 没有返回额度。';
       notProvided: '当前账号未提供订阅额度';
       waiting: '正在读取额度';
       poll: '运行中每分钟读取一次额度';
-      pollDetail: '各会话、各设备共用这一次读取；关闭后只记录回复里自带的额度，上方的刷新照常读取';
+      pollDetail: '各会话、各设备共用这一次读取；关闭后只记录回复里自带的额度，仍可手动刷新';
+      pollToken: 'Setup token 不能主动查询额度，额度随 Claude 的回复更新';
     };
     stat: {
       tokens: 'Token 用量';
@@ -2720,7 +2722,7 @@ export type Resources = {
             '**输入框旁显示额度**：在[外观](settings:appearance)里打开。显示 5 小时和整个账号的每周用量；当前模型另有每周限额且用得更多时（如 Max 的 Fable），改显示那一项并标出模型。',
             '**快速模式不走套餐额度**：订阅账号开了它，直接从额外用量扣费，见[快速模式](#model-settings#fast)。',
             '**调用日志**：每次请求的模型、Token 和等价费用；金额按 API 价格估算，不是账单。用了不止一台电脑时，可以按电脑筛选，并看到每台电脑各占多少。',
-            '**额度是空的**：它来自 Claude Code 的一次运行，发一条消息，或在账号页里刷新。',
+            '**额度是空的**：它来自 Claude Code 的一次运行，发一条消息，或在账号页里刷新。用 setup token 登录时不能刷新，额度只随回复更新。',
             '**用 API key 时没有额度**：按用量计费，订阅额度不适用；额度的位置改为显示估算费用，见[用 API key 按量计费](#account#api-key)。',
           ];
           actions1: readonly ['账号与额度'];
@@ -3410,7 +3412,9 @@ export type Resources = {
             },
             {
               q: '额度、模型列表是空的？';
-              a: readonly ['它们来自 Claude Code 的一次运行：发一条消息，或在账号页里刷新。'];
+              a: readonly [
+                '它们来自 Claude Code 的一次运行：发一条消息，或在账号页里刷新。用 setup token 登录时，额度只随回复更新。',
+              ];
             },
             {
               q: '两个窗口同时在一个文件夹里改东西？';
@@ -3933,6 +3937,7 @@ export type Resources = {
     status: {
       readFailed: '读取 Claude Code 状态失败';
       readTimeout: '读取 Claude Code 状态超时';
+      quotaNotApplicable: '当前登录方式不能主动查询额度，额度会随 Claude 的回复更新';
     };
     web: {
       rateLimited: '尝试过于频繁，请稍后重试。';
@@ -5525,6 +5530,7 @@ export type Messages = {
   'account:quota.noReset': Record<string, never>;
   'account:quota.period': { count: number; n: Value; tokens: Value; cost: Value };
   'account:quota.measured': { time: Value };
+  'account:quota.changed': { time: Value };
   'account:quota.help': Record<string, never>;
   'account:quota.periodLog': Record<string, never>;
   'account:quota.noWindows': Record<string, never>;
@@ -5532,6 +5538,7 @@ export type Messages = {
   'account:quota.waiting': Record<string, never>;
   'account:quota.poll': Record<string, never>;
   'account:quota.pollDetail': Record<string, never>;
+  'account:quota.pollToken': Record<string, never>;
   'account:stat.tokens': Record<string, never>;
   'account:stat.ttft': Record<string, never>;
   'account:stat.speed': Record<string, never>;
@@ -8200,6 +8207,7 @@ export type Messages = {
   'service:tool.endedUnknown': Record<string, never>;
   'service:status.readFailed': Record<string, never>;
   'service:status.readTimeout': Record<string, never>;
+  'service:status.quotaNotApplicable': Record<string, never>;
   'service:web.rateLimited': Record<string, never>;
   'service:web.wrongProof': Record<string, never>;
   'service:web.signedOut': Record<string, never>;

@@ -101,13 +101,15 @@
     "period_one": "This period {{n}} request · {{tokens}} tokens · equiv. {{cost}}",
     "period_other": "This period {{n}} requests · {{tokens}} tokens · equiv. {{cost}}",
     "measured": "Updated {{time}}",
+    "changed": "Last changed {{time}}",
     "help": "How quota is counted and saved",
     "periodLog": "View this period’s call log",
     "noWindows": "Claude Code returned no quota.",
     "notProvided": "This account provides no plan quota",
     "waiting": "Reading the quota",
     "poll": "Read the quota every minute while running",
-    "pollDetail": "One read shared by all sessions and devices; off, only the quota carried in replies is recorded, and refreshing above still reads it"
+    "pollDetail": "One read shared by all sessions and devices; off, only the quota carried in replies is recorded, and you can still refresh by hand",
+    "pollToken": "A setup token can’t look up the quota; it updates with Claude’s replies"
   },
   "stat": {
     "tokens": "Token usage",

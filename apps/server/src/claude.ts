@@ -16,7 +16,7 @@ import type {
   PlanMode,
   Session,
 } from '@cc-desk-tunnel/protocol';
-import { phrase } from '@cc-desk-tunnel/i18n';
+import { phrase, type Phrase } from '@cc-desk-tunnel/i18n';
 import { said } from './errors.ts';
 import { sessionPrompt, withHelpRead } from './session-prompt.ts';
 import { withMemory } from './shared-memory.ts';
@@ -216,8 +216,8 @@ export type ClaudeRun = {
   // Filled in while the CLI is running, so the service can ask it for fresh account quota mid-run and end
   // one of its background tasks.
   controls: {
-    // `asked`: the user asked on the account page, which reads the quota anew.
-    refresh?: (asked?: boolean) => Promise<void>;
+    // `asked`: the user asked on the account page, which reads the quota anew. Gives why that brought none, if so.
+    refresh?: (asked?: boolean) => Promise<Phrase | undefined>;
     stopTask?: (taskId: string) => Promise<void>;
     backgroundTask?: (toolId: string) => Promise<boolean>;
     // Stops the turn under way as the CLI's own Esc does: what the user sent meanwhile and Claude has not taken
@@ -318,10 +318,18 @@ const EXIT_MS = 5000;
 const loginExpiry = loginExpiryWarnings();
 // The plan quota, held by login for every session and device; the service tells it which clients want it current.
 export const quotas = new Quotas();
-const quotaOf =
-  (login: string, asked = false) =>
-  (query: Query) =>
-    quotas.through(login, query, { asked });
+const quotaOf = (login: string) => (query: Query) => quotas.through(login, query);
+// A session's figures as the user asks to see them, and why no quota came with them: `asked` reads it anew.
+async function readMetrics(
+  query: Query,
+  login: string,
+  asked: boolean,
+  previous: NativeMetrics['usage'] = null,
+) {
+  const quota = quotas.through(login, query, { asked });
+  const metrics = await nativeMetrics(query, undefined, { quota: () => quota, previous });
+  return { metrics, unread: (await quota).error };
+}
 // The PATH of a session's CLI, with its own `ssh`, `scp` and `sftp` first (see `sessionSsh`).
 export function sshPath(
   ssh: SshConnection | undefined,
@@ -650,13 +658,11 @@ export async function runClaude(
       return update;
     };
     run.onMcpReady?.();
-    run.controls.refresh = async (asked) => {
-      const payload = await nativeMetrics(running, undefined, {
-        quota: quotaOf(login, asked),
-        previous: metrics?.usage,
-      });
+    run.controls.refresh = async (asked = false) => {
+      const { metrics: payload, unread } = await readMetrics(running, login, asked, metrics?.usage);
       if (payload.type === 'native.metrics') metrics = payload;
       if (!run.signal.aborted) run.emit(payload);
+      return unread;
     };
     // Background Bash tasks and subagents live in the CLI process, and the completion of one starts a turn of
     // its own. Closing the CLI with the turn that started them would kill them, so the run stays open until
@@ -947,15 +953,14 @@ export async function readNativeStatus(
     })().catch(() => {});
     const initialized = await process.initializationResult();
     const login = loginOf(initialized.account);
-    return [
-      nativeCapabilities(
-        initialized.models,
-        initialized.account,
-        initialized.commands,
-        options.model,
-      ),
-      await nativeMetrics(process, undefined, { quota: quotaOf(login, asked), previous }),
-    ];
+    const { metrics, unread } = await readMetrics(process, login, asked, previous);
+    const capabilities = nativeCapabilities(
+      initialized.models,
+      initialized.account,
+      initialized.commands,
+      options.model,
+    );
+    return { events: [capabilities, metrics], unread };
   } finally {
     clearTimeout(timer);
     release();

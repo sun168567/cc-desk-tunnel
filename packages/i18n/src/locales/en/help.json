@@ -1089,7 +1089,7 @@
           "**Quota beside the input box**: turn it on in [Appearance](settings:appearance). It shows the 5-hour and the whole account’s weekly use; when the model in use has a weekly limit of its own that is further used (such as Fable on Max), that one is shown instead, named after the model.",
           "**Fast mode doesn’t use the plan’s quota**: on a subscription it is charged straight to extra usage; see [Fast mode](#model-settings#fast).",
           "**The call log**: each request’s model, tokens and equivalent cost; the amounts are estimated at API prices, not a bill. With more than one computer in use, you can filter by computer and see what each accounts for.",
-          "**The quota is empty**: it comes from a run of Claude Code; send a message, or refresh on the account page.",
+          "**The quota is empty**: it comes from a run of Claude Code; send a message, or refresh on the account page. With a setup token it can’t be refreshed and only updates with replies.",
           "**No quota with an API key**: it is billed by usage and no plan quota applies; the quota’s place shows the estimated cost instead. See [paying by usage with an API key](#account#api-key)."
         ],
         "actions1": ["Account and quota"]
@@ -1806,7 +1806,7 @@
           {
             "q": "The quota or the model list is empty?",
             "a": [
-              "They come from a run of Claude Code: send a message, or refresh on the account page."
+              "They come from a run of Claude Code: send a message, or refresh on the account page. With a setup token, the quota only updates with replies."
             ]
           },
           {

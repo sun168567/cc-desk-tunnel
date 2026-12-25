@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { UsageLog, createUsageReceiver, telemetryEnvironment } from '../src/usage.ts';
 
-const hour = 3600_000;
+const minute = 60_000;
+const hour = 60 * minute;
 const base = Date.parse('2026-10-06T00:00:00.000Z');
 function record(at: number, values: Record<string, string | number>, name = 'api_request') {
   return {
@@ -193,10 +194,13 @@ test('period statistics follow the official windows, including early resets and 
   log.observe(limits([5, base + 12 * hour], [32, weekEnd]), base + 7 * hour + 1);
   assert.deepEqual(count(base + 7 * hour + 2), { five_hour: 1, seven_day: 3 });
 
-  // A reset granted early clears the weekly utilization while its reset time stays; statistics restart too.
+  // A reset granted early clears the weekly utilization while its reset time stays; statistics restart too, once
+  // the readings have kept saying so.
   log.ingest(batch(request(base + 8 * hour, 'w4')));
   log.observe(limits([10, base + 12 * hour], [0, weekEnd]), base + 8 * hour + 1);
-  assert.deepEqual(count(base + 8 * hour + 2), { five_hour: 2, seven_day: 1 });
+  assert.deepEqual(count(base + 8 * hour + 2), { five_hour: 2, seven_day: 4 });
+  log.observe(limits([10, base + 12 * hour], [0, weekEnd]), base + 8 * hour + 10 * minute + 1);
+  assert.deepEqual(count(base + 9 * hour), { five_hour: 2, seven_day: 1 });
 });
 
 test('a period survives jitter and repeated readings, and a cut-short one is restored', () => {
@@ -228,6 +232,8 @@ test('a period survives jitter and repeated readings, and a cut-short one is res
   assert.equal(log.summary(base + 3 * hour).windows[0].requests, 1);
   // A reset granted early leaves the reset time alone, and something has been used again by the next reading.
   log.observe(reading(3, base + 2 * hour + 100));
+  assert.equal(started(), weekStart);
+  log.observe(reading(4, base + 2 * hour + 100 + 10 * minute));
   assert.equal(started(), new Date(base + 2 * hour).toISOString());
   assert.equal(log.summary(base + 3 * hour).windows[0].requests, 0);
 
@@ -314,6 +320,184 @@ test('period recovery preserves an early reset recorded in the original quota ev
   assert.equal(recovered.startedAt, new Date(now - 3 * hour).toISOString());
   assert.deepEqual(db.prepare('SELECT * FROM api_requests ORDER BY id').all(), records);
   assert.deepEqual(db.prepare('SELECT * FROM events').all(), events);
+});
+
+// Readings of the five-hour window, whose period began at `base` and ends five hours later unless said otherwise.
+const end = base + 5 * hour;
+const five = (utilization: number, at: number, resetsAt: number | null = end) => ({
+  source: 'reply' as const,
+  measuredAt: new Date(at).toISOString(),
+  windows: [
+    {
+      name: 'five_hour',
+      utilization,
+      resetsAt: resetsAt === null ? null : new Date(resetsAt).toISOString(),
+    },
+  ],
+});
+const startOf = (log: UsageLog) =>
+  Date.parse(log.summary(base + 4 * hour + 59 * minute).windows[0]!.startedAt);
+
+test('a reset time that moves and comes back takes the start of the period with it', () => {
+  const log = new UsageLog(new DatabaseSync(':memory:'));
+  log.ingest(batch(request(base + minute, 'early'), request(base + 3 * hour, 'late')));
+  log.observe(five(50, base + 2 * hour));
+  log.observe(five(51, base + 2 * hour + minute, end + 10 * minute));
+  assert.equal(startOf(log), base + 10 * minute);
+  log.observe(five(52, base + 2 * hour + 2 * minute));
+  assert.equal(startOf(log), base);
+  assert.equal(log.summary(base + 4 * hour).windows[0]!.requests, 2);
+});
+
+test('a fall in utilization starts a period only once it has held for ten minutes', () => {
+  const fall = base + 2 * hour;
+  const fallen = () => {
+    const database = new DatabaseSync(':memory:');
+    const log = new UsageLog(database);
+    log.observe(five(52, fall - 3 * minute));
+    log.observe(five(3, fall));
+    assert.equal(startOf(log), base);
+    return { database, log };
+  };
+  // Back at its level, or a little under it as readings differ, it was no reset; the wait does not go on from there.
+  const back = fallen().log;
+  back.observe(five(49, fall + 5 * minute));
+  back.observe(five(50, fall + 15 * minute));
+  assert.equal(startOf(back), base);
+  back.observe(five(2, fall + 20 * minute));
+  back.observe(five(2, fall + 29 * minute));
+  assert.equal(startOf(back), base);
+  back.observe(five(2, fall + 30 * minute));
+  assert.equal(startOf(back), fall + 15 * minute);
+
+  // Two sources that take turns, one of them behind, never hold a low level.
+  const taking = fallen().log;
+  for (let at = fall + minute; at < fall + 40 * minute; at += 2 * minute) {
+    taking.observe(five(53, at));
+    taking.observe(five(3, at + minute));
+  }
+  taking.observe(five(54, fall + 41 * minute));
+  assert.equal(startOf(taking), base);
+
+  // Held, it dates from the last reading before the fall, whatever has been used since, and stays so.
+  const { database, log } = fallen();
+  log.observe(five(5, fall + 9 * minute));
+  assert.equal(startOf(log), base);
+  // The wait, and later the start it gave, outlive the service.
+  const restarted = new UsageLog(database);
+  assert.equal(startOf(restarted), base);
+  restarted.observe(five(8, fall + 10 * minute));
+  assert.equal(startOf(restarted), fall - 3 * minute);
+  const again = new UsageLog(database);
+  again.observe(five(30, fall + hour));
+  assert.equal(startOf(again), fall - 3 * minute);
+  // A reset time that moves meanwhile gives its own start, and coming back the one it had.
+  again.observe(five(31, fall + hour + minute, end + 20 * minute));
+  assert.equal(startOf(again), base + 20 * minute);
+  again.observe(five(32, fall + hour + 2 * minute));
+  assert.equal(startOf(again), fall - 3 * minute);
+  // A later fall that does not hold leaves it too.
+  again.observe(five(1, fall + hour + 3 * minute));
+  again.observe(five(33, fall + hour + 4 * minute));
+  assert.equal(startOf(again), fall - 3 * minute);
+});
+
+test('an early reset that brings a new reset time starts the period that time gives', () => {
+  const log = new UsageLog(new DatabaseSync(':memory:'));
+  log.observe(five(52, base + 2 * hour));
+  log.observe(five(3, base + 2 * hour + minute));
+  log.observe(five(4, base + 2 * hour + 3 * minute, base + 7 * hour + 2 * minute));
+  assert.equal(startOf(log), base + 2 * hour + 2 * minute);
+  log.observe(five(9, base + 3 * hour, base + 7 * hour + 2 * minute));
+  assert.equal(startOf(log), base + 2 * hour + 2 * minute);
+});
+
+test('a window already past its reset says nothing of the period under way', () => {
+  const log = new UsageLog(new DatabaseSync(':memory:'));
+  log.observe(five(10, base + hour));
+  log.observe(five(90, base + 2 * hour, base - hour));
+  assert.equal(startOf(log), base);
+  assert.equal(log.summary(base + 3 * hour).windows[0]!.utilization, 10);
+});
+
+test('a period cut short before is put back by its reset time as the service is upgraded', () => {
+  const database = new DatabaseSync(':memory:');
+  new UsageLog(database);
+  // As the version before left it: its own correction done, the period cut where the reset time had moved.
+  database.exec(`DROP TABLE usage_falls; DROP TABLE quota_readings;
+    DELETE FROM migrations; INSERT INTO migrations VALUES ('usage-window-start'), ('usage-device')`);
+  const now = Date.now();
+  const resetsAt = now + 2 * hour;
+  const insert = database.prepare('INSERT INTO usage_windows VALUES (?, ?, ?, ?, ?)');
+  insert.run('five_hour', now - minute, resetsAt, 51, now - 1000);
+  insert.run('other', now - minute, resetsAt, 51, now - 1000);
+  const upgraded = new UsageLog(database);
+  const starts = () => upgraded.summary(now).windows.map((window) => Date.parse(window.startedAt));
+  assert.deepEqual(starts(), [resetsAt - 5 * hour, now - minute]);
+  upgraded.keep(five(52, now, resetsAt));
+  assert.equal(database.prepare('SELECT COUNT(*) AS n FROM quota_readings').get()!.n, 1);
+});
+
+test('the quota readings are kept as each source gave them, once until they change', () => {
+  const database = new DatabaseSync(':memory:');
+  const log = new UsageLog(database, 35, 4);
+  const at = (minutes: number) => base + minutes * minute;
+  const rows = () =>
+    database
+      .prepare('SELECT at, source, windows, error FROM quota_readings ORDER BY id')
+      .all()
+      .map((row) => [
+        (Number(row.at) - base) / minute,
+        row.source,
+        row.windows && JSON.parse(String(row.windows))[0].utilization,
+        row.error,
+      ]);
+  log.keep(five(10, at(0)));
+  log.keep(five(10, at(1)));
+  // `/usage` gives the same reset time a fraction of a second apart.
+  log.keep(five(10, at(2), end + 300));
+  log.keep({ ...five(10, at(3)), source: 'terminal' });
+  log.keep(five(10, at(4), end + 10 * minute));
+  assert.deepEqual(rows(), [
+    [0, 'reply', 10, null],
+    [3, 'terminal', 10, null],
+    [4, 'reply', 10, null],
+  ]);
+  assert.deepEqual(
+    JSON.parse(String(database.prepare('SELECT windows FROM quota_readings').get()!.windows)),
+    five(10, at(0)).windows,
+  );
+  const failed = (minutes: number) => ({
+    source: 'query' as const,
+    measuredAt: new Date(at(minutes)).toISOString(),
+    windows: [],
+    error: 'service:status.readTimeout',
+  });
+  log.keep(failed(5));
+  log.keep(failed(6));
+  log.keep({ ...five(11, at(7)), source: 'query' });
+  log.keep(failed(8));
+  assert.deepEqual(rows().slice(3), [
+    [5, 'query', null, 'service:status.readTimeout'],
+    [7, 'query', 11, null],
+    [8, 'query', null, 'service:status.readTimeout'],
+  ]);
+  // Kept as long as the request records, and no more rows than of those.
+  log.prune(at(9));
+  assert.deepEqual(
+    rows().map(([minutes]) => minutes),
+    [4, 5, 7, 8],
+  );
+  log.prune(at(7) + 35 * 24 * hour);
+  assert.deepEqual(
+    rows().map(([minutes]) => minutes),
+    [7, 8],
+  );
+  const columns = database.prepare('PRAGMA table_info(quota_readings)').all();
+  assert.deepEqual(
+    columns.map((column) => column.name),
+    ['id', 'at', 'source', 'windows', 'error'],
+  );
 });
 
 test('loopback receiver accepts OTLP JSON log exports', async () => {

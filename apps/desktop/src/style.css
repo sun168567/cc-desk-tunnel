@@ -3865,6 +3865,9 @@ div.message-input:not([aria-disabled]) .path-chip:hover .path-chip-remove {
   margin: 0;
   font: inherit;
 }
+.error-text + .account-card {
+  margin-top: 12px;
+}
 .account-card > p {
   margin: 15px 0;
   font-size: 13px;

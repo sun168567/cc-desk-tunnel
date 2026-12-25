@@ -522,7 +522,8 @@ export default function AccountPanel({
             )}
             <p className="account-updated">
               {quota.rateLimits.measuredAt &&
-                t('account:quota.measured', {
+                // A setup token's quota comes with the replies alone, which carry it only when it moves.
+                t(usesToken ? 'account:quota.changed' : 'account:quota.measured', {
                   time: new Date(quota.rateLimits.measuredAt).toLocaleTimeString(localeOf(t)),
                 })}
             </p>
@@ -531,14 +532,22 @@ export default function AccountPanel({
           <p className="muted">
             {(quota?.error && wordsText(t, quota.error)) ??
               quotaUnavailable ??
-              (quota?.rateLimits ? t('account:quota.notProvided') : t('account:quota.waiting'))}
+              (usesToken
+                ? t('account:quota.none')
+                : quota?.rateLimits
+                  ? t('account:quota.notProvided')
+                  : t('account:quota.waiting'))}
           </p>
         )}
         {!apiKeyUsed && (
-          <Row title={t('account:quota.poll')} detail={t('account:quota.pollDetail')}>
+          <Row
+            title={t('account:quota.poll')}
+            detail={t(usesToken ? 'account:quota.pollToken' : 'account:quota.pollDetail')}
+          >
             <Switch
               label={t('account:quota.poll')}
               checked={quotaReads}
+              disabled={usesToken}
               onChange={(value) => setPrefs((prefs) => ({ ...prefs, quotaReads: value }))}
             />
           </Row>
