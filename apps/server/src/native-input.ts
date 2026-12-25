@@ -126,8 +126,11 @@ export class NativeInput {
     return true;
   }
   // Messages sent while Claude worked that it has not taken: after a stop the CLI runs them, as a turn of their own.
+  get untaken() {
+    return [...this.outstanding].flatMap(([id, message]) => (message.received ? [] : [id]));
+  }
   get pending() {
-    return [...this.outstanding.values()].some((message) => !message.received);
+    return this.untaken.length > 0;
   }
   // `waiting` says background tasks are still alive in the CLI; the turn their completion starts is yet to come.
   endTurn(result: Extract<SDKMessage, { type: 'result' }>, waiting = false, stopped = false) {
@@ -149,13 +152,17 @@ export class NativeInput {
     }
     return false;
   }
+  // Takes nothing more and hands the CLI nothing more. The CLI's input stays open, for it to be told to stop.
+  seal() {
+    this.accepting = false;
+    this.messages = [];
+  }
   close() {
     if (this.ended) return;
-    this.accepting = false;
+    this.seal();
     this.ended = true;
     this.recall = undefined;
     this.wake?.();
-    this.messages = [];
     // Of a CLI that tells what it takes, one it did not take was not sent; only another may have had it.
     for (const [messageId, pending] of this.outstanding) {
       pending.withdrawing?.(false);

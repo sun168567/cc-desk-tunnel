@@ -319,3 +319,30 @@ test('a missing control reply cannot hold up a withdrawal after cancellation or 
     ]);
   }
 });
+
+test('a sealed input hands over nothing more and still hears what became of each message', async () => {
+  const { input, events } = fixture();
+  const stream = input.stream();
+  const [first, taken, dropped, unsent] = Array.from({ length: 4 }, () => randomUUID());
+  for (const id of [first, taken, dropped]) {
+    input.submit(id, 'test');
+    await stream.next();
+  }
+  input.observe(lifecycle(first, 'started'));
+  input.submit(unsent, 'test');
+  assert.deepEqual(input.untaken, [taken, dropped, unsent]);
+  input.seal();
+  assert.throws(() => input.submit(randomUUID(), 'too late'), { code: 'run_finishing' });
+  const more = stream.next();
+  input.observe(lifecycle(taken, 'started'));
+  input.observe(lifecycle(dropped, 'cancelled'));
+  assert.deepEqual(statuses(events, taken), ['submitted', 'queued', 'received']);
+  assert.deepEqual(statuses(events, dropped), ['submitted', 'queued', 'not_sent']);
+  // The stream, and with it the CLI's input, ends only once it is closed.
+  const open = new Promise((resolve) => setImmediate(resolve, 'open'));
+  assert.equal(await Promise.race([more, open]), 'open');
+  input.close();
+  assert.equal((await more).done, true);
+  assert.deepEqual(statuses(events, unsent), ['submitted', 'not_sent']);
+  assert.deepEqual(statuses(events, dropped), ['submitted', 'queued', 'not_sent']);
+});

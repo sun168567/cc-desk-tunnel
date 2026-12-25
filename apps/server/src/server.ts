@@ -1086,8 +1086,8 @@ export function createProxyServer(options: ServerOptions) {
       if (runs.get(run.sessionId) === run) end(run);
     });
   }
+  // The adapter closes the input itself: before that the CLI is told to drop its work (see `dropWork`).
   function end(run: Run) {
-    run.input?.close();
     run.controller.abort();
     for (const decide of run.approvals.values()) decide(false);
     run.approvals.clear();
@@ -3767,7 +3767,7 @@ export function createProxyServer(options: ServerOptions) {
           options.claude ? 'service:stopped.disconnectedNative' : 'service:stopped.disconnected',
         );
         if (peer.left || !waiting || !graceMs) vacate(seat, gone);
-        else
+        else {
           seat.away = setTimeout(
             () =>
               vacate(
@@ -3776,6 +3776,9 @@ export function createProxyServer(options: ServerOptions) {
               ),
             graceMs,
           );
+          // A service that stops drops its connections as well: this must not keep its process waiting.
+          seat.away.unref();
+        }
       }
     }
     for (const sessionId of withdrawn) refreshRunMcp(runs.get(sessionId));
