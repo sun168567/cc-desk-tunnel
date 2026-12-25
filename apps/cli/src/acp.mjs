@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { MESSAGE_LIMIT, TaskList, terminalStatuses, toolPictures } from '@cc-desk-tunnel/protocol';
 import { availableCommands, commandNames } from './acp-commands.mjs';
 import { AcpMcps } from './acp-mcp.mjs';
+import { Compactions, noticeOf } from './acp-updates.mjs';
 import { Follow, catchUp, findSession, questionsOf, sameDirectory } from './agent.mjs';
 import { clock, t } from './i18n.mjs';
 
@@ -133,6 +134,7 @@ function toolCall(name, input) {
     value?.query ??
     value?.prompt;
   return {
+    ...(name ? { name } : {}),
     title: what ? `${name}: ${line(what)}` : name,
     kind: KINDS[name] ?? 'other',
     rawInput: value ?? (input ? { input } : {}),
@@ -237,12 +239,22 @@ export function clearPastedImages(directory, now = Date.now()) {
   }
 }
 
+// The words of a result that is text blocks alone, as a subagent's and an MCP tool's are, which the service passes on
+// as their JSON.
+function blockText(output) {
+  const blocks = output.startsWith('[') ? parse(output) : undefined;
+  return blocks?.length &&
+    blocks.every((block) => block?.type === 'text' && typeof block.text === 'string')
+    ? blocks.map((block) => block.text).join('\n')
+    : undefined;
+}
 // Tool output that holds pictures (Read on an image, a screenshot from MCP) becomes ACP image blocks instead of
 // raw JSON text.
 function toolResultContent(output) {
   if (!output) return undefined;
   const pictures = toolPictures(output);
-  if (!pictures) return [{ type: 'content', content: text(output.slice(0, 20000)) }];
+  if (!pictures)
+    return [{ type: 'content', content: text((blockText(output) ?? output).slice(0, 20000)) }];
   return [
     ...(pictures.text ? [{ type: 'content', content: text(pictures.text.slice(0, 20000)) }] : []),
     ...pictures.pictures.map((picture) => ({
@@ -433,6 +445,8 @@ export async function serveAcp(context, { input = process.stdin, output = proces
   let capabilities;
   const models = () => capabilities?.models ?? [];
   let canElicitForm = false;
+  let canNotice = false;
+  let canCompaction = false;
   let nextId = 1;
   const { pastedDir } = context;
   let cleanedPasted = false;
@@ -522,7 +536,7 @@ export async function serveAcp(context, { input = process.stdin, output = proces
         });
       }
     } else if (message.type === 'session.event') {
-      if (served.follow.apply(message.event)) translate(served, message.event.payload, true);
+      if (served.follow.apply(message.event)) translate(served, message.event, true);
       served.wake?.();
     } else if (message.type === 'session.updated') {
       // A choice made in a window, or by Claude entering plan mode, shows in the client too, as does a new title.
@@ -588,11 +602,14 @@ export async function serveAcp(context, { input = process.stdin, output = proces
 
   // A recorded event as ACP says it. Text is passed on as it streams; a stretch recorded whole is said here only where
   // none of it streamed, as when it is replayed or arrived while the connection was being made again.
-  function translate(served, payload, live) {
+  function translate(served, event, live) {
+    const { payload } = event;
     const id = served.id;
     if (live && ['text.delta', 'thinking.delta', 'tool.requested'].includes(payload.type))
       served.spoke = true;
     if (served.tasks.apply(payload)) planned(served);
+    const compaction = served.compactions.apply(event);
+    if (compaction && canCompaction) notify(id, compaction);
     switch (payload.type) {
       case 'message.user':
         if (!live)
@@ -645,6 +662,12 @@ export async function serveAcp(context, { input = process.stdin, output = proces
       case 'native.mode':
         chosen(served, { permissionMode: payload.permissionMode });
         break;
+      // Said as it happens and no part of the history, as ACP has it.
+      case 'native.notice': {
+        const notice = live && canNotice && noticeOf(payload);
+        if (notice) notify(id, notice);
+        break;
+      }
       case 'native.capabilities': {
         const before = JSON.stringify(models());
         served.capabilities = capabilities = payload;
@@ -800,6 +823,7 @@ export async function serveAcp(context, { input = process.stdin, output = proces
       follow: new Follow(session.id),
       streamed: new Set(),
       tasks: new TaskList(),
+      compactions: new Compactions(),
       question: false,
       wake: undefined,
       mode: session.permissionMode ?? 'auto',
@@ -855,9 +879,7 @@ export async function serveAcp(context, { input = process.stdin, output = proces
     const entry = serve(session);
     const history = replay ? (learn) => learn() : quietly;
     const snapshot = await catchUp(made, entry.follow, (event, live) =>
-      live
-        ? translate(entry, event.payload, true)
-        : history(() => translate(entry, event.payload, false)),
+      live ? translate(entry, event, true) : history(() => translate(entry, event, false)),
     );
     if (snapshot?.session) history(() => chosen(entry, snapshot.session));
     if (sessions.get(session.id) === entry)
@@ -876,6 +898,8 @@ export async function serveAcp(context, { input = process.stdin, output = proces
   const methods = {
     initialize: (params) => {
       canElicitForm = Boolean(params?.clientCapabilities?.elicitation?.form);
+      canNotice = Boolean(params?.clientCapabilities?.session?.notices);
+      canCompaction = Boolean(params?.clientCapabilities?.session?.compaction);
       return {
         protocolVersion: ACP_VERSION,
         agentCapabilities: {
@@ -908,9 +932,9 @@ export async function serveAcp(context, { input = process.stdin, output = proces
       // The models and the commands are what Claude Code says it offers. A new session holds them as Claude Code last
       // gave them in any session; where that gives no models they are read once, for the first session, as the desktop
       // client reads them. A run gives them again; a service that cannot read them now leaves the model chosen alone.
-      await catchUp(made, entry.follow, (event, live) =>
-        translate(entry, event.payload, live),
-      ).catch(() => {});
+      await catchUp(made, entry.follow, (event, live) => translate(entry, event, live)).catch(
+        () => {},
+      );
       if (!models().length)
         await Promise.race([
           made.request({ type: 'session.status', sessionId: session.id }).catch(() => {}),
@@ -1163,7 +1187,7 @@ export async function serveAcp(context, { input = process.stdin, output = proces
         for (let wait = 1000; ; wait = Math.min(wait * 2, 15000)) {
           try {
             const again = await connected({ id: entry.id });
-            await catchUp(again, entry.follow, (event) => translate(entry, event.payload, true));
+            await catchUp(again, entry.follow, (event) => translate(entry, event, true));
             break;
           } catch (error) {
             if (error.code === 'unauthorized' || error.code === 'version_mismatch') throw error;

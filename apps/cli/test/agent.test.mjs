@@ -1489,6 +1489,150 @@ test('ccdt acp: an answer to a permission request that is none of its options ap
   await client.served;
 });
 
+test('ccdt acp: notices and compactions go to a client that takes them, and to no other', async () => {
+  const f = scripted([{ id: 'work', title: '重构', projectPath: here }]);
+  const open = async (method, session) => {
+    const client = f.client();
+    await client.request('initialize', {
+      protocolVersion: 1,
+      clientCapabilities: session ? { session } : {},
+    });
+    await client.request(method, { sessionId: 'work', cwd: here });
+    return {
+      ...client,
+      said: async () => {
+        await flushed(client);
+        return client
+          .updates('work')
+          .filter((update) => ['notice', 'compaction_update'].includes(update.sessionUpdate));
+      },
+    };
+  };
+  const plain = await open('session/load');
+  const declined = await open('session/load', { notices: null, compaction: null });
+  const full = await open('session/load', { notices: {}, compaction: {} });
+  const event = (payload) => f.event('work', payload);
+  event({ type: 'native.notice', text: '额度快用完了\n明天 9:00 重置' });
+  event({ type: 'native.notice', text: 'compacting' });
+  event({ type: 'native.notice', text: 'compacting' });
+  event({ type: 'native.compact', trigger: 'auto', previousTokens: 4000 });
+  event({ type: 'native.notice', text: 'compacting' });
+  event({ type: 'run.status', status: 'cancelled' });
+  const live = await full.said();
+  const compactions = [
+    { sessionUpdate: 'compaction_update', compactionId: 'compact-2', status: 'in_progress' },
+    { sessionUpdate: 'compaction_update', compactionId: 'compact-2', status: 'completed' },
+    { sessionUpdate: 'compaction_update', compactionId: 'compact-5', status: 'in_progress' },
+    { sessionUpdate: 'compaction_update', compactionId: 'compact-5', status: 'cancelled' },
+  ];
+  assert.deepEqual(live, [
+    {
+      sessionUpdate: 'notice',
+      severity: 'info',
+      title: '额度快用完了',
+      description: '明天 9:00 重置',
+    },
+    ...compactions,
+  ]);
+  assert.deepEqual(await plain.said(), []);
+  assert.deepEqual(await declined.said(), []);
+  // The history holds the compactions where they were, by the same IDs, and no notice; a session resumed neither.
+  const loaded = await open('session/load', { notices: {}, compaction: {} });
+  assert.deepEqual(await loaded.said(), compactions);
+  const resumed = await open('session/resume', { notices: {}, compaction: {} });
+  assert.deepEqual(await resumed.said(), []);
+  for (const client of [plain, declined, full, loaded, resumed]) client.end();
+  await Promise.all([plain, declined, full, loaded, resumed].map((client) => client.served));
+});
+
+test('ccdt acp: a tool is told by its name and what it was asked; a command that only reads is still one to run', async () => {
+  const f = scripted([{ id: 'work', title: '重构', projectPath: here }]);
+  const asked = [];
+  const client = f.client((params) => {
+    asked.push(params);
+    return { outcome: 'selected', optionId: 'reject' };
+  });
+  await client.request('initialize', { protocolVersion: 1 });
+  await client.request('session/load', { sessionId: 'work', cwd: here });
+  const commands = [
+    'cat a.txt',
+    'rg TODO src',
+    'ls -la',
+    "ssh device 'cat /work/agent/a.txt'",
+    "sed -n '1,20p' a.txt",
+  ];
+  for (const [index, command] of commands.entries()) {
+    const toolId = `t${index}`;
+    f.event('work', { type: 'tool.requested', toolId, name: 'Bash', input: '' });
+    f.event('work', { type: 'tool.input', toolId, input: JSON.stringify({ command }) });
+    f.event('work', { type: 'approval.requested', approvalId: toolId, toolId });
+    f.event('work', { type: 'tool.result', toolId, status: 'denied', output: '' });
+  }
+  await waitUntil(() => asked.length === commands.length);
+  assert.deepEqual(
+    asked.map(({ toolCall }) => toolCall),
+    commands.map((command, index) => ({
+      toolCallId: `t${index}`,
+      name: 'Bash',
+      title: `Bash: ${command}`,
+      kind: 'execute',
+      rawInput: { command },
+      status: 'pending',
+    })),
+  );
+  f.event('work', {
+    type: 'tool.requested',
+    toolId: 'read',
+    name: 'Read',
+    input: JSON.stringify({ file_path: join(here, 'a.txt') }),
+  });
+  await flushed(client);
+  const calls = client.updates('work').filter((update) => update.toolCallId);
+  const described = calls.filter((update) => 'title' in update);
+  assert.equal(described.length, commands.length * 2 + 1);
+  for (const update of described) assert.equal(update.name, update.title.split(':')[0]);
+  assert.deepEqual(
+    [...new Set(described.map(({ name, kind }) => `${name} ${kind}`))],
+    ['Bash execute', 'Read read'],
+  );
+  // No place in a file is claimed, not even for a tool that names one.
+  assert.equal(JSON.stringify(client.messages).includes('"locations"'), false);
+  client.end();
+  await client.served;
+});
+
+test('ccdt acp: a tool result of text blocks alone is their words; other JSON stays as it is', async () => {
+  const f = scripted([{ id: 'work', title: '重构', projectPath: here }]);
+  const client = f.client();
+  await client.request('initialize', { protocolVersion: 1 });
+  await client.request('session/load', { sessionId: 'work', cwd: here });
+  const outputs = [
+    [
+      JSON.stringify([
+        { type: 'text', text: '查到了' },
+        { type: 'text', text: '两处' },
+      ]),
+      '查到了\n两处',
+    ],
+    ...['[]', '[1, 2]', '[{"type":"text"}]', '{"type":"text","text":"a"}', '[未完'].map((raw) => [
+      raw,
+      raw,
+    ]),
+  ];
+  for (const [index, [output]] of outputs.entries())
+    f.event('work', { type: 'tool.result', toolId: `t${index}`, status: 'completed', output });
+  await flushed(client);
+  assert.deepEqual(
+    client
+      .updates('work')
+      .filter((update) => update.toolCallId)
+      .map((update) => update.content),
+    outputs.map(([, words]) => [{ type: 'content', content: { type: 'text', text: words } }]),
+  );
+  client.end();
+  await client.served;
+});
+
 test('ccdt acp: the models Claude Code offers are chosen in the client, with how hard the one chosen reasons', async (t) => {
   const f = await fixture(t);
   const client = acpClient(f, () => ({ outcome: 'cancelled' }));
