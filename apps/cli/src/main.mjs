@@ -963,6 +963,7 @@ function agentContext(config, values) {
       try {
         const service = await signIn(config, values, true, tunnel);
         made.add(service);
+        void service.closed.then(() => made.delete(service));
         return service;
       } catch (error) {
         throw Object.assign(error, { exit: error.exit ?? EXIT.connection });

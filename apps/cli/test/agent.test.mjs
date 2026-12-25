@@ -546,13 +546,14 @@ function acpClient(f, choose, { connect: suppliedConnect, ...extra } = {}) {
   const input = new PassThrough();
   const output = new PassThrough();
   const context = f?.run().context ?? {};
-  // The connections ccdt acp makes, to say to it what the service would.
+  // The connections ccdt acp makes, to say to it what the service would: this computer's, and one for each session.
   const made = [];
+  const links = [];
   const serviceRequests = [];
   const { said, elicit, ...rest } = extra;
   const connect = suppliedConnect ?? context.connect;
-  context.connect = async () => {
-    const service = await connect();
+  context.connect = async (tunnel) => {
+    const service = await connect(tunnel);
     // `said` sees what the service says first, and may change it or, returning false, keep it back.
     if (said) {
       const emit = service.emit.bind(service);
@@ -564,7 +565,7 @@ function acpClient(f, choose, { connect: suppliedConnect, ...extra } = {}) {
       serviceRequests.push(message);
       return request(message);
     };
-    made.push(service);
+    (tunnel === false ? links : made).push(service);
     return service;
   };
   const messages = [];
@@ -575,8 +576,8 @@ function acpClient(f, choose, { connect: suppliedConnect, ...extra } = {}) {
     const message = JSON.parse(line);
     messages.push(message);
     if (message.method === 'session/request_permission')
-      input.write(
-        `${JSON.stringify({ jsonrpc: '2.0', id: message.id, result: { outcome: choose(message.params) } })}\n`,
+      void Promise.resolve(choose(message.params)).then((outcome) =>
+        input.write(`${JSON.stringify({ jsonrpc: '2.0', id: message.id, result: { outcome } })}\n`),
       );
     else if (message.method === 'elicitation/create') {
       Promise.resolve()
@@ -602,6 +603,7 @@ function acpClient(f, choose, { connect: suppliedConnect, ...extra } = {}) {
     messages,
     serviceRequests,
     made,
+    links,
     served,
     request: (method, params) =>
       new Promise((resolve) => {
@@ -620,6 +622,21 @@ function acpClient(f, choose, { connect: suppliedConnect, ...extra } = {}) {
         .map((message) => message.params.update),
     end: () => input.end(),
   };
+}
+
+// A connection of its own to a service made up by a test, which answers on each and says to all what `emit` says.
+function connection(service) {
+  const made = Object.create(service);
+  EventEmitter.call(made);
+  const pass = (message) => made.emit('message', message);
+  service.on('message', pass);
+  made.close = async () => {
+    service.off('message', pass);
+    if (made.ended) return;
+    made.ended = true;
+    made.emit('end');
+  };
+  return made;
 }
 
 async function waitUntil(predicate, timeout = 2000) {
@@ -655,13 +672,12 @@ function scripted(sessions, answer = () => {}) {
         events: pages.get(sessionId) ?? [],
       });
     },
-    async close() {},
-  });
+  }).setMaxListeners(0);
   const said = (message) => service.emit('message', message);
   const client = (choose = () => ({ outcome: 'cancelled' }), extra = {}) =>
     acpClient(null, choose, {
       here,
-      connect: async () => service,
+      connect: async () => connection(service),
       keep: async (made) => made,
       reach: async (made) => made,
       ...extra,
@@ -989,13 +1005,9 @@ test('ccdt acp: editor MCP servers are registered locally per session, replaced 
         events: [],
       });
     },
-    async close() {
-      this.ended = true;
-      this.emit('end');
-    },
   });
   const client = acpClient(null, () => ({ outcome: 'cancelled' }), {
-    connect: async () => service,
+    connect: async () => connection(service),
     keep: async (made) => made,
     reach: async (made) => made,
     err: (error) => errors.push(error),
@@ -1081,7 +1093,7 @@ test('ccdt acp: editor MCP servers are registered locally per session, replaced 
   client.end();
   assert.equal(await client.served, 0);
   assert.equal(registrations[1].closed, true);
-  assert.equal(service.ended, true);
+  assert.equal(client.made[0].ended, true);
   assert.deepEqual(errors, []);
   for (const secret of [bearer, env, query]) {
     assert.equal(JSON.stringify(commands).includes(secret), false);
@@ -1111,6 +1123,500 @@ test('ccdt acp: a new session offers the models Claude Code last gave in any ses
   );
   client.end();
   await client.served;
+});
+
+// What Claude said in a session as the client was told it, and as the service recorded it.
+const heard = (client, sessionId) =>
+  client
+    .updates(sessionId)
+    .filter((update) => update.sessionUpdate === 'agent_message_chunk')
+    .map((update) => update.content.text)
+    .join('');
+const recorded = (f, sessionId) =>
+  f.server.store
+    .get(sessionId)
+    .events.filter((event) => event.payload.type === 'text.delta')
+    .map((event) => event.payload.text)
+    .join('');
+// A prompt that is never answered fails its test at once, rather than by the time limit.
+const answered = (request, ms = 8000) => {
+  let timer;
+  return Promise.race([
+    request,
+    new Promise((resolve, reject) => {
+      timer = setTimeout(reject, ms, new Error('The client got no answer'));
+    }),
+  ]).finally(() => clearTimeout(timer));
+};
+// A client let go of as its test ends, however it does.
+const ended = (t, client) => {
+  t.after(async () => {
+    client.end();
+    await client.served;
+  });
+  return client;
+};
+// How many connections the service has, as it says of each that it opened and closed.
+const connections = (t) => {
+  let open = 0;
+  t.mock.method(console, 'log', (line) => {
+    if (/^Connection \w+ opened/.test(line)) open++;
+    else if (/^Connection \w+ closed/.test(line)) open--;
+  });
+  return () => open;
+};
+const say = (client, sessionId, text) =>
+  client.request('session/prompt', { sessionId, prompt: [{ type: 'text', text }] });
+const make = async (client) =>
+  (await client.request('session/new', { cwd: here, mcpServers: [] })).result.sessionId;
+
+test('ccdt acp: a turn goes on in full while other sessions are made, loaded, resumed and prompted', async (t) => {
+  const f = await fixture(t, 15);
+  const earlier = await f.connect();
+  const [loaded, resumed] = await Promise.all(
+    ['先前一', '先前二'].map(
+      async (title) =>
+        (await earlier.request({ type: 'session.create', title, projectPath: here })).sessionId,
+    ),
+  );
+  const client = ended(
+    t,
+    acpClient(f, () => ({ outcome: 'cancelled' })),
+  );
+  await client.request('initialize', { protocolVersion: 1 });
+  const first = await make(client);
+  const one = say(client, first, '第一个会话的话。'.repeat(30));
+  await waitUntil(() => heard(client, first));
+  const second = await make(client);
+  const two = say(client, second, '第二个会话的事。'.repeat(20));
+  for (const [method, sessionId] of [
+    ['session/load', loaded],
+    ['session/resume', resumed],
+  ])
+    assert.equal((await client.request(method, { sessionId, cwd: here })).error, undefined);
+  assert.ok(f.server.store.get(first).session.activeRun);
+  for (const [turn, sessionId, own, other] of [
+    [one, first, '第一个', '第二个'],
+    [two, second, '第二个', '第一个'],
+  ]) {
+    assert.equal((await answered(turn)).result.stopReason, 'end_turn');
+    assert.equal(heard(client, sessionId), recorded(f, sessionId));
+    assert.ok(heard(client, sessionId).includes(own));
+    assert.equal(heard(client, sessionId).includes(other), false);
+  }
+});
+
+test('ccdt acp: an approval asked for after another session was made still reaches the client', async (t) => {
+  const f = await fixture(t, 30);
+  const asked = [];
+  const client = ended(
+    t,
+    acpClient(
+      f,
+      (params) => {
+        asked.push(params.sessionId);
+        return { outcome: 'selected', optionId: 'allow' };
+      },
+      {
+        connect: async () => {
+          const service = await f.connect();
+          const request = service.request.bind(service);
+          service.request = (command) =>
+            request(command.type === 'message.send' ? { ...command, scenario: 'tool' } : command);
+          return service;
+        },
+      },
+    ),
+  );
+  await client.request('initialize', { protocolVersion: 1 });
+  const first = await make(client);
+  const turn = say(client, first, '先说几句再用工具。'.repeat(10));
+  await waitUntil(() => heard(client, first));
+  await make(client);
+  assert.deepEqual(asked, []);
+  assert.equal((await answered(turn)).result.stopReason, 'end_turn');
+  assert.deepEqual(asked, [first]);
+  assert.ok(
+    client
+      .updates(first)
+      .some(
+        (update) => update.sessionUpdate === 'tool_call_update' && update.status === 'completed',
+      ),
+  );
+});
+
+// Longer than the service sends at a time, so that the history comes in parts.
+const LONG = '很长的历史。'.repeat(50_000);
+const seeded = (texts) => (store) =>
+  texts.map((text, index) => {
+    const { id } = store.create(randomUUID(), `会话 ${index}`, here, {
+      id: randomUUID(),
+      name: 'PC',
+    });
+    store.append(id, randomUUID(), { type: 'text.delta', messageId: randomUUID(), text });
+    return id;
+  });
+
+test('ccdt acp: two sessions with a long history are loaded at the same time', async (t) => {
+  const f = await fixture(t, 2, seeded([`一${LONG}`, `二${LONG}`]));
+  const client = ended(
+    t,
+    acpClient(f, () => ({ outcome: 'cancelled' })),
+  );
+  await client.request('initialize', { protocolVersion: 1 });
+  const loads = await answered(
+    Promise.all(
+      f.seeded.map((sessionId) => client.request('session/load', { sessionId, cwd: here })),
+    ),
+  );
+  assert.deepEqual(
+    loads.map((load) => load.error),
+    [undefined, undefined],
+  );
+  assert.deepEqual(
+    f.seeded.map((sessionId) => heard(client, sessionId)[0]),
+    ['一', '二'],
+  );
+});
+
+// Each session's own connection lost in the middle of a message, and made again: one at once, with a history that comes in
+// parts, the other only after the service was away for a while.
+test('ccdt acp: turns whose connections are lost go on over new ones, with nothing said twice or left out', async (t) => {
+  const f = await fixture(t, 10);
+  let refused = 0;
+  const client = ended(
+    t,
+    acpClient(f, () => ({ outcome: 'cancelled' }), {
+      connect: async () => {
+        if (refused && refused--) throw new Error('offline');
+        return await f.connect();
+      },
+    }),
+  );
+  await client.request('initialize', { protocolVersion: 1 });
+  const first = await make(client);
+  f.server.store.append(first, randomUUID(), {
+    type: 'text.delta',
+    messageId: randomUUID(),
+    // As much as one page holds, with the turn that follows it.
+    text: LONG.slice(0, 100_000),
+  });
+  const second = await make(client);
+  await client.request('session/load', { sessionId: first, cwd: here });
+  const turns = [first, second].map((id) => say(client, id, `说给 ${id}。`.repeat(80)));
+  const begun = (id) => heard(client, id).includes(`说给 ${id}`);
+  await waitUntil(() => begun(first) && begun(second));
+  client.links.at(-1).socket.terminate();
+  await waitUntil(() => client.links.length === 4);
+  const before = heard(client, second);
+  refused = 1;
+  client.links[1].socket.terminate();
+  for (const turn of await answered(Promise.all(turns), 20000))
+    assert.equal(turn.result.stopReason, 'end_turn');
+  assert.equal(client.links.length, 5);
+  assert.equal(heard(client, first), recorded(f, first));
+  assert.equal(heard(client, second), recorded(f, second));
+  // Lost in the middle of it, not as it was over.
+  assert.ok(heard(client, second).length > before.length + 100, `${before.length}`);
+  // This computer's own was not lost, and is still the one.
+  assert.equal(client.made.length, 1);
+});
+
+test('ccdt acp: this computer’s connection lost during a turn is made again with its MCP servers, and holds up no turn', async (t) => {
+  const f = await fixture(t, 15);
+  let reach;
+  const kept = [];
+  const client = ended(
+    t,
+    acpClient(f, () => ({ outcome: 'cancelled' }), {
+      keep: async (service, session) => {
+        kept.push([service, session.id]);
+        // The channel of the second one takes until after the turn.
+        if (service === client.made[1]) await new Promise((resolve) => (reach = resolve));
+        return service;
+      },
+      openSessionMcp: async () => ({ close: async () => {} }),
+    }),
+  );
+  await client.request('initialize', { protocolVersion: 1 });
+  const { sessionId } = (
+    await client.request('session/new', {
+      cwd: here,
+      mcpServers: [{ name: 'tools', command: 'node', args: [], env: [] }],
+    })
+  ).result;
+  const registered = () => client.serviceRequests.filter((item) => item.type === 'session.mcp');
+  assert.equal(registered().length, 1);
+  const turn = say(client, sessionId, '一句话。'.repeat(60));
+  await waitUntil(() => heard(client, sessionId));
+  client.made[0].socket.terminate();
+  assert.equal((await answered(turn)).result.stopReason, 'end_turn');
+  assert.equal(heard(client, sessionId), recorded(f, sessionId));
+  assert.equal(client.links.length, 1);
+  assert.equal(client.made.length, 2);
+  assert.deepEqual(kept.at(-1), [client.made[1], sessionId]);
+  assert.deepEqual(registered()[1], registered()[0]);
+  // Nor does a session closed while its prompt waits for that channel: the prompt is answered, and never sent.
+  const waiting = say(client, sessionId, '等通道');
+  await flushed(client);
+  await client.request('session/close', { sessionId });
+  assert.deepEqual((await answered(waiting, 500)).result, { stopReason: 'cancelled' });
+  reach();
+  await flushed(client);
+  assert.equal(client.serviceRequests.filter((item) => item.type === 'message.send').length, 1);
+  // With no turn under way it is left until something needs it.
+  client.made[1].socket.terminate();
+  await waitUntil(() => client.made[1].ended);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.equal(client.made.length, 2);
+  assert.equal((await client.request('session/list', {})).result.sessions.length, 1);
+  assert.equal(client.made.length, 3);
+});
+
+test('ccdt acp: a channel several sessions ask for at once is opened once, over one connection', async (t) => {
+  const count = connections(t);
+  const f = await fixture(t);
+  let opened = 0;
+  let between;
+  let carrying;
+  const client = ended(
+    t,
+    acpClient(f, () => ({ outcome: 'cancelled' }), {
+      // As main.mjs does where the first connection has no channel: closed, and another made that has.
+      keep: async (service) => {
+        if (service === carrying) return service;
+        opened++;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        await service.close();
+        between = true;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        return (carrying = await f.connect());
+      },
+    }),
+  );
+  await client.request('initialize', { protocolVersion: 1 });
+  const made = Promise.all([make(client), make(client), make(client)]);
+  // One that needs no channel waits for that connection too.
+  await waitUntil(() => between);
+  assert.equal((await client.request('session/list', {})).error, undefined);
+  const ids = await answered(made);
+  const turns = await answered(Promise.all(ids.map((id) => say(client, id, '好'))));
+  assert.deepEqual(
+    turns.map((turn) => turn.result.stopReason),
+    ['end_turn', 'end_turn', 'end_turn'],
+  );
+  assert.equal(opened, 1);
+  assert.equal(client.made.length, 1);
+  await waitUntil(() => count() === 4);
+});
+
+test('ccdt acp: a session closed or loaded again during its turn answers the prompt as cancelled, and is told of once', async (t) => {
+  const f = await fixture(t, 15);
+  const client = ended(
+    t,
+    acpClient(f, () => ({ outcome: 'cancelled' })),
+  );
+  await client.request('initialize', { protocolVersion: 1 });
+  const [closed, loaded] = [await make(client), await make(client)];
+  const over = (id) => !f.server.store.get(id).session.activeRun;
+  const one = say(client, closed, '一句话。'.repeat(40));
+  const two = say(client, loaded, '一句话。'.repeat(40));
+  await waitUntil(() => heard(client, closed) && heard(client, loaded));
+  assert.deepEqual((await client.request('session/close', { sessionId: closed })).result, {});
+  assert.deepEqual((await answered(one, 500)).result, { stopReason: 'cancelled' });
+  const said = client.updates(closed).length;
+
+  const again = await client.request('session/load', { sessionId: loaded, cwd: here });
+  assert.equal(again.error, undefined);
+  const answer = await answered(two, 500);
+  assert.deepEqual(answer.result, { stopReason: 'cancelled' });
+  // Both turns go on; what the client is told after that is the one session, whole.
+  assert.ok(!over(closed) && !over(loaded));
+  await waitUntil(() => over(closed) && over(loaded), 8000);
+  const since = () =>
+    client.messages
+      .slice(client.messages.findIndex((message) => message.id === answer.id))
+      .filter((message) => message.params?.sessionId === loaded)
+      .map((message) => message.params.update)
+      .filter((update) => update.sessionUpdate === 'agent_message_chunk')
+      .map((update) => update.content.text)
+      .join('');
+  await waitUntil(() => since().length >= recorded(f, loaded).length);
+  assert.equal(since(), recorded(f, loaded));
+  assert.equal(client.updates(closed).length, said);
+  assert.equal((await say(client, closed, '还在吗')).error.code, -32602);
+  assert.equal((await answered(say(client, loaded, '继续'))).result.stopReason, 'end_turn');
+});
+
+test('ccdt acp: an approval is answered over the session’s connection as it is by then, lost or loaded again meanwhile', async (t) => {
+  const f = await fixture(t);
+  let choose;
+  let away = 0;
+  const client = ended(
+    t,
+    acpClient(f, () => new Promise((resolve) => (choose = resolve)), {
+      connect: async () => {
+        if (away) await new Promise((resolve) => setTimeout(resolve, away));
+        const service = await f.connect();
+        const request = service.request.bind(service);
+        service.request = (command) =>
+          request(command.type === 'message.send' ? { ...command, scenario: 'tool' } : command);
+        return service;
+      },
+    }),
+  );
+  await client.request('initialize', { protocolVersion: 1 });
+  const id = await make(client);
+  const allow = { outcome: 'selected', optionId: 'allow' };
+  const lost = say(client, id, '用工具');
+  await waitUntil(() => choose);
+  client.links[0].socket.terminate();
+  await waitUntil(() => client.links[0].ended);
+  choose(allow);
+  assert.equal((await answered(lost)).result.stopReason, 'end_turn');
+
+  choose = undefined;
+  const reloaded = say(client, id, '再用一次');
+  await waitUntil(() => choose);
+  await client.request('session/load', { sessionId: id, cwd: here });
+  assert.equal((await answered(reloaded)).result.stopReason, 'cancelled');
+  choose(allow);
+  await waitUntil(() => !f.server.store.get(id).session.activeRun);
+  assert.deepEqual(
+    f.server.store
+      .get(id)
+      .events.filter((event) => event.payload.type === 'approval.resolved')
+      .map((event) => event.payload.allowed),
+    [true, true],
+  );
+
+  // A turn stopped while the connection is away is stopped over the next.
+  choose = undefined;
+  const stopped = say(client, id, '第三次');
+  await waitUntil(() => choose);
+  away = 200;
+  const link = client.links.at(-1);
+  link.socket.terminate();
+  await waitUntil(() => link.ended);
+  client.notify('session/cancel', { sessionId: id });
+  assert.equal((await answered(stopped)).result.stopReason, 'cancelled');
+  assert.equal(f.server.store.get(id).session.activeRun, null);
+});
+
+test('ccdt acp: a session at rest whose connection was lost is read again as it is next used', async (t) => {
+  const f = await fixture(t);
+  const client = ended(
+    t,
+    acpClient(f, () => assert.fail('answered already')),
+  );
+  await client.request('initialize', { protocolVersion: 1 });
+  const id = await make(client);
+  await say(client, id, '第一句');
+  client.links[0].socket.terminate();
+  await waitUntil(() => client.links[0].ended);
+  // Meanwhile a window goes on with it, and allows the tool Claude asks for.
+  const window = await f.send(id, 'tool', '窗口里的话');
+  const asks = () =>
+    f.server.store.get(id).events.find((event) => event.payload.type === 'approval.requested');
+  await waitUntil(asks);
+  await window.request({
+    type: 'approval.reply',
+    sessionId: id,
+    runId: asks().runId,
+    approvalId: asks().payload.approvalId,
+    allowed: true,
+  });
+  await waitUntil(() => !f.server.store.get(id).session.activeRun);
+  assert.equal(client.links.length, 1);
+  assert.equal((await answered(say(client, id, '第二句'))).result.stopReason, 'end_turn');
+  assert.equal(client.links.length, 2);
+  assert.ok(heard(client, id).includes('窗口里的话'));
+  assert.equal(heard(client, id), recorded(f, id));
+  assert.equal(
+    client.messages.some((message) => message.method === 'session/request_permission'),
+    false,
+  );
+});
+
+test('ccdt acp: a lost connection is not made again for ever: not for a session deleted meanwhile, nor once refused', async (t) => {
+  const f = await fixture(t);
+  let refuse;
+  let tried = 0;
+  const client = ended(
+    t,
+    acpClient(f, () => new Promise(() => {}), {
+      connect: async () => {
+        tried++;
+        if (refuse) throw refuse;
+        const service = await f.connect();
+        const request = service.request.bind(service);
+        service.request = (command) =>
+          request(command.type === 'message.send' ? { ...command, scenario: 'tool' } : command);
+        return service;
+      },
+    }),
+  );
+  await client.request('initialize', { protocolVersion: 1 });
+  const waits = (id) => () =>
+    client.messages.some(
+      (message) =>
+        message.method === 'session/request_permission' && message.params.sessionId === id,
+    );
+  const settled = async (ms) => {
+    const before = tried;
+    await new Promise((resolve) => setTimeout(resolve, ms));
+    assert.equal(tried, before);
+  };
+  const window = await f.connect();
+  const deleted = await make(client);
+  const gone = say(client, deleted, '用工具');
+  await waitUntil(waits(deleted));
+  refuse = new Error('offline');
+  for (const service of [client.made[0], client.links[0]]) service.socket.terminate();
+  await waitUntil(() => tried === 4);
+  await window.request({
+    type: 'run.cancel',
+    sessionId: deleted,
+    runId: f.server.store.get(deleted).session.activeRun.id,
+  });
+  await waitUntil(() => !f.server.store.get(deleted).session.activeRun);
+  await window.request({ type: 'session.delete', sessionId: deleted });
+  refuse = undefined;
+  assert.deepEqual((await answered(gone)).result, { stopReason: 'cancelled' });
+  await settled(2500);
+
+  const id = await make(client);
+  const turn = say(client, id, '用工具');
+  await waitUntil(waits(id));
+  refuse = Object.assign(new Error('凭据无效'), { code: 'unauthorized' });
+  for (const service of [client.made.at(-1), client.links.at(-1)]) service.socket.terminate();
+  assert.equal((await answered(turn)).error.message, '凭据无效');
+  await settled(1500);
+});
+
+test('ccdt acp: every connection is let go of: with its session, by one loaded again, and all as the input ends', async (t) => {
+  const count = connections(t);
+  const f = await fixture(t, 20);
+  const client = acpClient(f, () => ({ outcome: 'cancelled' }));
+  await client.request('initialize', { protocolVersion: 1 });
+  const [one, two] = [await make(client), await make(client)];
+  assert.equal(count(), 3);
+  // Two at once take one place between them, whichever is last.
+  await Promise.all(
+    [1, 2].map(() => client.request('session/load', { sessionId: one, cwd: here })),
+  );
+  assert.ok((await client.request('session/load', { sessionId: 'none', cwd: here })).error);
+  await waitUntil(() => count() === 3);
+  await client.request('session/close', { sessionId: one });
+  await waitUntil(() => count() === 2);
+  // In the middle of a turn, and with a session still being made.
+  void say(client, two, '一句话。'.repeat(40));
+  await waitUntil(() => heard(client, two));
+  void client.request('session/new', { cwd: here, mcpServers: [] });
+  client.end();
+  assert.equal(await answered(client.served), 0);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  await waitUntil(() => count() === 0);
 });
 
 test('ccdt acp: a session’s commands are offered once the client has it, and again only when they change', async () => {
@@ -1655,7 +2161,7 @@ test('ccdt acp: the models Claude Code offers are chosen in the client, with how
     while (!check()) await new Promise((resolve) => setTimeout(resolve, 10));
   };
   // Claude Code says what it offers, as it does when a run starts: the client is offered its models.
-  client.made[0].emit('message', {
+  client.links[0].emit('message', {
     type: 'session.event',
     event: {
       sessionId,
@@ -1901,7 +2407,7 @@ test('ccdt acp: image prompts are saved locally as quoted paths, expired files a
     output,
     exitCode: null,
   });
-  client.made[0].emit('message', {
+  client.links[0].emit('message', {
     type: 'session.event',
     event: {
       sessionId,
@@ -1975,8 +2481,8 @@ test('ccdt acp: for a session on another computer, a picture says which computer
   assert.match(sent(), /^"[^"]+\.png"$/);
   assert.equal(reached.length, 0);
   // As the session is on another computer: which computer the file is on, by this one's name.
-  const service = client.made.at(-1);
-  service.sessions.get(sessionId).device = { id: randomUUID(), name: '笔记本' };
+  const [service] = client.made;
+  client.links[0].sessions.get(sessionId).device = { id: randomUUID(), name: '笔记本' };
   service.devices = [{ id: service.deviceId, name: '台式机', ready: true }];
   await client.request('session/prompt', {
     sessionId,
@@ -2042,8 +2548,8 @@ test('ccdt acp: a prompt longer than a message writes the files the editor embed
 
   // What the user wrote is itself too long, for a session on another computer: the whole is written, the message
   // says where and on which computer.
-  const service = client.made.at(-1);
-  service.sessions.get(sessionId).device = { id: randomUUID(), name: '笔记本' };
+  const [service] = client.made;
+  client.links[0].sessions.get(sessionId).device = { id: randomUUID(), name: '笔记本' };
   service.devices = [{ id: service.deviceId, name: '台式机', ready: true }];
   const long = '长'.repeat(MESSAGE_LIMIT + 1);
   await ask([{ type: 'text', text: long }]);
@@ -2081,7 +2587,7 @@ test('ccdt acp: Claude Code’s task list is the session’s plan, given whole e
   const sessionId = created.result.sessionId;
   let sequence = 2000;
   const event = (payload) =>
-    client.made[0].emit('message', {
+    client.links[0].emit('message', {
       type: 'session.event',
       event: { sessionId, sequence: sequence++, payload },
     });
@@ -2140,7 +2646,7 @@ function counting(f, count, extra = {}) {
       let sequence = message.event.sequence;
       setTimeout(() => {
         for (const counted of count(messageId))
-          client.made[0].emit('message', {
+          client.links[0].emit('message', {
             type: 'session.event',
             event: { sessionId, sequence: (sequence += 0.01), payload: counted },
           });
@@ -2153,7 +2659,7 @@ function counting(f, count, extra = {}) {
       await client.request('initialize', { protocolVersion: 1, clientCapabilities: {} });
       sessionId = (await client.request('session/new', { cwd: here, mcpServers: [] })).result
         .sessionId;
-      const service = client.made[0];
+      const service = client.links[0];
       service.adapter = 'claude-code';
       const request = service.request.bind(service);
       service.request = (message) =>
