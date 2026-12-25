@@ -24,6 +24,7 @@ import { systemShell } from './device-terms.ts';
 import { textOf } from './errors.ts';
 import { bgCommand, bgSocket } from './bg-command.ts';
 import { forwardCommand, forwardSocket } from './forward-command.ts';
+import { sqlCommand, sqlSocket } from './sql-command.ts';
 
 export type TunnelOptions = {
   // How long an SSH connection waits for the device's carrier before it is dropped.
@@ -89,6 +90,7 @@ export function sessionSsh(
   );
   write(join(bin, 'forward'), forwardCommand(forwardSocket(dataDir), sessionId), 0o700);
   write(join(bin, 'services'), bgCommand(bgSocket(dataDir), sessionId), 0o700);
+  write(join(bin, 'sql'), sqlCommand(sqlSocket(dataDir), sessionId), 0o700);
   const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
   for (const name of ['ssh', 'scp', 'sftp'])
     write(
