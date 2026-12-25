@@ -19,4 +19,4 @@ node apps/cli/bin/ccdt.mjs -r         # 从这个项目的会话里选一个
 
 `compose.mjs` 是终端里按 `Ctrl+]`（可改）打开的本地输入框，由 `terminal.mjs` 的转发在打开时接上；收起时转发只多一个判断：这一块输入是不是打开键。用法见 [docs/cli.md](../../docs/cli.md#本地输入框)。
 
-`acp-mcp.mjs` 为 ACP 会话在本机共享 MCP hub 登记编辑器提供的服务，通过控制连接只上报该会话的服务名与路由标识。
+`acp-mcp.mjs` 为 ACP 会话在本机共享 MCP hub 登记编辑器提供的服务，通过控制连接只上报该会话的服务名与路由标识。`acp-commands.mjs` 把 Claude Code 的斜杠命令和 skills 整理成编辑器的命令菜单；隐藏名单与 `apps/desktop/src/commands.ts` 相同，只多留 `compact`。`acp-updates.mjs` 把提示和上下文压缩转成 ACP 的 `notice` 与 `compaction_update`。

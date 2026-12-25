@@ -630,6 +630,59 @@ async function waitUntil(predicate, timeout = 2000) {
   }
 }
 
+// A service as ccdt acp sees it, for what the simulation does not do: `sessions` with the page of history each has, to
+// which `past` adds and `event` adds as it happens. `answer` sees each request and may answer it.
+function scripted(sessions, answer = () => {}) {
+  const pages = new Map();
+  let sequence = 0;
+  const past = (sessionId, payload, runId = 'run') => {
+    const event = { sessionId, runId, sequence: ++sequence, payload };
+    pages.set(sessionId, [...(pages.get(sessionId) ?? []), event]);
+    return event;
+  };
+  const service = Object.assign(new EventEmitter(), {
+    deviceId: 'here',
+    devices: [],
+    sessions: new Map(sessions.map((session) => [session.id, session])),
+    async request(command) {
+      return (await answer(command)) ?? { ok: true };
+    },
+    send({ sessionId, requestId }) {
+      service.emit('message', {
+        type: 'session.snapshot',
+        requestId,
+        session: service.sessions.get(sessionId),
+        events: pages.get(sessionId) ?? [],
+      });
+    },
+    async close() {},
+  });
+  const said = (message) => service.emit('message', message);
+  const client = (choose = () => ({ outcome: 'cancelled' }), extra = {}) =>
+    acpClient(null, choose, {
+      here,
+      connect: async () => service,
+      keep: async (made) => made,
+      reach: async (made) => made,
+      ...extra,
+    });
+  return {
+    service,
+    past,
+    event: (...given) => said({ type: 'session.event', event: past(...given) }),
+    // The session as changed in a window.
+    updated(sessionId, change) {
+      const session = { ...service.sessions.get(sessionId), ...change };
+      service.sessions.set(sessionId, session);
+      said({ type: 'session.updated', session });
+    },
+    client,
+  };
+}
+// Everything written before the answer to this has been read once it comes.
+const flushed = (client) => client.request('session/none', {});
+const kindsOf = (updates) => updates.map((update) => update.sessionUpdate);
+
 test('ccdt acp: a session of this directory, its reply streamed, and a tool put to the client and allowed', async (t) => {
   const f = await fixture(t);
   const asked = [];
@@ -1055,6 +1108,526 @@ test('ccdt acp: a new session offers the models Claude Code last gave in any ses
   assert.deepEqual(
     created.result.configOptions[0].options.map((option) => option.value),
     ['default', 'haiku'],
+  );
+  client.end();
+  await client.served;
+});
+
+test('ccdt acp: a session’s commands are offered once the client has it, and again only when they change', async () => {
+  const offers = (...commandDetails) => ({
+    type: 'native.capabilities',
+    models: [{ value: 'default', displayName: 'Default', description: '' }],
+    commands: commandDetails.map((command) => command.name),
+    commandDetails,
+    account: {},
+  });
+  const release = { name: 'release', description: '发布', argumentHint: '' };
+  const asked = [];
+  const f = scripted(
+    [
+      { id: 'made', title: 'agent', projectPath: here },
+      { id: 'terminal', title: '终端里用过', projectPath: here },
+    ],
+    (command) => {
+      asked.push(command.type);
+      if (command.type === 'session.create') return { sessionId: 'made' };
+    },
+  );
+  const client = f.client();
+  const commands = (sessionId) =>
+    client
+      .updates(sessionId)
+      .filter((update) => update.sessionUpdate === 'available_commands_update')
+      .map((update) => update.availableCommands);
+  await client.request('initialize', { protocolVersion: 1 });
+  // Nothing was ever read of what Claude Code offers: nothing is said of it.
+  const bare = await client.request('session/load', { sessionId: 'terminal', cwd: here });
+  await flushed(client);
+  assert.equal(bare.error, undefined);
+  assert.deepEqual(commands('terminal'), []);
+
+  f.past('made', offers(release, { name: 'clear', description: '', argumentHint: '' }));
+  const created = await client.request('session/new', { cwd: here, mcpServers: [] });
+  await flushed(client);
+  assert.deepEqual(commands('made'), [[{ name: 'release', description: '发布' }]]);
+  const place = (found) => client.messages.findIndex(found);
+  assert.ok(
+    place((message) => message.id === created.id) <
+      place((message) => message.params?.sessionId === 'made'),
+  );
+  // What the service holds for the new session is enough: Claude Code is not asked, and the client does not wait.
+  assert.equal(asked.includes('session.status'), false);
+
+  // The same again as a run starts, then with an argument.
+  f.event('made', offers(release));
+  f.event('made', offers({ ...release, argumentHint: '<版本>' }));
+  await flushed(client);
+  assert.deepEqual(commands('made').slice(1), [
+    [{ name: 'release', description: '发布', input: { hint: '<版本>' } }],
+  ]);
+
+  // A session whose history has no reading, such as one used in a terminal only, has those last read of any.
+  const loaded = await client.request('session/load', { sessionId: 'terminal', cwd: here });
+  await flushed(client);
+  assert.deepEqual(commands('terminal'), [commands('made').at(-1)]);
+  assert.ok(
+    place((message) => message.id === loaded.id) <
+      place(
+        (message) =>
+          message.params?.sessionId === 'terminal' &&
+          message.params.update.sessionUpdate === 'available_commands_update',
+      ),
+  );
+  client.end();
+  await client.served;
+});
+
+test('ccdt acp: a command longer than a message is refused and leaves no file; other words with a slash first are saved', async (t) => {
+  const f = await fixture(t);
+  const earlier = await f.connect();
+  const made = await earlier.request({ type: 'session.create', title: '先前', projectPath: here });
+  f.server.store.append(made.sessionId, randomUUID(), {
+    type: 'native.capabilities',
+    models: [{ value: 'default', displayName: 'Default', description: '' }],
+    commands: ['release', 'clear'],
+    commandDetails: [
+      { name: 'release', description: '', argumentHint: '', aliases: ['ship'] },
+      { name: 'clear', description: '', argumentHint: '' },
+    ],
+    account: {},
+  });
+  const client = acpClient(f, () => ({ outcome: 'cancelled' }));
+  await client.request('initialize', { protocolVersion: 1 });
+  const { sessionId } = (await client.request('session/new', { cwd: here, mcpServers: [] })).result;
+  const long = '长'.repeat(MESSAGE_LIMIT);
+  const files = () => (existsSync(f.pastedDir) ? readdirSync(f.pastedDir) : []);
+  const embedded = {
+    type: 'resource',
+    resource: { uri: 'file:///a.txt', mimeType: 'text/plain', text: long },
+  };
+  for (const name of ['release', 'ship', 'clear']) {
+    const refused = await client.request('session/prompt', {
+      sessionId,
+      prompt: [{ type: 'text', text: `/${name} ${long}` }, embedded],
+    });
+    assert.equal(refused.error.code, -32602);
+    assert.equal(refused.error.message, '命令太长：连同参数不能超过 16000 字。');
+    assert.deepEqual(files(), []);
+  }
+  // With the file apart the command has room, and goes as it is.
+  const sent = () =>
+    f.server.store
+      .get(sessionId)
+      .events.filter((event) => event.payload.type === 'message.user')
+      .at(-1).payload.text;
+  await client.request('session/prompt', {
+    sessionId,
+    prompt: [{ type: 'text', text: '/release 1.2' }, embedded],
+  });
+  assert.match(sent(), /^\/release 1\.2\nfile:\/\/\/a\.txt 的内容保存在 "/);
+  assert.equal(files().length, 1);
+  const { result } = await client.request('session/prompt', {
+    sessionId,
+    prompt: [{ type: 'text', text: `/tmp 满了：${long}` }],
+  });
+  assert.equal(result.stopReason, 'end_turn');
+  assert.match(sent(), /^完整提示保存在 "/);
+  assert.equal(files().length, 2);
+  client.end();
+  await client.served;
+});
+
+test('ccdt acp: this computer’s sessions are listed newest first, those of one folder where it is given', async () => {
+  const other = join(here, 'other');
+  const session = (id, updatedAt, more) => ({
+    id,
+    title: `会话 ${id}`,
+    projectPath: here,
+    updatedAt,
+    device: { id: 'here', name: '台式机' },
+    ...more,
+  });
+  const f = scripted([
+    session('old', '2026-09-01T00:00:00.000Z', { device: undefined }),
+    session('new', '2026-09-03T00:00:00.000Z'),
+    session('apart', '2026-09-02T00:00:00.000Z', { projectPath: other }),
+    session('away', '2026-09-04T00:00:00.000Z', { device: { id: 'laptop', name: '笔记本' } }),
+    session('odd', '2026-09-04T00:00:00.000Z', { projectPath: 'agent' }),
+  ]);
+  const client = f.client();
+  const init = await client.request('initialize', { protocolVersion: 1 });
+  assert.deepEqual(init.result.agentCapabilities.sessionCapabilities, {
+    close: {},
+    list: {},
+    resume: {},
+  });
+  const ids = async (params) =>
+    (await client.request('session/list', params)).result.sessions.map((item) => item.sessionId);
+  assert.deepEqual((await client.request('session/list', {})).result, {
+    sessions: [
+      { sessionId: 'new', cwd: here, title: '会话 new', updatedAt: '2026-09-03T00:00:00.000Z' },
+      {
+        sessionId: 'apart',
+        cwd: other,
+        title: '会话 apart',
+        updatedAt: '2026-09-02T00:00:00.000Z',
+      },
+      { sessionId: 'old', cwd: here, title: '会话 old', updatedAt: '2026-09-01T00:00:00.000Z' },
+    ],
+  });
+  assert.deepEqual(await ids({ cwd: here, cursor: null }), ['new', 'old']);
+  assert.deepEqual(await ids({ cwd: join(other, '/') }), ['apart']);
+  const refused = async (method, params) =>
+    assert.equal((await client.request(method, params)).error.code, -32602);
+  await refused('session/list', { cwd: 'agent' });
+  await refused('session/list', { cursor: '100' });
+  await refused('session/new', { cwd: 'agent', mcpServers: [] });
+  await refused('session/new', { mcpServers: [] });
+  await client.request('session/load', { sessionId: 'new', cwd: here });
+  await refused('session/set_mode', { sessionId: 'new', modeId: 'yolo' });
+  client.end();
+  await client.served;
+});
+
+test('ccdt acp: a session resumed says how it stands with nothing of its history, and goes on in full', async () => {
+  const updatedAt = '2026-09-01T00:00:00.000Z';
+  const f = scripted(
+    [{ id: 'work', title: '重构', projectPath: here, updatedAt, permissionMode: 'plan' }],
+    (command) => {
+      if (command.type === 'session.stats') return { type: 'session.stats', costUsd: 1.5 };
+      if (command.type !== 'message.send') return;
+      f.event('work', { type: 'message.user', messageId: command.requestId, text: command.text });
+      f.event('work', { type: 'thinking.delta', messageId: 'b', text: '想' });
+      f.event('work', { type: 'text.delta', messageId: 'c', text: '好了' });
+      f.event('work', { type: 'tool.requested', toolId: 'y', name: 'Read', input: '{}' });
+      f.event('work', { type: 'tool.result', toolId: 'y', status: 'completed', output: '内容' });
+      f.event('work', { type: 'run.status', status: 'completed' });
+    },
+  );
+  f.service.adapter = 'claude-code';
+  const call = (toolId, name, input, output) => {
+    f.past('work', { type: 'tool.requested', toolId, name, input: JSON.stringify(input) });
+    f.past('work', { type: 'tool.result', toolId, status: 'completed', output });
+  };
+  const past = (payload) => f.past('work', payload);
+  past({ type: 'native.capabilities', models: [], commands: ['release'], account: {} });
+  past({ type: 'message.user', messageId: 'a', text: '先前的话' });
+  past({ type: 'native.mode', permissionMode: 'acceptEdits' });
+  past({ type: 'thinking.delta', messageId: 'b0', text: '先前的思考' });
+  past({ type: 'text.delta', messageId: 'c0', text: '先前的回复' });
+  call('t1', 'TaskCreate', { subject: '读代码' }, 'Task #1 created successfully: 读代码');
+  call('t2', 'TaskCreate', { subject: '改代码' }, 'Task #2 created successfully: 改代码');
+  call('t3', 'TaskUpdate', { taskId: '1', status: 'completed' }, 'Updated task #1 status');
+  past({
+    type: 'native.metrics',
+    context: { usedTokens: 100, windowTokens: 1000 },
+    usage: null,
+  });
+  past({ type: 'run.error', message: '先前的错误' });
+  past({ type: 'run.status', status: 'failed' });
+
+  const client = f.client();
+  await client.request('initialize', { protocolVersion: 1 });
+  const resumed = await client.request('session/resume', { sessionId: 'work', cwd: here });
+  assert.deepEqual(Object.keys(resumed.result), ['modes', 'configOptions']);
+  assert.equal(resumed.result.modes.currentModeId, 'plan');
+  await flushed(client);
+  const state = client.updates('work');
+  assert.deepEqual(state, [
+    { sessionUpdate: 'session_info_update', title: '重构', updatedAt },
+    {
+      sessionUpdate: 'available_commands_update',
+      availableCommands: [{ name: 'release', description: '' }],
+    },
+    {
+      sessionUpdate: 'plan',
+      entries: [
+        { content: '读代码', priority: 'medium', status: 'completed' },
+        { content: '改代码', priority: 'medium', status: 'pending' },
+      ],
+    },
+    { sessionUpdate: 'usage_update', used: 100, size: 1000 },
+    {
+      sessionUpdate: 'usage_update',
+      used: 100,
+      size: 1000,
+      cost: { amount: 1.5, currency: 'USD' },
+    },
+  ]);
+  assert.ok(
+    client.messages.findIndex((message) => message.id === resumed.id) <
+      client.messages.findIndex((message) => message.method === 'session/update'),
+  );
+
+  const turn = await client.request('session/prompt', {
+    sessionId: 'work',
+    prompt: [{ type: 'text', text: '继续' }],
+  });
+  assert.equal(turn.result.stopReason, 'end_turn');
+  assert.deepEqual(kindsOf(client.updates('work').slice(state.length)), [
+    'agent_thought_chunk',
+    'agent_message_chunk',
+    'tool_call',
+    'tool_call_update',
+  ]);
+
+  // Loaded, the same session has its history told.
+  const loader = f.client();
+  await loader.request('initialize', { protocolVersion: 1 });
+  await loader.request('session/load', { sessionId: 'work', cwd: here });
+  await flushed(loader);
+  const loaded = loader.updates('work');
+  assert.equal(loaded[0].content.text, '先前的话');
+  const replayed = kindsOf(loaded);
+  for (const kind of ['agent_thought_chunk', 'agent_message_chunk', 'tool_call', 'usage_update'])
+    assert.ok(replayed.includes(kind));
+  assert.deepEqual(
+    replayed.filter((kind) => /session_info|available/.test(kind)),
+    ['session_info_update', 'available_commands_update'],
+  );
+  client.end();
+  loader.end();
+  await Promise.all([client.served, loader.served]);
+});
+
+test('ccdt acp: what happens while the history of a session resumed is read is told', async () => {
+  const f = scripted([{ id: 'work', title: '重构', projectPath: here }]);
+  f.past('work', { type: 'text.delta', messageId: 'a', text: '先前的回复' });
+  const send = f.service.send.bind(f.service);
+  f.service.send = (message) => {
+    f.event('work', { type: 'text.delta', messageId: 'b', text: '正在说' });
+    f.service.send = send;
+    // The page as it was before that.
+    f.service.emit('message', {
+      type: 'session.snapshot',
+      requestId: message.requestId,
+      session: f.service.sessions.get('work'),
+      events: [
+        {
+          sessionId: 'work',
+          sequence: 1,
+          payload: { type: 'text.delta', messageId: 'a', text: '先前的回复' },
+        },
+      ],
+    });
+  };
+  const client = f.client();
+  await client.request('initialize', { protocolVersion: 1 });
+  await client.request('session/resume', { sessionId: 'work', cwd: here });
+  await flushed(client);
+  assert.deepEqual(
+    client
+      .updates('work')
+      .filter((update) => update.sessionUpdate === 'agent_message_chunk')
+      .map((update) => update.content.text),
+    ['正在说'],
+  );
+  client.end();
+  await client.served;
+});
+
+test('ccdt acp: a session’s title is told once each time it changes, not the folder’s name it begins with', async () => {
+  const f = scripted([{ id: 'made', title: 'agent', projectPath: here }], (command) =>
+    command.type === 'session.create' ? { sessionId: 'made' } : undefined,
+  );
+  const client = f.client();
+  await client.request('initialize', { protocolVersion: 1 });
+  await client.request('session/new', { cwd: here, mcpServers: [] });
+  const titles = async () => {
+    await flushed(client);
+    return client.updates('made').filter((item) => item.sessionUpdate === 'session_info_update');
+  };
+  f.updated('made', { updatedAt: '2026-09-01T00:00:00.000Z' });
+  assert.deepEqual(await titles(), []);
+  const renamed = { title: '修登录', updatedAt: '2026-09-01T00:01:00.000Z' };
+  f.updated('made', renamed);
+  f.updated('made', { updatedAt: '2026-09-01T00:02:00.000Z' });
+  // Claude Code's own title does not take the place of the user's: the service says which one stands.
+  f.event('made', { type: 'native.title', title: 'Fix the login' });
+  assert.deepEqual(await titles(), [{ sessionUpdate: 'session_info_update', ...renamed }]);
+  client.end();
+  await client.served;
+});
+
+test('ccdt acp: an answer to a permission request that is none of its options approves nothing', async () => {
+  const f = scripted([{ id: 'work', title: '重构', projectPath: here }]);
+  const asked = [];
+  let optionId = 'yes';
+  const client = f.client((params) => {
+    asked.push(params);
+    return { outcome: 'selected', optionId };
+  });
+  await client.request('initialize', { protocolVersion: 1 });
+  await client.request('session/load', { sessionId: 'work', cwd: here });
+  const replies = () =>
+    client.serviceRequests.filter((message) => message.type === 'approval.reply');
+  const ask = async (toolId, name, input) => {
+    const before = asked.length;
+    f.event('work', { type: 'tool.requested', toolId, name, input: JSON.stringify(input) });
+    f.event('work', { type: 'approval.requested', approvalId: toolId, toolId });
+    await waitUntil(() => asked.length > before);
+    await flushed(client);
+  };
+  await ask('a', 'Bash', { command: 'ls' });
+  await ask('b', 'ExitPlanMode', { plan: '一、改' });
+  assert.deepEqual(replies(), []);
+  optionId = 'reject';
+  await ask('c', 'Bash', { command: 'ls' });
+  optionId = 'allow';
+  await ask('d', 'Bash', { command: 'ls' });
+  optionId = 'acceptEdits';
+  await ask('e', 'ExitPlanMode', { plan: '一、改' });
+  assert.deepEqual(
+    replies().map(({ approvalId, allowed, plan }) => [approvalId, allowed, plan?.mode]),
+    [
+      ['c', false, undefined],
+      ['d', true, undefined],
+      ['e', true, 'acceptEdits'],
+    ],
+  );
+  client.end();
+  await client.served;
+});
+
+test('ccdt acp: notices and compactions go to a client that takes them, and to no other', async () => {
+  const f = scripted([{ id: 'work', title: '重构', projectPath: here }]);
+  const open = async (method, session) => {
+    const client = f.client();
+    await client.request('initialize', {
+      protocolVersion: 1,
+      clientCapabilities: session ? { session } : {},
+    });
+    await client.request(method, { sessionId: 'work', cwd: here });
+    return {
+      ...client,
+      said: async () => {
+        await flushed(client);
+        return client
+          .updates('work')
+          .filter((update) => ['notice', 'compaction_update'].includes(update.sessionUpdate));
+      },
+    };
+  };
+  const plain = await open('session/load');
+  const declined = await open('session/load', { notices: null, compaction: null });
+  const full = await open('session/load', { notices: {}, compaction: {} });
+  const event = (payload) => f.event('work', payload);
+  event({ type: 'native.notice', text: '额度快用完了\n明天 9:00 重置' });
+  event({ type: 'native.notice', text: 'compacting' });
+  event({ type: 'native.notice', text: 'compacting' });
+  event({ type: 'native.compact', trigger: 'auto', previousTokens: 4000 });
+  event({ type: 'native.notice', text: 'compacting' });
+  event({ type: 'run.status', status: 'cancelled' });
+  const live = await full.said();
+  const compactions = [
+    { sessionUpdate: 'compaction_update', compactionId: 'compact-2', status: 'in_progress' },
+    { sessionUpdate: 'compaction_update', compactionId: 'compact-2', status: 'completed' },
+    { sessionUpdate: 'compaction_update', compactionId: 'compact-5', status: 'in_progress' },
+    { sessionUpdate: 'compaction_update', compactionId: 'compact-5', status: 'cancelled' },
+  ];
+  assert.deepEqual(live, [
+    {
+      sessionUpdate: 'notice',
+      severity: 'info',
+      title: '额度快用完了',
+      description: '明天 9:00 重置',
+    },
+    ...compactions,
+  ]);
+  assert.deepEqual(await plain.said(), []);
+  assert.deepEqual(await declined.said(), []);
+  // The history holds the compactions where they were, by the same IDs, and no notice; a session resumed neither.
+  const loaded = await open('session/load', { notices: {}, compaction: {} });
+  assert.deepEqual(await loaded.said(), compactions);
+  const resumed = await open('session/resume', { notices: {}, compaction: {} });
+  assert.deepEqual(await resumed.said(), []);
+  for (const client of [plain, declined, full, loaded, resumed]) client.end();
+  await Promise.all([plain, declined, full, loaded, resumed].map((client) => client.served));
+});
+
+test('ccdt acp: a tool is told by its name and what it was asked; a command that only reads is still one to run', async () => {
+  const f = scripted([{ id: 'work', title: '重构', projectPath: here }]);
+  const asked = [];
+  const client = f.client((params) => {
+    asked.push(params);
+    return { outcome: 'selected', optionId: 'reject' };
+  });
+  await client.request('initialize', { protocolVersion: 1 });
+  await client.request('session/load', { sessionId: 'work', cwd: here });
+  const commands = [
+    'cat a.txt',
+    'rg TODO src',
+    'ls -la',
+    "ssh device 'cat /work/agent/a.txt'",
+    "sed -n '1,20p' a.txt",
+  ];
+  for (const [index, command] of commands.entries()) {
+    const toolId = `t${index}`;
+    f.event('work', { type: 'tool.requested', toolId, name: 'Bash', input: '' });
+    f.event('work', { type: 'tool.input', toolId, input: JSON.stringify({ command }) });
+    f.event('work', { type: 'approval.requested', approvalId: toolId, toolId });
+    f.event('work', { type: 'tool.result', toolId, status: 'denied', output: '' });
+  }
+  await waitUntil(() => asked.length === commands.length);
+  assert.deepEqual(
+    asked.map(({ toolCall }) => toolCall),
+    commands.map((command, index) => ({
+      toolCallId: `t${index}`,
+      name: 'Bash',
+      title: `Bash: ${command}`,
+      kind: 'execute',
+      rawInput: { command },
+      status: 'pending',
+    })),
+  );
+  f.event('work', {
+    type: 'tool.requested',
+    toolId: 'read',
+    name: 'Read',
+    input: JSON.stringify({ file_path: join(here, 'a.txt') }),
+  });
+  await flushed(client);
+  const calls = client.updates('work').filter((update) => update.toolCallId);
+  const described = calls.filter((update) => 'title' in update);
+  assert.equal(described.length, commands.length * 2 + 1);
+  for (const update of described) assert.equal(update.name, update.title.split(':')[0]);
+  assert.deepEqual(
+    [...new Set(described.map(({ name, kind }) => `${name} ${kind}`))],
+    ['Bash execute', 'Read read'],
+  );
+  // No place in a file is claimed, not even for a tool that names one.
+  assert.equal(JSON.stringify(client.messages).includes('"locations"'), false);
+  client.end();
+  await client.served;
+});
+
+test('ccdt acp: a tool result of text blocks alone is their words; other JSON stays as it is', async () => {
+  const f = scripted([{ id: 'work', title: '重构', projectPath: here }]);
+  const client = f.client();
+  await client.request('initialize', { protocolVersion: 1 });
+  await client.request('session/load', { sessionId: 'work', cwd: here });
+  const outputs = [
+    [
+      JSON.stringify([
+        { type: 'text', text: '查到了' },
+        { type: 'text', text: '两处' },
+      ]),
+      '查到了\n两处',
+    ],
+    ...['[]', '[1, 2]', '[{"type":"text"}]', '{"type":"text","text":"a"}', '[未完'].map((raw) => [
+      raw,
+      raw,
+    ]),
+  ];
+  for (const [index, [output]] of outputs.entries())
+    f.event('work', { type: 'tool.result', toolId: `t${index}`, status: 'completed', output });
+  await flushed(client);
+  assert.deepEqual(
+    client
+      .updates('work')
+      .filter((update) => update.toolCallId)
+      .map((update) => update.content),
+    outputs.map(([, words]) => [{ type: 'content', content: { type: 'text', text: words } }]),
   );
   client.end();
   await client.served;

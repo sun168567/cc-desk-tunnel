@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { resolve } from 'node:path';
 import { terminalStatuses } from '@cc-desk-tunnel/protocol';
 import { t, wordsOf } from './i18n.mjs';
 
@@ -36,6 +37,14 @@ export function findSession(sessions, ref) {
       : t('cli:session.none', { ref }),
   );
 }
+
+// The session's project directory as the desktop client records it, compared without the case on Windows.
+export const sameDirectory = (a, b) => {
+  const normal = (path) => resolve(path).replace(/[\\/]+$/, '');
+  return process.platform === 'win32'
+    ? normal(a).toLowerCase() === normal(b).toLowerCase()
+    : normal(a) === normal(b);
+};
 
 // The latest page of the session's history, which also subscribes this connection to what follows. A page too long
 // for one frame comes in parts, each asked for in turn.
