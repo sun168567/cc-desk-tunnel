@@ -882,6 +882,8 @@ export type Resources = {
       reject: '拒绝';
       replyFailed: '回复审批失败：{{reason}}';
       noSession: '没有这个会话：{{id}}';
+      badCwd: '会话的工作目录要写绝对路径。';
+      badCursor: '会话列表没有这一页。';
       mcpUnavailable: '当前连接无法接入客户端为这个会话提供的 MCP 服务。';
       mcpInvalid: '客户端提供的 MCP 服务配置无效。';
       mcpFailed: '无法为这个会话接入客户端提供的 MCP 服务。';
@@ -2693,7 +2695,7 @@ export type Resources = {
             text: '{ "agents": { "ccdt": { "argv": ["ccdt", "acp"] } } }';
           };
           list1: readonly [
-            '会话建在编辑器打开的文件夹对应的项目里，这里同样看得到。',
+            '会话建在编辑器打开的文件夹对应的项目里，这里同样看得到；编辑器里也能列出并续接这台电脑的会话。',
             '编辑器提供的 MCP 服务（stdio、Streamable HTTP 或 SSE）仅供新建或载入的会话使用；编辑器连着期间，其他窗口里的同一会话也能用。再次载入时更新清单，关闭会话或断开编辑器连接时撤销。请求头和环境变量只保存在运行 ccdt acp 的电脑内存中。服务端本机的会话不接入这些服务，只用服务端自己的 MCP 配置。',
             '输入 / 就能用 Claude Code 的斜杠命令和 skills。',
             '审批变成编辑器里的权限请求；模型、推理强度和审批模式在编辑器里直接选。',
@@ -6138,6 +6140,8 @@ export type Messages = {
   'cli:acp.reject': Record<string, never>;
   'cli:acp.replyFailed': { reason: Value };
   'cli:acp.noSession': { id: Value };
+  'cli:acp.badCwd': Record<string, never>;
+  'cli:acp.badCursor': Record<string, never>;
   'cli:acp.mcpUnavailable': Record<string, never>;
   'cli:acp.mcpInvalid': Record<string, never>;
   'cli:acp.mcpFailed': Record<string, never>;

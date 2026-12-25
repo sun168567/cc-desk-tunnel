@@ -1064,7 +1064,7 @@
           "text": "{ \"agents\": { \"ccdt\": { \"argv\": [\"ccdt\", \"acp\"] } } }"
         },
         "list1": [
-          "Sessions go to the project of the folder the editor has open, and show here too.",
+          "Sessions go to the project of the folder the editor has open, and show here too; the editor can also list and resume this computer’s sessions.",
           "MCP servers (stdio, Streamable HTTP or SSE) that the editor provides are available only in the session it starts or loads; while the editor stays connected, the same session opened in another window can use them too. Loading the session again replaces the list. Closing the session or disconnecting the editor removes these servers. Headers and environment variables stay in memory on the computer running ccdt acp. Sessions on the server itself don’t take them and keep using the server’s own MCP configuration.",
           "Type / for Claude Code’s slash commands and skills.",
           "Approvals become the editor’s permission requests; the model, effort and approval mode are picked in the editor.",

@@ -329,7 +329,7 @@ Get-Content -Raw -Encoding utf8 notes.txt | ccdt tell ab12cd34 --queue
 
 ### ACP
 
-`ccdt acp` 让 `ccdt` 作为 [Agent Client Protocol](https://agentclientprotocol.com) 的 agent 运行，经标准输入输出通信。会说 ACP 的编辑器和 agent 工具（Zed、JetBrains、[acpx](https://github.com/openclaw/acpx) 等）把它配成 agent 命令，就能像使用本地 agent 一样使用服务端上的 Claude：会话在启动目录对应的项目里新建，也可以加载已有会话（回放最近一页记录）；回复和工具调用逐条显示；审批作为权限请求交给客户端；发送的图片（PNG、JPEG、GIF、WebP，单张不超过 20 MB）保存在这台电脑 `ccdt` 配置目录下的 `pasted/` 中（7 天后自动清理），以加引号的路径写入消息由 Claude 经执行通道读取；提示超过一条消息的 16,000 字时，编辑器附带的文件内容也各存一份、只在消息里写路径，你自己写的话照常留在消息里，只有这部分本身就超长时才整段存成文件（每份不超过 20 MB），与图形客户端粘贴截图一致（会话在另一台电脑上时，路径后注明这台电脑的名字，Claude 到这台电脑上读），工具结果里包含的图片也会以 ACP 图片块回传给客户端；每轮结束后的上下文用量以 ACP 的 `usage_update` 交给客户端（载入会话时给出最近一次的），同时带上会话累计的估算费用（`cost`，美元；与图形客户端的会话统计相同，是 Claude Code 按 API 价格的估算，不是订阅的实际扣费）；这一轮用了多少 token 放在这一轮回复的 `usage` 里：`inputTokens` 只算没命中缓存的输入，缓存读取和写入分别是 `cachedReadTokens`、`cachedWriteTokens`，`totalTokens` 是这四项之和，包括子 agent 的请求。服务端在这一轮结束后一两秒才汇总好这些数，回复会等它，最多 5 秒，等不到就不带；会话开在 `ccdt` 终端里时没有这项。模型、推理强度和审批模式作为会话选项（ACP 的 session config options）给出，客户端显示成选择器：模型列表就是图形客户端里的那份，取自 Claude Code，这个 `ccdt acp` 进程里第一次新建会话时读一次（要几秒）；选的模型和强度存在会话上，和在窗口里选的一样，在窗口里改了也会同步到客户端。只认会话模式的旧客户端照常能切换审批模式。
+`ccdt acp` 让 `ccdt` 作为 [Agent Client Protocol](https://agentclientprotocol.com) 的 agent 运行，经标准输入输出通信。会说 ACP 的编辑器和 agent 工具（Zed、JetBrains、[acpx](https://github.com/openclaw/acpx) 等）把它配成 agent 命令，就能像使用本地 agent 一样使用服务端上的 Claude：会话在启动目录对应的项目里新建，也可以列出这台电脑的会话（能按文件夹筛选）、加载已有会话（回放最近一页记录）或续接它（不回放，只给出标题、命令、没做完的计划和用量），会话改了标题也会同步；回复和工具调用逐条显示；审批作为权限请求交给客户端；发送的图片（PNG、JPEG、GIF、WebP，单张不超过 20 MB）保存在这台电脑 `ccdt` 配置目录下的 `pasted/` 中（7 天后自动清理），以加引号的路径写入消息由 Claude 经执行通道读取；提示超过一条消息的 16,000 字时，编辑器附带的文件内容也各存一份、只在消息里写路径，你自己写的话照常留在消息里，只有这部分本身就超长时才整段存成文件（每份不超过 20 MB），与图形客户端粘贴截图一致（会话在另一台电脑上时，路径后注明这台电脑的名字，Claude 到这台电脑上读），工具结果里包含的图片也会以 ACP 图片块回传给客户端；每轮结束后的上下文用量以 ACP 的 `usage_update` 交给客户端（载入会话时给出最近一次的），同时带上会话累计的估算费用（`cost`，美元；与图形客户端的会话统计相同，是 Claude Code 按 API 价格的估算，不是订阅的实际扣费）；这一轮用了多少 token 放在这一轮回复的 `usage` 里：`inputTokens` 只算没命中缓存的输入，缓存读取和写入分别是 `cachedReadTokens`、`cachedWriteTokens`，`totalTokens` 是这四项之和，包括子 agent 的请求。服务端在这一轮结束后一两秒才汇总好这些数，回复会等它，最多 5 秒，等不到就不带；会话开在 `ccdt` 终端里时没有这项。模型、推理强度和审批模式作为会话选项（ACP 的 session config options）给出，客户端显示成选择器：模型列表就是图形客户端里的那份，取自 Claude Code，这个 `ccdt acp` 进程里第一次新建会话时读一次（要几秒）；选的模型和强度存在会话上，和在窗口里选的一样，在窗口里改了也会同步到客户端。只认会话模式的旧客户端照常能切换审批模式。
 
 ```json
 // acpx：项目目录里的 .acpxrc.json，之后 acpx ccdt "任务"、acpx ccdt exec "任务"
@@ -343,7 +343,7 @@ Windows 上 acpx 只接受可执行文件，写 `ccdt` 自带的 node 和脚本�
 { "agent_servers": { "CC Desk Tunnel": { "type": "custom", "command": "ccdt", "args": ["acp"] } } }
 ```
 
-编辑器新建或载入会话时，可以提供 MCP 服务（stdio、Streamable HTTP 或 SSE），仅供该会话中的 Claude 使用；编辑器连着期间，在图形客户端或浏览器里打开同一会话，Claude 也能用到它们。每次载入会话时，编辑器给出的清单会替换原先的清单。关闭会话或断开编辑器连接时，这批服务随之撤销。请求头与环境变量只保存在运行 `ccdt acp` 的电脑内存中。服务端本机的会话不接入编辑器提供的服务，只用服务端自己的 MCP 配置。
+编辑器新建、载入或续接会话时，可以提供 MCP 服务（stdio、Streamable HTTP 或 SSE），仅供该会话中的 Claude 使用；编辑器连着期间，在图形客户端或浏览器里打开同一会话，Claude 也能用到它们。每次载入或续接会话时，编辑器给出的清单会替换原先的清单。关闭会话或断开编辑器连接时，这批服务随之撤销。请求头与环境变量只保存在运行 `ccdt acp` 的电脑内存中。服务端本机的会话不接入编辑器提供的服务，只用服务端自己的 MCP 配置。
 
 编辑器的命令菜单列出会话里能用的斜杠命令和 skills，与图形客户端输入 `/` 看到的相同，另外多一个 `/compact`。新会话先用服务端最近一次从 Claude Code 读到的，每次运行会重新读取，有变化就更新。命令连同参数不能超过 16,000 字，超过时报错：存成文件就不再是命令了。
 
@@ -404,7 +404,7 @@ Windows 上 acpx 只接受可执行文件，写 `ccdt` 自带的 node 和脚本�
 - macOS：打包、安装脚本与安装后的启动，钥匙串的保存与读取，以及在真实终端里按键原样传过去（Ctrl+C 交给 Claude Code，不结束 `ccdt`）、窗口尺寸传过去，都在 GitHub 的 Mac 上检查；手头没有 Mac，需要有人操作的部分（连接真实服务端、在“终端”或 iTerm2 里使用、关窗口）没有实际用过。执行通道是与 macOS 图形客户端同一套代码。
 
 - [本地输入框](#本地输入框)：在 Windows 上，用服务端自己的终端代码（`NativeTerminal`）跑真实的 Claude Code（接模拟的模型接口），`ccdt` 的转发经 ConPTY 接上，按脚本试过收起时的原生输入（打字、`@` 补全、Shift+Tab、`/` 菜单、↑ 历史）与关掉这个功能时一致，打开后中文与 emoji、退格与左右、`Alt+Enter`、粘贴多行、连续发出、Claude 等确认时被拒、改变窗口大小、Claude 工作中打开和收起都按预期，Claude 收到的文字与草稿一致；也在 Windows Terminal 里实际显示过。没有连真实部署试过；输入法的候选窗位置、conhost、Linux 与 macOS 的终端没有试过。
-- 供程序和其他 agent 使用（`ccdt -p` 与跟进命令、`ccdt acp`）：在离线模拟服务上有自动测试，覆盖派发、续接、事件流输出、工具审批、按顺序回答提问、退回计划、停止、超时，以及 ACP 的新建与加载会话、逐条回复、权限请求、提问表单（以及不支持表单时的文字提问）、切换模式、模型与推理强度的选项、图片提示保存与清理、工具返回的图片块。在 Windows 上连接真实部署验证过：`ccdt -p` 得到回复；“每次询问”模式下停在审批，`approve` 后接着拿到结果；`--bg` 发出后 `tell` 中途改了指令，Claude 照新指令完成；用 acpx 0.22 经 `ccdt acp` 一次性和持久会话各跑通，权限请求的拒绝和批准都生效；`ccdt acp` 第一次新建会话时给出了账号可用的模型和各自的推理强度，选择后存在会话上。在 Linux 上用真实的 Claude Code（接第三方模型）验证过：Claude 经 ccdt 的执行通道在这台电脑上运行命令，`approve`、`deny`、`answer` 回复后接着拿到结果，`ccdt online` 开着时 `--bg`、`tell`、`stop` 生效，acpx 经 `ccdt acp` 的批准和拒绝生效。在 macOS 上连接真实部署验证过 `ccdt acp` 发送 PNG（图文混排）与 JPEG（纯图片）提示由远端 Claude 经执行通道读取并准确识别内容，以及 `Read` 工具结果和 `session/load` 回放以 ACP 图片块回传。Zed 和 JetBrains 没有实际接入过。
+- 供程序和其他 agent 使用（`ccdt -p` 与跟进命令、`ccdt acp`）：在离线模拟服务上有自动测试，覆盖派发、续接、事件流输出、工具审批、按顺序回答提问、退回计划、停止、超时，以及 ACP 的新建、列出、加载与续接会话、斜杠命令、逐条回复、权限请求、提问表单（以及不支持表单时的文字提问）、切换模式、模型与推理强度的选项、图片提示保存与清理、工具返回的图片块。在 Windows 上连接真实部署验证过：`ccdt -p` 得到回复；“每次询问”模式下停在审批，`approve` 后接着拿到结果；`--bg` 发出后 `tell` 中途改了指令，Claude 照新指令完成；用 acpx 0.22 经 `ccdt acp` 一次性和持久会话各跑通，权限请求的拒绝和批准都生效；`ccdt acp` 第一次新建会话时给出了账号可用的模型和各自的推理强度，选择后存在会话上。在 Linux 上用真实的 Claude Code（接第三方模型）验证过：Claude 经 ccdt 的执行通道在这台电脑上运行命令，`approve`、`deny`、`answer` 回复后接着拿到结果，`ccdt online` 开着时 `--bg`、`tell`、`stop` 生效，acpx 经 `ccdt acp` 的批准和拒绝生效。在 macOS 上连接真实部署验证过 `ccdt acp` 发送 PNG（图文混排）与 JPEG（纯图片）提示由远端 Claude 经执行通道读取并准确识别内容，以及 `Read` 工具结果和 `session/load` 回放以 ACP 图片块回传。Zed 和 JetBrains 没有实际接入过。
 
 ## 致谢
 

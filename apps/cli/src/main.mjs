@@ -1,6 +1,6 @@
 import { appendFileSync, readFileSync } from 'node:fs';
 import { hostname } from 'node:os';
-import { basename, join, resolve } from 'node:path';
+import { basename, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import {
   FORCED_UPGRADE_SINCE,
@@ -29,7 +29,7 @@ import { mcpCommand } from './mcp.mjs';
 import { memoryCommand, sessionMemoryLine } from './memory.mjs';
 import { devicesCommand } from './devices.mjs';
 import { FIRST_UPGRADABLE, download, install } from './upgrade.mjs';
-import { EXIT, said } from './agent.mjs';
+import { EXIT, said, sameDirectory } from './agent.mjs';
 import { serveAcp } from './acp.mjs';
 import { failureText, t, useLanguage, wordsOf } from './i18n.mjs';
 import {
@@ -71,13 +71,6 @@ const newer = (update) =>
       ? t('cli:update.manual', { version: update.latest })
       : undefined;
 
-// The session's project directory as the desktop client records it, compared without the case on Windows.
-const sameDirectory = (a, b) => {
-  const normal = (path) => resolve(path).replace(/[\\/]+$/, '');
-  return process.platform === 'win32'
-    ? normal(a).toLowerCase() === normal(b).toLowerCase()
-    : normal(a) === normal(b);
-};
 const newest = (sessions) => sessions.toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 const when = (time) => {
   const date = new Date(time);

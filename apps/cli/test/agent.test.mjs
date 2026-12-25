@@ -1237,6 +1237,258 @@ test('ccdt acp: a command longer than a message is refused and leaves no file; o
   await client.served;
 });
 
+test('ccdt acp: this computer’s sessions are listed newest first, those of one folder where it is given', async () => {
+  const other = join(here, 'other');
+  const session = (id, updatedAt, more) => ({
+    id,
+    title: `会话 ${id}`,
+    projectPath: here,
+    updatedAt,
+    device: { id: 'here', name: '台式机' },
+    ...more,
+  });
+  const f = scripted([
+    session('old', '2026-09-01T00:00:00.000Z', { device: undefined }),
+    session('new', '2026-09-03T00:00:00.000Z'),
+    session('apart', '2026-09-02T00:00:00.000Z', { projectPath: other }),
+    session('away', '2026-09-04T00:00:00.000Z', { device: { id: 'laptop', name: '笔记本' } }),
+    session('odd', '2026-09-04T00:00:00.000Z', { projectPath: 'agent' }),
+  ]);
+  const client = f.client();
+  const init = await client.request('initialize', { protocolVersion: 1 });
+  assert.deepEqual(init.result.agentCapabilities.sessionCapabilities, {
+    close: {},
+    list: {},
+    resume: {},
+  });
+  const ids = async (params) =>
+    (await client.request('session/list', params)).result.sessions.map((item) => item.sessionId);
+  assert.deepEqual((await client.request('session/list', {})).result, {
+    sessions: [
+      { sessionId: 'new', cwd: here, title: '会话 new', updatedAt: '2026-09-03T00:00:00.000Z' },
+      {
+        sessionId: 'apart',
+        cwd: other,
+        title: '会话 apart',
+        updatedAt: '2026-09-02T00:00:00.000Z',
+      },
+      { sessionId: 'old', cwd: here, title: '会话 old', updatedAt: '2026-09-01T00:00:00.000Z' },
+    ],
+  });
+  assert.deepEqual(await ids({ cwd: here, cursor: null }), ['new', 'old']);
+  assert.deepEqual(await ids({ cwd: join(other, '/') }), ['apart']);
+  const refused = async (method, params) =>
+    assert.equal((await client.request(method, params)).error.code, -32602);
+  await refused('session/list', { cwd: 'agent' });
+  await refused('session/list', { cursor: '100' });
+  await refused('session/new', { cwd: 'agent', mcpServers: [] });
+  await refused('session/new', { mcpServers: [] });
+  await client.request('session/load', { sessionId: 'new', cwd: here });
+  await refused('session/set_mode', { sessionId: 'new', modeId: 'yolo' });
+  client.end();
+  await client.served;
+});
+
+test('ccdt acp: a session resumed says how it stands with nothing of its history, and goes on in full', async () => {
+  const updatedAt = '2026-09-01T00:00:00.000Z';
+  const f = scripted(
+    [{ id: 'work', title: '重构', projectPath: here, updatedAt, permissionMode: 'plan' }],
+    (command) => {
+      if (command.type === 'session.stats') return { type: 'session.stats', costUsd: 1.5 };
+      if (command.type !== 'message.send') return;
+      f.event('work', { type: 'message.user', messageId: command.requestId, text: command.text });
+      f.event('work', { type: 'thinking.delta', messageId: 'b', text: '想' });
+      f.event('work', { type: 'text.delta', messageId: 'c', text: '好了' });
+      f.event('work', { type: 'tool.requested', toolId: 'y', name: 'Read', input: '{}' });
+      f.event('work', { type: 'tool.result', toolId: 'y', status: 'completed', output: '内容' });
+      f.event('work', { type: 'run.status', status: 'completed' });
+    },
+  );
+  f.service.adapter = 'claude-code';
+  const call = (toolId, name, input, output) => {
+    f.past('work', { type: 'tool.requested', toolId, name, input: JSON.stringify(input) });
+    f.past('work', { type: 'tool.result', toolId, status: 'completed', output });
+  };
+  const past = (payload) => f.past('work', payload);
+  past({ type: 'native.capabilities', models: [], commands: ['release'], account: {} });
+  past({ type: 'message.user', messageId: 'a', text: '先前的话' });
+  past({ type: 'native.mode', permissionMode: 'acceptEdits' });
+  past({ type: 'thinking.delta', messageId: 'b0', text: '先前的思考' });
+  past({ type: 'text.delta', messageId: 'c0', text: '先前的回复' });
+  call('t1', 'TaskCreate', { subject: '读代码' }, 'Task #1 created successfully: 读代码');
+  call('t2', 'TaskCreate', { subject: '改代码' }, 'Task #2 created successfully: 改代码');
+  call('t3', 'TaskUpdate', { taskId: '1', status: 'completed' }, 'Updated task #1 status');
+  past({
+    type: 'native.metrics',
+    context: { usedTokens: 100, windowTokens: 1000 },
+    usage: null,
+  });
+  past({ type: 'run.error', message: '先前的错误' });
+  past({ type: 'run.status', status: 'failed' });
+
+  const client = f.client();
+  await client.request('initialize', { protocolVersion: 1 });
+  const resumed = await client.request('session/resume', { sessionId: 'work', cwd: here });
+  assert.deepEqual(Object.keys(resumed.result), ['modes', 'configOptions']);
+  assert.equal(resumed.result.modes.currentModeId, 'plan');
+  await flushed(client);
+  const state = client.updates('work');
+  assert.deepEqual(state, [
+    { sessionUpdate: 'session_info_update', title: '重构', updatedAt },
+    {
+      sessionUpdate: 'available_commands_update',
+      availableCommands: [{ name: 'release', description: '' }],
+    },
+    {
+      sessionUpdate: 'plan',
+      entries: [
+        { content: '读代码', priority: 'medium', status: 'completed' },
+        { content: '改代码', priority: 'medium', status: 'pending' },
+      ],
+    },
+    { sessionUpdate: 'usage_update', used: 100, size: 1000 },
+    {
+      sessionUpdate: 'usage_update',
+      used: 100,
+      size: 1000,
+      cost: { amount: 1.5, currency: 'USD' },
+    },
+  ]);
+  assert.ok(
+    client.messages.findIndex((message) => message.id === resumed.id) <
+      client.messages.findIndex((message) => message.method === 'session/update'),
+  );
+
+  const turn = await client.request('session/prompt', {
+    sessionId: 'work',
+    prompt: [{ type: 'text', text: '继续' }],
+  });
+  assert.equal(turn.result.stopReason, 'end_turn');
+  assert.deepEqual(kindsOf(client.updates('work').slice(state.length)), [
+    'agent_thought_chunk',
+    'agent_message_chunk',
+    'tool_call',
+    'tool_call_update',
+  ]);
+
+  // Loaded, the same session has its history told.
+  const loader = f.client();
+  await loader.request('initialize', { protocolVersion: 1 });
+  await loader.request('session/load', { sessionId: 'work', cwd: here });
+  await flushed(loader);
+  const loaded = loader.updates('work');
+  assert.equal(loaded[0].content.text, '先前的话');
+  const replayed = kindsOf(loaded);
+  for (const kind of ['agent_thought_chunk', 'agent_message_chunk', 'tool_call', 'usage_update'])
+    assert.ok(replayed.includes(kind));
+  assert.deepEqual(
+    replayed.filter((kind) => /session_info|available/.test(kind)),
+    ['session_info_update', 'available_commands_update'],
+  );
+  client.end();
+  loader.end();
+  await Promise.all([client.served, loader.served]);
+});
+
+test('ccdt acp: what happens while the history of a session resumed is read is told', async () => {
+  const f = scripted([{ id: 'work', title: '重构', projectPath: here }]);
+  f.past('work', { type: 'text.delta', messageId: 'a', text: '先前的回复' });
+  const send = f.service.send.bind(f.service);
+  f.service.send = (message) => {
+    f.event('work', { type: 'text.delta', messageId: 'b', text: '正在说' });
+    f.service.send = send;
+    // The page as it was before that.
+    f.service.emit('message', {
+      type: 'session.snapshot',
+      requestId: message.requestId,
+      session: f.service.sessions.get('work'),
+      events: [
+        {
+          sessionId: 'work',
+          sequence: 1,
+          payload: { type: 'text.delta', messageId: 'a', text: '先前的回复' },
+        },
+      ],
+    });
+  };
+  const client = f.client();
+  await client.request('initialize', { protocolVersion: 1 });
+  await client.request('session/resume', { sessionId: 'work', cwd: here });
+  await flushed(client);
+  assert.deepEqual(
+    client
+      .updates('work')
+      .filter((update) => update.sessionUpdate === 'agent_message_chunk')
+      .map((update) => update.content.text),
+    ['正在说'],
+  );
+  client.end();
+  await client.served;
+});
+
+test('ccdt acp: a session’s title is told once each time it changes, not the folder’s name it begins with', async () => {
+  const f = scripted([{ id: 'made', title: 'agent', projectPath: here }], (command) =>
+    command.type === 'session.create' ? { sessionId: 'made' } : undefined,
+  );
+  const client = f.client();
+  await client.request('initialize', { protocolVersion: 1 });
+  await client.request('session/new', { cwd: here, mcpServers: [] });
+  const titles = async () => {
+    await flushed(client);
+    return client.updates('made').filter((item) => item.sessionUpdate === 'session_info_update');
+  };
+  f.updated('made', { updatedAt: '2026-09-01T00:00:00.000Z' });
+  assert.deepEqual(await titles(), []);
+  const renamed = { title: '修登录', updatedAt: '2026-09-01T00:01:00.000Z' };
+  f.updated('made', renamed);
+  f.updated('made', { updatedAt: '2026-09-01T00:02:00.000Z' });
+  // Claude Code's own title does not take the place of the user's: the service says which one stands.
+  f.event('made', { type: 'native.title', title: 'Fix the login' });
+  assert.deepEqual(await titles(), [{ sessionUpdate: 'session_info_update', ...renamed }]);
+  client.end();
+  await client.served;
+});
+
+test('ccdt acp: an answer to a permission request that is none of its options approves nothing', async () => {
+  const f = scripted([{ id: 'work', title: '重构', projectPath: here }]);
+  const asked = [];
+  let optionId = 'yes';
+  const client = f.client((params) => {
+    asked.push(params);
+    return { outcome: 'selected', optionId };
+  });
+  await client.request('initialize', { protocolVersion: 1 });
+  await client.request('session/load', { sessionId: 'work', cwd: here });
+  const replies = () =>
+    client.serviceRequests.filter((message) => message.type === 'approval.reply');
+  const ask = async (toolId, name, input) => {
+    const before = asked.length;
+    f.event('work', { type: 'tool.requested', toolId, name, input: JSON.stringify(input) });
+    f.event('work', { type: 'approval.requested', approvalId: toolId, toolId });
+    await waitUntil(() => asked.length > before);
+    await flushed(client);
+  };
+  await ask('a', 'Bash', { command: 'ls' });
+  await ask('b', 'ExitPlanMode', { plan: '一、改' });
+  assert.deepEqual(replies(), []);
+  optionId = 'reject';
+  await ask('c', 'Bash', { command: 'ls' });
+  optionId = 'allow';
+  await ask('d', 'Bash', { command: 'ls' });
+  optionId = 'acceptEdits';
+  await ask('e', 'ExitPlanMode', { plan: '一、改' });
+  assert.deepEqual(
+    replies().map(({ approvalId, allowed, plan }) => [approvalId, allowed, plan?.mode]),
+    [
+      ['c', false, undefined],
+      ['d', true, undefined],
+      ['e', true, 'acceptEdits'],
+    ],
+  );
+  client.end();
+  await client.served;
+});
+
 test('ccdt acp: the models Claude Code offers are chosen in the client, with how hard the one chosen reasons', async (t) => {
   const f = await fixture(t);
   const client = acpClient(f, () => ({ outcome: 'cancelled' }));

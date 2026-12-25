@@ -425,6 +425,8 @@
     "reject": "Deny",
     "replyFailed": "Replying to the approval failed: {{reason}}",
     "noSession": "No such session: {{id}}",
+    "badCwd": "The session’s working directory must be an absolute path.",
+    "badCursor": "The session list has no such page.",
     "mcpUnavailable": "This connection can’t use the MCP servers the client provided for this session.",
     "mcpInvalid": "The client provided an invalid MCP server configuration.",
     "mcpFailed": "Couldn’t connect the MCP servers the client provided for this session.",
