@@ -58,3 +58,40 @@ export class Compactions {
     return update;
   }
 }
+
+// Claude's words as the client was told them. They stream in fragments, and each stretch of a message is recorded whole
+// once it ends: what of it the client was told already is kept until then, so that nothing is said twice, nor left out
+// where the connection was lost in the middle of it.
+export class Speech {
+  // By message, the stretch not recorded yet: how much of it was told, and whether some was missed since.
+  #stretches = new Map();
+  #joined;
+
+  // The history was read: the connection follows the session from here. The stretch under way, if any, is said again
+  // `whole` so far, as the first fragment; not where a run goes on and the history came in parts, which leaves out what
+  // came of it before.
+  joined(whole) {
+    this.#joined = { whole };
+  }
+  // What of a fragment to tell. After a part that is missing the rest waits for the record.
+  fragment(payload) {
+    const key = keyOf(payload);
+    const stretch = this.#stretches.get(key) ?? { told: 0, missed: false };
+    this.#stretches.set(key, stretch);
+    const joined = this.#joined;
+    this.#joined = undefined;
+    if (joined) stretch.missed = !joined.whole;
+    if (stretch.missed) return '';
+    const words = joined ? payload.text.slice(stretch.told) : payload.text;
+    stretch.told += words.length;
+    return words;
+  }
+  // What of a stretch recorded whole is still to tell.
+  recorded(payload) {
+    const key = keyOf(payload);
+    const told = this.#stretches.get(key)?.told ?? 0;
+    this.#stretches.delete(key);
+    return payload.text.slice(told);
+  }
+}
+const keyOf = ({ type, messageId }) => `${type} ${messageId}`;

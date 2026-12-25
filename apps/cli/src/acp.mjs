@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { MESSAGE_LIMIT, TaskList, terminalStatuses, toolPictures } from '@cc-desk-tunnel/protocol';
 import { availableCommands, commandNames } from './acp-commands.mjs';
 import { AcpMcps } from './acp-mcp.mjs';
-import { Compactions, noticeOf } from './acp-updates.mjs';
+import { Compactions, Speech, noticeOf } from './acp-updates.mjs';
 import { Follow, catchUp, findSession, questionsOf, sameDirectory } from './agent.mjs';
 import { clock, t } from './i18n.mjs';
 
@@ -107,6 +107,7 @@ const KINDS = {
   EnterPlanMode: 'switch_mode',
   ExitPlanMode: 'switch_mode',
 };
+const isText = (type) => type === 'text.delta' || type === 'thinking.delta';
 const parse = (text) => {
   try {
     const value = JSON.parse(text);
@@ -214,6 +215,19 @@ function resourceName(uri) {
   const name = last.replace(/[^\p{L}\p{N}._-]+/gu, '_').slice(-60);
   return /\.[A-Za-z0-9]{1,10}$/.test(name) ? `-${name}` : `-${name || 'prompt'}.txt`;
 }
+const later = (ms) => new Promise((resolve) => setTimeout(resolve, ms).unref?.());
+// Tried again, from a second apart to fifteen, until it works or is no longer `wanted`; a service that will not have
+// this ccdt is not asked twice.
+async function retried(attempt, wanted) {
+  for (let wait = 1000; wanted(); wait = Math.min(wait * 2, 15000))
+    try {
+      return await attempt();
+    } catch (error) {
+      if (error.code === 'unauthorized' || error.code === 'version_mismatch') throw error;
+      await later(wait);
+    }
+}
+
 const invalid = (message) => Object.assign(new Error(message), { code: -32602 });
 const tooLarge = () => invalid(t('cli:acp.promptTooLarge'));
 const checkDirectory = (cwd) => {
@@ -433,9 +447,13 @@ function answersOf(questions, content) {
     : undefined;
 }
 
+// Two kinds of connection to the service are held here. `service` is this computer's, one for all: its execution
+// channel for the runs on it, the MCP servers the editor gives, and the list of sessions; it follows none of them.
+// Each session served has its own besides, `entry.link`, for all that is said in it either way. The service has a
+// connection follow one session at a time, the one last made or read over it, and sends it one page of history at a
+// time: over one connection, a session made or loaded would take its events from another whose turn goes on.
 export async function serveAcp(context, { input = process.stdin, output = process.stdout } = {}) {
   let service;
-  let connecting;
   // The ACP sessions served, by the service's session ID which is their ID too.
   const sessions = new Map();
   const mcps = new AcpMcps(context);
@@ -452,8 +470,10 @@ export async function serveAcp(context, { input = process.stdin, output = proces
   let cleanedPasted = false;
   const write = (message) => output.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
   let quiet = false;
-  const notify = (sessionId, update) => {
-    if (!quiet) write({ method: 'session/update', params: { sessionId, update } });
+  // Of a session the client is done with, or has loaded anew, nothing more is said.
+  const notify = (served, update) => {
+    if (!quiet && !served.closed)
+      write({ method: 'session/update', params: { sessionId: served.id, update } });
   };
   // Takes in what `learn` learns of a session, with the client told nothing of it.
   function quietly(learn) {
@@ -472,70 +492,149 @@ export async function serveAcp(context, { input = process.stdin, output = proces
       write({ id, method, params });
     });
 
-  // One connection to the service for every session, with this computer's execution channel for runs on it; made
-  // again after it is lost.
-  async function connected(session) {
-    if (service && !service.ended) return service;
-    connecting ??= (async () => {
-      const made = await context.connect();
-      made.on('message', route);
-      made.once('end', () => {
-        if (service === made) service = undefined;
-      });
-      service = made;
-      await mcps.sync(made);
-      return made;
-    })().finally(() => (connecting = undefined));
-    const made = await connecting;
-    return session ? await kept(made, session) : made;
-  }
-  async function kept(made, session) {
-    return adopted(made, await context.keep(made, session));
-  }
-  // This computer's execution channel open, for Claude to reach it from a session on another computer.
-  async function reached(made) {
-    return adopted(made, await context.reach(made));
-  }
-  async function adopted(made, after) {
-    if (after !== made) {
-      after.on('message', route);
-      service = after;
-      await mcps.sync(after);
+  // Every connection open, to let go of as the input ends; one that is made only then is let go of at once.
+  const open = new Set();
+  let over = false;
+  const live = (made) => open.has(made);
+  const connect = async (tunnel) => await hold(await context.connect(tunnel));
+  async function hold(made) {
+    if (over) {
+      await shut(made);
+      throw new Error(t('cli:acp.inputEnded'));
     }
-    return after;
+    open.add(made);
+    made.once('end', () => open.delete(made));
+    return made;
+  }
+  function shut(made) {
+    open.delete(made);
+    return made.close().catch(() => {});
   }
 
-  // What the service says of a session, passed on as ACP updates.
-  function route(message) {
-    const id = message.sessionId ?? message.event?.sessionId ?? message.session?.id;
-    if (
-      message.type === 'session.deleted' ||
-      (message.type === 'session.updated' && message.session.device?.id === service?.serverDeviceId)
-    ) {
-      if (message.type === 'session.deleted') sessions.delete(id);
-      void mcps.close(id).catch(() => {});
-    }
-    const served = id && sessions.get(id);
-    if (!served) return;
-    if (message.type === 'session.fragment') {
-      const payload = message.payload;
-      if (payload.type === 'text.delta' || payload.type === 'thinking.delta') served.spoke = true;
-      if (payload.type === 'text.delta') {
-        served.streamed.add(payload.messageId);
-        notify(id, {
-          sessionUpdate: 'agent_message_chunk',
-          content: text(payload.text),
-          messageId: payload.messageId,
-        });
-      } else if (payload.type === 'thinking.delta') {
-        served.streamed.add(payload.messageId);
-        notify(id, {
-          sessionUpdate: 'agent_thought_chunk',
-          content: text(payload.text),
-          messageId: payload.messageId,
-        });
+  // This computer's connection.
+  let connecting;
+  let channelling;
+  let returning;
+  async function connected() {
+    // One let go of for another with a channel: that one is this computer's from then on.
+    if (!live(service)) await channelling?.catch(() => {});
+    if (live(service)) return service;
+    return await (connecting ??= connect()
+      .then(adopt)
+      .finally(() => (connecting = undefined)));
+  }
+  async function adopt(made) {
+    made.on('message', heard);
+    made.once('end', carryOn);
+    service = made;
+    await mcps.sync(made);
+    return made;
+  }
+  // The execution channel open, for a run on this computer, or for Claude to reach it from a session on another. That
+  // may take a connection of its own in place of this one: asked for by several sessions at once, it is done once.
+  async function kept(session) {
+    const made = await connected();
+    if (session.device && session.device.id !== made.deviceId) return made;
+    return await channel(() => context.keep(made, session), made);
+  }
+  async function reached() {
+    const made = await connected();
+    return await channel(() => context.reach(made), made);
+  }
+  function channel(ask, made) {
+    return (channelling ??= ask()
+      .then(async (after) => (after === made ? made : await adopt(await hold(after))))
+      .finally(() => (channelling = undefined)));
+  }
+  // Lost while a turn goes on, it is made again, for Claude's commands to reach this computer; the turn itself is
+  // followed over its own connection meanwhile, and ends without this one. At rest the next to need it makes it.
+  function carryOn() {
+    const working = () => [...sessions.values()].filter((entry) => entry.prompts);
+    returning ??= retried(
+      async () => {
+        for (const entry of working()) await kept(stateOf(entry));
+      },
+      () => working().length,
+    )
+      .catch(() => {})
+      .finally(() => (returning = undefined));
+  }
+  // What this computer's connection says of the sessions: one deleted, or moved to the server, where the MCP servers
+  // of the editor have no part.
+  function heard(message) {
+    if (message.type === 'session.deleted') deleted(message.sessionId);
+    else if (
+      message.type === 'session.updated' &&
+      message.session.device?.id === service?.serverDeviceId
+    )
+      void mcps.close(message.session.id).catch(() => {});
+  }
+  function deleted(id) {
+    const entry = sessions.get(id);
+    if (entry) void leave(entry);
+    void mcps.close(id).catch(() => {});
+  }
+
+  // A session's own connection, made again where it was lost. The history is always read again then: it tells what came
+  // meanwhile, and has the connection follow the session, which a prompt typed into a terminal does not.
+  async function linked(entry) {
+    if (entry.closed) throw noSession(entry.id);
+    if (!entry.linking && live(entry.link)) return entry.link;
+    return await (entry.linking ??= relink(entry).finally(() => (entry.linking = undefined)));
+  }
+  async function relink(entry) {
+    const link = await connect(false);
+    try {
+      // Deleted while nothing told of it.
+      if (!entry.closed && !link.sessions.has(entry.id)) deleted(entry.id);
+      if (entry.closed) throw noSession(entry.id);
+      attach(entry, link);
+      const snapshot = await read(entry, (event) => translate(entry, event, true));
+      if (snapshot?.session) {
+        chosen(entry, snapshot.session);
+        titled(entry, snapshot.session);
       }
+      entry.wake?.();
+      return link;
+    } catch (error) {
+      void shut(link);
+      throw error;
+    }
+  }
+  function attach(entry, link) {
+    entry.link = link;
+    link.on('message', (message) => {
+      if (entry.link === link && !entry.closed) route(entry, message);
+    });
+  }
+  // The newest page of the session's history, each event as `each` takes it, and then what has streamed since.
+  async function read(entry, each) {
+    entry.streaming = [];
+    const snapshot = await catchUp(entry.link, entry.follow, each);
+    for (const payload of entry.streaming.splice(0)) stream(entry, payload);
+    return snapshot;
+  }
+  // The session as its own connection last said it: there the quota a turn ran out of is said before that turn fails.
+  const stateOf = (entry) => entry.link.sessions.get(entry.id) ?? { id: entry.id };
+
+  // What the service says of a session, passed on as ACP updates.
+  function route(served, message) {
+    const id = message.sessionId ?? message.event?.sessionId ?? message.session?.id;
+    if (id !== served.id) return;
+    if (message.type === 'session.deleted') deleted(id);
+    else if (message.type === 'session.snapshot') served.speech.joined(true);
+    else if (message.type === 'session.history.part')
+      served.speech.joined(!stateOf(served).activeRun);
+    else if (message.type === 'session.fragment') {
+      if (served.follow.held) served.streaming.push(message.payload);
+      else stream(served, message.payload);
     } else if (message.type === 'session.event') {
+      // What streamed of it while the history is read is recorded whole here.
+      const { type, messageId } = message.event.payload;
+      if (served.follow.held && isText(type))
+        served.streaming = served.streaming.filter(
+          (payload) => payload.type !== type || payload.messageId !== messageId,
+        );
       if (served.follow.apply(message.event)) translate(served, message.event, true);
       served.wake?.();
     } else if (message.type === 'session.updated') {
@@ -545,12 +644,25 @@ export async function serveAcp(context, { input = process.stdin, output = proces
       served.wake?.();
     }
   }
+  function stream(served, payload) {
+    if (!isText(payload.type)) return;
+    served.spoke = true;
+    spoken(served, payload, served.speech.fragment(payload));
+  }
+  function spoken(served, { type, messageId }, words) {
+    if (words)
+      notify(served, {
+        sessionUpdate: type === 'text.delta' ? 'agent_message_chunk' : 'agent_thought_chunk',
+        content: text(words),
+        messageId,
+      });
+  }
   // The session's model, effort and mode as the service holds them; a change is told to the client.
   function chosen(served, session) {
     const before = JSON.stringify([served.mode, served.model, served.effort]);
     if (session.permissionMode && session.permissionMode !== served.mode) {
       served.mode = session.permissionMode;
-      notify(served.id, { sessionUpdate: 'current_mode_update', currentModeId: served.mode });
+      notify(served, { sessionUpdate: 'current_mode_update', currentModeId: served.mode });
     }
     if ('model' in session) served.model = session.model ?? null;
     if ('effort' in session) served.effort = session.effort ?? null;
@@ -559,14 +671,14 @@ export async function serveAcp(context, { input = process.stdin, output = proces
   const options = (served) => sessionOptions(served, models());
   function offered(served) {
     if (served.open)
-      notify(served.id, { sessionUpdate: 'config_option_update', configOptions: options(served) });
+      notify(served, { sessionUpdate: 'config_option_update', configOptions: options(served) });
   }
   // The session's title as the service holds it, Claude Code's or the user's own, told when it changes: the time that
   // comes with it changes all through a turn.
   function titled(served, session) {
     if (!served.open || !session?.title || session.title === served.title) return;
     served.title = session.title;
-    notify(served.id, {
+    notify(served, {
       sessionUpdate: 'session_info_update',
       title: session.title,
       updatedAt: session.updatedAt,
@@ -580,17 +692,17 @@ export async function serveAcp(context, { input = process.stdin, output = proces
     const told = JSON.stringify(commands);
     if (told === served.commands) return;
     served.commands = told;
-    notify(served.id, { sessionUpdate: 'available_commands_update', availableCommands: commands });
+    notify(served, { sessionUpdate: 'available_commands_update', availableCommands: commands });
   }
   // The client has the answer that names the session: it is told of it from here on.
   function opened(served) {
     served.open = true;
-    titled(served, service?.sessions.get(served.id));
+    titled(served, stateOf(served));
     offerCommands(served);
   }
   // Claude Code's task list is ACP's plan, given whole each time.
   function planned(served) {
-    notify(served.id, {
+    notify(served, {
       sessionUpdate: 'plan',
       entries: served.tasks.list.map((task) => ({
         content: task.content,
@@ -600,20 +712,18 @@ export async function serveAcp(context, { input = process.stdin, output = proces
     });
   }
 
-  // A recorded event as ACP says it. Text is passed on as it streams; a stretch recorded whole is said here only where
-  // none of it streamed, as when it is replayed or arrived while the connection was being made again.
+  // A recorded event as ACP says it. Text is passed on as it streams; of a stretch recorded whole only what the client
+  // was not told is said here, as when it is replayed or came while the connection was being made again.
   function translate(served, event, live) {
     const { payload } = event;
-    const id = served.id;
-    if (live && ['text.delta', 'thinking.delta', 'tool.requested'].includes(payload.type))
-      served.spoke = true;
+    if (live && (isText(payload.type) || payload.type === 'tool.requested')) served.spoke = true;
     if (served.tasks.apply(payload)) planned(served);
     const compaction = served.compactions.apply(event);
-    if (compaction && canCompaction) notify(id, compaction);
+    if (compaction && canCompaction) notify(served, compaction);
     switch (payload.type) {
       case 'message.user':
         if (!live)
-          notify(id, {
+          notify(served, {
             sessionUpdate: 'user_message_chunk',
             content: text(payload.text),
             messageId: payload.messageId,
@@ -621,16 +731,10 @@ export async function serveAcp(context, { input = process.stdin, output = proces
         break;
       case 'text.delta':
       case 'thinking.delta':
-        if (!served.streamed.has(payload.messageId))
-          notify(id, {
-            sessionUpdate:
-              payload.type === 'text.delta' ? 'agent_message_chunk' : 'agent_thought_chunk',
-            content: text(payload.text),
-            messageId: payload.messageId,
-          });
+        spoken(served, payload, served.speech.recorded(payload));
         break;
       case 'tool.requested':
-        notify(id, {
+        notify(served, {
           sessionUpdate: 'tool_call',
           toolCallId: payload.toolId,
           ...toolCall(payload.name, payload.input),
@@ -639,7 +743,7 @@ export async function serveAcp(context, { input = process.stdin, output = proces
         break;
       case 'tool.input': {
         const tool = served.follow.tools.get(payload.toolId);
-        notify(id, {
+        notify(served, {
           sessionUpdate: 'tool_call_update',
           toolCallId: payload.toolId,
           ...toolCall(tool?.name ?? '', payload.input),
@@ -648,7 +752,7 @@ export async function serveAcp(context, { input = process.stdin, output = proces
       }
       case 'tool.result': {
         const content = toolResultContent(payload.output);
-        notify(id, {
+        notify(served, {
           sessionUpdate: 'tool_call_update',
           toolCallId: payload.toolId,
           status: payload.status === 'completed' ? 'completed' : 'failed',
@@ -665,7 +769,7 @@ export async function serveAcp(context, { input = process.stdin, output = proces
       // Said as it happens and no part of the history, as ACP has it.
       case 'native.notice': {
         const notice = live && canNotice && noticeOf(payload);
-        if (notice) notify(id, notice);
+        if (notice) notify(served, notice);
         break;
       }
       case 'native.capabilities': {
@@ -696,7 +800,7 @@ export async function serveAcp(context, { input = process.stdin, output = proces
         }
         break;
       case 'run.error':
-        notify(id, {
+        notify(served, {
           sessionUpdate: 'agent_message_chunk',
           content: text(`\n\n[${payload.message}]`),
         });
@@ -710,6 +814,9 @@ export async function serveAcp(context, { input = process.stdin, output = proces
   async function permission(served, approvalId) {
     const approval = served.follow.pending();
     if (!approval || approval.approvalId !== approvalId) return;
+    // Read from the history, it may be answered further on in the same page.
+    await undefined;
+    if (!served.follow.approvals.has(approvalId)) return;
     if (approval.kind === 'question') {
       const questions = questionsOf(served.follow.tools.get(approval.toolId)?.input);
       const form = canElicitForm ? questionForm(questions) : undefined;
@@ -735,7 +842,7 @@ export async function serveAcp(context, { input = process.stdin, output = proces
         filled?.action === 'accept' ? answersOf(questions, filled.content) : undefined;
       if (!filled || (filled.action === 'accept' && !answers)) {
         served.question = true;
-        notify(served.id, {
+        notify(served, {
           sessionUpdate: 'agent_message_chunk',
           content: text(
             `\n\n${approval.questions
@@ -749,19 +856,10 @@ export async function serveAcp(context, { input = process.stdin, output = proces
         served.wake?.();
         return;
       }
-      await (
-        await connected()
-      )
-        .request({
-          type: 'approval.reply',
-          sessionId: served.id,
-          runId: approval.runId,
-          approvalId,
-          allowed: !!answers,
-          ...(answers ? { answers } : {}),
-        })
-        .catch((error) => context.err(t('cli:acp.replyFailed', { reason: error.message })));
-      return;
+      return await reply(served.id, approval, {
+        allowed: !!answers,
+        ...(answers ? { answers } : {}),
+      });
     }
     const plan = approval.kind === 'plan';
     const options = plan
@@ -791,37 +889,65 @@ export async function serveAcp(context, { input = process.stdin, output = proces
     } catch {
       return;
     }
-    // Answered meanwhile in a window, or the turn cancelled: nothing is sent.
-    if (outcome?.outcome !== 'selected' || !served.follow.approvals.has(approvalId)) return;
+    if (outcome?.outcome !== 'selected') return;
     // An answer that is none of those offered is no answer.
     const answer = options.find((option) => option.optionId === outcome.optionId);
     if (!answer) return;
     const allowed = answer.kind === 'allow_once';
-    await (
-      await connected()
-    )
-      .request({
-        type: 'approval.reply',
-        sessionId: served.id,
-        runId: approval.runId,
-        approvalId,
-        allowed,
-        ...(plan && allowed ? { plan: { mode: outcome.optionId } } : {}),
-      })
-      .catch((error) => context.err(t('cli:acp.replyFailed', { reason: error.message })));
+    await reply(served.id, approval, {
+      allowed,
+      ...(plan && allowed ? { plan: { mode: outcome.optionId } } : {}),
+    });
+  }
+  // The client's answer, sent over the session's connection as it is by now: it may have been loaded anew since the
+  // client was asked. Answered meanwhile in a window, or the turn cancelled, nothing is sent.
+  async function reply(sessionId, { runId, approvalId }, answer) {
+    const entry = sessions.get(sessionId);
+    if (!entry?.follow.approvals.has(approvalId)) return;
+    try {
+      const link = await linked(entry);
+      await link.request({ type: 'approval.reply', sessionId, runId, approvalId, ...answer });
+    } catch (error) {
+      context.err(t('cli:acp.replyFailed', { reason: error.message }));
+    }
   }
 
+  const noSession = (id) => invalid(t('cli:acp.noSession', { id }));
   function served(sessionId) {
     const found = sessions.get(sessionId);
-    if (!found)
-      throw Object.assign(new Error(t('cli:acp.noSession', { id: sessionId })), { code: -32602 });
+    if (!found) throw noSession(sessionId);
     return found;
   }
-  function serve(session) {
+  // A session found or made by `take` over the two connections, served from then on over its own. Both are made at
+  // once: reading the token alone takes half a second. Where it fails the session's own is let go of.
+  async function taken(take) {
+    const linking = connect(false);
+    try {
+      const [made, link] = await Promise.all([connected(), linking]);
+      return serve(await take(made, link), link);
+    } catch (error) {
+      void linking.then(shut, () => {});
+      throw error;
+    }
+  }
+  function serve(session, link) {
+    // Loaded again, it is served anew: only one of the two may tell the client of it.
+    const before = sessions.get(session.id);
+    if (before) void leave(before);
     const entry = {
       id: session.id,
+      // Its connection, and the one being made in its place; whether the client is done with it, and who waits for that.
+      link: undefined,
+      linking: undefined,
+      closed: false,
+      left: undefined,
+      leave: undefined,
+      // The prompts not answered yet.
+      prompts: 0,
       follow: new Follow(session.id),
-      streamed: new Set(),
+      speech: new Speech(),
+      // What streams while the history is read.
+      streaming: [],
       tasks: new TaskList(),
       compactions: new Compactions(),
       question: false,
@@ -846,8 +972,18 @@ export async function serveAcp(context, { input = process.stdin, output = proces
       cost: undefined,
       measure: undefined,
     };
+    entry.left = new Promise((resolve) => (entry.leave = resolve));
     sessions.set(session.id, entry);
+    attach(entry, link);
     return entry;
+  }
+  // The client is done with the session, or it is deleted or loaded anew. Its connection goes, and a prompt still
+  // waiting is answered; the run it started goes on, as the session stays on the service.
+  async function leave(entry) {
+    entry.closed = true;
+    if (sessions.get(entry.id) === entry) sessions.delete(entry.id);
+    entry.leave();
+    await shut(entry.link);
   }
 
   // A choice made in the client, kept by the service for the session's next turns as a window's is. `answered`: the
@@ -855,7 +991,7 @@ export async function serveAcp(context, { input = process.stdin, output = proces
   async function configure(entry, change, answered = false) {
     const next = { mode: entry.mode, model: entry.model, effort: entry.effort, ...change };
     await (
-      await connected()
+      await linked(entry)
     ).request({
       type: 'session.configure',
       sessionId: entry.id,
@@ -866,31 +1002,39 @@ export async function serveAcp(context, { input = process.stdin, output = proces
     const modeChanged = next.mode !== entry.mode;
     Object.assign(entry, next);
     if (modeChanged)
-      notify(entry.id, { sessionUpdate: 'current_mode_update', currentModeId: entry.mode });
+      notify(entry, { sessionUpdate: 'current_mode_update', currentModeId: entry.mode });
     if (!answered) offered(entry);
   }
 
   // A session of the service served here. With `replay` the newest page of its history is told; what is earlier stays in
   // the windows. Without it that page is read for how the session stands, which is told once the client has it.
   async function reopen({ sessionId, mcpServers = [], cwd }, after, replay) {
-    let made = await connected();
-    const session = findSession([...made.sessions.values()], sessionId);
-    if (mcpServers?.length && mcps.supports(made, session)) made = await reached(made);
-    const entry = serve(session);
-    const history = replay ? (learn) => learn() : quietly;
-    const snapshot = await catchUp(made, entry.follow, (event, live) =>
-      live ? translate(entry, event, true) : history(() => translate(entry, event, false)),
-    );
-    if (snapshot?.session) history(() => chosen(entry, snapshot.session));
-    if (sessions.get(session.id) === entry)
-      await mcps.replace(made, session, mcpServers, cwd ?? context.here);
+    const entry = await taken(async (made) => {
+      const session = findSession([...made.sessions.values()], sessionId);
+      if (mcpServers?.length && mcps.supports(made, session)) await reached();
+      return session;
+    });
+    try {
+      const history = replay ? (learn) => learn() : quietly;
+      const snapshot = await read(entry, (event, live) =>
+        live ? translate(entry, event, true) : history(() => translate(entry, event, false)),
+      );
+      if (snapshot?.session) history(() => chosen(entry, snapshot.session));
+      const made = await connected();
+      if (entry.closed) throw noSession(entry.id);
+      await mcps.replace(made, stateOf(entry), mcpServers, cwd ?? context.here);
+    } catch (error) {
+      void leave(entry);
+      if (!sessions.has(entry.id)) await mcps.close(entry.id).catch(() => {});
+      throw error;
+    }
     after(() => {
       opened(entry);
       if (!replay) {
         if (entry.tasks.list.some((task) => task.status !== 'completed')) planned(entry);
         if (entry.context) measured(entry);
       }
-      if (made.adapter === 'claude-code') void costed(entry);
+      if (entry.link.adapter === 'claude-code') void costed(entry);
     });
     return { modes: modes(entry.mode), configOptions: options(entry) };
   }
@@ -914,35 +1058,36 @@ export async function serveAcp(context, { input = process.stdin, output = proces
     },
     async 'session/new'({ cwd, mcpServers }, after) {
       checkDirectory(cwd);
-      let made = await connected();
-      const response = await made.request({
-        type: 'session.create',
-        title: (basename(cwd) || cwd).slice(0, 120),
-        // The folder's name stands in until Claude Code gives the session a title.
-        autoTitle: true,
-        projectPath: cwd,
+      let title;
+      const entry = await taken(async (_, link) => {
+        const { sessionId } = await link.request({
+          type: 'session.create',
+          title: (basename(cwd) || cwd).slice(0, 120),
+          // The folder's name stands in until Claude Code gives the session a title.
+          autoTitle: true,
+          projectPath: cwd,
+        });
+        const session = link.sessions.get(sessionId) ?? { id: sessionId };
+        title = session.title;
+        const made = await kept(session);
+        if (mcpServers !== undefined && (!Array.isArray(mcpServers) || mcpServers.length))
+          await mcps.replace(made, session, mcpServers, cwd);
+        return session;
       });
-      const session = made.sessions.get(response.sessionId) ?? { id: response.sessionId };
-      made = await kept(made, session);
-      if (mcpServers !== undefined && (!Array.isArray(mcpServers) || mcpServers.length))
-        await mcps.replace(made, session, mcpServers, cwd);
-      const entry = serve(session);
       // The folder's name is no title worth telling; the one that takes its place is.
-      entry.title = session.title;
+      entry.title = title;
       // The models and the commands are what Claude Code says it offers. A new session holds them as Claude Code last
       // gave them in any session; where that gives no models they are read once, for the first session, as the desktop
       // client reads them. A run gives them again; a service that cannot read them now leaves the model chosen alone.
-      await catchUp(made, entry.follow, (event, live) => translate(entry, event, live)).catch(
-        () => {},
-      );
+      await read(entry, (event, live) => translate(entry, event, live)).catch(() => {});
       if (!models().length)
         await Promise.race([
-          made.request({ type: 'session.status', sessionId: session.id }).catch(() => {}),
-          new Promise((resolve) => setTimeout(resolve, 15000).unref?.()),
+          entry.link.request({ type: 'session.status', sessionId: entry.id }).catch(() => {}),
+          later(15000),
         ]);
       after(() => opened(entry));
       return {
-        sessionId: session.id,
+        sessionId: entry.id,
         modes: modes(entry.mode),
         configOptions: options(entry),
       };
@@ -974,8 +1119,8 @@ export async function serveAcp(context, { input = process.stdin, output = proces
     },
     // The client is done with the session here; it stays on the service, as every session does.
     async 'session/close'({ sessionId }) {
-      sessions.delete(sessionId);
-      await mcps.close(sessionId);
+      const entry = sessions.get(sessionId);
+      await Promise.all([entry && leave(entry), mcps.close(sessionId)]);
       return {};
     },
     async 'session/set_mode'({ sessionId, modeId }) {
@@ -1007,83 +1152,95 @@ export async function serveAcp(context, { input = process.stdin, output = proces
     },
     async 'session/prompt'({ sessionId, prompt }) {
       const entry = served(sessionId);
-      let made = await connected();
-      // A terminal of ccdt the session is open in gets the prompt as if typed there; its turn is followed from what the
-      // terminal does next, as its CLI records the turn only as it ends.
-      const run = made.sessions.get(sessionId)?.activeRun;
-      const terminal = run?.surface === 'terminal' ? run : undefined;
-      if (!terminal) made = await kept(made, made.sessions.get(sessionId) ?? { id: sessionId });
-      // Pictures, and what a message has no room for, become files on this computer. A session on another computer, or
-      // the server's, says which computer they are on, and Claude reaches this one by its name, as any of the user's
-      // computers that is online.
-      const device = made.sessions.get(sessionId)?.device;
-      const away = Boolean(device && device.id !== made.deviceId);
-      let where = '';
-      const reachHere = async () => {
-        if (!away || where) return;
-        made = await reached(made);
-        const name = made.devices.find((item) => item.id === made.deviceId)?.name ?? hostname();
-        where = t('cli:acp.fileOn', { name });
-      };
-      if (pictured(prompt) || promptLength(prompt) > MESSAGE_LIMIT) await reachHere();
-      const written = [];
-      const savePasted = (data, name) => {
-        if (!cleanedPasted) {
-          cleanedPasted = true;
-          clearPastedImages(pastedDir);
-        }
-        const file = writePasted(pastedDir, data, name);
-        written.push(file);
-        return file;
-      };
-      let words;
+      entry.prompts++;
       try {
-        const read = entry.capabilities ?? capabilities;
-        words = promptText(prompt, {
-          where,
-          commands: read && commandNames(read),
-          saveImage: (bytes, extension) => savePasted(bytes, `.${extension}`),
-          saveText: savePasted,
-        });
-        if (!words) throw Object.assign(new Error(t('cli:acp.noText')), { code: -32602 });
-      } catch (error) {
-        for (const file of written)
-          try {
-            unlinkSync(file);
-          } catch {}
-        throw error;
+        return await Promise.race([
+          prompted(entry, prompt),
+          entry.left.then(() => ({ stopReason: 'cancelled' })),
+        ]);
+      } finally {
+        entry.prompts--;
       }
-      entry.question = false;
-      entry.cancelledRunId = undefined;
-      entry.stats = undefined;
-      entry.spoke = false;
-      entry.spentBefore = entry.spent;
-      // The message's events may come before the answer to it: what is followed begins at it from the start. What was
-      // learnt of the session's tools and approvals stays.
-      const messageId = randomUUID();
-      entry.counting = terminal ? undefined : messageId;
-      entry.follow = Object.assign(new Follow(sessionId, terminal ? undefined : messageId), {
-        tools: entry.follow.tools,
-        approvals: entry.follow.approvals,
-        seen: entry.follow.seen,
-      });
-      await made.request(
-        terminal
-          ? {
-              type: 'terminal.send',
-              sessionId,
-              terminalId: terminal.id,
-              text: words,
-              requestId: messageId,
-            }
-          : { type: 'message.send', sessionId, text: words, requestId: messageId },
-      );
-      const stopReason = await turn(entry);
-      const usage = stopReason === 'end_turn' ? await counted(entry) : undefined;
-      entry.counting = undefined;
-      return usage ? { stopReason, usage } : { stopReason };
     },
   };
+
+  async function prompted(entry, prompt) {
+    let link = await linked(entry);
+    // A terminal of ccdt the session is open in gets the prompt as if typed there; its turn is followed from what the
+    // terminal does next, as its CLI records the turn only as it ends.
+    const session = stateOf(entry);
+    const run = session.activeRun;
+    const terminal = run?.surface === 'terminal' ? run : undefined;
+    if (!terminal) await kept(session);
+    // Pictures, and what a message has no room for, become files on this computer. A session on another computer, or
+    // the server's, says which computer they are on, and Claude reaches this one by its name, as any of the user's
+    // computers that is online.
+    const away = Boolean(session.device && session.device.id !== link.deviceId);
+    let where = '';
+    if (away && (pictured(prompt) || promptLength(prompt) > MESSAGE_LIMIT)) {
+      const made = await reached();
+      const name = made.devices.find((item) => item.id === made.deviceId)?.name ?? hostname();
+      where = t('cli:acp.fileOn', { name });
+    }
+    // The channel may have taken a while to open.
+    link = await linked(entry);
+    const written = [];
+    const savePasted = (data, name) => {
+      if (!cleanedPasted) {
+        cleanedPasted = true;
+        clearPastedImages(pastedDir);
+      }
+      const file = writePasted(pastedDir, data, name);
+      written.push(file);
+      return file;
+    };
+    let words;
+    try {
+      const read = entry.capabilities ?? capabilities;
+      words = promptText(prompt, {
+        where,
+        commands: read && commandNames(read),
+        saveImage: (bytes, extension) => savePasted(bytes, `.${extension}`),
+        saveText: savePasted,
+      });
+      if (!words) throw Object.assign(new Error(t('cli:acp.noText')), { code: -32602 });
+    } catch (error) {
+      for (const file of written)
+        try {
+          unlinkSync(file);
+        } catch {}
+      throw error;
+    }
+    entry.question = false;
+    entry.cancelledRunId = undefined;
+    entry.stats = undefined;
+    entry.spoke = false;
+    entry.spentBefore = entry.spent;
+    // The message's events may come before the answer to it: what is followed begins at it from the start. What was
+    // learnt of the session's tools and approvals stays.
+    const messageId = randomUUID();
+    entry.counting = terminal ? undefined : messageId;
+    entry.follow = Object.assign(new Follow(entry.id, terminal ? undefined : messageId), {
+      tools: entry.follow.tools,
+      approvals: entry.follow.approvals,
+      seen: entry.follow.seen,
+    });
+    await link.request(
+      terminal
+        ? {
+            type: 'terminal.send',
+            sessionId: entry.id,
+            terminalId: terminal.id,
+            text: words,
+            requestId: messageId,
+          }
+        : { type: 'message.send', sessionId: entry.id, text: words, requestId: messageId },
+    );
+    const stopReason = await turn(entry);
+    const usage = stopReason === 'end_turn' ? await counted(entry) : undefined;
+    entry.counting = undefined;
+    return usage ? { stopReason, usage } : { stopReason };
+  }
 
   // The tokens of a turn that ended, as ACP's prompt response carries them: input apart from the cache read and the
   // cache written, as the API counts them; the total is all four. The service counts a turn once the CLI has reported
@@ -1092,7 +1249,7 @@ export async function serveAcp(context, { input = process.stdin, output = proces
   // the CLI says the session has cost grows with every request it prices: a turn after which it is the same, as after
   // `/cost`, made none.
   async function counted(entry) {
-    if (!entry.counting || entry.question || !entry.spoke || service?.adapter !== 'claude-code')
+    if (!entry.counting || entry.question || !entry.spoke || entry.link.adapter !== 'claude-code')
       return undefined;
     const madeNone = entry.spentBefore > 0 && entry.spent === entry.spentBefore;
     if (!entry.stats && !madeNone)
@@ -1123,7 +1280,7 @@ export async function serveAcp(context, { input = process.stdin, output = proces
   // how full the context is, as ACP's usage update carries both.
   async function costed(entry) {
     try {
-      const stats = await service.request({ type: 'session.stats', sessionId: entry.id });
+      const stats = await entry.link.request({ type: 'session.stats', sessionId: entry.id });
       entry.cost = Math.round(stats.costUsd * 1e6) / 1e6;
       if (entry.context) measured(entry);
     } catch {
@@ -1142,13 +1299,12 @@ export async function serveAcp(context, { input = process.stdin, output = proces
     const told = JSON.stringify(update);
     if (quiet || told === entry.measure) return;
     entry.measure = told;
-    notify(entry.id, update);
+    notify(entry, update);
   }
 
-  // Until the turn ends, Claude waits on a question, or the connection is lost and made again.
+  // Until the turn ends or Claude waits on a question; the session's connection lost meanwhile is made again.
   async function turn(entry) {
-    for (;;) {
-      const made = service;
+    while (!entry.closed) {
       const status = entry.follow.status;
       if (entry.question) return 'end_turn';
       if (entry.follow.started && status) {
@@ -1156,8 +1312,8 @@ export async function serveAcp(context, { input = process.stdin, output = proces
         if (status.status === 'failed') {
           const error =
             entry.follow.errors.join(t('cli:next.errorSeparator')) || t('cli:next.failed');
-          // This connection stays, so the service takes the session up again, and what comes then is shown here.
-          const limit = made?.sessions.get(entry.id)?.usageLimit;
+          // This computer stays online, so the service takes the session up again, and what comes then is shown here.
+          const limit = stateOf(entry).usageLimit;
           throw Object.assign(
             new Error(
               limit?.continues
@@ -1172,30 +1328,25 @@ export async function serveAcp(context, { input = process.stdin, output = proces
         // A terminal's turn is over, or it waits for a choice made in that terminal.
         if (status.surface === 'terminal' && status.activity !== 'working') return 'end_turn';
       }
+      if (!live(entry.link)) {
+        await retried(
+          () => linked(entry),
+          () => !entry.closed,
+        );
+        continue;
+      }
+      const { link } = entry;
       await new Promise((resolve) => {
         const done = () => {
-          made?.off('end', done);
+          link.off('end', done);
           resolve();
         };
         entry.wake = done;
-        if (!made || made.ended) done();
-        else made.once('end', done);
+        link.once('end', done);
       });
       entry.wake = undefined;
-      if (!service || service.ended) {
-        // Made again, the run is caught up with from the newest page of its history.
-        for (let wait = 1000; ; wait = Math.min(wait * 2, 15000)) {
-          try {
-            const again = await connected({ id: entry.id });
-            await catchUp(again, entry.follow, (event) => translate(entry, event, true));
-            break;
-          } catch (error) {
-            if (error.code === 'unauthorized' || error.code === 'version_mismatch') throw error;
-            await new Promise((resolve) => setTimeout(resolve, wait));
-          }
-        }
-      }
     }
+    return 'cancelled';
   }
 
   async function handle(message) {
@@ -1209,15 +1360,18 @@ export async function serveAcp(context, { input = process.stdin, output = proces
     }
     if (message.method === 'session/cancel') {
       const entry = sessions.get(message.params?.sessionId);
-      const { activeRun: run, usageLimit } = (entry && service?.sessions.get(entry.id)) ?? {};
-      if (!run && usageLimit?.continues)
-        await service.request({ type: 'run.continue.cancel', sessionId: entry.id }).catch(() => {});
-      if (run) {
-        entry.cancelledRunId = run.id;
-        await service
-          .request({ type: 'run.cancel', sessionId: entry.id, runId: run.id })
+      const link = entry && (await linked(entry).catch(() => {}));
+      if (!link) return;
+      const { activeRun: run, usageLimit } = stateOf(entry);
+      if (run) entry.cancelledRunId = run.id;
+      if (run || usageLimit?.continues)
+        await link
+          .request(
+            run
+              ? { type: 'run.cancel', sessionId: entry.id, runId: run.id }
+              : { type: 'run.continue.cancel', sessionId: entry.id },
+          )
           .catch(() => {});
-      }
       return;
     }
     const method = methods[message.method];
@@ -1245,6 +1399,8 @@ export async function serveAcp(context, { input = process.stdin, output = proces
     for (const step of steps) step();
   }
 
+  // The client may be gone before the last of what is said to it.
+  output.on('error', () => {});
   const lines = createInterface({ input });
   for await (const raw of lines) {
     if (!raw.trim()) continue;
@@ -1258,6 +1414,7 @@ export async function serveAcp(context, { input = process.stdin, output = proces
     void handle(message);
   }
   for (const waiting of asked.values()) waiting.reject(new Error(t('cli:acp.inputEnded')));
-  await Promise.all([mcps.end(), service?.close().catch(() => {})]);
+  over = true;
+  await Promise.all([mcps.end(), ...[...sessions.values()].map(leave), ...[...open].map(shut)]);
   return 0;
 }

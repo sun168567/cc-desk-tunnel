@@ -1,7 +1,7 @@
 import './zh.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Compactions, noticeOf } from '../src/acp-updates.mjs';
+import { Compactions, Speech, noticeOf } from '../src/acp-updates.mjs';
 
 test('a notice is its first line and the rest; Claude Code’s own status is none', () => {
   const notice = (text) => noticeOf({ type: 'native.notice', text });
@@ -63,4 +63,30 @@ test('a compaction goes on from its first status to its boundary, or to the end 
   assert.deepEqual(said([3, compacting], [5, status('failed'), 'other']), [
     ['compact-3', 'in_progress'],
   ]);
+});
+
+test('what streams is told once, and of what is recorded only the rest, also after a connection lost midway', () => {
+  const part = (text, messageId = 'a', type = 'text.delta') => ({ type, messageId, text });
+  const speech = new Speech();
+  assert.equal(speech.fragment(part('一二')), '一二');
+  assert.equal(speech.fragment(part('想', 'a', 'thinking.delta')), '想');
+  assert.equal(speech.fragment(part('三')), '三');
+  assert.equal(speech.recorded(part('一二三')), '');
+  assert.equal(speech.recorded(part('想', 'a', 'thinking.delta')), '');
+  // The next stretch of the same message, of which some came while the connection was away.
+  assert.equal(speech.fragment(part('四')), '四');
+  speech.joined(true);
+  assert.equal(speech.fragment(part('四五六')), '五六');
+  assert.equal(speech.fragment(part('七')), '七');
+  assert.equal(speech.recorded(part('四五六七')), '');
+  // Nothing streamed of it, as when it is replayed.
+  assert.equal(speech.recorded(part('八')), '八');
+  // After a history in parts the stretch so far is not said again: the rest is told as it is recorded, the next as it
+  // streams.
+  assert.equal(speech.fragment(part('九')), '九');
+  speech.joined(false);
+  assert.equal(speech.fragment(part('B')), '');
+  assert.equal(speech.fragment(part('C')), '');
+  assert.equal(speech.recorded(part('九ABC')), 'ABC');
+  assert.equal(speech.fragment(part('D')), 'D');
 });
