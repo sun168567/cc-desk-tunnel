@@ -349,6 +349,10 @@ test('bg CLI parses subcommands, options, quoting, tables, and actionable error 
   t.after(() => rmSync(isolatedDir, { recursive: true, force: true }));
   const isolatedScript = join(isolatedDir, 'bg-command.ts');
   copyFileSync(bgScriptPath, isolatedScript);
+  copyFileSync(
+    fileURLToPath(new URL('../src/session-command.ts', import.meta.url)),
+    join(isolatedDir, 'session-command.ts'),
+  );
   const helpRun = await new Promise<{ code: number; stdout: string }>((resolve) => {
     execFile(
       process.execPath,
@@ -360,12 +364,12 @@ test('bg CLI parses subcommands, options, quoting, tables, and actionable error 
   assert.equal(helpRun.code, 0);
   assert.match(helpRun.stdout, /Usage:\n  services run/);
 
-  // `sessionSsh` installs `services` alongside `devices` and `forward` on every session's bin directory, and the
+  // `sessionSsh` installs `services` alongside the other commands on every session's bin directory, and the
   // shell Claude's Bash tool runs finds each of them there: none is shadowed by a builtin (bash's own `bg` was).
   const sessionDir = mkdtempSync(join(tmpdir(), 'cc-bg-sess-'));
   t.after(() => rmSync(sessionDir, { recursive: true, force: true }));
   const { bin } = sessionSsh(sessionDir, randomUUID(), undefined);
-  const commands = ['devices', 'forward', 'scp', 'services', 'sftp', 'ssh'];
+  const commands = ['devices', 'forward', 'scp', 'services', 'sftp', 'sql', 'ssh'];
   assert.ok(bin);
   assert.deepEqual(readdirSync(bin).sort(), commands);
   if (process.platform !== 'win32')

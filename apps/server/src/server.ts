@@ -152,6 +152,8 @@ import { ANSWER_MS, forwardSocket, listenForwardRequests, portFree } from './for
 import type { ForwardOutcome } from './forward-command.ts';
 import { bgSocket, listenBgRequests, quoteShellCommand } from './bg-command.ts';
 import type { BgCommandOutcome } from './bg-command.ts';
+import { listenSqlRequests, sqlSocket } from './sql-command.ts';
+import { SqlQueries } from './sql-query.ts';
 import { FileService } from './files.ts';
 import type { FilesOptions } from './files.ts';
 import type { TunnelOptions } from './tunnel.ts';
@@ -3614,6 +3616,9 @@ export function createProxyServer(options: ServerOptions) {
     { peer: Peer; device: string; answer: (accepted?: boolean) => void }
   >();
   let forwardRequests: { close(): Promise<void> } | undefined;
+  // Claude's queries of the database (sql-command.ts).
+  const sqlQueries = new SqlQueries(join(store.directory, 'sessions.sqlite'));
+  let sqlRequests: { close(): Promise<void> } | undefined;
   // Puts a forward Claude asks for to the user, in the desktop client of the computer it is for, and says how it
   // ended; once the user agreed, whether it listens. The computer is the session's own, or one a host name of
   // `devices` names.
@@ -4173,6 +4178,12 @@ export function createProxyServer(options: ServerOptions) {
             return undefined;
           },
         );
+        sqlRequests = await listenSqlRequests(sqlSocket(store.directory), (sql, signal) =>
+          sqlQueries.run(sql, signal),
+        ).catch((error: Error) => {
+          console.warn(`Claude's queries of the database are not taken: ${error.message}`);
+          return undefined;
+        });
       }
       await new Promise<void>((resolve, reject) => {
         server.once('error', reject);
@@ -4202,6 +4213,7 @@ export function createProxyServer(options: ServerOptions) {
         waiter.finish({ outcome: 'offline', computer: waiter.computer });
       const forwardsClosed = forwardRequests?.close();
       const bgClosed = bgRequests?.close();
+      const sqlClosed = Promise.all([sqlRequests?.close(), sqlQueries.close()]);
       compactions.clear();
       limits.close();
       const cleanup = [
@@ -4218,6 +4230,7 @@ export function createProxyServer(options: ServerOptions) {
       await usageReceiver?.close();
       await forwardsClosed;
       await bgClosed;
+      await sqlClosed;
       await new Promise<void>((resolve) => wss.close(() => resolve()));
       await new Promise<void>((resolve, reject) =>
         server.close((error) => (error ? reject(error) : resolve())),
