@@ -5,13 +5,15 @@
 // `services wait`.
 //
 // Like `forward-command.ts`, this single file serves both as the server's socket listener (`listenBgRequests`)
-// and as the standalone CLI invoked by Node with zero non-Node runtime imports so startup is instantaneous.
-import { createHash } from 'node:crypto';
-import { mkdirSync, rmSync, realpathSync } from 'node:fs';
-import { createConnection, createServer } from 'node:net';
-import type { Server, Socket } from 'node:net';
-import { dirname, join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+// and as the standalone CLI invoked by Node with zero non-Node runtime imports so startup is instantaneous
+// (see session-command.ts).
+import {
+  askService,
+  commandScript,
+  commandSocket,
+  listenRequests,
+  runDirectly,
+} from './session-command.ts';
 import type { BgServiceSummary, DeviceShell } from '@cc-desk-tunnel/protocol';
 
 const MAX_RUNNING = 16;
@@ -19,16 +21,11 @@ const MAX_COMMAND_LEN = 16 * 1024;
 const MAX_CWD_LEN = 1024;
 const MAX_TAIL_LINES = 1000;
 const MAX_SOCKET_REQUEST = 128 * 1024;
-const MAX_SOCKET_RESPONSE = 512 * 1024;
 const LONE_SURROGATE_RE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
 const NAME_PATTERN = /^[a-z0-9][a-z0-9._-]{0,39}$/;
 const SHELLS = new Set(['pwsh', 'bash', 'zsh']);
 
-export function bgSocket(dataDir: string) {
-  return process.platform === 'win32'
-    ? `\\\\.\\pipe\\cc-desk-tunnel-bg-${createHash('sha256').update(dataDir).digest('hex').slice(0, 16)}`
-    : join(dataDir, 'devices', 'bg.sock');
-}
+export const bgSocket = (dataDir: string) => commandSocket(dataDir, 'bg');
 
 export type AskedBgBody =
   | { action: 'list'; on?: string }
@@ -111,66 +108,18 @@ export function quoteShellCommand(argv: string[], shell: DeviceShell): string {
     .join(' ');
 }
 
-export async function listenBgRequests(
+export const listenBgRequests = (
   path: string,
   handle: (request: unknown, signal: AbortSignal) => Promise<BgCommandOutcome>,
-) {
-  if (process.platform !== 'win32') {
-    mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-    rmSync(path, { force: true });
-  }
-  const server: Server = createServer((socket: Socket) => {
-    const controller = new AbortController();
-    let text = '';
-    let handled = false;
-    socket.setEncoding('utf8');
-    socket.on('error', () => socket.destroy());
-    socket.on('close', () => controller.abort());
-    socket.on('data', (chunk: string) => {
-      if (handled) return;
-      text += chunk;
-      if (text.length > MAX_SOCKET_REQUEST) {
-        socket.destroy();
-        return;
-      }
-      const end = text.indexOf('\n');
-      if (end < 0) return;
-      handled = true;
-      let request: unknown;
-      try {
-        request = JSON.parse(text.slice(0, end));
-      } catch {
-        request = undefined;
-      }
-      handle(request, controller.signal).then(
-        (outcome) => {
-          if (!socket.destroyed) socket.end(`${JSON.stringify(outcome)}\n`);
-        },
-        () => socket.destroy(),
-      );
-    });
-  });
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(path, () => {
-      server.off('error', reject);
-      resolve();
-    });
-  });
-  server.on('error', () => {});
-  return {
-    close: () =>
-      new Promise<void>((resolve) => {
-        server.close(() => resolve());
-        if (process.platform !== 'win32') rmSync(path, { force: true });
-      }),
-  };
-}
+) => listenRequests(path, MAX_SOCKET_REQUEST, handle);
 
-export function bgCommand(path: string, session: string) {
-  const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
-  return `#!/bin/sh\n# Starts, inspects, waits for, or stops background services on the user's computers; services --help tells how.\nexec ${[process.execPath, fileURLToPath(import.meta.url), path, session].map(quote).join(' ')} "$@"\n`;
-}
+export const bgCommand = (path: string, session: string) =>
+  commandScript(
+    import.meta.url,
+    "Starts, inspects, waits for, or stops background services on the user's computers; services --help tells how.",
+    path,
+    session,
+  );
 
 export const HELP_TEXT = `Usage:
   services run <name> [--on <host>] [--shell <shell>] [--cwd <dir>] -- <command>
@@ -658,57 +607,27 @@ function main([path, session, ...args]: string[]) {
     return;
   }
   const request: AskedBg = { session, ...parsed.request } as AskedBg;
-  const socket = createConnection(path);
-  let text = '';
-  let ended = false;
-  socket.setEncoding('utf8');
-  socket.on('connect', () => socket.write(`${JSON.stringify(request)}\n`));
-  socket.on('data', (chunk: string) => {
-    text += chunk;
-    if (text.length > MAX_SOCKET_RESPONSE) {
-      ended = true;
-      socket.destroy();
-      process.stderr.write('The service sent an oversized response.\n');
-      process.exitCode = 1;
-      return;
-    }
-    const end = text.indexOf('\n');
-    if (end < 0) return;
-    ended = true;
-    socket.end();
-    let value: BgCommandOutcome | undefined;
-    try {
-      value = JSON.parse(text.slice(0, end)) as BgCommandOutcome;
-    } catch {
-      value = undefined;
-    }
-    if (!value || typeof value.outcome !== 'string') {
-      process.stderr.write('The service returned an unreadable background service reply.\n');
-      process.exitCode = 1;
-      return;
-    }
-    const rendered = formatBgOutcome(value, parsed.request);
-    if (rendered.stderr) process.stderr.write(rendered.stderr);
-    if (rendered.stdout) process.stdout.write(rendered.stdout);
-    process.exitCode = rendered.exitCode;
-  });
-  socket.on('error', () => {
-    if (ended) return;
-    ended = true;
-    process.stderr.write(
-      'The service takes no background service requests now. Try again later.\n',
-    );
-    process.exitCode = 1;
-  });
-  socket.on('close', () => {
-    if (ended) return;
-    ended = true;
-    process.stderr.write('The service ended the background service request without an answer.\n');
-    process.exitCode = 1;
-  });
+  askService(
+    path,
+    request,
+    (answer) => {
+      const value = answer as BgCommandOutcome | null | undefined;
+      if (!value || typeof value.outcome !== 'string') {
+        process.stderr.write('The service returned an unreadable background service reply.\n');
+        process.exitCode = 1;
+        return true;
+      }
+      const rendered = formatBgOutcome(value, parsed.request);
+      if (rendered.stderr) process.stderr.write(rendered.stderr);
+      if (rendered.stdout) process.stdout.write(rendered.stdout);
+      process.exitCode = rendered.exitCode;
+      return true;
+    },
+    {
+      closed: 'The service takes no background service requests now. Try again later.',
+      unanswered: 'The service ended the background service request without an answer.',
+    },
+  );
 }
 
-// Run directly, by a path that may go through a symbolic link (as macOS's /var does): Node names this module
-// by its real path.
-if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href)
-  main(process.argv.slice(2));
+if (runDirectly(import.meta.url)) main(process.argv.slice(2));

@@ -67,6 +67,7 @@ export function sessionPrompt(
     "- use this server itself: your own tools act here, and its environment is yours to use as well. When the project is on one of the user's computers, though, a change is done only once it is there: work left on this server is not finished. Users often call this server the cloud: something to keep or put there with no place named is most likely meant for it. Where an outside service could be meant as well, such as a synced folder or a Git remote, ask first: never send their data off to one unasked;",
     "- reach a service of one of the user's computers or of its network, such as a dev server or a database, from this server: devices lists the forwards the user set up, each a port on this server's loopback, and forward asks the user for a new one, which they approve on that computer (forward alone tells how);",
     mcpLine,
+    '- look up what the service keeps, such as earlier sessions of any project, their messages and tool calls, and usage: sql runs a read-only query on its database (sql alone lists the tables);',
     "- reach the user's other sessions and start new ones, through ccdt on one of their computers: ccdt -p starts a session with a task, and ccdt status, tell and wait follow a session; ccdt help agents there is a guide written for you;",
     '- run long-lived services or other agents (such as Codex) on a computer with the services command (run here, not over ssh), call one-off CLI agents there over ssh, and send scheduled prompts as above.',
     ...(help

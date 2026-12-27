@@ -285,7 +285,7 @@
     "sessions": {
       "title": "Projects and sessions",
       "lead": "A project is a folder on a computer; a session is a conversation, its context and memory kept on the server.",
-      "words": "project folder fork edit and resend pin rename export remove plain session recent",
+      "words": "project folder fork edit and resend pin rename export remove plain session recent earlier history look up sql",
       "blocks": {
         "list1": [
           "**Projects**: click + next to “Projects” in the left column to add one; you can rename it. Starting a session in `ccdt` also adds its folder as a project. Drag a project by its row to put it before or after another, or choose Move up or Move down in its right-click menu (or ⋯); pinned projects come first among this computer’s on the others too.",
@@ -297,7 +297,8 @@
         ],
         "list3": [
           "**Moving elsewhere**: click the project tag above the input box to move the session to another project or to another computer that is online. A session that has been used keeps the memory of the project it came from.",
-          "**Edit and resend**: hover over a message of yours and click “Edit and resend” to fork a new session from just before it. The original session stays; changes already made to files are not undone."
+          "**Edit and resend**: hover over a message of yours and click “Edit and resend” to fork a new session from just before it. The original session stays; changes already made to files are not undone.",
+          "**Asking about earlier work**: Claude can look up the sessions and usage kept on the server, those of every project, as in “how did we fix that sign-in error last time?”. It can only read them, not change them; what browser sign-ins keep is out of its reach."
         ],
         "tip1": {
           "title": "Right-click a session",
