@@ -85,6 +85,7 @@ export function entries({
   language,
   compose,
   composeOpen,
+  bypassPermissions,
   compaction,
   cli,
   web,
@@ -123,6 +124,14 @@ export function entries({
       detail: t('cli:settings.composeOpen.detail'),
       kind: 'switch',
       value: composeOpen === true,
+    },
+    {
+      name: 'ccdt.bypassPermissions',
+      group: t('cli:settings.here'),
+      title: t('cli:settings.bypassPermissions.title'),
+      detail: t('cli:settings.bypassPermissions.detail'),
+      kind: 'switch',
+      value: bypassPermissions === true,
     },
     ...waitFields(t).map(({ step, title, detail }) => ({
       name: `connection.${step}`,
@@ -379,6 +388,7 @@ export async function save(entry, value, { config, service, tell = () => {} }) {
     if (key === 'compose')
       config.compose = value === 'off' ? false : value && value !== 'ctrl+]' ? value : undefined;
     else if (key === 'composeOpen') config.composeOpen = value ? true : undefined;
+    else if (key === 'bypassPermissions') config.bypassPermissions = value ? true : undefined;
     else config.language = value ?? undefined;
     config.save();
     useLanguage(config.language);

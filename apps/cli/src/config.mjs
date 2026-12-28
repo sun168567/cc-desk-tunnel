@@ -82,7 +82,8 @@ export const hostOf = (url) => {
 // is the one used when none is named: the one connected to last. `waits` are the seconds each step of connecting may
 // take where they are not the defaults, `language` the one ccdt writes in where it is not the system's, `compose`
 // false where the compose box is switched off or the name of the key that opens it where that is not Ctrl+],
-// `composeOpen` true where ccdt starts with the box open (see `ccdt config`).
+// `composeOpen` true where ccdt starts with the box open, and `bypassPermissions` true where this computer allows
+// switching interactive terminals to bypassPermissions (see `ccdt config`).
 export class Config {
   constructor(paths = directories()) {
     this.paths = paths;
@@ -96,6 +97,7 @@ export class Config {
     this.compose =
       value.compose === false || typeof value.compose === 'string' ? value.compose : undefined;
     this.composeOpen = value.composeOpen === true ? true : undefined;
+    this.bypassPermissions = value.bypassPermissions === true ? true : undefined;
   }
   save() {
     writeJson(this.path, {
@@ -106,6 +108,7 @@ export class Config {
       ...(this.language ? { language: this.language } : {}),
       ...(this.compose === undefined ? {} : { compose: this.compose }),
       ...(this.composeOpen ? { composeOpen: true } : {}),
+      ...(this.bypassPermissions ? { bypassPermissions: true } : {}),
     });
   }
   server(url) {

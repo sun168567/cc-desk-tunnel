@@ -20,7 +20,11 @@ import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
 import { Config, directories, sameService, serviceKey } from '../src/config.mjs';
 import { proxyFor } from '../src/connection.mjs';
-import { target } from '../src/main.mjs';
+import {
+  confirmBypassPermissions,
+  target,
+  validateInteractivePermissionMode,
+} from '../src/main.mjs';
 import { RESTORE, relay, standby } from '../src/terminal.mjs';
 import { readKeys } from '../src/keys.mjs';
 import { fit } from '../src/picker.mjs';
@@ -710,6 +714,7 @@ test('ccdt’s settings: its own waits, the service’s and Claude Code’s with
       'ccdt.language',
       'ccdt.compose',
       'ccdt.composeOpen',
+      'ccdt.bypassPermissions',
       'connection.connect',
       'connection.ssh',
       'connection.ready',
@@ -1314,5 +1319,258 @@ test('ccdt installs, chooses and uninstalls the custom Claude Code, waiting for 
       entry.name.startsWith('claude.'),
     ),
     false,
+  );
+});
+
+test('ccdt.bypassPermissions setting persists locally and gates interactive bypassPermissions mode', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'ccdt-bypass-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const paths = { cli: join(root, 'cli'), desktop: join(root, 'desktop') };
+  const config = new Config(paths);
+  assert.equal(config.bypassPermissions, undefined);
+  const entry = () =>
+    entries({ bypassPermissions: config.bypassPermissions }).find(
+      (item) => item.name === 'ccdt.bypassPermissions',
+    );
+  assert.equal(shown(entry()), '关闭');
+  assert.equal(validateInteractivePermissionMode(undefined, config), undefined);
+  assert.equal(validateInteractivePermissionMode('acceptEdits', config), 'acceptEdits');
+  assert.throws(() => validateInteractivePermissionMode('bogus', config), /不支持的审批模式/);
+  assert.throws(
+    () => validateInteractivePermissionMode('bypassPermissions', config),
+    /ccdt config ccdt\.bypassPermissions on/,
+  );
+
+  await save(entry(), parse(entry(), 'on'), { config });
+  assert.equal(new Config(paths).bypassPermissions, true);
+  assert.equal(shown(entry()), '开启');
+  assert.equal(validateInteractivePermissionMode('bypassPermissions', config), 'bypassPermissions');
+
+  assert.equal(await confirmBypassPermissions({ yes: true }), true);
+  await assert.rejects(
+    confirmBypassPermissions({}, { input: { isTTY: false }, output: null, pick: async () => 1 }),
+    /--yes/,
+  );
+  assert.equal(
+    await confirmBypassPermissions(
+      {},
+      { input: { isTTY: true }, output: null, pick: async () => 0 },
+    ),
+    false,
+  );
+  assert.equal(
+    await confirmBypassPermissions(
+      {},
+      { input: { isTTY: true }, output: null, pick: async () => 1 },
+    ),
+    true,
+  );
+
+  await save(entry(), parse(entry(), 'off'), { config });
+  assert.equal(new Config(paths).bypassPermissions, undefined);
+});
+
+test('relay sends allowBypass on terminal.open only when explicitly enabled', async () => {
+  const f = fakes();
+  const ended = relay(f.service, 's', {}, f.input, f.output, { allowBypass: true });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(f.requests[0], {
+    type: 'terminal.open',
+    sessionId: 's',
+    cols: 120,
+    rows: 30,
+    allowBypass: true,
+  });
+  f.service.emit('message', { type: 'terminal.opened', sessionId: 's', terminalId: 't' });
+  f.service.emit('message', {
+    type: 'terminal.closed',
+    sessionId: 's',
+    terminalId: 't',
+    exitCode: 0,
+  });
+  await ended;
+});
+
+test('interactive ccdt --permission-mode enforces local opt-in, configures session, and forwards allowBypass', async (t) => {
+  const { X509Certificate, randomUUID } = await import('node:crypto');
+  const { once } = await import('node:events');
+  const { createServer: createHttpsServer } = await import('node:https');
+  const { WebSocketServer } = await import('ws');
+  const { PROTOCOL_VERSION } = await import('@cc-desk-tunnel/protocol');
+  const { defaultCertificate } = await import('../../server/test/fixtures/web-certificates.ts');
+
+  const fingerprint = new X509Certificate(defaultCertificate.cert).fingerprint256;
+  const existingId = randomUUID();
+  const bypassId = randomUUID();
+  const createdId = randomUUID();
+  const commands = [];
+  const https = createHttpsServer(defaultCertificate);
+  const wss = new WebSocketServer({ server: https, path: '/ws' });
+  https.listen(0, '127.0.0.1');
+  await once(https, 'listening');
+  t.after(async () => {
+    for (const client of wss.clients) client.terminate();
+    await new Promise((resolve) => wss.close(resolve));
+    await new Promise((resolve) => https.close(resolve));
+  });
+  const url = `wss://127.0.0.1:${https.address().port}/ws`;
+  const sessions = new Map([
+    [
+      existingId,
+      {
+        id: existingId,
+        title: 'auto-session',
+        projectPath: '/work',
+        permissionMode: 'auto',
+        createdAt: '2026-12-01T00:00:00.000Z',
+        updatedAt: '2026-12-01T00:00:00.000Z',
+        activeRun: null,
+      },
+    ],
+    [
+      bypassId,
+      {
+        id: bypassId,
+        title: 'already-bypass',
+        projectPath: '/work',
+        permissionMode: 'bypassPermissions',
+        createdAt: '2026-12-01T00:00:00.000Z',
+        updatedAt: '2026-12-01T00:00:00.000Z',
+        activeRun: null,
+      },
+    ],
+  ]);
+  wss.on('connection', (socket) => {
+    const send = (message) => socket.send(JSON.stringify(message));
+    socket.on('message', (raw) => {
+      const message = JSON.parse(raw);
+      if (message.type === 'device') {
+        send({
+          type: 'ready',
+          protocolVersion: PROTOCOL_VERSION,
+          connectionId: randomUUID(),
+          adapter: 'simulation',
+          version: '0.3.33',
+          sessions: [...sessions.values()],
+          projects: [],
+          serverDeviceId: randomUUID(),
+        });
+        send({ type: 'devices', devices: [{ id: message.id, name: 'here', ready: true }] });
+        return;
+      }
+      if (message.type === 'auth') return;
+      commands.push(message);
+      if (message.type === 'session.create') {
+        const created = {
+          id: createdId,
+          title: message.title,
+          projectPath: message.projectPath,
+          permissionMode: 'auto',
+          createdAt: '2026-12-02T00:00:00.000Z',
+          updatedAt: '2026-12-02T00:00:00.000Z',
+          activeRun: null,
+        };
+        sessions.set(createdId, created);
+        send({ type: 'session.updated', session: created });
+        send({ type: 'response', requestId: message.requestId, ok: true, sessionId: createdId });
+      } else if (message.type === 'session.configure') {
+        const current = sessions.get(message.sessionId);
+        const next = { ...current, permissionMode: message.permissionMode };
+        sessions.set(message.sessionId, next);
+        send({ type: 'session.updated', session: next });
+        send({ type: 'response', requestId: message.requestId, ok: true });
+      } else if (message.type === 'terminal.open') {
+        const terminalId = randomUUID();
+        send({ type: 'terminal.opened', sessionId: message.sessionId, terminalId });
+        send({ type: 'response', requestId: message.requestId, ok: true });
+        send({ type: 'terminal.closed', sessionId: message.sessionId, terminalId, exitCode: 0 });
+      } else if (message.requestId) {
+        send({ type: 'response', requestId: message.requestId, ok: true });
+      }
+    });
+  });
+
+  const root = mkdtempSync(join(tmpdir(), 'ccdt-mode-e2e-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const paths = directories(
+    { APPDATA: root, XDG_CONFIG_HOME: root, CCDT_CONFIG_DIR: join(root, 'ccdt') },
+    process.platform,
+    root,
+  );
+  mkdirSync(paths.cli, { recursive: true });
+  const writeConfig = (extra = {}) =>
+    writeFileSync(
+      join(paths.cli, 'config.json'),
+      JSON.stringify({
+        servers: [{ url, fingerprint, token: { store: 'file', data: 'tok' } }],
+        current: url,
+        language: 'zh-CN',
+        ...extra,
+      }),
+    );
+  const run = ccdtProcess(t);
+  const runCcdt = (args) =>
+    run(args, {
+      env: {
+        APPDATA: root,
+        XDG_CONFIG_HOME: root,
+        HOME: root,
+        USERPROFILE: root,
+        CCDT_CONFIG_DIR: paths.cli,
+        CC_DESK_TUNNEL_SERVICE: '',
+      },
+    });
+
+  // 1. Blocked before connecting when ccdt.bypassPermissions is off.
+  writeConfig();
+  const blocked = await runCcdt(['new', '--permission-mode', 'bypassPermissions', '--yes']);
+  assert.equal(blocked.status, 1);
+  assert.match(blocked.stderr, /ccdt config ccdt\.bypassPermissions on/);
+  assert.equal(commands.length, 0);
+
+  // 2. Non-bypass mode works without bypassPermissions opt-in and does not send allowBypass.
+  const edits = await runCcdt(['open', existingId.slice(0, 8), '--permission-mode', 'acceptEdits']);
+  assert.equal(edits.status, 0, edits.stderr);
+  assert.deepEqual(
+    commands.map((command) => [command.type, command.permissionMode, command.allowBypass]),
+    [
+      ['session.configure', 'acceptEdits', undefined],
+      ['terminal.open', undefined, undefined],
+    ],
+  );
+  commands.length = 0;
+
+  // 3. Enabled locally: non-TTY without --yes refuses before creating a session.
+  writeConfig({ bypassPermissions: true });
+  const unconfirmed = await runCcdt(['new', 'demo', '--permission-mode', 'bypassPermissions']);
+  assert.equal(unconfirmed.status, 1);
+  assert.match(unconfirmed.stderr, /--yes/);
+  assert.equal(commands.length, 0);
+
+  // 4. Enabled locally with --yes: creates session, configures bypassPermissions, opens with allowBypass.
+  const created = await runCcdt(['new', 'demo', '--permission-mode', 'bypassPermissions', '--yes']);
+  assert.equal(created.status, 0, created.stderr);
+  assert.match(created.stderr, /bypassPermissions/);
+  assert.deepEqual(
+    commands.map((command) => [command.type, command.permissionMode, command.allowBypass]),
+    [
+      ['session.create', undefined, undefined],
+      ['session.configure', 'bypassPermissions', undefined],
+      ['terminal.open', undefined, true],
+    ],
+  );
+  commands.length = 0;
+
+  // 5. Re-opening a session already in bypassPermissions needs no --yes or redundant session.configure.
+  const reopened = await runCcdt([
+    'open',
+    bypassId.slice(0, 8),
+    '--permission-mode',
+    'bypassPermissions',
+  ]);
+  assert.equal(reopened.status, 0, reopened.stderr);
+  assert.deepEqual(
+    commands.map((command) => [command.type, command.permissionMode, command.allowBypass]),
+    [['terminal.open', undefined, true]],
   );
 });

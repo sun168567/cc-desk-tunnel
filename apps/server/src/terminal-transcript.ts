@@ -13,10 +13,12 @@ import {
 } from 'node:fs';
 import { basename, dirname } from 'node:path';
 import type { SessionMessage } from '@anthropic-ai/claude-agent-sdk';
+import { permissionModeSchema } from '@cc-desk-tunnel/protocol';
 import type {
   EventPayload,
   IdleCompaction,
   NativeMetrics,
+  PermissionMode,
   TerminalActivity,
 } from '@cc-desk-tunnel/protocol';
 import { phrase } from '@cc-desk-tunnel/i18n';
@@ -779,6 +781,7 @@ export type TerminalHook = {
   session_id?: unknown;
   transcript_path?: unknown;
   notification_type?: unknown;
+  permission_mode?: unknown;
 };
 // The hooks written since `offset`, up to the last whole line, and where the next read starts. A tool's hook carries
 // what the tool was given and what it returned, so the file grows with every command the terminal runs.
@@ -866,4 +869,12 @@ export function terminalActivity(hook: TerminalHook): TerminalActivity | undefin
     case 'StopFailure':
       return 'idle';
   }
+}
+
+// The session permission mode a parent terminal hook reports, normalizing the CLI's `manual` alias to `default`.
+export function terminalPermissionMode(hook: TerminalHook): PermissionMode | undefined {
+  if (typeof hook.permission_mode !== 'string') return undefined;
+  const raw = hook.permission_mode === 'manual' ? 'default' : hook.permission_mode;
+  const parsed = permissionModeSchema.safeParse(raw);
+  return parsed.success ? parsed.data : undefined;
 }

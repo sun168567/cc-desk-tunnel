@@ -939,3 +939,17 @@ test('subagent reads accept only parent-scoped identifiers and positive cursors'
   assert.ok(!commandSchema.safeParse({ ...list, offset: -1 }).success);
   assert.ok(!commandSchema.safeParse({ ...list, offset: 1.5 }).success);
 });
+
+test('terminal.open accepts optional allowBypass boolean', () => {
+  const base = {
+    type: 'terminal.open',
+    requestId: randomUUID(),
+    sessionId: randomUUID(),
+    cols: 120,
+    rows: 30,
+  };
+  assert.ok(commandSchema.safeParse(base).success);
+  assert.ok(commandSchema.safeParse({ ...base, allowBypass: true }).success);
+  assert.ok(commandSchema.safeParse({ ...base, allowBypass: false }).success);
+  assert.ok(!commandSchema.safeParse({ ...base, allowBypass: 'yes' }).success);
+});

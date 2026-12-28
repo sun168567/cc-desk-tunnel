@@ -69,6 +69,7 @@ export function terminalArguments(
     mcpPrompt,
     execution,
     memoryShared,
+    allowBypass,
   }: {
     resume: boolean;
     settingsPath: string;
@@ -77,6 +78,8 @@ export function terminalArguments(
     execution?: Execution;
     // The memory the settings name is shared with other projects (see `SessionStore.memoryOf`).
     memoryShared?: boolean;
+    // The user explicitly allowed bypassing permissions on this computer, so Shift+Tab in the CLI may offer it.
+    allowBypass?: boolean;
   },
 ) {
   return [
@@ -86,6 +89,7 @@ export function terminalArguments(
     ...(!resume && givenTitle(session) ? [`--name=${session.title}`] : []),
     '--permission-mode',
     session.permissionMode === 'default' ? 'manual' : session.permissionMode,
+    ...(allowBypass ? ['--allow-dangerously-skip-permissions'] : []),
     '--append-system-prompt',
     sessionPrompt(
       session.projectPath,

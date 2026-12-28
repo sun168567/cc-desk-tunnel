@@ -27,7 +27,7 @@ export async function relay(
   shown = {},
   input = process.stdin,
   output = process.stdout,
-  { name, draft, key, open } = {},
+  { name, draft, key, open, allowBypass } = {},
 ) {
   const title = name ? titler(name) : (text) => text;
   if (name && output.isTTY) output.write(`\x1b]0;${name}\x07`);
@@ -103,6 +103,7 @@ export async function relay(
       sessionId,
       ...(shown.terminalId ? { terminalId: shown.terminalId } : {}),
       ...size(output, box?.open ? HEIGHT : 0),
+      ...(allowBypass ? { allowBypass: true } : {}),
     });
     return await done;
   } finally {
