@@ -115,7 +115,7 @@ const areas = {
   web: { desktop: 'reverse-proxy', server: 'web-*', ui: 'web-access web-live', build: true },
   terminal: {
     server: 'native-terminal terminal-transcript',
-    cli: 'tty compose',
+    cli: 'tty compose clipboard',
     ui: 'terminal-held terminal-turns',
   },
   ccdt: { desktop: 'ccdt*', cli: 'cli launcher', ui: 'ccdt-open', build: true },

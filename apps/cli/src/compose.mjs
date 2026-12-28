@@ -1,3 +1,4 @@
+import { isPasteImageKey } from './clipboard.mjs';
 import { failureText, t } from './i18n.mjs';
 
 // The compose box: its key (Ctrl+], or the one chosen in `ccdt config`) opens a few rows at the bottom of the terminal where a message is written locally, without
@@ -207,14 +208,17 @@ export class ComposeBox {
   // The box and its scroll region are on the screen, Claude Code's cursor saved.
   shown = false;
   sending = false;
+  pasting = false;
+  // Incremented on close and submit so an in-flight async paste never mutates a closed or submitting draft.
+  generation = 0;
   // A paste under way, taken whole when it ends, its line breaks as they were.
   pasted;
   state = 0;
   status = '';
 
-  constructor(draft, output, { send, pass, resized, key }) {
+  constructor(draft, output, { send, pass, resized, key, pasteImage }) {
     const opener = OPENERS[key] ?? OPENERS['ctrl+]'];
-    Object.assign(this, { draft, output, send, pass, resized, opener });
+    Object.assign(this, { draft, output, send, pass, resized, opener, pasteImage });
   }
 
   get rows() {
@@ -230,6 +234,7 @@ export class ComposeBox {
   close() {
     this.open = false;
     this.pasted = undefined;
+    this.generation++;
     this.resized();
   }
 
@@ -285,6 +290,8 @@ export class ComposeBox {
   // A chunk of input while the box is open.
   key(chunk) {
     if (!this.sending && this.pasted === undefined && this.opener.is(chunk)) return this.close();
+    if (!this.sending && this.pasted === undefined && this.pasteImage && isPasteImageKey(chunk))
+      return void this.paste();
     for (const [token] of chunk.matchAll(TOKEN)) {
       const key = keyOf(token);
       if (this.pasted !== undefined) {
@@ -317,6 +324,7 @@ export class ComposeBox {
   async submit() {
     if (!this.draft.text.trim()) return;
     this.sending = true;
+    this.generation++;
     this.status = t('cli:compose.sending');
     this.output.write(this.paint());
     try {
@@ -327,6 +335,25 @@ export class ComposeBox {
       this.status = t('cli:compose.refused', { reason: failureText(error) });
     } finally {
       this.sending = false;
+    }
+    this.output.write(this.paint());
+  }
+
+  // Reads an image from this computer's clipboard and inserts its saved local path into the draft.
+  async paste() {
+    if (this.pasting) return;
+    this.pasting = true;
+    const gen = this.generation;
+    try {
+      const result = await this.pasteImage();
+      if (!this.open || this.sending || this.generation !== gen || !result?.text) return;
+      this.draft.insert(`${result.text} `);
+      this.status = t('cli:compose.imagePasted');
+    } catch (error) {
+      if (!this.open || this.sending || this.generation !== gen) return;
+      this.status = failureText(error);
+    } finally {
+      this.pasting = false;
     }
     this.output.write(this.paint());
   }

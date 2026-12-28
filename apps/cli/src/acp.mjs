@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
-import { lstatSync, mkdirSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
-import { basename, isAbsolute, join } from 'node:path';
+import { unlinkSync } from 'node:fs';
+import { basename, isAbsolute } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { MESSAGE_LIMIT, TaskList, terminalStatuses, toolPictures } from '@cc-desk-tunnel/protocol';
@@ -10,6 +10,14 @@ import { AcpMcps } from './acp-mcp.mjs';
 import { Compactions, Speech, noticeOf } from './acp-updates.mjs';
 import { Follow, catchUp, findSession, questionsOf, sameDirectory } from './agent.mjs';
 import { clock, t } from './i18n.mjs';
+import {
+  IMAGE_TYPES,
+  PASTED_LIMIT,
+  clearPastedImages,
+  quotePastedPath,
+  writePasted,
+} from './pasted.mjs';
+export { PASTED_LIMIT, clearPastedImages };
 
 // `ccdt acp`: Claude Code on the service as an agent of the Agent Client Protocol (agentclientprotocol.com), over
 // standard input and output, for the editors and agents that speak it (Zed, JetBrains, acpx…). It is a translation of
@@ -143,21 +151,7 @@ function toolCall(name, input) {
 }
 const text = (words) => ({ type: 'text', text: words });
 
-// Pictures have no file on this computer yet, nor does what makes a prompt longer than a message may be: like the
-// desktop client's clipboard paste, they are written into ccdt's own `pasted` folder and quoted in the message so Claude
-// reads them through the execution channel (and the desktop client shows pictures as thumbnails, other files as paths
-// to open); a week later they are removed on the next save. The image types are those Claude Code's Read takes as
-// pictures; the desktop client saves its pastes the same way (image:save in apps/desktop/electron/main.cjs).
-const IMAGE_TYPES = {
-  'image/png': 'png',
-  'image/jpeg': 'jpg',
-  'image/gif': 'gif',
-  'image/webp': 'webp',
-};
-// The largest file written, a picture or text.
-export const PASTED_LIMIT = 20 << 20;
 const IMAGE_MAX_BASE64 = Math.ceil(PASTED_LIMIT / 3) * 4;
-const PASTED_TTL_MS = 7 * 24 * 3600 * 1000;
 
 const mimeOf = (value) =>
   String(value ?? '')
@@ -196,15 +190,6 @@ function localImageUri(uri) {
   }
 }
 
-// `name` ends the file's name, the extension with it: a picture's type, or the name of the file a text came from.
-function writePasted(directory, data, name) {
-  mkdirSync(directory, { recursive: true, mode: 0o700 });
-  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
-  const target = join(directory, `${stamp}-${randomUUID().slice(0, 6)}${name}`);
-  writeFileSync(target, data, { mode: 0o600, flag: 'wx' });
-  return target;
-}
-
 // The name of the file an embedded text came from, kept in the name of its copy so that what it is shows, its
 // extension too; `.txt` where the address names none.
 function resourceName(uri) {
@@ -233,25 +218,6 @@ const tooLarge = () => invalid(t('cli:acp.promptTooLarge'));
 const checkDirectory = (cwd) => {
   if (typeof cwd !== 'string' || !isAbsolute(cwd)) throw invalid(t('cli:acp.badCwd'));
 };
-
-export function clearPastedImages(directory, now = Date.now()) {
-  const cutoff = now - PASTED_TTL_MS;
-  let names;
-  try {
-    names = readdirSync(directory);
-  } catch {
-    return;
-  }
-  for (const name of names) {
-    const file = join(directory, name);
-    try {
-      const info = lstatSync(file);
-      if (info.isFile() && info.mtimeMs < cutoff) unlinkSync(file);
-    } catch {
-      // Another ccdt process may have removed it meanwhile.
-    }
-  }
-}
 
 // The words of a result that is text blocks alone, as a subagent's and an MCP tool's are, which the service passes on
 // as their JSON.
@@ -356,7 +322,7 @@ export function promptText(blocks = [], { saveImage, saveText, where = '', comma
         // Written once: what is written stands for the picture from then on.
         Object.assign(part, {
           kind: 'text',
-          value: `"${saveImage(part.bytes, part.extension)}"${where}`,
+          value: quotePastedPath(saveImage(part.bytes, part.extension), where),
         });
         return part.value;
       })
