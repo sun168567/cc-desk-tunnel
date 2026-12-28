@@ -4553,6 +4553,7 @@ export type Resources = {
       rename: '重命名';
       fork: '分叉';
       export: '导出 Markdown';
+      copyId: '复制会话 ID';
       resync: '重新同步';
       move: '移到项目…';
       ccdt: '用 ccdt 打开';
@@ -8684,6 +8685,7 @@ export type Messages = {
   'session:action.rename': Record<string, never>;
   'session:action.fork': Record<string, never>;
   'session:action.export': Record<string, never>;
+  'session:action.copyId': Record<string, never>;
   'session:action.resync': Record<string, never>;
   'session:action.move': Record<string, never>;
   'session:action.ccdt': Record<string, never>;

@@ -548,6 +548,7 @@
     "rename": "重命名",
     "fork": "分叉",
     "export": "导出 Markdown",
+    "copyId": "复制会话 ID",
     "resync": "重新同步",
     "move": "移到项目…",
     "ccdt": "用 ccdt 打开",
