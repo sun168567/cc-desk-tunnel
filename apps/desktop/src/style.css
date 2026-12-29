@@ -2381,7 +2381,11 @@ dialog:has(.picture-view) {
   padding: 2px 4px;
   font-size: 12px;
 }
-/* A path written as code is a link: the code keeps its ground and takes the link's colour, underlined when pointed at. */
+/* A path written as code is a link: the code keeps its ground and takes the link's colour, stronger for that ground,
+   underlined when pointed at. */
+:is(.message-content, .file-markdown) a:not(.link-elsewhere):has(> code) {
+  color: var(--accent-strong);
+}
 .message-content a > code {
   color: inherit;
 }
@@ -2904,7 +2908,7 @@ details[open] > summary > .fold-chevron {
   border: 0;
   border-top: 1px solid var(--line-soft);
   background: none;
-  color: var(--accent);
+  color: var(--accent-strong);
   font-size: 12px;
   line-height: 18px;
 }
@@ -5494,7 +5498,7 @@ dialog {
   border: 0;
   border-radius: 10px;
   background: none;
-  color: var(--accent);
+  color: var(--accent-strong);
   font-size: 12.5px;
 }
 .plan-more:hover {
