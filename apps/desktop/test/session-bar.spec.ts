@@ -418,3 +418,43 @@ for (const [percentage, level, colour] of [
     expect(stroke).toBe(expected);
   });
 }
+
+// Whatever stands between them, the box takes no more than half of what it shares with the conversation, and ends in
+// the middle of a line; a reader at the end stays there.
+test('a long message leaves the conversation at least as much room as the box', async ({
+  page,
+}) => {
+  await open(page);
+  const box = page.getByRole('textbox', { name: '消息' });
+  const measure = () =>
+    page.evaluate(() => {
+      const conversation = document.querySelector<HTMLElement>('.conversation')!;
+      const box = document.querySelector<HTMLElement>('.message-input')!;
+      const line = parseFloat(getComputedStyle(box).lineHeight);
+      return {
+        conversation: conversation.offsetHeight,
+        box: box.offsetHeight,
+        lines: Math.round(((box.offsetHeight - 19) / line) * 10) / 10,
+        toEnd: conversation.scrollHeight - conversation.scrollTop - conversation.clientHeight,
+      };
+    });
+  // Two lines have room from the start, so that the second one moves nothing.
+  const empty = await measure();
+  await box.fill('一\n二');
+  expect(await measure()).toEqual(empty);
+  expect(empty.lines).toBe(2);
+  await box.fill('行\n'.repeat(60));
+  expect((await measure()).lines).toBe(12.5);
+  for (const height of [700, 500]) {
+    await page.setViewportSize({ width: 1000, height });
+    await expect
+      .poll(async () => {
+        const { conversation, box } = await measure();
+        return box <= conversation;
+      })
+      .toBe(true);
+    const { lines, toEnd } = await measure();
+    expect(lines % 1).toBe(0.5);
+    expect(toEnd).toBeLessThanOrEqual(1);
+  }
+});

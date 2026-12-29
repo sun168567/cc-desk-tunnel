@@ -61,7 +61,8 @@ const PlainInput = forwardRef<MessageInputHandle, Props>(function PlainInput(
     // Grow with the text; the stylesheet's max-height decides when scrolling takes over.
     if (!box.current) return;
     box.current.style.height = 'auto';
-    box.current.style.height = `${box.current.scrollHeight}px`;
+    const { scrollHeight, offsetHeight, clientHeight } = box.current;
+    box.current.style.height = `${scrollHeight + offsetHeight - clientHeight}px`;
   }, [value]);
   return (
     <textarea

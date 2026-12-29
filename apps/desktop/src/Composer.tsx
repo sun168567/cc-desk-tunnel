@@ -228,6 +228,23 @@ export default function Composer({
     for (const child of bar.children) observer.observe(child);
     return () => observer.disconnect();
   }, [session, native, capabilities, nativeSession, !!resume, !!draft.trim()]);
+  // The message box takes no more than half of the height it shares with the conversation, whatever stands between
+  // them: this is that half, and the stylesheet fits whole lines into it. Their sum stays as the box grows.
+  const area = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const conversation = area.current!.parentElement!.querySelector<HTMLElement>('.conversation');
+    const box = area.current!.querySelector<HTMLElement>('.message-input');
+    if (!conversation || !box) return;
+    const share = () =>
+      box.style.setProperty(
+        '--half',
+        `${Math.floor((conversation.offsetHeight + box.offsetHeight) / 2)}px`,
+      );
+    share();
+    const observer = new ResizeObserver(share);
+    observer.observe(conversation);
+    return () => observer.disconnect();
+  }, []);
   const branch = useBranch(session.projectPath, !!session.activeRun);
   const [dropping, setDropping] = useState(false);
   // The command menu: this window's own actions, then Claude Code's commands that fit what follows the slash. Enter
@@ -355,7 +372,7 @@ export default function Composer({
     if (shown.current === pasted) attach(found);
   }
   return (
-    <div className="composer-area">
+    <div className="composer-area" ref={area}>
       <TaskChecklist tasks={tasks} working={busy} />
       {menuShown && (
         <div

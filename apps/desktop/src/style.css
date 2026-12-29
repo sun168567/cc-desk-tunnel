@@ -3185,17 +3185,24 @@ details[open] > summary > .fold-chevron {
   border-color: var(--accent);
   background: var(--accent-soft);
 }
+/* From two lines, the length of every other message, to twelve and a half, which hold nineteen in twenty; less where
+   that is more than half of what the box shares with the conversation (`--half`, set in Composer.tsx). The half line
+   shows that the text goes on. The border keeps the text and its scrollbar clear of the rounded corners. */
 .composer .message-input {
+  --around: 19px;
   display: block;
   width: 100%;
-  border: 0;
+  border: solid transparent;
+  border-width: 12px 0 0;
   resize: none;
   outline: none;
-  padding: 15px 18px 4px;
-  min-height: 56px;
-  max-height: min(46vh, 420px);
+  padding: 3px 18px 4px;
+  min-height: calc(2lh + var(--around));
+  max-height: calc(
+    min(12lh, round(down, var(--half, 40dvh) - var(--around) - 0.5lh, 1lh)) + 0.5lh + var(--around)
+  );
   overflow-y: auto;
-  line-height: 1.7;
+  line-height: 1.6;
   background: transparent;
   border-radius: var(--radius-l) var(--radius-l) 0 0;
   color: var(--text);
