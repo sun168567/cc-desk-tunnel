@@ -14,6 +14,9 @@ import {
   Search,
   SquarePen,
   X,
+  MessageCircleQuestion,
+  Terminal,
+  Hand,
 } from 'lucide-react';
 import { projectOf } from '@cc-desk-tunnel/protocol';
 import type { Project, Session } from '@cc-desk-tunnel/protocol';
@@ -39,7 +42,10 @@ function activity(t: T, session: Session) {
     return session.queued?.paused
       ? t('nav:activity.queuePaused')
       : ago(t, Date.parse(session.updatedAt));
-  if (session.activeRun.surface === 'terminal') return terminalState(t, session.activeRun.activity);
+  if (session.activeRun.surface === 'terminal')
+    return session.activeRun.activity === 'idle'
+      ? ago(t, Date.parse(session.updatedAt))
+      : terminalState(t, session.activeRun.activity);
   if (session.activeRun.waiting === 'background') return t('nav:activity.background');
   if (session.activeRun.status !== 'awaiting_approval') return t('nav:activity.running');
   return session.activeRun.waiting === 'question'
@@ -47,8 +53,31 @@ function activity(t: T, session: Session) {
     : t('nav:activity.approval');
 }
 
-const breathing = (run: NonNullable<Session['activeRun']>) =>
-  run.activity ? run.activity === 'working' : run.status !== 'awaiting_approval';
+// The most urgent first, which stands for a folded project.
+const signs = ['approval', 'question', 'working'] as const;
+type Sign = (typeof signs)[number] | 'open';
+// What a session's run is to the user: it waits for them, it is at work, or it only is open, a terminal at rest.
+function signOf({ activeRun: run }: Session): Sign | undefined {
+  if (!run) return undefined;
+  if (run.surface === 'terminal')
+    return run.activity === 'waiting' ? 'approval' : run.activity === 'idle' ? 'open' : 'working';
+  if (run.status !== 'awaiting_approval') return 'working';
+  return run.waiting === 'question' ? 'question' : 'approval';
+}
+function RunSign({ sign }: { sign: Sign }) {
+  const t = useT();
+  const open = terminalState(t, 'idle');
+  if (sign === 'working') return <i className="running-dot breathing" />;
+  if (sign === 'open')
+    return (
+      <span className="session-muted" role="img" aria-label={open} title={open}>
+        <Terminal />
+      </span>
+    );
+  return (
+    <i className="waiting-sign">{sign === 'question' ? <MessageCircleQuestion /> : <Hand />}</i>
+  );
+}
 
 // A list of sessions shows its latest few until it is listed in full.
 const PAGE = 5;
@@ -291,6 +320,8 @@ export default function Sidebar({
     members: Session[];
     toggle: () => void;
   }) {
+    // Folded, the most urgent of what its sessions are at.
+    const sum = signs.find((sign) => members.some((session) => signOf(session) === sign));
     return (
       <button
         type="button"
@@ -301,7 +332,7 @@ export default function Sidebar({
       >
         {icon}
         <span>{name}</span>
-        {!open && members.some((session) => session.activeRun) && <i className="running-dot" />}
+        {!open && sum && <RunSign sign={sum} />}
         {!open && members.length > 0 && <small>{members.length}</small>}
       </button>
     );
@@ -342,6 +373,7 @@ export default function Sidebar({
   function renderSession(session: Session) {
     // Among the pinned no heading names it.
     const computer = session.pinned ? computerOf(session) : undefined;
+    const sign = signOf(session);
     return (
       <Fragment key={session.id}>
         <div
@@ -404,10 +436,10 @@ export default function Sidebar({
                 {session.queued.count}
               </span>
             )}
-            {session.activeRun && (
-              <span className={`running-dot${breathing(session.activeRun) ? ' breathing' : ''}`} />
-            )}
-            <small>{activity(t, session)}</small>
+            {sign && <RunSign sign={sign} />}
+            <small className={sign === 'approval' || sign === 'question' ? 'waiting' : undefined}>
+              {activity(t, session)}
+            </small>
           </button>
           <IconButton
             title={t('nav:sessionActions')}

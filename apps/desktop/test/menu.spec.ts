@@ -218,6 +218,40 @@ for (const [what, pinned] of [
     );
   });
 
+test('a session that waits for the user has another sign than one at work, in its folded project too', async ({
+  page,
+}) => {
+  const activeRun = {
+    id: randomUUID(),
+    connectionId: randomUUID(),
+    status: 'awaiting_approval' as const,
+    waiting: 'question' as const,
+  };
+  await open(page, false, { activeRun });
+  await page.keyboard.press('Escape');
+  const list = page.locator('.session-list');
+  await expect(page.locator('.session-row .waiting-sign')).toBeVisible();
+  await expect(list.locator('.running-dot')).toHaveCount(0);
+  await page.locator('.project-toggle[aria-expanded="true"]').filter({ hasText: '甲' }).click();
+  await expect(page.locator('.session-row .waiting-sign')).toHaveCount(0);
+  await expect(page.locator('.project-toggle .waiting-sign')).toBeVisible();
+});
+
+test('a terminal open at rest is a quiet sign beside the time of the session', async ({ page }) => {
+  const activeRun = {
+    id: randomUUID(),
+    connectionId: randomUUID(),
+    status: 'running' as const,
+    surface: 'terminal' as const,
+    activity: 'idle' as const,
+  };
+  await open(page, false, { activeRun, updatedAt: new Date(Date.now() - 300_000).toISOString() });
+  const row = page.locator('.session-row');
+  await expect(row.getByRole('img', { name: '终端打开中' })).toBeVisible();
+  await expect(row.locator('small')).toHaveText('5 分钟');
+  await expect(row.locator('.running-dot')).toHaveCount(0);
+});
+
 test('pointing at a row of the sidebar moves nothing in it', async ({ page }) => {
   await open(page);
   await page.keyboard.press('Escape');

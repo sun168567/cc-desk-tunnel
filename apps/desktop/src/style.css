@@ -694,6 +694,20 @@ dialog:has(.release-notes) {
 .running-dot {
   background: var(--accent);
 }
+/* It waits for the user: another colour and another shape than what is at work. */
+.waiting-sign {
+  display: inline-flex;
+  flex: none;
+  color: var(--warn-text);
+}
+.waiting-sign svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 2.2;
+}
+.session-select small.waiting {
+  color: var(--warn-text);
+}
 .rail {
   display: flex;
   flex-direction: column;
