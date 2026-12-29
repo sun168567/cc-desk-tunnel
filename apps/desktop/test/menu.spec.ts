@@ -7,7 +7,7 @@ import type { Session } from '@cc-desk-tunnel/protocol';
 const other = { id: randomUUID(), name: '另一台电脑' };
 
 // A session of another connected computer, or of this one (`here`), whose menu leads to that computer's projects.
-async function open(page: Page, here = false) {
+async function open(page: Page, here = false, more: Partial<Session> = {}) {
   const now = new Date().toISOString();
   const projects = ['甲', '乙', '丙'].map((name) => ({
     device: other,
@@ -27,6 +27,7 @@ async function open(page: Page, here = false) {
     createdAt: now,
     updatedAt: now,
     activeRun: null,
+    ...more,
   };
   const sent: { type: string; projectPath?: string }[] = [];
   await page.routeWebSocket('ws://127.0.0.1:18892/ws', (route) => {
@@ -58,6 +59,10 @@ async function open(page: Page, here = false) {
           hasEarlier: false,
           events: [],
         });
+      if (message.type === 'session.pin') {
+        session.pinned = message.pinned;
+        reply({ type: 'session.updated', session });
+      }
       reply({ type: 'response', requestId: message.requestId, ok: true });
     });
   });
@@ -185,6 +190,33 @@ test('a session of another computer is pinned on top, and marked with its comput
   await expect(page.locator('.elsewhere-project + .session-row')).toHaveCount(1);
   await expect(page.locator('.session-row').getByRole('img')).toHaveCount(0);
 });
+
+// Before the service kept the pins, each computer kept its own.
+for (const [what, pinned] of [
+  ['nobody decided on', undefined],
+  ['unpinned meanwhile', false],
+] as const)
+  test(`this computer’s own pins go to the service once: one ${what}`, async ({ page }) => {
+    const id = randomUUID();
+    const elsewhere = randomUUID();
+    await page.addInitScript(
+      (ids) => {
+        localStorage.setItem('proxy-prefs', JSON.stringify({ pinnedSessions: ids }));
+      },
+      [id, elsewhere],
+    );
+    const sent = await open(page, false, { id, ...(pinned === undefined ? {} : { pinned }) });
+    const kept = () =>
+      page.evaluate(() => JSON.parse(localStorage.getItem('proxy-prefs')!).pinnedSessions);
+    // One of another service waits for that service.
+    await expect.poll(kept).toEqual([elsewhere]);
+    expect(sent.filter((message) => message.type === 'session.pin')).toHaveLength(
+      pinned === undefined ? 1 : 0,
+    );
+    await expect(page.locator('.list-heading:text-is("置顶") + .session-row')).toHaveCount(
+      pinned === undefined ? 1 : 0,
+    );
+  });
 
 test('pointing at a row of the sidebar moves nothing in it', async ({ page }) => {
   await open(page);

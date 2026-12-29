@@ -292,7 +292,7 @@
           "**Plain sessions**: “New session” gives you one. It belongs to no project and is listed under “Recent”. Its working folder is under “Documents\\CC Desk Tunnel” unless you change it in [General](settings:general)."
         ],
         "list2": [
-          "**The same projects everywhere**: the server keeps the list of projects, so every computer, browser and `ccdt` sees the same one, offline computers’ projects included; a new name or order shows everywhere.",
+          "**The same projects everywhere**: the server keeps the list of projects, so every computer, browser and `ccdt` sees the same one, offline computers’ projects included; a new name, a new order and the sessions you pin show everywhere.",
           "**Removing a project** only takes it off the list. The folder, its sessions and the project’s memory stay; its sessions become plain sessions. Add the same folder again and they’re all back."
         ],
         "list3": [

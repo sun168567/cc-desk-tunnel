@@ -19,6 +19,7 @@ export type { ConnectionWaits };
 export const themes = ['system', 'light', 'dark'] as const;
 export type Theme = (typeof themes)[number];
 export type Prefs = {
+  // Pins from before the service kept them, until they are handed over to it.
   pinnedSessions: string[];
   // Projects are named by pathKey().
   pinnedProjects: string[];

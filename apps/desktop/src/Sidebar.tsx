@@ -157,14 +157,13 @@ export default function Sidebar({
     for (const session of sessions) {
       const project = inProject(session);
       if (!found(session, project, term)) continue;
-      if (prefs.pinnedSessions.includes(session.id)) pinned.push(session);
+      if (session.pinned) pinned.push(session);
       else if (project) grouped.get(pathKey(project.path))!.sessions.push(session);
       else plain.push(session);
     }
     // A pinned session stands on top wherever it is.
     for (const session of elsewhere)
-      if (prefs.pinnedSessions.includes(session.id) && found(session, inProject(session), term))
-        pinned.push(session);
+      if (session.pinned && found(session, inProject(session), term)) pinned.push(session);
     pinned.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     const first = (key: string) => (prefs.pinnedProjects.includes(key) ? 0 : 1);
     return {
@@ -181,7 +180,7 @@ export default function Sidebar({
         // Array.sort is stable: pinned projects come first, the rest keep their order.
         .sort((a, b) => first(a.key) - first(b.key)),
     };
-  }, [sessions, elsewhere, search, projects, hereId, prefs.pinnedSessions, prefs.pinnedProjects]);
+  }, [sessions, elsewhere, search, projects, hereId, prefs.pinnedProjects]);
 
   const others = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -209,7 +208,7 @@ export default function Sidebar({
       if (!found(session, project, term)) continue;
       // A session from before computers were told apart, whose folder is not on this one.
       const entry = entryOf(session.device ?? { id: '', name: t('nav:unknownDevice') });
-      if (prefs.pinnedSessions.includes(session.id)) continue;
+      if (session.pinned) continue;
       if (!project) {
         entry.plain.push(session);
         continue;
@@ -220,7 +219,7 @@ export default function Sidebar({
       entry.projects.set(key, group);
     }
     return [...groups.entries()];
-  }, [elsewhere, devices, serverDeviceId, projects, search, hereId, prefs.pinnedSessions, t]);
+  }, [elsewhere, devices, serverDeviceId, projects, search, hereId, t]);
   const othersCount = others.reduce(
     (count, [, device]) =>
       count +
@@ -342,7 +341,7 @@ export default function Sidebar({
 
   function renderSession(session: Session) {
     // Among the pinned no heading names it.
-    const computer = prefs.pinnedSessions.includes(session.id) ? computerOf(session) : undefined;
+    const computer = session.pinned ? computerOf(session) : undefined;
     return (
       <Fragment key={session.id}>
         <div
@@ -613,7 +612,7 @@ export default function Sidebar({
                 label: t('nav:elsewhereSessions'),
                 icon: <Laptop />,
                 name: t('nav:elsewhere'),
-                members: elsewhere.filter((session) => !prefs.pinnedSessions.includes(session.id)),
+                members: elsewhere.filter((session) => !session.pinned),
                 toggle: () =>
                   setLayout((value) => ({ ...value, elsewhereOpen: !value.elsewhereOpen })),
               })}

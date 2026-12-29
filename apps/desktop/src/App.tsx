@@ -1825,6 +1825,33 @@ export function App({
         setError(error instanceof Error ? error.message : t('common:failed')),
       );
   }
+  function pinSession(sessionId: string, pinned: boolean) {
+    setError(null);
+    client
+      .request({ type: 'session.pin', sessionId, pinned })
+      .catch((error: unknown) =>
+        setError(error instanceof Error ? error.message : t('common:failed')),
+      );
+  }
+  // Each computer kept its pins itself before the service did. This one's go there once, but for a session pinned or
+  // unpinned there since, and are forgotten here; those of another service wait until it is connected.
+  useEffect(() => {
+    if (!connected) return;
+    for (const sessionId of prefs.pinnedSessions) {
+      const session = state.sessions.find((item) => item.id === sessionId);
+      if (!session) continue;
+      const forget = () =>
+        setPrefs((value) => ({
+          ...value,
+          pinnedSessions: value.pinnedSessions.filter((item) => item !== sessionId),
+        }));
+      if (session.pinned !== undefined) forget();
+      else
+        void client
+          .request({ type: 'session.pin', sessionId, pinned: true })
+          .then(forget, () => {});
+    }
+  }, [state.connectionId]);
   function deviceMenu(device: { id: string; name: string; hostname?: string }): MenuItem[] {
     const quiet = prefs.notify.quietDevices.includes(device.id);
     return [
@@ -1850,15 +1877,11 @@ export function App({
       );
   function sessionMenu(session: Session): MenuItem[] {
     const idle = connected && !busy;
-    const pinned = prefs.pinnedSessions.includes(session.id);
     const pin: MenuItem = {
-      label: pinned ? t('nav:unpin') : t('nav:pin'),
-      icon: pinned ? <PinOff /> : <Pin />,
-      run: () =>
-        setPrefs((value) => ({
-          ...value,
-          pinnedSessions: toggled(value.pinnedSessions, session.id),
-        })),
+      label: session.pinned ? t('nav:unpin') : t('nav:pin'),
+      icon: session.pinned ? <PinOff /> : <Pin />,
+      disabled: !connected,
+      run: () => pinSession(session.id, !session.pinned),
     };
     const rename: MenuItem = {
       label: t('session:action.rename'),

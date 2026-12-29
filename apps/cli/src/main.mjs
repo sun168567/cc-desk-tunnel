@@ -1357,6 +1357,7 @@ export async function main(argv) {
                     ? 'background'
                     : 'running',
             ...(session.muted ? { muted: true } : {}),
+            ...(session.pinned ? { pinned: true } : {}),
             ...limitOf(session),
             updated_at: session.updatedAt,
           })),
