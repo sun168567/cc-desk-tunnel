@@ -3027,7 +3027,7 @@ export type Resources = {
           project: '让 Claude 读你项目里的说明';
           p0: '两种办法。一是同步到服务端：Claude Code 读服务端那一份，下一条消息起生效。';
           list0: readonly [
-            '在侧栏的项目菜单、输入框的 `/`，或[全局说明](settings:instructions)里，选“同步说明与技能”。',
+            '在侧栏的项目菜单或会话菜单、输入框的 `/`，或[全局说明](settings:instructions)里，选“同步说明与技能”。',
             '同步 `CLAUDE.md`、`CLAUDE.local.md` 和 `.claude/` 下的 rules、skills、commands、agents。项目设置和 MCP 不同步，它们会在服务器上运行。',
             '先对比两边：新文件直接复制；内容不同的可以覆盖，或复制一段提示词让 Claude 对比后合并。也能从服务端同步回电脑。',
           ];
@@ -5220,6 +5220,7 @@ export type Resources = {
         newSession: '新建会话';
         settings: '打开设置';
         find: '查找对话内容';
+        refresh: '刷新对话';
         queueSend: '运行中的另一种发送';
         cycleMode: '切换审批模式';
         toggleFiles: '打开或关闭文件面板';
@@ -9155,6 +9156,7 @@ export type Messages = {
   'settings:shortcut.action.newSession': Record<string, never>;
   'settings:shortcut.action.settings': Record<string, never>;
   'settings:shortcut.action.find': Record<string, never>;
+  'settings:shortcut.action.refresh': Record<string, never>;
   'settings:shortcut.action.queueSend': Record<string, never>;
   'settings:shortcut.action.cycleMode': Record<string, never>;
   'settings:shortcut.action.toggleFiles': Record<string, never>;

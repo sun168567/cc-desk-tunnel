@@ -194,6 +194,14 @@ test('refreshing reads the conversation again, then the status', async ({ page }
   // From its start, not from where the kept copy ends.
   expect(asked.find((one) => one.type === 'session.subscribe')?.afterSequence).toBe(0);
   await expect(box(page)).toHaveValue('');
+  // The view menu does the same, for whom does not know of the slash.
+  const reads = asked.length;
+  await page
+    .getByRole('navigation', { name: '菜单' })
+    .getByRole('button', { name: '视图' })
+    .click();
+  await page.getByRole('menuitem', { name: '刷新' }).click();
+  await expect.poll(() => asked.length).toBeGreaterThan(reads);
 });
 
 test('a click puts a command in the box, to be given its arguments', async ({ page }) => {

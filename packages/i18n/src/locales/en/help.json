@@ -1404,7 +1404,7 @@
         "project": "Having Claude read your project’s instructions",
         "p0": "There are two ways. One is to sync them to the server: Claude Code reads the server’s copy, from the next message on.",
         "list0": [
-          "Choose “Sync instructions and skills” in the project’s menu in the sidebar, after `/` in the input box, or in [Global instructions](settings:instructions).",
+          "Choose “Sync instructions and skills” in the menu of a project or a session in the sidebar, after `/` in the input box, or in [Global instructions](settings:instructions).",
           "It syncs `CLAUDE.md`, `CLAUDE.local.md`, and the rules, skills, commands and agents under `.claude/`. The project’s settings and MCP servers are not synced: they would run on the server.",
           "Both sides are compared first: new files are copied; ones that differ can be replaced, or handed to Claude with a prompt to compare and merge them. It works from the server back to the computer too."
         ],

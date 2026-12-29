@@ -578,6 +578,7 @@
       "newSession": "新建会话",
       "settings": "打开设置",
       "find": "查找对话内容",
+      "refresh": "刷新对话",
       "queueSend": "运行中的另一种发送",
       "cycleMode": "切换审批模式",
       "toggleFiles": "打开或关闭文件面板",

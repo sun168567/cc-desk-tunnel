@@ -1762,6 +1762,12 @@ export function App({
       setDraft(sessionId, '');
     });
   }
+  // The conversation read again, and once it is back the status, as when the session is first shown.
+  function refreshSession() {
+    if (!selected) return;
+    if (!selected.activeRun) refreshed.current.delete(selected.id);
+    client.resync(selected.id);
+  }
   // The session is not taken up by itself once the plan quota resets.
   function cancelContinue() {
     if (!selected) return;
@@ -1956,7 +1962,7 @@ export function App({
     };
     return ruled(
       [pin, rename, mute],
-      [...moving, ...memory],
+      [...moving, ...memory, ...syncItem(placeOf(session))],
       [...forking, ...ccdt, exported],
       [remove],
     );
@@ -2407,6 +2413,12 @@ export function App({
           run: () => setFindRequest((value) => value + 1),
         },
         {
+          label: t('session:composer.refresh'),
+          hint: window.desktop && hint('refresh'),
+          disabled: !selected || place.page !== 'chat' || !connected || refreshing,
+          run: refreshSession,
+        },
+        {
           label: t(sideOpen ? 'nav:collapseSidebar' : 'nav:bar.expandSidebar'),
           hint: hint('toggleSide'),
           run: toggleSide,
@@ -2494,6 +2506,14 @@ export function App({
       newSession: canCreate && (() => void newSession()),
       settings: () => open('settings'),
       find: !!selected && place.page === 'chat' && (() => setFindRequest((value) => value + 1)),
+      // In a browser the key reads the whole page again.
+      refresh:
+        window.desktop &&
+        !!selected &&
+        place.page === 'chat' &&
+        connected &&
+        !refreshing &&
+        refreshSession,
       // As the mode menu, which a run going on keeps closed.
       cycleMode:
         !!selected &&
@@ -3304,11 +3324,7 @@ export function App({
                 compact={() => {
                   void compact();
                 }}
-                refresh={() => {
-                  // The status is read once the conversation is back, as when the session is first shown.
-                  if (!selected.activeRun) refreshed.current.delete(selected.id);
-                  client.resync(selected.id);
-                }}
+                refresh={refreshSession}
                 configure={configure}
                 stop={stopRun}
                 runningBg={selectedRunningBg}
