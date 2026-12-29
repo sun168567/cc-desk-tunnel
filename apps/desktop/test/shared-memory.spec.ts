@@ -170,7 +170,7 @@ test('a project’s memory: its own, shared by repository, linked, unlinked, too
   const row = page.locator('.session-row.selected');
   await row.hover();
   await row.getByRole('button', { name: '会话操作', exact: true }).click();
-  await page.getByRole('menuitem', { name: '使用其他项目的记忆…' }).click();
+  await page.getByRole('menuitem', { name: '用其他项目的记忆…' }).click();
   dialog = page.getByRole('dialog');
   await expect(dialog.getByLabel('记忆')).toHaveValue('');
   await dialog.getByLabel('记忆').selectOption({ label: 'app — /home/me/app' });
@@ -179,7 +179,7 @@ test('a project’s memory: its own, shared by repository, linked, unlinked, too
   await expect(dialog).not.toBeVisible();
   await row.hover();
   await row.getByRole('button', { name: '会话操作', exact: true }).click();
-  await expect(page.getByRole('menuitem', { name: /使用其他项目的记忆…/ })).toContainText('app');
+  await expect(page.getByRole('menuitem', { name: /用其他项目的记忆…/ })).toContainText('app');
   await page.keyboard.press('Escape');
 
   // The "?" of the dialog opens the help where it explains this, with its picture.

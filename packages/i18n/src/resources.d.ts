@@ -3027,7 +3027,7 @@ export type Resources = {
           project: '让 Claude 读你项目里的说明';
           p0: '两种办法。一是同步到服务端：Claude Code 读服务端那一份，下一条消息起生效。';
           list0: readonly [
-            '在会话的右键菜单（或 ⋯）、侧栏的项目菜单、输入框的 `/`，或[全局说明](settings:instructions)里，选“同步项目说明与技能”。',
+            '在侧栏的项目菜单、输入框的 `/`，或[全局说明](settings:instructions)里，选“同步项目说明与技能”。',
             '同步 `CLAUDE.md`、`CLAUDE.local.md` 和 `.claude/` 下的 rules、skills、commands、agents。项目设置和 MCP 不同步，它们会在服务器上运行。',
             '先对比两边：新文件直接复制；内容不同的可以覆盖，或复制一段提示词让 Claude 对比后合并。也能从服务端同步回电脑。',
           ];
@@ -3053,7 +3053,7 @@ export type Resources = {
           list3: readonly [
             '**自动认出**：Git 仓库的 `origin` 地址相同的项目（不论在哪台电脑、是不是工作树），自动共用一份。没有远端地址的不会自动共用。',
             '**手动关联**：在侧栏的项目菜单里选“记忆…”，把它关联到另一个项目的记忆，离线电脑上的项目也能选；在那里也能取消关联，取消后它用一份自己的记忆（此刻共用记忆的副本），以后不再按地址自动共用。',
-            '**单个会话**：会话菜单里“使用其他项目的记忆…”，让这个会话（比如一个普通会话）用某个项目的记忆。',
+            '**单个会话**：会话菜单里“用其他项目的记忆…”，让这个会话（比如一个普通会话）用某个项目的记忆。',
             '**自动共用时会告诉你**：这台电脑的项目因为地址相同开始和别的项目共用记忆时，通知（铃铛）里说一次，点它打开那个项目的“记忆…”，不想共用就在那里取消。',
             '**在终端里**：`ccdt memory` 看当前文件夹所在项目的记忆和与谁共用；`ccdt memory link <项目>` 关联、`ccdt memory unlink` 取消，`ccdt memory use <项目> --session <会话>` 给一个会话选。ccdt 打开共用记忆的会话时，开头多一行说明。',
             '加入共用时，原来的记忆会并进去：文件按名合并，同名的保留较新的，另一份改名留着；原来那份不删。从下一次运行起生效。',
@@ -3283,7 +3283,7 @@ export type Resources = {
           terminal: '用 ccdt 时';
           p2: '终端里 Claude 回答完、或终端在等你确认时，同样会通知和推送；ccdt 窗口在前台时不提醒。后台还在跑命令不影响：Claude 说完就通知，命令跑完后 Claude 接着说完，再通知一次。';
           list3: readonly [
-            '**不想被某台电脑打扰**：在侧栏“其他设备”里右键它的名字，或在它的会话菜单里，或在[设置 → 通知](settings:notifications)关掉它的开关。这里不弹提醒，也不计入未读，通知列表里仍有记录。',
+            '**不想被某台电脑打扰**：在侧栏“其他设备”里右键它的名字，或在[设置 → 通知](settings:notifications)关掉它的开关。这里不弹提醒，也不计入未读，通知列表里仍有记录。',
             '**和会话免打扰不同**：这项只保存在当前客户端（桌面端各窗口共用，浏览器独立），只影响这里的提醒；别的客户端照常，服务端的手机推送插件也不受影响。点侧栏电脑名旁划掉的铃铛即可恢复。',
           ];
         };
@@ -3606,8 +3606,6 @@ export type Resources = {
     quietThisDevice: '这里不提醒';
     unquietThisDevice: '恢复这里提醒';
     deviceQuiet: '这里不提醒“{{name}}”的会话，点击恢复';
-    quietDevice: '这里不提醒“{{name}}”的会话';
-    unquietDevice: '恢复提醒“{{name}}”的会话';
     identity: {
       button: '服务端：{{name}}';
       menu: '连接';
@@ -4358,8 +4356,8 @@ export type Resources = {
       message: '消息';
       remove: '移除';
       compact: '压缩上下文';
-      refresh: '刷新状态';
-      refreshDetail: '上下文与订阅额度';
+      refresh: '刷新';
+      refreshDetail: '重读对话、上下文与额度';
       commands: '会话命令';
       project: '会话所在的项目';
       plain: '普通会话';
@@ -4572,10 +4570,8 @@ export type Resources = {
       rename: '重命名';
       fork: '分叉';
       export: '导出 Markdown';
-      resync: '重新同步';
       move: '移到项目';
       ccdt: '用 ccdt 打开';
-      refresh: '刷新状态';
       delete: '删除';
       sync: '同步项目说明与技能…';
     };
@@ -4630,7 +4626,7 @@ export type Resources = {
         try: '新会话里试试';
       };
       session: {
-        menu: '使用其他项目的记忆…';
+        menu: '用其他项目的记忆…';
         title: '这个会话用哪份记忆';
         label: '记忆';
         own: '所在项目自己的记忆（默认）';
@@ -7969,8 +7965,6 @@ export type Messages = {
   'nav:quietThisDevice': Record<string, never>;
   'nav:unquietThisDevice': Record<string, never>;
   'nav:deviceQuiet': { name: Value };
-  'nav:quietDevice': { name: Value };
-  'nav:unquietDevice': { name: Value };
   'nav:identity.button': { name: Value };
   'nav:identity.menu': Record<string, never>;
   'nav:identity.current': Record<string, never>;
@@ -8718,10 +8712,8 @@ export type Messages = {
   'session:action.rename': Record<string, never>;
   'session:action.fork': Record<string, never>;
   'session:action.export': Record<string, never>;
-  'session:action.resync': Record<string, never>;
   'session:action.move': Record<string, never>;
   'session:action.ccdt': Record<string, never>;
-  'session:action.refresh': Record<string, never>;
   'session:action.delete': Record<string, never>;
   'session:action.sync': Record<string, never>;
   'session:closeError': Record<string, never>;

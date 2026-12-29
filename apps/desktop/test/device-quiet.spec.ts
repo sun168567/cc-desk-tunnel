@@ -4,7 +4,7 @@ import { PROTOCOL_VERSION } from '@cc-desk-tunnel/protocol';
 import type { Session } from '@cc-desk-tunnel/protocol';
 import { createSession, login, send, settled } from './helpers.ts';
 
-test('device quiet: all three entry points, quiet bell recording as read, sanitization and help', async ({
+test('device quiet: both entry points, quiet bell recording as read, sanitization and help', async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -218,29 +218,6 @@ test('device quiet: all three entry points, quiet bell recording as read, saniti
     await page.evaluate(() => JSON.parse(localStorage.getItem('proxy-prefs')!).notify.quietDevices),
   ).toEqual([pcTest.id]);
 
-  // Entry 2: session menu next to Mute.
-  // Local session does NOT show device-quiet item.
-  const localRow = page.locator('.session-row').filter({ hasText: '本机长线任务' });
-  await localRow.click({ button: 'right' });
-  await expect(page.getByRole('menuitem', { name: '免打扰', exact: true })).toBeVisible();
-  await expect(page.getByRole('menuitem', { name: /这里不提醒|恢复提醒/ })).toHaveCount(0);
-  await page.keyboard.press('Escape');
-
-  // Legacy session without device does NOT show device-quiet item.
-  const legacyRow = page.locator('.session-row').filter({ hasText: '旧版无设备会话' });
-  await legacyRow.click({ button: 'right' });
-  await expect(page.getByRole('menuitem', { name: /这里不提醒|恢复提醒/ })).toHaveCount(0);
-  await page.keyboard.press('Escape');
-
-  // Session on 测试机 shows "恢复提醒“测试机”的会话" and toggles it back off/on.
-  const testRow = page.locator('.session-row').filter({ hasText: '高频调试任务' });
-  await testRow.click({ button: 'right' });
-  await page.getByRole('menuitem', { name: '恢复提醒“测试机”的会话', exact: true }).click();
-  await expect(testBell).toHaveCount(0);
-  await testRow.click({ button: 'right' });
-  await page.getByRole('menuitem', { name: '这里不提醒“测试机”的会话', exact: true }).click();
-  await expect(testBell).toBeVisible();
-
   // Notifications while window is away:
   await page.evaluate(() => {
     document.hasFocus = () => false;
@@ -339,7 +316,7 @@ test('device quiet: all three entry points, quiet bell recording as read, saniti
     window.dispatchEvent(new Event('focus'));
   });
 
-  // Entry 3: Settings -> Notifications.
+  // Entry 2: Settings -> Notifications.
   await page.getByRole('button', { name: '设置与账号', exact: true }).click();
   await page.getByRole('menuitem', { name: '设置', exact: true }).click();
   await page

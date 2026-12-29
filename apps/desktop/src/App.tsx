@@ -1837,109 +1837,99 @@ export function App({
       },
     ];
   }
+  // Groups of entries with a rule between them.
+  const ruled = (...groups: MenuItem[][]): MenuItem[] =>
+    groups
+      .filter((group) => group.length)
+      .flatMap((group, at) =>
+        group.map((item, index) => (at && !index ? { ...item, separated: true } : item)),
+      );
   function sessionMenu(session: Session): MenuItem[] {
     const idle = connected && !busy;
     const pinned = prefs.pinnedSessions.includes(session.id);
-    const device = session.device;
-    const quietDevice = !!device && prefs.notify.quietDevices.includes(device.id);
-    return [
-      {
-        label: pinned ? t('nav:unpin') : t('nav:pin'),
-        icon: pinned ? <PinOff /> : <Pin />,
-        run: () =>
-          setPrefs((value) => ({
-            ...value,
-            pinnedSessions: toggled(value.pinnedSessions, session.id),
-          })),
+    const pin: MenuItem = {
+      label: pinned ? t('nav:unpin') : t('nav:pin'),
+      icon: pinned ? <PinOff /> : <Pin />,
+      run: () =>
+        setPrefs((value) => ({
+          ...value,
+          pinnedSessions: toggled(value.pinnedSessions, session.id),
+        })),
+    };
+    const rename: MenuItem = {
+      label: t('session:action.rename'),
+      icon: <Pencil />,
+      disabled: !idle || !!session.activeRun,
+      run: () => {
+        setError(null);
+        closeSide();
+        setRenameSession(session);
       },
-      {
-        label: session.muted ? t('nav:unmute') : t('nav:mute'),
-        icon: session.muted ? <Bell /> : <BellOff />,
-        disabled: !connected,
-        run: () => muteSession(session.id, !session.muted),
-      },
-      ...(!onThis(session) && device
-        ? [
-            {
-              label: quietDevice
-                ? t('nav:unquietDevice', { name: deviceName(t, device, state.serverDeviceId) })
-                : t('nav:quietDevice', { name: deviceName(t, device, state.serverDeviceId) }),
-              icon: quietDevice ? <Bell /> : <BellOff />,
-              run: () => setQuietDevice(device.id, !quietDevice),
+    };
+    const mute: MenuItem = {
+      label: session.muted ? t('nav:unmute') : t('nav:mute'),
+      icon: session.muted ? <Bell /> : <BellOff />,
+      disabled: !connected,
+      run: () => muteSession(session.id, !session.muted),
+    };
+    const forking: MenuItem[] = host.localProjects
+      ? [
+          {
+            label: t('session:action.fork'),
+            icon: <GitFork />,
+            // A terminal is copied between its turns, as a chat is once its run ended.
+            disabled:
+              !idle ||
+              (!!session.activeRun &&
+                !(
+                  session.activeRun.surface === 'terminal' && session.activeRun.activity === 'idle'
+                )),
+            run: () => {
+              void fork(session);
             },
-          ]
-        : []),
-      {
-        label: t('session:action.rename'),
-        icon: <Pencil />,
-        disabled: !idle || !!session.activeRun,
-        run: () => {
-          setError(null);
-          closeSide();
-          setRenameSession(session);
-        },
+          },
+        ]
+      : [];
+    const exported: MenuItem = {
+      label: t('session:action.export'),
+      icon: <FileDown />,
+      disabled: !connected,
+      run: () => {
+        setExporting(session);
       },
-      ...(host.localProjects
-        ? [
-            {
-              label: t('session:action.fork'),
-              icon: <GitFork />,
-              // A terminal is copied between its turns, as a chat is once its run ended.
-              disabled:
-                !idle ||
-                (!!session.activeRun &&
-                  !(
-                    session.activeRun.surface === 'terminal' &&
-                    session.activeRun.activity === 'idle'
-                  )),
-              run: () => {
-                void fork(session);
-              },
+    };
+    // To a project here or of another connected computer; the browser keeps no projects.
+    const moving: MenuItem[] = browser
+      ? []
+      : [
+          {
+            label: t('session:action.move'),
+            icon: <FolderSymlink />,
+            disabled: !idle || !!session.activeRun,
+            items: moveMenu(session),
+          },
+        ];
+    const memory: MenuItem[] = browser
+      ? []
+      : [
+          {
+            label: t('session:memory.session.menu'),
+            icon: <Brain />,
+            hint: session.memory
+              ? projectName(
+                  projectOf(state.projects, session.memory.device, session.memory.path) ??
+                    session.memory,
+                )
+              : undefined,
+            disabled: !connected,
+            run: () => {
+              setError(null);
+              setMemorySession(session.id);
             },
-          ]
-        : []),
-      {
-        label: t('session:action.export'),
-        icon: <FileDown />,
-        disabled: !connected,
-        run: () => {
-          setExporting(session);
-        },
-      },
-      {
-        label: t('session:action.resync'),
-        icon: <RefreshCw />,
-        disabled: !connected,
-        run: () => client.resync(session.id),
-      },
-      ...syncItem(placeOf(session)),
-      // To a project here or of another connected computer; the browser keeps no projects.
-      ...(!browser
-        ? [
-            {
-              label: t('session:action.move'),
-              icon: <FolderSymlink />,
-              disabled: !idle || !!session.activeRun,
-              items: moveMenu(session),
-            },
-            {
-              label: t('session:memory.session.menu'),
-              icon: <Brain />,
-              hint: session.memory
-                ? projectName(
-                    projectOf(state.projects, session.memory.device, session.memory.path) ??
-                      session.memory,
-                  )
-                : undefined,
-              disabled: !connected,
-              run: () => {
-                setError(null);
-                setMemorySession(session.id);
-              },
-            },
-          ]
-        : []),
-      ...(nativeMode && host.terminalClient
+          },
+        ];
+    const ccdt: MenuItem[] =
+      nativeMode && host.terminalClient
         ? [
             {
               label: t('session:action.ccdt'),
@@ -1951,32 +1941,24 @@ export function App({
               },
             },
           ]
-        : []),
-      ...(nativeMode
-        ? [
-            {
-              label: t('session:action.refresh'),
-              icon: <RefreshCw />,
-              disabled: !idle || anyChat || refreshing || !!history?.loading,
-              run: () => {
-                void refreshStatus(session.id);
-              },
-            },
-          ]
-        : []),
-      {
-        label: t('session:action.delete'),
-        icon: <Trash2 />,
-        danger: true,
-        separated: true,
-        disabled: !connected || !!session.activeRun,
-        run: () => {
-          setError(null);
-          closeSide();
-          setDeleteSession(session);
-        },
+        : [];
+    const remove: MenuItem = {
+      label: t('session:action.delete'),
+      icon: <Trash2 />,
+      danger: true,
+      disabled: !connected || !!session.activeRun,
+      run: () => {
+        setError(null);
+        closeSide();
+        setDeleteSession(session);
       },
-    ];
+    };
+    return ruled(
+      [pin, rename, mute],
+      [...moving, ...memory],
+      [...forking, ...ccdt, exported],
+      [remove],
+    );
   }
   // A project of this computer or of another of the user's, connected or not. Only this computer's are pinned,
   // opened or pointed at another folder here; a new session goes into another computer's while it is connected.
@@ -3293,7 +3275,9 @@ export function App({
                   void compact();
                 }}
                 refresh={() => {
-                  void refreshStatus();
+                  // The status is read once the conversation is back, as when the session is first shown.
+                  if (!selected.activeRun) refreshed.current.delete(selected.id);
+                  client.resync(selected.id);
                 }}
                 configure={configure}
                 stop={stopRun}

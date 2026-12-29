@@ -143,8 +143,6 @@
   "quietThisDevice": "这里不提醒",
   "unquietThisDevice": "恢复这里提醒",
   "deviceQuiet": "这里不提醒“{{name}}”的会话，点击恢复",
-  "quietDevice": "这里不提醒“{{name}}”的会话",
-  "unquietDevice": "恢复提醒“{{name}}”的会话",
   "identity": {
     "button": "服务端：{{name}}",
     "menu": "连接",
