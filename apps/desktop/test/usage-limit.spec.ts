@@ -220,7 +220,7 @@ test('a terminal the quota stopped shows the reset alone', async ({ page }) => {
   await open(page, [held]);
   await pick(page, held);
   await expect(page.getByRole('region', { name: '额度用尽' })).toHaveText('额度已用尽，18:30 重置');
-  await expect(rowOf(page, held).locator('small')).toHaveText('终端打开中');
+  await expect(rowOf(page, held).getByRole('img', { name: '终端打开中' })).toBeVisible();
 });
 
 test('the notice of a turn the quota ended says when it goes on', async ({ page }) => {
