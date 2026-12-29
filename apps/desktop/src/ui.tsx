@@ -241,17 +241,23 @@ export function Menu({
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const [opened] = useState(() => ({ width: innerWidth, height: innerHeight }));
+  // How far the bottom of the window has moved since: a phone's keyboard goes as the button of a menu is pressed,
+  // and a menu above its button, down by the message box, goes along with it.
+  const [moved, setMoved] = useState(0);
   useEffect(() => {
     const outside = (event: PointerEvent) => {
       if (!ref.current?.contains(event.target as Node)) onClose();
     };
+    const resized = () =>
+      innerWidth === opened.width ? setMoved(innerHeight - opened.height) : onClose();
     document.addEventListener('pointerdown', outside, true);
     window.addEventListener('blur', onClose);
-    window.addEventListener('resize', onClose);
+    window.addEventListener('resize', resized);
     return () => {
       document.removeEventListener('pointerdown', outside, true);
       window.removeEventListener('blur', onClose);
-      window.removeEventListener('resize', onClose);
+      window.removeEventListener('resize', resized);
     };
   }, [onClose]);
   return (
@@ -262,10 +268,10 @@ export function Menu({
         items={items}
         place={(menu) => {
           const { width, height } = menu.getBoundingClientRect();
-          const top = above || y + height > innerHeight - 8 ? y - height : y;
+          const top = above ? y + moved - height : y + height > innerHeight - 8 ? y - height : y;
           return { left: Math.min(x, innerWidth - width - 8), top };
         }}
-        placed={`${x} ${y} ${above}`}
+        placed={`${x} ${y} ${above} ${moved}`}
         focused
         onClose={onClose}
       />

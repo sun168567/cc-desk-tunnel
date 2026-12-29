@@ -6,8 +6,8 @@ import type { Session } from '@cc-desk-tunnel/protocol';
 
 const other = { id: randomUUID(), name: '另一台电脑' };
 
-// A session of another connected computer, whose menu leads to that computer's projects.
-async function open(page: Page) {
+// A session of another connected computer, or of this one (`here`), whose menu leads to that computer's projects.
+async function open(page: Page, here = false) {
   const now = new Date().toISOString();
   const projects = ['甲', '乙', '丙'].map((name) => ({
     device: other,
@@ -20,7 +20,7 @@ async function open(page: Page) {
     title: '菜单',
     autoTitle: false,
     projectPath: projects[0]!.path,
-    device: other,
+    ...(here ? {} : { device: other }),
     permissionMode: 'auto',
     model: null,
     effort: null,
@@ -47,6 +47,17 @@ async function open(page: Page) {
           projects,
           sessions: [session],
         });
+      if (message.type === 'session.subscribe')
+        reply({
+          type: 'session.snapshot',
+          requestId: message.requestId,
+          session,
+          mode: 'replace',
+          firstSequence: 0,
+          lastSequence: 0,
+          hasEarlier: false,
+          events: [],
+        });
       reply({ type: 'response', requestId: message.requestId, ok: true });
     });
   });
@@ -58,7 +69,7 @@ async function open(page: Page) {
   await page.getByRole('button', { name: '连接', exact: true }).click();
   const expand = page.getByRole('button', { name: '展开会话列表', exact: true });
   if (await expand.isVisible()) await expand.click();
-  await page.getByRole('button', { name: '展开其他设备的会话', exact: true }).click();
+  if (!here) await page.getByRole('button', { name: '展开其他设备的会话', exact: true }).click();
   await page.locator('.session-row').click({ button: 'right', position: { x: 60, y: 16 } });
   return sent;
 }
@@ -132,6 +143,29 @@ test('a submenu opens on the other side and further up where there is no room', 
   expect(sub.x + sub.width).toBeLessThanOrEqual(menu.x + 4);
   expect(sub.y).toBeGreaterThanOrEqual(8);
   expect(sub.y + sub.height).toBeLessThanOrEqual(452);
+});
+
+test('a menu by the message box stays with its button as a phone’s keyboard goes', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 544 });
+  await open(page, true);
+  await page.keyboard.press('Escape');
+  // Escape put the drawer away as well.
+  await page.getByRole('button', { name: '展开会话列表', exact: true }).click();
+  await page.locator('.session-select').click();
+  const chip = page.getByRole('button', { name: '会话所在的项目', exact: true });
+  await chip.click();
+  const menu = page.getByRole('menu');
+  const gap = async () => {
+    const box = (await menu.boundingBox())!;
+    return Math.round((await chip.boundingBox())!.y - box.y - box.height);
+  };
+  const before = await gap();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(gap).toBe(before);
+  await page.setViewportSize({ width: 600, height: 844 });
+  await expect(menu).toHaveCount(0);
 });
 
 test('pointing at a row of the sidebar moves nothing in it', async ({ page }) => {
