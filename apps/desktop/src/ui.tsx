@@ -1,6 +1,14 @@
-import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useRef } from 'react';
-import type { MouseEvent, ReactNode } from 'react';
-import { Check, X } from 'lucide-react';
+import {
+  createContext,
+  Fragment,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
+import type { MouseEvent, ReactNode, PointerEvent as ReactPointerEvent } from 'react';
+import { Check, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import HelpLink from './HelpLink.tsx';
 import { useT } from './i18n.ts';
 
@@ -195,7 +203,7 @@ export function Modal({
   );
 }
 
-export type MenuItem = {
+type MenuEntry = {
   // Tells the item from the others where two may read the same (two files of one name); the label otherwise.
   id?: string;
   label: string;
@@ -212,8 +220,10 @@ export type MenuItem = {
   danger?: boolean;
   // A rule is drawn above this item.
   separated?: boolean;
-  run: () => void;
 };
+// An item does something, or opens a menu of its own: `items`, which are disabled together when all of them are.
+export type MenuItem = MenuEntry &
+  ({ run: () => void; items?: undefined } | { items: MenuItem[]; run?: undefined });
 export type MenuPosition = { x: number; y: number; above?: boolean };
 // One menu serves right-click (opens at the pointer) and every button that opens a list beside itself.
 export function Menu({
@@ -231,14 +241,6 @@ export function Menu({
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const menu = ref.current!;
-    const { width, height } = menu.getBoundingClientRect();
-    const top = above || y + height > innerHeight - 8 ? y - height : y;
-    menu.style.left = `${Math.max(8, Math.min(x, innerWidth - width - 8))}px`;
-    menu.style.top = `${Math.max(8, top)}px`;
-    menu.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
-  }, [x, y, above]);
   useEffect(() => {
     const outside = (event: PointerEvent) => {
       if (!ref.current?.contains(event.target as Node)) onClose();
@@ -253,63 +255,262 @@ export function Menu({
     };
   }, [onClose]);
   return (
-    <div
-      className="menu"
-      role="menu"
-      aria-label={label}
-      ref={ref}
-      onContextMenu={(event) => event.preventDefault()}
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') {
-          onClose();
-          return;
-        }
-        if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
-        event.preventDefault();
-        const buttons = [
-          ...ref.current!.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'),
-        ];
-        const next =
-          buttons.indexOf(document.activeElement as HTMLButtonElement) +
-          (event.key === 'ArrowDown' ? 1 : -1);
-        buttons[(next + buttons.length) % buttons.length]?.focus();
-      }}
-    >
-      {heading && <p className="menu-heading">{heading}</p>}
-      {items.map((item, _index, all) => (
-        <Fragment key={item.id ?? item.label}>
-          {item.separated && <hr />}
-          <button
-            type="button"
-            role={
-              item.multiple
-                ? 'menuitemcheckbox'
-                : item.checked === undefined
-                  ? 'menuitem'
-                  : 'menuitemradio'
-            }
-            aria-checked={item.checked}
-            aria-label={item.label}
-            className={`${item.danger ? 'danger' : ''} ${item.detail ? 'detailed' : ''}`}
-            disabled={item.disabled}
-            onClick={() => {
-              if (!item.multiple) onClose();
-              item.run();
-            }}
-          >
-            {item.icon ??
-              (all.some((entry) => entry.icon) ? (
-                <span className="menu-icon-spacer" aria-hidden="true" />
-              ) : null)}
-            <span className="menu-label">
-              {item.label}
-              {item.detail && <small>{item.detail}</small>}
-            </span>
-            {item.hint && <kbd>{item.hint}</kbd>}
-            {item.checked && <Check className="menu-check" />}
-          </button>
-        </Fragment>
-      ))}
+    <div ref={ref} className="menu-levels">
+      <MenuLevel
+        label={label}
+        heading={heading}
+        items={items}
+        place={(menu) => {
+          const { width, height } = menu.getBoundingClientRect();
+          const top = above || y + height > innerHeight - 8 ? y - height : y;
+          return { left: Math.min(x, innerWidth - width - 8), top };
+        }}
+        placed={`${x} ${y} ${above}`}
+        focused
+        onClose={onClose}
+      />
     </div>
+  );
+}
+
+// How long the pointer rests on an item before its submenu opens, so that one running down the list opens none, and
+// how long it may rest on the way to a submenu that is open before the item under it counts. Both as in Radix UI's
+// menus; Base UI opens after 100 ms too.
+const SUBMENU_OPENS = 100;
+const SUBMENU_WAITS = 300;
+type Point = { x: number; y: number };
+const within = ({ x, y }: Point, corners: Point[]) => {
+  const sides = corners.map((a, index) => {
+    const b = corners[(index + 1) % corners.length]!;
+    return (b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x);
+  });
+  return sides.every((side) => side >= 0) || sides.every((side) => side <= 0);
+};
+const itemKey = (item: MenuItem) => item.id ?? item.label;
+const itemDisabled = (item: MenuItem): boolean =>
+  item.disabled || (item.items?.every(itemDisabled) ?? false);
+
+// A menu, and the one that an item of it opened: beside it, or in its place where there is no room beside or no
+// pointer to follow it with.
+function MenuLevel({
+  label,
+  heading,
+  items,
+  place,
+  placed,
+  focused,
+  back,
+  onEnter,
+  onClose,
+}: {
+  label: string;
+  heading?: string;
+  items: MenuItem[];
+  // Where the menu goes, given its size; it is asked again when `placed` changes.
+  place: (menu: HTMLElement) => { left: number; top: number };
+  placed: string;
+  // Opened by hand: its first item takes the focus.
+  focused: boolean;
+  // On a submenu: goes back to the menu it came from.
+  back?: () => void;
+  onEnter?: () => void;
+  onClose: () => void;
+}) {
+  const t = useT();
+  const ref = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState<{ key: string; focused: boolean } | null>(null);
+  const [inPlace] = useState(() => matchMedia('(pointer: coarse), (max-width: 700px)').matches);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // Where the pointer was last on the open item, and the way from there to the near edge of its submenu.
+  const last = useRef<Point | null>(null);
+  const way = useRef<Point[] | null>(null);
+  // The item whose submenu was open last, which takes the focus again.
+  const from = useRef<string | null>(null);
+  const parent = items.find((item) => item.items && itemKey(item) === open?.key);
+  const replaced = inPlace && !!parent;
+  const shown = replaced ? parent.items! : items;
+  useLayoutEffect(() => {
+    const menu = ref.current!;
+    // Measured with the whole window beside it: where it was, its lines may have been wrapped to fit.
+    menu.style.left = '0';
+    const { left, top } = place(menu);
+    menu.style.left = `${Math.max(8, left)}px`;
+    menu.style.top = `${Math.max(8, top)}px`;
+    if (!focused) return;
+    const first = 'button:not(:disabled):not(.menu-back)';
+    const button =
+      (from.current && !replaced && buttonOf(from.current)) ||
+      menu.querySelector<HTMLButtonElement>(first);
+    button?.focus();
+  }, [placed, focused, replaced]);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const buttonOf = (key: string) =>
+    [...ref.current!.querySelectorAll<HTMLButtonElement>('button')].find(
+      (button) => button.dataset.key === key,
+    );
+  function show(key: string, byHand: boolean) {
+    clearTimeout(timer.current);
+    way.current = null;
+    setOpen({ key, focused: byHand });
+  }
+  function hide() {
+    clearTimeout(timer.current);
+    way.current = null;
+    if (!open) return;
+    from.current = open.key;
+    buttonOf(open.key)?.focus();
+    setOpen(null);
+  }
+  function over(item: MenuItem) {
+    const key = itemKey(item);
+    if (open?.key === key) {
+      clearTimeout(timer.current);
+      way.current = null;
+      return;
+    }
+    hide();
+    if (item.items && !itemDisabled(item))
+      timer.current = setTimeout(() => show(key, false), SUBMENU_OPENS);
+  }
+  function moved(item: MenuItem, event: ReactPointerEvent) {
+    if (inPlace || event.pointerType === 'touch') return;
+    const point = { x: event.clientX, y: event.clientY };
+    if (!way.current || !within(point, way.current)) {
+      if (way.current || event.type === 'pointerenter') over(item);
+      last.current = point;
+      return;
+    }
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => over(item), SUBMENU_WAITS);
+  }
+  function left(item: MenuItem) {
+    if (inPlace) return;
+    if (open?.key !== itemKey(item)) return clearTimeout(timer.current);
+    const box = ref.current!.nextElementSibling?.getBoundingClientRect();
+    if (!box || !last.current) return;
+    const after = box.left > ref.current!.getBoundingClientRect().left;
+    const edge = after ? box.left : box.right;
+    way.current = [last.current, { x: edge, y: box.top }, { x: edge, y: box.bottom }];
+  }
+  return (
+    <>
+      <div
+        className="menu"
+        role="menu"
+        aria-label={replaced ? parent.label : label}
+        ref={ref}
+        onContextMenu={(event) => event.preventDefault()}
+        onPointerEnter={onEnter}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' || (event.key === 'ArrowLeft' && (back || open))) {
+            if (open) hide();
+            else if (back) back();
+            else onClose();
+            return;
+          }
+          const buttons = [
+            ...ref.current!.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'),
+          ];
+          const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
+          if (event.key === 'ArrowRight' && buttons[at]?.ariaHasPopup) {
+            event.preventDefault();
+            show(buttons[at].dataset.key!, true);
+          }
+          if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+          event.preventDefault();
+          if (!inPlace) hide();
+          const next = at + (event.key === 'ArrowDown' ? 1 : -1);
+          buttons[(next + buttons.length) % buttons.length]?.focus();
+        }}
+      >
+        {replaced ? (
+          <>
+            <button
+              type="button"
+              role="menuitem"
+              className="menu-back"
+              aria-label={t('common:menuBack', { name: parent.label })}
+              onClick={hide}
+            >
+              <ChevronLeft />
+              {parent.label}
+            </button>
+            <hr />
+          </>
+        ) : (
+          heading && <p className="menu-heading">{heading}</p>
+        )}
+        {shown.map((item, index, all) => (
+          <Fragment key={itemKey(item)}>
+            {item.separated && !(replaced && !index) && <hr />}
+            <button
+              type="button"
+              role={
+                item.multiple
+                  ? 'menuitemcheckbox'
+                  : item.checked === undefined
+                    ? 'menuitem'
+                    : 'menuitemradio'
+              }
+              aria-checked={item.checked}
+              aria-haspopup={item.items && 'menu'}
+              aria-expanded={item.items && open?.key === itemKey(item)}
+              aria-label={item.label}
+              data-key={itemKey(item)}
+              className={`${item.danger ? 'danger' : ''} ${item.detail ? 'detailed' : ''}`}
+              disabled={itemDisabled(item)}
+              onPointerEnter={(event) => moved(item, event)}
+              onPointerMove={(event) => moved(item, event)}
+              onPointerLeave={() => left(item)}
+              onClick={() => {
+                if (item.items) return show(itemKey(item), true);
+                if (!item.multiple) onClose();
+                item.run();
+              }}
+            >
+              {item.icon ??
+                (all.some((entry) => entry.icon) ? (
+                  <span className="menu-icon-spacer" aria-hidden="true" />
+                ) : null)}
+              <span className="menu-label">
+                {item.label}
+                {item.detail && <small>{item.detail}</small>}
+              </span>
+              {item.hint && <kbd>{item.hint}</kbd>}
+              {item.checked && <Check className="menu-check" />}
+              {item.items && <ChevronRight className="menu-more" />}
+            </button>
+          </Fragment>
+        ))}
+      </div>
+      {parent && !inPlace && (
+        <MenuLevel
+          key={open!.key}
+          label={parent.label}
+          items={parent.items!}
+          // Its first item is level with the one that opened it.
+          place={(menu) => {
+            const { width, height } = menu.getBoundingClientRect();
+            const beside = ref.current!.getBoundingClientRect();
+            const right = beside.right - 4;
+            return {
+              left: right + width > innerWidth - 8 ? beside.left + 4 - width : right,
+              top: Math.min(
+                buttonOf(open!.key)!.getBoundingClientRect().top - 7,
+                innerHeight - 8 - height,
+              ),
+            };
+          }}
+          placed={open!.key}
+          focused={open!.focused}
+          back={hide}
+          onEnter={() => {
+            clearTimeout(timer.current);
+            way.current = null;
+          }}
+          onClose={onClose}
+        />
+      )}
+    </>
   );
 }

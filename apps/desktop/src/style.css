@@ -1260,6 +1260,9 @@ dialog:has(.release-notes) {
   max-height: calc(100dvh - 16px);
   overflow-y: auto;
 }
+.menu-levels {
+  display: contents;
+}
 .menu hr {
   margin: 5px 6px;
   border: 0;
@@ -1287,6 +1290,7 @@ dialog:has(.release-notes) {
 }
 .menu button:hover:not(:disabled),
 .menu button:focus-visible,
+.menu button[aria-expanded='true'],
 .permission-menu button:hover,
 .permission-menu button:focus-visible {
   background: var(--hover);
@@ -1353,6 +1357,15 @@ dialog:has(.release-notes) {
   font: inherit;
   font-size: 12px;
   color: var(--faint);
+}
+/* The mark of an item that opens a menu of its own. */
+.menu button > .menu-more {
+  width: 14px;
+  height: 14px;
+  margin-right: -4px;
+}
+.menu button.menu-back {
+  color: var(--muted);
 }
 .menu button > .menu-check,
 .permission-menu button > .menu-check {

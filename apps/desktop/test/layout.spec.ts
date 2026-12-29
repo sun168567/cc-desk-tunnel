@@ -498,8 +498,8 @@ test('a question is answered with its choices, and a session or a whole project 
   const row = page.locator('.session-row.selected');
   await row.hover();
   await row.getByRole('button', { name: '会话操作', exact: true }).click();
-  await page.getByRole('menuitem', { name: '移到项目…', exact: true }).click();
-  await expect(page.getByRole('menu', { name: '会话所在的项目', exact: true })).toBeVisible();
+  await page.getByRole('menuitem', { name: '移到项目', exact: true }).click();
+  await expect(page.getByRole('menu', { name: '移到项目', exact: true })).toBeVisible();
   await page.getByRole('menuitemradio', { name: '另一个项目', exact: true }).click();
   await expect(chip).toContainText('另一个项目');
   await chip.click();

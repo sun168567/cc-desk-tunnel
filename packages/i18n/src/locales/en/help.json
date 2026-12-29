@@ -491,7 +491,7 @@
         ],
         "list2": [
           "**A session on that computer**: while it is online, hover over one of its projects and click +; the session runs on that computer.",
-          "**Moving a session there**: click the project tag above the input box; “Move to project…” lists them by computer. A running session can’t move to another computer."
+          "**Moving a session there**: click the project tag above the input box; it lists the projects by computer. A running session can’t move to another computer."
         ],
         "no-project": "That computer has no projects yet",
         "p1": "Here you can only start sessions in projects the other computer already has. Until it has one, there are two ways:",

@@ -980,6 +980,7 @@ export type Resources = {
       system: '跟随系统';
     };
     cancel: '取消';
+    menuBack: '返回 · {{name}}';
     retry: '重试';
     device: {
       browser: '浏览器';
@@ -2136,7 +2137,7 @@ export type Resources = {
           ];
           list2: readonly [
             '**在那台电脑上开会话**：它在线时，悬停它的项目点 +，会话就在那台电脑上执行。',
-            '**把会话移过去**：点输入框上方的项目标签，“移到项目…”按电脑列出。运行中的会话不能移到另一台电脑。',
+            '**把会话移过去**：点输入框上方的项目标签，其中按电脑列出项目。运行中的会话不能移到另一台电脑。',
           ];
           'no-project': '那台电脑上还没有项目';
           p1: '这里只能在别的电脑已有的项目里开会话。它还没有项目时，两种办法：';
@@ -4531,7 +4532,7 @@ export type Resources = {
       notConnected: '设备“{{device}}”未连接，当前只能查看会话。';
       takeOver: '在本机继续…';
       forkHere: '分叉到本机…';
-      hide: '关闭提示（会话右键菜单的“移到项目…”“分叉”同样可用）';
+      hide: '关闭提示（会话右键菜单的“移到项目”“分叉”同样可用）';
       show: '会话所在的电脑，命令在那里执行；点击显示提示';
     };
     files: {
@@ -4554,7 +4555,7 @@ export type Resources = {
       fork: '分叉';
       export: '导出 Markdown';
       resync: '重新同步';
-      move: '移到项目…';
+      move: '移到项目';
       ccdt: '用 ccdt 打开';
       refresh: '刷新状态';
       delete: '删除';
@@ -6233,6 +6234,7 @@ export type Messages = {
   'common:language.detail': Record<string, never>;
   'common:language.system': Record<string, never>;
   'common:cancel': Record<string, never>;
+  'common:menuBack': { name: Value };
   'common:retry': Record<string, never>;
   'common:device.browser': Record<string, never>;
   'common:device.server': Record<string, never>;

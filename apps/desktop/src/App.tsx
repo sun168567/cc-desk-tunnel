@@ -1878,9 +1878,7 @@ export function App({
               label: t('session:action.move'),
               icon: <FolderSymlink />,
               disabled: !idle || !!session.activeRun,
-              run: () => {
-                if (menu) setMenu({ ...menu, kind: 'move', sessionId: session.id });
-              },
+              items: moveMenu(session),
             },
             {
               label: t('session:memory.session.menu'),

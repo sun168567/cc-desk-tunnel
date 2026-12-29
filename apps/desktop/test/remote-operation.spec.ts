@@ -116,7 +116,7 @@ test('a session is started in, or moved to, a project of another connected compu
   const row = page.locator('.session-row').filter({ hasText: title });
   await row.hover();
   await row.getByRole('button', { name: '会话操作', exact: true }).click();
-  await page.getByRole('menuitem', { name: '移到项目…', exact: true }).click();
+  await page.getByRole('menuitem', { name: '移到项目', exact: true }).click();
   await page.screenshot({ path: resolve(screenshots, 'remote-move-menu.png') });
   await page.getByRole('menuitemradio', { name, exact: true }).click();
   await expect(there.filter({ hasText: title })).toBeVisible();

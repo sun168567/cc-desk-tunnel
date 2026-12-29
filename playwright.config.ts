@@ -14,6 +14,7 @@ const mocked = [
   'idle-compaction',
   'links',
   'live-status',
+  'menu',
   'mid-turn-message',
   'mobile-tap',
   'quota-reads',
