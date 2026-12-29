@@ -56,10 +56,12 @@ export function nativeContext(sessionId: string, info: SDKSessionInfo | undefine
   } satisfies EventPayload;
 }
 
-// The title the CLI gives a session (`summary`: one set with /rename, the one it wrote itself, or the first prompt),
-// which the session takes while its title is automatic.
+// The title the CLI gives a session, which the session takes while its title is automatic: one set with /rename or the
+// one it wrote itself (`customTitle` is either), or the first prompt. Its `summary` puts the last prompt before the
+// first (SDK 0.3.354), with which the session would go by another name after every turn.
 export function nativeTitle(info: SDKSessionInfo | undefined) {
-  const title = info?.summary?.trim().slice(0, 120);
+  const named = info?.customTitle?.trim() || info?.firstPrompt?.trim() || info?.summary?.trim();
+  const title = named?.slice(0, 120);
   return title ? ({ type: 'native.title', title } satisfies EventPayload) : undefined;
 }
 
