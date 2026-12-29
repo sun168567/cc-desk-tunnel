@@ -1699,14 +1699,6 @@ button.file-viewer-crumb:hover {
   font-size: 12px;
   line-height: 1.6;
 }
-.file-markdown .code-actions {
-  opacity: 0;
-  transition: opacity 0.12s;
-}
-.file-markdown .code-block:hover .code-actions,
-.file-markdown .code-block:focus-within .code-actions {
-  opacity: 1;
-}
 .file-markdown :not(pre) > code {
   padding: 2px 5px;
   border-radius: var(--radius-xs);

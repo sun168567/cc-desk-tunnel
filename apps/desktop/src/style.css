@@ -1942,6 +1942,39 @@ kbd {
 .code-actions > .copy-button {
   background: var(--surface-2);
 }
+/* In a text, icons at the end of the first line. A longer line ends before them, on the same ground, and scrolls clear
+   of them. */
+:is(.message-content, .file-markdown) .code-block > pre {
+  padding-right: 44px;
+}
+:is(.message-content, .file-markdown) .code-block > pre:has(+ .code-actions > :nth-child(2)) {
+  padding-right: 74px;
+}
+:is(.message-content, .file-markdown) .code-actions {
+  top: 12px;
+  right: 1px;
+  gap: 2px;
+  padding: 0 7px 0 4px;
+}
+.file-markdown .code-actions {
+  top: 10px;
+}
+:is(.message-content, .file-markdown) .code-block > pre + .code-actions {
+  background: var(--surface-2);
+}
+:is(.message-content, .file-markdown) .code-actions > .copy-button {
+  width: 28px;
+  height: 24px;
+  justify-content: center;
+  padding: 0;
+  border-radius: var(--radius-s);
+}
+:is(.message-content, .file-markdown) .code-actions > .copy-button:hover {
+  background: var(--hover);
+}
+:is(.message-content, .file-markdown) .code-actions span {
+  display: none;
+}
 /* A drawing takes the place of its source, on the same ground as the code would have. */
 .code-picture {
   display: block;
@@ -2069,9 +2102,6 @@ dialog:has(.picture-view) {
   overflow-x: auto;
   overflow-y: hidden;
   padding: 2px 0;
-}
-.message-content .code-block > pre {
-  padding-top: 38px;
 }
 .transcript {
   max-width: 820px;
