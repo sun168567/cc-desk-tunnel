@@ -2993,10 +2993,14 @@ details[open] > summary > .fold-chevron {
 .tool-fields :is(.tool-field-name, pre) {
   padding: 0;
 }
-/* What plain text would hide, by its code: the characters themselves take no room. */
+/* What plain text would hide, by its code: the characters themselves take no room, and a copy has them as they are,
+   each blank and line end of a run. */
 .hidden-sign {
+  display: inline-block;
+  baseline-source: first;
   font-size: 0;
-  white-space: nowrap;
+  line-height: 0;
+  white-space: pre;
   /* One that turns the direction of writing does so no further than here. */
   unicode-bidi: isolate;
 }
@@ -3009,6 +3013,7 @@ details[open] > summary > .fold-chevron {
   box-shadow: inset 0 0 0 1px var(--warn-line);
   color: var(--warn-text);
   font-size: 10.5px;
+  line-height: 1.5;
 }
 .diff-line {
   display: block;

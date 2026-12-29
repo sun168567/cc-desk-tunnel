@@ -291,3 +291,26 @@ test('on a phone the countdown and the buttons keep their words on one line', as
   if (process.env.APPROVAL_SHOTS)
     await page.screenshot({ path: resolve(process.env.APPROVAL_SHOTS, '安全检查倒计时-手机.png') });
 });
+
+test('what is copied from a call is its text, not the signs drawn for what cannot be seen', async ({
+  page,
+}) => {
+  const command = `git status${' '.repeat(60)}; echo "ok\u200b" # \u202etxt\n\n\n\n\n\n\nrm -rf build`;
+  await opened(page, 'default', {}, command);
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  // Windows ends the lines of its clipboard its own way.
+  const copied = async () =>
+    (await page.evaluate(() => navigator.clipboard.readText())).replaceAll('\r\n', '\n');
+  const text = page.locator('.tool-input pre').first();
+  await expect(text.locator('.hidden-sign')).toHaveCount(4);
+  const box = (await text.boundingBox())!;
+  await page.mouse.move(box.x + 10, box.y + 12);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width - 4, box.y + box.height - 12, { steps: 4 });
+  await page.mouse.up();
+  await page.keyboard.press('Control+C');
+  await expect.poll(copied).toBe(command);
+  await page.evaluate(() => navigator.clipboard.writeText(''));
+  await page.locator('.tool-input').getByRole('button', { name: /^复制/ }).first().click();
+  await expect.poll(copied).toBe(command);
+});
