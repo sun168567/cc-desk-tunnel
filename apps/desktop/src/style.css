@@ -2780,6 +2780,10 @@ details[open] > summary > .fold-chevron {
   font-size: 11px;
   white-space: nowrap;
 }
+.work-failed {
+  color: var(--fail);
+  font-weight: 500;
+}
 .work > .tool {
   margin-left: 19px;
 }

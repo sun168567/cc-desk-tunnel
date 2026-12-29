@@ -176,7 +176,8 @@ test('a removal denied because nobody answered in time is named so on its line',
     exitCode: null,
   });
   // Done, the call folds into the run's line; opened, it says why it was not run.
-  await page.getByText('运行了 1 条命令').click();
+  await expect(page.locator('.work > summary')).toContainText('1 项未成功');
+  await page.locator('.work > summary').click();
   await expect(page.locator('.tool-verb')).toHaveText('超时已拒绝');
 });
 

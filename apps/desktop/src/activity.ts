@@ -28,8 +28,13 @@ const verbs = (t: T, category: Category) => ({
   doing: t(`session:tool.${category}.doing`),
   did: (count: number) => t(`session:tool.${category}.did`, { count }),
 });
+// Nothing came of the call, or nobody knows what did.
+const failures: Tool['state'][] = ['denied', 'cancelled', 'failed', 'unknown'];
 // The states a call's line names instead of its verb.
-const outcomes: Tool['state'][] = ['approval', 'denied', 'cancelled', 'failed', 'unknown'];
+const outcomes: Tool['state'][] = ['approval', ...failures];
+// A run of calls names two kinds of what was done, the first of these: what changed something before what was only
+// looked at.
+const weight: Category[] = ['edit', 'command', 'agent', 'other', 'web', 'search', 'read'];
 // A line that begins with words of a list starts with a capital where the language has them.
 const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
@@ -94,7 +99,7 @@ export function describe(t: T, tool: Tool, active: boolean) {
     subject,
     prose,
     running,
-    failed: ['failed', 'denied', 'cancelled', 'unknown'].includes(tool.state),
+    failed: failures.includes(tool.state),
   };
 }
 
@@ -112,6 +117,8 @@ export function summarize(t: T, work: Work, active: boolean, latest: boolean) {
         last.at,
       );
   let label: string;
+  // Each call is in one place: what failed, was declined or cancelled is told first and is not among what was done.
+  let trouble = '';
   if (waiting)
     label = t(
       waiting.name === 'AskUserQuestion'
@@ -124,18 +131,27 @@ export function summarize(t: T, work: Work, active: boolean, latest: boolean) {
   } else if (!tools.length)
     label = t(active && latest ? 'session:work.thinking' : 'session:work.thought');
   else {
-    const counts = new Map<Category, number>();
-    for (const tool of tools) counts.set(categoryOf(tool), (counts.get(categoryOf(tool)) ?? 0) + 1);
-    const what = [...counts].map(([category, count]) => verbs(t, category).did(count));
-    const failed = tools.filter((tool) => ['failed', 'unknown'].includes(tool.state)).length;
-    label = sentence(
-      failed
-        ? t('session:work.didFailed', { what, count: failed })
-        : t('session:work.did', { what }),
-    );
+    const failed = tools.filter((tool) => failures.includes(tool.state)).length;
+    if (failed) trouble = t('session:work.failed', { count: failed });
+    const counts = weight
+      .map((category) => ({
+        category,
+        count: tools.filter(
+          (tool) => categoryOf(tool) === category && !failures.includes(tool.state),
+        ).length,
+      }))
+      .filter(({ count }) => count)
+      .slice(0, 2);
+    const what = counts.map(({ category, count }) => verbs(t, category).did(count));
+    const told = counts.reduce((sum, { count }) => sum + count, failed);
+    label = [
+      ...(what.length ? [sentence(t('session:work.did', { what }))] : []),
+      ...(tools.length > told ? [t('session:work.total', { count: tools.length })] : []),
+    ].join(' · ');
   }
   return {
     label,
+    trouble,
     waiting: !!waiting,
     running: running.length > 0 || (!tools.length && active && latest),
     started,

@@ -134,8 +134,10 @@
     "thinking": "Thinking",
     "thought": "Thought",
     "did": "{{what, commas}}",
-    "didFailed_one": "{{what, commas}}, {{count}} failed",
-    "didFailed_other": "{{what, commas}}, {{count}} failed"
+    "failed_one": "{{count}} unsuccessful",
+    "failed_other": "{{count}} unsuccessful",
+    "total_one": "{{count}} step",
+    "total_other": "{{count}} steps"
   },
   "note": {
     "planMode": "Claude entered plan mode: it researches and writes a plan, and acts only once you approve",

@@ -4147,7 +4147,8 @@ export type Resources = {
       thinking: '正在思考';
       thought: '思考';
       did: '{{what, commas}}';
-      didFailed_other: '{{what, commas}}，{{count}} 项未成功';
+      failed_other: '{{count}} 项未成功';
+      total_other: '共 {{count}} 步';
     };
     note: {
       planMode: 'Claude 进入了计划模式：先调研并写出计划，经你批准后才动手';
@@ -8401,7 +8402,8 @@ export type Messages = {
   'session:work.thinking': Record<string, never>;
   'session:work.thought': Record<string, never>;
   'session:work.did': { what: ListValue };
-  'session:work.didFailed': { count: number; what: ListValue };
+  'session:work.failed': { count: number };
+  'session:work.total': { count: number };
   'session:note.planMode': Record<string, never>;
   'session:note.modeChanged': { mode: ListValue };
   'session:note.continued': Record<string, never>;

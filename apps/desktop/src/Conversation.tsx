@@ -565,7 +565,7 @@ function WorkGroup({
   live: Live;
 }) {
   const t = useT();
-  const { label, waiting, running, started, ended } = summarize(t, work, active, latest);
+  const { label, trouble, waiting, running, started, ended } = summarize(t, work, active, latest);
   // The one call of the group waited on in the foreground can be acted on without opening it; several are acted on
   // in their own lines.
   const controlled = work.items.filter(
@@ -581,7 +581,11 @@ function WorkGroup({
       summary={(shown) => (
         <span className="work-heading">
           {running && <LoaderCircle className="spinning" />}
-          <span>{label}</span>
+          <span role={waiting ? 'status' : undefined}>
+            {trouble && <b className="work-failed">{trouble}</b>}
+            {trouble && label && ' · '}
+            {label}
+          </span>
           {!waiting && <small>{duration(t, started, ended && !running ? ended : live.now)}</small>}
           {control && !shown && <TaskActions tool={controlled[0]} control={control} live={live} />}
         </span>
