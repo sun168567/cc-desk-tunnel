@@ -744,7 +744,16 @@ export default function Sidebar({
       </nav>
       {footer}
       {card && (
-        <div className="session-card" role="tooltip" style={{ top: card.top, left: card.left }}>
+        <div
+          className="session-card"
+          role="tooltip"
+          style={{ left: card.left }}
+          // Level with its row, or higher where it would run out of the window.
+          ref={(element) => {
+            if (element)
+              element.style.top = `${Math.min(card.top, innerHeight - element.offsetHeight - 8)}px`;
+          }}
+        >
           <strong>{card.session.title}</strong>
           <span>
             <Folder />

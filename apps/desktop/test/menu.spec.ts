@@ -160,6 +160,18 @@ test('pointing at a row of the sidebar moves nothing in it', async ({ page }) =>
   await expect(more).toHaveCSS('opacity', '1');
 });
 
+test('the card of a row at the bottom of the window stays inside it', async ({ page }) => {
+  await open(page);
+  await page.keyboard.press('Escape');
+  const row = page.locator('.session-row');
+  const { y } = (await row.boundingBox())!;
+  await page.setViewportSize({ width: 1280, height: Math.ceil(y) + 36 });
+  await page.mouse.move(900, 100);
+  await row.hover({ position: { x: 60, y: 16 } });
+  const box = (await page.locator('.session-card').boundingBox())!;
+  expect(box.y + box.height).toBeLessThanOrEqual(Math.ceil(y) + 28);
+});
+
 test('in a narrow window a submenu takes the place of the menu, with a way back', async ({
   page,
 }) => {
