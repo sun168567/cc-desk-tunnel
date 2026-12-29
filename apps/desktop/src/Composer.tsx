@@ -232,7 +232,8 @@ export default function Composer({
   // them: this is that half, and the stylesheet fits whole lines into it. Their sum stays as the box grows.
   const area = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    const conversation = area.current!.parentElement!.querySelector<HTMLElement>('.conversation');
+    const conversation =
+      area.current!.parentElement!.querySelector<HTMLElement>(':scope > .conversation');
     const box = area.current!.querySelector<HTMLElement>('.message-input');
     if (!conversation || !box) return;
     const share = () =>

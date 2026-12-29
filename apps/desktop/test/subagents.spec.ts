@@ -289,6 +289,12 @@ async function setup(page: Page, long = false) {
       delayed = id;
     },
     release: () => release(),
+    // The session is one of another computer, which is online or not.
+    elsewhere: (ready: boolean) => {
+      session.device = { id: '00000000-0000-4000-8000-0000000000aa', name: '另一台电脑' };
+      send({ type: 'session.updated', session });
+      send({ type: 'devices', devices: [{ ...session.device, ready }] });
+    },
     readState: (state: typeof transient) => {
       transient = state;
     },
@@ -368,6 +374,33 @@ test('agent activity, live details and approval keep the parent subscribed and i
   await capture(page, '04b-return');
   expect(requests.filter((m) => m === 'session.subscribe')).toHaveLength(count);
   expect(requests.some((m) => /^(approval\.|message\.send|run\.cancel)/.test(m))).toBe(false);
+});
+
+test('the message box that comes back while an agent’s page is open has its half of the window', async ({
+  page,
+}) => {
+  const { row, view, back, elsewhere } = await setup(page);
+  const box = page.getByLabel('消息', { exact: true });
+  elsewhere(false);
+  await expect(box).toHaveCount(0);
+  const others = page.getByRole('button', { name: '展开其他设备的会话', exact: true });
+  if (await others.isVisible()) await others.click();
+  await row('beta').click();
+  await expect(view).toContainText('现有测试覆盖了首次连接');
+  elsewhere(true);
+  await expect(box).toHaveCount(1);
+  await back.click();
+  await box.fill('行\n'.repeat(60));
+  await page.setViewportSize({ width: 1000, height: 600 });
+  const heights = () =>
+    page.evaluate(() =>
+      ['.message-input', '.conversation'].map(
+        (one) => document.querySelector<HTMLElement>(one)!.offsetHeight,
+      ),
+    );
+  // More than the two lines of an empty box, and no more than the conversation has.
+  await expect.poll(async () => (await heights())[0]).toBeGreaterThan(100);
+  await expect.poll(async () => (await heights())[1]! >= (await heights())[0]!).toBe(true);
 });
 
 test('switch agents before an answer comes back, page earlier messages and return on a narrow screen', async ({
