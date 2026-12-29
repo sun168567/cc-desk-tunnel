@@ -21,4 +21,11 @@ export function pieces(text: string, windows: boolean): Piece[] {
   return result;
 }
 export const quote = (path: string) => `"${path}"`;
+// A passage quoted in the message being written, each line marked, with room below it for what is said of it;
+// `source` names the file it is from.
+export const quotePassage = (draft: string, passage: string, source = '') => {
+  const before = draft.trimEnd();
+  const lines = passage.replace(/\r\n?/g, '\n').replace(/\n{3,}/g, '\n\n');
+  return `${before}${before ? '\n\n' : ''}${source && `${source}\n`}${lines.replace(/^/gm, '> ').replace(/^> $/gm, '>')}\n\n`;
+};
 export const fileName = (path: string) => path.split(/[\\/]/).filter(Boolean).at(-1) || path;

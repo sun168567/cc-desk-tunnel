@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { DraftStore } from './drafts.ts';
-import type { CSSProperties, ReactNode } from 'react';
+import type { CSSProperties, ReactNode, RefObject } from 'react';
 import {
   AppWindow,
   ArrowUp,
@@ -71,6 +71,7 @@ function useBranch(path: string, running: boolean) {
 }
 
 export default function Composer({
+  input,
   session,
   projectName,
   chooseProject,
@@ -114,6 +115,8 @@ export default function Composer({
   runningBg,
   onOpenBg,
 }: {
+  // The box the message is written in, which other parts of the window put things in too.
+  input: RefObject<MessageInputHandle | null>;
   session: Session;
   // This computer, as the service knows it.
   here?: { id: string; name: string };
@@ -173,7 +176,6 @@ export default function Composer({
   syncInstructions?: () => void;
 }) {
   const t = useT();
-  const input = useRef<MessageInputHandle>(null);
   const draft = useSyncExternalStore(drafts.subscribe, () => drafts.get(session.id));
   const setDraft = (text: string) => drafts.set(session.id, text);
   const running = !!session.activeRun && session.activeRun.surface !== 'terminal';

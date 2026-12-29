@@ -74,6 +74,7 @@ import {
 import type { FileEntry, FilePlace, FilesInfo } from './files.ts';
 import FileTabs from './FileTabs.tsx';
 import { tabKey } from './fileViewer.ts';
+import type { FilePassage } from './fileViewer.ts';
 import FileViewerBody from './FileViewerBody.tsx';
 import { useT } from './i18n.ts';
 import { setLayout, useLayout } from './layout.ts';
@@ -274,6 +275,7 @@ export default function FilePanel({
   noticeKey,
   project,
   working,
+  ask: askFile,
   request,
   aliasOf,
   sessionFolders,
@@ -289,6 +291,8 @@ export default function FilePanel({
   project: string | null;
   // Whether Claude is at work in the session: what it changed is read again when it stops.
   working: boolean;
+  // Puts what is selected in a file in the message being written; absent where there is none to put them in.
+  ask?: (placeId: string, path: string, passage: FilePassage) => void;
   request?: { place: string; path: string; line?: number; endLine?: number; at: number } | null;
   aliasOf: (name: string) => string | undefined;
   sessionFolders?: { work: string; records: string } | null;
@@ -2183,6 +2187,7 @@ export default function FilePanel({
         onClearTargetLine={() =>
           patchOpenTab(activeTab.key, { line: undefined, endLine: undefined })
         }
+        onAsk={askFile && ((passage) => askFile(activeTab.place, activeTab.path, passage))}
         onRefresh={() => void loadTabContent(activeTab)}
         onLoadFull={() => void loadTabContent(activeTab, { full: true })}
         onDownload={(fromPlaceId, paths) => void downloadFrom(fromPlaceId, paths)}

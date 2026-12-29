@@ -342,6 +342,10 @@
     "waitTerminal": "Open in a terminal; pauses when it closes"
   },
   "composer": {
+    "ask": "Add to chat",
+    "line": " line {{from}}",
+    "lines": " lines {{from}}–{{to}}",
+    "fileOnServer": " (on the server)",
     "fileOn": " (on the computer “{{name}}”)",
     "message": "Message",
     "remove": "Remove",
