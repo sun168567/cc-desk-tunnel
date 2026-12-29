@@ -1117,10 +1117,7 @@ export default function Conversation({
   const transcriptRoot = useRef<HTMLDivElement>(null);
   const lastFindRequest = useRef(findRequest);
   const searching = useSearching(findStore);
-  const openFind = () => {
-    leave();
-    setFindOpen(true);
-  };
+  const openFind = () => setFindOpen(true);
   useEffect(() => {
     setFindOpen(false);
     setLoadError('');
@@ -1422,7 +1419,10 @@ export default function Conversation({
           loadEarlier={loadMore}
           close={() => {
             setFindOpen(false);
-            scroll.current?.focus();
+            if (!scroll.current) return;
+            // The view stayed where the reader looked while output came in below.
+            if (fromEnd(scroll.current) >= 40) leave();
+            scroll.current.focus();
           }}
         />
       )}

@@ -1674,6 +1674,10 @@ kbd {
   overflow-x: hidden;
   padding: 28px;
 }
+/* Focused by the program alone, for the keys that scroll it: a ring around the whole view tells nothing. */
+.conversation:focus-visible {
+  outline: none;
+}
 /* Kept to the bottom of the view while it is scrolled up, taking no room at the end of the conversation. */
 .to-end {
   position: sticky;
