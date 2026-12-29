@@ -38,7 +38,7 @@ import { isWindowsPath } from '@cc-desk-tunnel/protocol';
 import type { PlanMode, Session, SessionEvent } from '@cc-desk-tunnel/protocol';
 import { localeOf, type T, useT } from './i18n.ts';
 import { fileName, pieces } from './attachments.ts';
-import { describe, duration, summarize } from './activity.ts';
+import { describe, duration, editCounts, summarize } from './activity.ts';
 import type { Category } from './activity.ts';
 import type { HistoryState, TaskProgress } from './client.ts';
 import { RunStatus, TaskLine } from './RunStatus.tsx';
@@ -75,6 +75,7 @@ import {
 import type { FilesWhere, Link, Place } from './links.ts';
 import { followLink, linkMenu } from './linkActions.ts';
 import { pictureUrl, toolPictures } from './pictures.ts';
+import { useLineDiff } from './useLineDiff.ts';
 import { Picture, PictureDialog } from './Picture.tsx';
 import { Rich } from './Rich.tsx';
 
@@ -305,10 +306,11 @@ const minutes = (ms: number) => {
 
 function ToolRow({ tool, active, live }: { tool: Tool; active: boolean; live: Live }) {
   const t = useT();
-  const { category, verb, subject, prose, added, removed, running, failed } = describe(
-    t,
-    tool,
-    active,
+  const { category, verb, subject, prose, running, failed } = describe(t, tool, active);
+  const compare = useLineDiff(category === 'edit');
+  const counts = useMemo(
+    () => (compare ? editCounts(tool, compare.lineCounts) : null),
+    [compare, tool.name, tool.input],
   );
   const Icon = icons[category];
   const pictures = useMemo(() => (tool.output ? toolPictures(tool.output) : null), [tool.output]);
@@ -342,10 +344,10 @@ function ToolRow({ tool, active, live }: { tool: Tool; active: boolean; live: Li
           {pictures && (
             <ImageIcon className="tool-picture-mark" aria-label={t('session:tool.hasPictures')} />
           )}
-          {(added > 0 || removed > 0) && (
+          {counts && (
             <span className="tool-diff">
-              <ins>+{added}</ins>
-              <del>−{removed}</del>
+              <ins>+{counts.added}</ins>
+              {counts.removed !== undefined && <del>−{counts.removed}</del>}
             </span>
           )}
           <span className="tool-time">

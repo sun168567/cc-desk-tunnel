@@ -1,4 +1,5 @@
 import type { T } from './i18n.ts';
+import type { lineCounts } from './lineDiff.ts';
 import type { TranscriptItem, Work } from './transcript.ts';
 
 type Tool = Extract<TranscriptItem, { kind: 'tool' }>;
@@ -41,33 +42,43 @@ function fields(input: string): Record<string, unknown> {
   }
 }
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
-const lineCount = (value: unknown) => (text(value) ? text(value).split('\n').length : 0);
 const fileName = (value: unknown) => text(value).split(/[\\/]/).at(-1) ?? '';
 
 export const categoryOf = (tool: Tool): Category => categories[tool.name] ?? 'other';
 export const isRunning = (tool: Tool) =>
   !tool.endedAt && tool.state !== 'denied' && tool.state !== 'approval';
 
-// One line for a tool call: what it did, to what, and for edits how many lines went in and out.
+// How many lines an edit put in and took out. A file written whole does not say what it replaces.
+export function editCounts(
+  tool: Tool,
+  count: typeof lineCounts,
+): { added: number; removed?: number } | null {
+  if (categoryOf(tool) !== 'edit') return null;
+  const input = fields(tool.input);
+  const whole = input.content ?? input.new_source;
+  if (typeof whole === 'string') return { added: count('', whole).added };
+  const edits = Array.isArray(input.edits) ? (input.edits as Record<string, unknown>[]) : [input];
+  const sum = { added: 0, removed: 0 };
+  for (const edit of edits) {
+    const { added, removed } = count(text(edit?.old_string), text(edit?.new_string));
+    sum.added += added;
+    sum.removed += removed;
+  }
+  return sum.added || sum.removed ? sum : null;
+}
+
+// One line for a tool call: what it did, and to what.
 export function describe(t: T, tool: Tool, active: boolean) {
   const category = categoryOf(tool);
   const input = fields(tool.input);
   let subject = '';
   // The subject is a description in words, not code.
   let prose = false;
-  let added = 0;
-  let removed = 0;
   if (category === 'command') {
     prose = !!text(input.description);
     subject = text(input.description) || (text(input.command) || tool.input).trim().split('\n')[0];
-  } else if (category === 'edit') {
-    subject = fileName(input.file_path ?? input.notebook_path);
-    const edits = Array.isArray(input.edits) ? (input.edits as Record<string, unknown>[]) : [input];
-    for (const edit of edits) {
-      added += lineCount(edit.new_string ?? edit.content ?? edit.new_source);
-      removed += lineCount(edit.old_string);
-    }
-  } else if (category === 'read') subject = fileName(input.file_path);
+  } else if (category === 'edit') subject = fileName(input.file_path ?? input.notebook_path);
+  else if (category === 'read') subject = fileName(input.file_path);
   else if (category === 'search') subject = text(input.pattern) || text(input.query);
   else if (category === 'web') subject = text(input.url) || text(input.query);
   else if (category === 'agent') {
@@ -82,8 +93,6 @@ export function describe(t: T, tool: Tool, active: boolean) {
       : verbs(t, category)[running ? 'running' : 'done'],
     subject,
     prose,
-    added,
-    removed,
     running,
     failed: ['failed', 'denied', 'cancelled', 'unknown'].includes(tool.state),
   };

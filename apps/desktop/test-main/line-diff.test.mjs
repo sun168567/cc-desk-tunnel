@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { lineDiff } from '../src/lineDiff.ts';
+import { lineCounts, lineDiff } from '../src/lineDiff.ts';
 
 const parts = (a, b) =>
   lineDiff(a, b).map((change) => [
@@ -51,4 +51,14 @@ test('the changes make one text of the other, whatever the two are', () => {
   // More different lines than can each be given a character.
   const many = (word) => Array.from({ length: 64000 }, (_, index) => word + index).join('\n');
   assert.equal(rebuilt(many('a'), many('b')), many('b'));
+});
+
+test('lines are counted as changed ones, not as all of the passage', () => {
+  const passage = (value) => `begin\n${'  same\n'.repeat(9)}timeout = ${value};`;
+  assert.deepEqual(lineCounts(passage(3000), passage(5000)), { removed: 1, added: 1 });
+  assert.deepEqual(lineCounts('a', 'a\nb'), { removed: 0, added: 1 });
+  assert.deepEqual(lineCounts('', 'a\nb\n'), { removed: 0, added: 2 });
+  assert.deepEqual(lineCounts('a\nb', ''), { removed: 2, added: 0 });
+  // The line itself stays; what goes is its end, which joins the next one to it.
+  assert.deepEqual(lineCounts('a\n', 'a'), { removed: 1, added: 1 });
 });

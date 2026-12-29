@@ -619,10 +619,8 @@ test('conversation folds a finished turn into question, activity and answer', ()
   );
   assert.equal(summarize(t, turn.steps[1], true, true).label, '正在编辑文件');
   assert.deepEqual(
-    (({ verb, subject, added, removed }) => ({ verb, subject, added, removed }))(
-      describe(t, turn.steps[1].items[1], true),
-    ),
-    { verb: '编辑', subject: 'app.py', added: 3, removed: 1 },
+    (({ verb, subject }) => ({ verb, subject }))(describe(t, turn.steps[1].items[1], true)),
+    { verb: '编辑', subject: 'app.py' },
   );
   events.push(
     event(65, {

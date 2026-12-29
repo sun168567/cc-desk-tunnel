@@ -18,9 +18,8 @@ function startsOf(lines: readonly string[]) {
   return starts;
 }
 
-export function lineDiff(a: string, b: string): readonly Change[] {
-  const before = linesOf(a);
-  const after = linesOf(b);
+// The runs of lines that differ, as offsets of the two texts' lines; null when there are too many to tell.
+function changedLines(before: readonly string[], after: readonly string[]) {
   // One character for each different line makes the comparison of lines one of two short strings.
   const codes = new Map<string, string>();
   const coded = (lines: readonly string[]) =>
@@ -36,9 +35,32 @@ export function lineDiff(a: string, b: string): readonly Change[] {
       })
       .join('');
   const [codedBefore, codedAfter] = [coded(before), coded(after)];
-  if (codes.size > LINES_LIMIT) return diff(a, b, { scanLimit: 500 });
+  return codes.size > LINES_LIMIT ? null : diff(codedBefore, codedAfter, { timeout: 500 });
+}
+
+// How many lines a change takes out and puts in.
+export function lineCounts(a: string, b: string) {
+  // Two passages without a line end at their end differ by their lines alone.
+  const ended = !!a && !!b && !a.endsWith('\n') && !b.endsWith('\n') ? '\n' : '';
+  const [before, after] = [linesOf(a + ended), linesOf(b + ended)];
+  const changes = changedLines(before, after);
+  if (!changes) return { removed: before.length, added: after.length };
+  return changes.reduce(
+    (sum, change) => ({
+      removed: sum.removed + change.toA - change.fromA,
+      added: sum.added + change.toB - change.fromB,
+    }),
+    { removed: 0, added: 0 },
+  );
+}
+
+export function lineDiff(a: string, b: string): readonly Change[] {
+  const before = linesOf(a);
+  const after = linesOf(b);
+  const changes = changedLines(before, after);
+  if (!changes) return diff(a, b, { scanLimit: 500 });
   const [startsA, startsB] = [startsOf(before), startsOf(after)];
-  return diff(codedBefore, codedAfter, { timeout: 500 }).flatMap((change) => {
+  return changes.flatMap((change) => {
     const fromA = startsA[change.fromA]!;
     const toA = startsA[change.toA]!;
     const fromB = startsB[change.fromB]!;
