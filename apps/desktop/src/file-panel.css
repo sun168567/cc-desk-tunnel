@@ -1673,38 +1673,8 @@ button.file-viewer-crumb:hover {
   line-height: 1.72;
   overflow-wrap: anywhere;
 }
-.file-markdown > :first-child {
-  margin-top: 0;
-}
 .file-markdown > :last-child {
   margin-bottom: 0;
-}
-.file-markdown h1 {
-  margin: 20px 0 10px;
-  padding-bottom: 6px;
-  border-bottom: 1px solid var(--line-soft);
-  font-size: 20px;
-  font-weight: 600;
-  line-height: 1.3;
-}
-.file-markdown h2 {
-  margin: 18px 0 8px;
-  font-size: 16.5px;
-  font-weight: 600;
-  line-height: 1.35;
-}
-.file-markdown h3 {
-  margin: 15px 0 6px;
-  font-size: 14.5px;
-  font-weight: 600;
-  line-height: 1.4;
-}
-.file-markdown h4,
-.file-markdown h5,
-.file-markdown h6 {
-  margin: 12px 0 6px;
-  font-size: 13.5px;
-  font-weight: 600;
 }
 .file-markdown p,
 .file-markdown ul,
@@ -1717,17 +1687,6 @@ button.file-viewer-crumb:hover {
 }
 .file-markdown li + li {
   margin-top: 3px;
-}
-.file-markdown blockquote {
-  margin: 10px 0;
-  padding: 2px 0 2px 12px;
-  border-left: 3px solid var(--line-strong);
-  color: var(--muted);
-}
-.file-markdown hr {
-  margin: 16px 0;
-  border: 0;
-  border-top: 1px solid var(--line-soft);
 }
 .file-markdown pre {
   margin: 10px 0;
@@ -1763,24 +1722,6 @@ button.file-viewer-crumb:hover {
 }
 .file-markdown a:has(> code:only-child):hover {
   text-decoration: underline;
-}
-.file-markdown table {
-  display: block;
-  max-width: 100%;
-  margin: 10px 0;
-  overflow-x: auto;
-  border-collapse: collapse;
-  font-size: 12.5px;
-}
-.file-markdown th,
-.file-markdown td {
-  padding: 6px 10px;
-  border: 1px solid var(--line);
-}
-.file-markdown th {
-  background: var(--surface-2);
-  font-weight: 600;
-  text-align: left;
 }
 .file-markdown .katex-display {
   overflow-x: auto;

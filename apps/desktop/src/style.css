@@ -2164,11 +2164,66 @@ dialog:has(.picture-view) {
 .message-content > :last-child {
   margin-bottom: 0;
 }
-.message-content h1,
-.message-content h2,
-.message-content h3 {
-  font-size: 17px;
-  margin-top: 16px;
+/* Markdown reads alike in a reply and in the file panel: sizes go by the text around, `--gap` is between blocks. */
+.message-content {
+  --gap: 14px;
+}
+.file-markdown {
+  --gap: 10px;
+}
+:is(.message-content, .file-markdown) :is(h1, h2, h3, h4, h5, h6) {
+  margin: 12px 0 6px;
+  font-size: 1em;
+  font-weight: 600;
+  line-height: 1.4;
+}
+:is(.message-content, .file-markdown) h1 {
+  margin: 20px 0 10px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: 1.48em;
+}
+:is(.message-content, .file-markdown) h2 {
+  margin: 18px 0 8px;
+  font-size: 1.22em;
+}
+:is(.message-content, .file-markdown) h3 {
+  margin: 15px 0 6px;
+  font-size: 1.08em;
+}
+:is(.message-content, .file-markdown) > :first-child {
+  margin-top: 0;
+}
+:is(.message-content, .file-markdown) blockquote {
+  margin: var(--gap) 0;
+  padding: 2px 0 2px 12px;
+  border-left: 3px solid var(--line-strong);
+  color: var(--muted);
+}
+:is(.message-content, .file-markdown) blockquote > :last-child {
+  margin-bottom: 0;
+}
+:is(.message-content, .file-markdown) hr {
+  margin: 16px 0;
+  border: 0;
+  border-top: 1px solid var(--line-soft);
+}
+:is(.message-content, .file-markdown) table {
+  display: block;
+  max-width: 100%;
+  margin: var(--gap) 0;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+:is(.message-content, .file-markdown) :is(th, td) {
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+}
+:is(.message-content, .file-markdown) th {
+  background: var(--surface-2);
+  font-weight: 600;
+  text-align: left;
 }
 .message-content ul,
 .message-content ol {
@@ -2209,18 +2264,6 @@ dialog:has(.picture-view) {
 }
 .message-content a:has(> code:only-child):hover {
   text-decoration: underline;
-}
-.message-content table {
-  display: block;
-  max-width: 100%;
-  overflow-x: auto;
-  border-collapse: collapse;
-  font-size: 12px;
-}
-.message-content th,
-.message-content td {
-  border: 1px solid var(--line);
-  padding: 6px 10px;
 }
 .schedule-form {
   display: flex;
