@@ -505,6 +505,8 @@ test('background read types do not renew activity; a browser opens no terminal b
     assert.equal(browserActivity.has(command), false);
   }
   assert.equal(browserActivity.has('message.send'), true);
+  assert.equal(browserCommands.has('session.archive'), true);
+  assert.equal(browserActivity.has('session.archive'), true);
   assert.equal(browserCommands.has('terminal.open'), false);
   assert.equal(browserCommands.has('terminal.close'), true);
   assert.equal(browserActivity.has('terminal.close'), true);

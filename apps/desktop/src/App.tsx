@@ -13,6 +13,9 @@ import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { wordsText } from '@cc-desk-tunnel/i18n';
 import {
+  Archive,
+  ArchiveRestore,
+  Lock,
   Bell,
   BellOff,
   Brain,
@@ -315,7 +318,9 @@ export function App({
   useEffect(() => {
     if (!inBrowser || state.status !== 'connected') return;
     const id = place.sessionId;
-    if (id && client.state.sessions.some((session) => session.id === id)) {
+    const target = client.state.sessions.find((session) => session.id === id);
+    if (id && target) {
+      setArchiveView(!!target.archivedAt);
       if (client.state.selectedId !== id) client.select(id);
     } else if (client.state.selectedId) client.update({ selectedId: null });
   }, [client, inBrowser, place.sessionId, state.status]);
@@ -363,6 +368,8 @@ export function App({
       void window.desktop?.setIdentity?.(state.identity).catch(() => {});
   }, [state.identity, state.status]);
   const selected = state.sessions.find((session) => session.id === state.selectedId);
+  const isArchived = !!selected?.archivedAt;
+  const [archiveView, setArchiveView] = useState(false);
   const agents = useAgents(client, selected, (id) => show(id));
   // What is listed and managed here is what is on this computer. Sessions on the user's other computers are
   // shown apart: they can be read, worked on from here while their computer is connected, and taken over or
@@ -789,7 +796,7 @@ export function App({
     (session) => session.activeRun && session.activeRun.surface !== 'terminal',
   );
   const controlsDisabled =
-    !connected || busy || refreshing || !!selected?.activeRun || !!history?.loading;
+    isArchived || !connected || busy || refreshing || !!selected?.activeRun || !!history?.loading;
   // A run is that of the computer its session is on, whichever window of whichever computer started it; any
   // of them answers and stops it while that computer can be reached.
   const ownsRun = !!selected?.activeRun && (!away || remote);
@@ -797,6 +804,7 @@ export function App({
   // takes them as typed at it, except while it waits on a choice there, which they would answer.
   const terminalRun = selected?.activeRun?.surface === 'terminal' ? selected.activeRun : undefined;
   const inputDisabled =
+    isArchived ||
     !connected ||
     busy ||
     !!history?.loading ||
@@ -810,6 +818,7 @@ export function App({
   // named so that Claude finds it again, with a picture of it when one could be taken.
   const pickForClaude = async (pick: BrowserPick) => {
     if (!selected) return;
+    if (selected.archivedAt) return setError(t('session:archive.locked'));
     let picture = '';
     if (pick.picture && browserState()?.settings.pickPicture !== false)
       try {
@@ -851,7 +860,8 @@ export function App({
   const apiKeyUsed = state.account?.use === 'api-key';
   // The account's quota, as the service holds it; no session's figures carry it.
   const quota = signedOut || apiKeyUsed ? null : state.quota;
-  const quotaSession = selected ?? state.sessions[0];
+  const quotaSession =
+    (!isArchived ? selected : undefined) ?? state.sessions.find((s) => !s.archivedAt);
   const actionError = error instanceof RequestInterruptedError ? error.describe(connected) : error;
   const currentError = actionError ?? state.error;
   const [upgradeError, setUpgradeError] = useState<string | null>(null);
@@ -1093,6 +1103,7 @@ export function App({
     if (
       !nativeMode ||
       !selected ||
+      isArchived ||
       !connected ||
       history?.loading ||
       selected.activeRun ||
@@ -1102,7 +1113,15 @@ export function App({
       return;
     refreshed.current.add(selected.id);
     void refreshStatus(selected.id);
-  }, [nativeMode, selected?.id, connected, history?.loading, selected?.activeRun, anyChat]);
+  }, [
+    nativeMode,
+    selected?.id,
+    isArchived,
+    connected,
+    history?.loading,
+    selected?.activeRun,
+    anyChat,
+  ]);
   useEffect(() => {
     if (nativeMode && connected) void client.request({ type: 'account.status' }).catch(() => {});
   }, [nativeMode, connected, accountOpen]);
@@ -1250,14 +1269,18 @@ export function App({
     })();
   }
   // Moves the window to a place and remembers it; going back or forward revisits without adding to the trail.
-  function visit(next: Place, record = true) {
+  function visit(next: Place, record = true, keepDrawer = false) {
+    if (next.page === 'chat' && next.sessionId) {
+      const target = client.state.sessions.find((s) => s.id === next.sessionId);
+      if (target) setArchiveView(!!target.archivedAt);
+    }
     if (inBrowser) {
-      webNavigation.visit(next);
+      webNavigation.visit(next, keepDrawer);
       return;
     }
     if (next.sessionId && next.sessionId !== client.state.selectedId) client.select(next.sessionId);
     changePlace(next);
-    closeSide();
+    if (!keepDrawer) closeSide();
     if (!record) return;
     const { places, at } = trail.current;
     const last = places[at];
@@ -1300,7 +1323,20 @@ export function App({
         return true;
     return false;
   };
-  const show = (sessionId: string) => visit({ ...place, page: 'chat', sessionId });
+  function show(sessionId: string) {
+    visit({ ...place, page: 'chat', sessionId });
+  }
+  function changeView(archive: boolean, first?: string) {
+    setArchiveView(archive);
+    if (selected && isArchived === archive) return;
+    if (first || !archive) selectOrClear(first, true);
+  }
+  function selectOrClear(first?: string, keepDrawer = false) {
+    agents.close();
+    if (!first && !selected) return;
+    if (!first) client.update({ selectedId: null });
+    visit({ ...place, page: 'chat', sessionId: first ?? null }, true, keepDrawer);
+  }
   // The help, at an article or its front page; any "?" in the window comes here.
   const showHelp = (article?: string) => visit({ ...place, page: 'help', article });
   useEffect(() => {
@@ -1620,6 +1656,7 @@ export function App({
         const { sessionId } = task.target;
         session = sessions.find((item) => item.id === sessionId);
         if (!session) throw new Error(t('session:schedule.targetGone'));
+        if (session.archivedAt) throw new Error(t('session:archive.notSent'));
         const run = session.activeRun;
         if (run?.surface === 'terminal')
           return typeIntoTerminal(
@@ -1730,7 +1767,7 @@ export function App({
   // Continue the interrupted turn first, so the queue waits for that turn to finish. Continued before the quota
   // resets, the service pauses the queue that was to go on after it.
   function resume() {
-    if (!selected) return;
+    if (!selected || inputDisabled) return;
     const sessionId = selected.id;
     void act(async () => {
       if (stopped) await client.request({ type: 'run.continue', sessionId });
@@ -1795,21 +1832,40 @@ export function App({
       },
     ];
   }
+  function archiveSession(session: Session) {
+    const archived = !session.archivedAt;
+    void act(async () => {
+      await client.request({ type: 'session.archive', sessionId: session.id, archived });
+      if (archived && prefs.pinnedSessions.includes(session.id))
+        setPrefs((value) => ({
+          ...value,
+          pinnedSessions: value.pinnedSessions.filter((id) => id !== session.id),
+        }));
+      if (client.state.selectedId !== session.id) return;
+      if (!archived) setArchiveView(false);
+      else if (!archiveView)
+        selectOrClear(client.state.sessions.find((s) => s.id !== session.id && !s.archivedAt)?.id);
+    });
+  }
   function sessionMenu(session: Session): MenuItem[] {
     const idle = connected && !busy;
     const pinned = prefs.pinnedSessions.includes(session.id);
     const device = session.device;
     const quietDevice = !!device && prefs.notify.quietDevices.includes(device.id);
     return [
-      {
-        label: pinned ? t('nav:unpin') : t('nav:pin'),
-        icon: pinned ? <PinOff /> : <Pin />,
-        run: () =>
-          setPrefs((value) => ({
-            ...value,
-            pinnedSessions: toggled(value.pinnedSessions, session.id),
-          })),
-      },
+      ...(session.archivedAt
+        ? []
+        : [
+            {
+              label: pinned ? t('nav:unpin') : t('nav:pin'),
+              icon: pinned ? <PinOff /> : <Pin />,
+              run: () =>
+                setPrefs((value) => ({
+                  ...value,
+                  pinnedSessions: toggled(value.pinnedSessions, session.id),
+                })),
+            },
+          ]),
       {
         label: session.muted ? t('nav:unmute') : t('nav:mute'),
         icon: session.muted ? <Bell /> : <BellOff />,
@@ -1905,7 +1961,10 @@ export function App({
               label: t('session:action.ccdt'),
               icon: <SquareTerminal />,
               // ccdt takes over a terminal of its own left on the session; a chat run has to end first.
-              disabled: !idle || (!!session.activeRun && session.activeRun.surface !== 'terminal'),
+              disabled:
+                !!session.archivedAt ||
+                !idle ||
+                (!!session.activeRun && session.activeRun.surface !== 'terminal'),
               run: () => {
                 void openInCcdt(session);
               },
@@ -1917,13 +1976,20 @@ export function App({
             {
               label: t('session:action.refresh'),
               icon: <RefreshCw />,
-              disabled: !idle || anyChat || refreshing || !!history?.loading,
+              disabled:
+                !!session.archivedAt || !idle || anyChat || refreshing || !!history?.loading,
               run: () => {
                 void refreshStatus(session.id);
               },
             },
           ]
         : []),
+      {
+        label: t(session.archivedAt ? 'session:archive.restore' : 'session:archive.save'),
+        icon: session.archivedAt ? <ArchiveRestore /> : <Archive />,
+        disabled: !connected || (!session.archivedAt && !!session.activeRun),
+        run: () => archiveSession(session),
+      },
       {
         label: t('session:action.delete'),
         icon: <Trash2 />,
@@ -2444,6 +2510,7 @@ export function App({
       find: !!selected && place.page === 'chat' && (() => setFindRequest((value) => value + 1)),
       // As the mode menu, which a run going on keeps closed.
       cycleMode:
+        !isArchived &&
         !!selected &&
         !agents.active &&
         place.page === 'chat' &&
@@ -2545,7 +2612,7 @@ export function App({
     />
   );
   const queuePanel =
-    selected && queue && queue.items.length > 0 ? (
+    selected && !isArchived && queue && queue.items.length > 0 ? (
       <QueuePanel
         key={selected.id}
         queue={queue}
@@ -2813,15 +2880,13 @@ export function App({
               client={client}
               usageOnly={!!browser}
               quotaUnavailable={
-                inBrowser && !state.sessions.length ? t('nav:quota.afterSession') : undefined
+                inBrowser && !quotaSession ? t('nav:quota.afterSession') : undefined
               }
               account={nativeMode ? state.account : null}
               capabilities={signedOut ? null : capabilities}
               quota={quota}
               refreshing={refreshing}
-              disabled={
-                !state.sessions.length || !connected || refreshing || (inBrowser && signedOut)
-              }
+              disabled={!quotaSession || !connected || refreshing || (inBrowser && signedOut)}
               error={quotaError ?? (inBrowser ? null : currentError)}
               refresh={() => refreshQuota()}
             />
@@ -2855,6 +2920,9 @@ export function App({
       ) : (
         <>
           <Sidebar
+            archiveView={archiveView}
+            changeView={changeView}
+            restore={archiveSession}
             sessions={sessions}
             elsewhere={elsewhere}
             devices={state.devices}
@@ -3172,7 +3240,7 @@ export function App({
                 </p>
               </div>
             )}
-            {nativeMode && selected && !selected.activeRun && (!away || remote) && (
+            {nativeMode && selected && !isArchived && !selected.activeRun && (!away || remote) && (
               <IdleReminder
                 events={events}
                 settings={state.compaction}
@@ -3189,7 +3257,31 @@ export function App({
             {selected && away && !remote && queuePanel && (
               <div className="composer-area">{queuePanel}</div>
             )}
-            {selected && (!away || remote) && (
+            {selected && isArchived && (
+              <div className="composer-area">
+                <div className="archived-gate" role="status">
+                  <Lock />
+                  <div>
+                    <strong>{t('session:archive.locked')}</strong>
+                    <small>
+                      {t('session:archive.time', {
+                        at: new Date(selected.archivedAt!),
+                        formatParams: { at: { dateStyle: 'medium', timeStyle: 'short' } },
+                      })}
+                    </small>
+                  </div>
+                  <button
+                    type="button"
+                    className="button primary"
+                    disabled={!connected || busy}
+                    onClick={() => archiveSession(selected)}
+                  >
+                    {t('session:archive.continue')}
+                  </button>
+                </div>
+              </div>
+            )}
+            {selected && !isArchived && (!away || remote) && (
               <Composer
                 here={
                   state.devices.find((device) => device.id === state.device?.id) ??
@@ -3360,7 +3452,9 @@ export function App({
                   opening={webOpening}
                   opened={webOpened}
                   openSettings={() => open('settings', 'browser')}
-                  suggest={selected ? (text) => setDraft(selected.id, text) : undefined}
+                  suggest={
+                    selected && !isArchived ? (text) => setDraft(selected.id, text) : undefined
+                  }
                 />
               )}
               {hasFiles && shownView === 'new' && (

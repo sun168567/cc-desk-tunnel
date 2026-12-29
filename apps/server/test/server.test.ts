@@ -12,7 +12,11 @@ import type { TestContext } from 'node:test';
 import { WebSocket } from 'ws';
 import { PROTOCOL_VERSION, serverMessageSchema } from '@cc-desk-tunnel/protocol';
 import type { Project, ServerMessage, Session, SessionEvent } from '@cc-desk-tunnel/protocol';
-import { readIdleCompaction } from '../src/idle-compaction.ts';
+import {
+  IdleCompactions,
+  readIdleCompaction,
+  writeIdleCompaction,
+} from '../src/idle-compaction.ts';
 import { quotas } from '../src/claude.ts';
 import { createProxyServer, upgradeHeld } from '../src/server.ts';
 import { SessionStore } from '../src/store.ts';
@@ -104,6 +108,173 @@ async function fixture(t: TestContext, stepMs = 2, graceMs?: number) {
   }
   return { directory, server, url, clients, connect, create };
 }
+
+test('archive persists and broadcasts without changing activity, blocks runs and allows management', async (t) => {
+  const f = await fixture(t, 500);
+  const client = await f.connect();
+  const sessionId = await f.create(client);
+  const observer = await f.connect();
+  const read = () => f.server.store.get(sessionId).session;
+  const updatedAt = read().updatedAt;
+  async function ask(command: object) {
+    const result = await client.request({ sessionId, ...command });
+    assert.ok(result.type === 'response');
+    return result;
+  }
+  for (const archived of [true, false, true]) {
+    assert.ok((await ask({ type: 'session.archive', archived })).ok);
+    const event = await observer.wait(
+      (m) => m.type === 'session.updated' && m.session.id === sessionId,
+    );
+    assert.ok(event.type === 'session.updated');
+    assert.equal(event.session.updatedAt, updatedAt);
+    assert.equal(!!event.session.archivedAt, archived);
+    assert.equal(event.session.archivedAt, read().archivedAt);
+    assert.equal('archivedAt' in read(), archived);
+  }
+  for (const command of [
+    { type: 'message.send', text: 'hello' },
+    { type: 'session.compact' },
+    { type: 'run.continue' },
+    { type: 'queue.add', itemId: randomUUID(), text: 'later' },
+    { type: 'queue.send', itemId: randomUUID() },
+    { type: 'queue.resume' },
+    { type: 'terminal.open', cols: 80, rows: 24 },
+    { type: 'session.configure', permissionMode: 'auto' },
+    { type: 'session.status' },
+  ]) {
+    const result = await ask(command);
+    assert.ok(!result.ok && result.code === 'session_archived', JSON.stringify(result));
+  }
+  assert.equal(read().queued, undefined);
+  for (const command of [
+    { type: 'session.subscribe' },
+    { type: 'session.history', beforeSequence: 1 },
+    { type: 'session.stats' },
+    { type: 'session.rename', title: 'renamed' },
+    { type: 'session.move', projectPath: 'D:\\archive' },
+    { type: 'session.mute', muted: true },
+  ])
+    assert.ok((await ask(command)).ok, command.type);
+  assert.ok(read().archivedAt && read().muted);
+  const fork = await ask({ type: 'session.fork', title: 'copy' });
+  assert.ok(fork.ok && fork.sessionId);
+  assert.equal(f.server.store.get(fork.sessionId).session.archivedAt, undefined);
+  assert.ok((await ask({ type: 'session.delete' })).ok);
+  const send = await client.request({
+    type: 'message.send',
+    sessionId: fork.sessionId,
+    text: 'working',
+  });
+  assert.ok(send.type === 'response' && send.ok);
+  const busy = await ask({ type: 'session.archive', sessionId: fork.sessionId, archived: true });
+  assert.ok(!busy.ok && busy.code === 'run_active');
+  assert.ok(
+    (await ask({ type: 'session.archive', sessionId: fork.sessionId, archived: false })).ok,
+  );
+});
+
+test('archive cancels quota continuation and idle compaction, startup skips archived sessions', async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'ccdt-archive-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const store = new SessionStore(directory);
+  const { id: sessionId } = store.create(randomUUID(), 'waiting', 'D:\\test', device);
+  const other = store.create(randomUUID(), 'archived', 'D:\\test', device);
+  for (const id of [sessionId, other.id])
+    store.append(id, randomUUID(), {
+      type: 'native.metrics',
+      cacheTtl: '1h',
+      usage: null,
+      context: {
+        model: 'test',
+        usedTokens: 150000,
+        windowTokens: 200000,
+        percentage: 75,
+        measuredAt: new Date().toISOString(),
+        categories: [],
+      },
+    });
+  store.archive(other.id, true);
+  store.saveLimit(sessionId, Date.now() + 3600000, 0);
+  store.close();
+  writeIdleCompaction(directory, { enabled: true });
+  const arm = t.mock.method(IdleCompactions.prototype, 'arm');
+  const server = createProxyServer({ token, dataDir: directory });
+  const client = new Client(await server.listen(0));
+  try {
+    await client.open();
+    const compactions = arm.mock.calls[0].this as IdleCompactions;
+    assert.ok(compactions.armed(sessionId));
+    assert.ok(!compactions.armed(other.id));
+    assert.ok(server.store.get(sessionId).session.usageLimit?.continues);
+    const response = await client.request({ type: 'session.archive', sessionId, archived: true });
+    assert.ok(response.type === 'response' && response.ok);
+    assert.ok(!compactions.armed(sessionId));
+    assert.equal(server.store.get(sessionId).session.usageLimit, undefined);
+    const archivedAt = server.store.get(other.id).session.archivedAt;
+    const repeated = await client.request({
+      type: 'session.archive',
+      sessionId: other.id,
+      archived: true,
+    });
+    assert.ok(repeated.type === 'response' && repeated.ok);
+    assert.equal(server.store.get(other.id).session.archivedAt, archivedAt);
+    const restored = await client.request({
+      type: 'session.archive',
+      sessionId: other.id,
+      archived: false,
+    });
+    assert.ok(restored.type === 'response' && restored.ok);
+    assert.ok(compactions.armed(other.id));
+  } finally {
+    client.socket.terminate();
+    await server.close();
+  }
+  const reopened = new SessionStore(directory);
+  try {
+    assert.ok(reopened.get(sessionId).session.archivedAt);
+    assert.equal(reopened.get(sessionId).session.usageLimit, undefined);
+    assert.equal(reopened.get(other.id).session.archivedAt, undefined);
+  } finally {
+    reopened.close();
+  }
+});
+
+test('archive refuses a terminal while it is opening', async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'ccdt-opening-'));
+  const server = createProxyServer({
+    token,
+    dataDir: directory,
+    reverseProxy: true,
+    tunnel: { probe: async () => {} },
+    // Fail after reading history, before spawning a CLI.
+    claude: {
+      executable: join(directory, 'missing'),
+      settingsPath: join(directory, 'missing.json'),
+    },
+  });
+  const client = new Client(await server.listen(0), undefined, device, false);
+  t.after(async () => {
+    client.socket.terminate();
+    await server.close();
+    rmSync(directory, { recursive: true, force: true });
+  });
+  const ready = await client.open();
+  assert.ok(ready.type === 'ready');
+  const { id: sessionId } = server.store.create(randomUUID(), 'terminal', '/test', {
+    id: ready.serverDeviceId,
+    name: 'server',
+    platform: 'linux',
+  });
+  const opening = client.request({ type: 'terminal.open', sessionId, cols: 80, rows: 24 });
+  const answer = await client.request({ type: 'session.archive', sessionId, archived: true });
+  assert.ok(
+    answer.type === 'response' && !answer.ok && answer.code === 'native_busy',
+    JSON.stringify(answer),
+  );
+  const failed = await opening;
+  assert.ok(failed.type === 'response' && !failed.ok && failed.code === 'terminal_failed');
+});
 
 test('a plugin added while the service runs hears of a wait, its end and the end of the run', async (t) => {
   const f = await fixture(t);

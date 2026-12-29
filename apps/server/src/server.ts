@@ -906,7 +906,8 @@ export function createProxyServer(options: ServerOptions) {
   function armCompactions() {
     if (!compactions.settings.enabled) return;
     for (const session of store.list())
-      if (!session.activeRun || terminals.has(session.id)) armCompaction(session.id);
+      if (!session.archivedAt && (!session.activeRun || terminals.has(session.id)))
+        armCompaction(session.id);
   }
   function armCompaction(sessionId: string) {
     const turn = store.lastCachedTurn(sessionId);
@@ -2214,14 +2215,18 @@ export function createProxyServer(options: ServerOptions) {
     if (queueAvailability(session) === 'idle')
       queues.next(sessionId, (item) => submitItem(session, item));
   }
-  // A message starts a run on the computer the session is on, or joins the native run going there. Compacting
-  // is the native /compact command sent as a message. Only idle compaction is initiated by the service.
+  function requireUnarchived(session: Session) {
+    if (session.archivedAt)
+      throw new DomainError('session_archived', phrase('service:session.archived'));
+  }
+  // Messages, compaction and continuation share this gate, including queued and automatic runs.
   function submit(
     peer: Peer | undefined,
     command: CommandOf<'message.send' | 'session.compact' | 'run.continue'>,
     session: Session,
     origin: 'user' | 'queue' | 'idle' = 'user',
   ) {
+    requireUnarchived(session);
     if (terminals.has(session.id))
       throw new DomainError('native_busy', phrase('service:session.inCcdt'));
     if (updates?.installing && command.type !== 'run.continue')
@@ -2778,6 +2783,8 @@ export function createProxyServer(options: ServerOptions) {
       case 'queue.move':
       case 'queue.send':
       case 'queue.resume': {
+        if (command.type !== 'queue.remove' && command.type !== 'queue.move')
+          requireUnarchived(session);
         // A message sent now is the user's, as if typed: it also answers a question Claude waits on.
         queues.command(command, queueAvailability(session), (item) =>
           submitItem(session, item, peer, command.type === 'queue.send' ? 'user' : 'queue'),
@@ -2798,6 +2805,7 @@ export function createProxyServer(options: ServerOptions) {
       throw new DomainError('session_busy', phrase('service:session.updating'));
     switch (command.type) {
       case 'session.status':
+        requireUnarchived(session);
         await readStatus(peer, command);
         return command.sessionId;
       case 'run.continue.cancel':
@@ -2810,6 +2818,16 @@ export function createProxyServer(options: ServerOptions) {
           session: store.mute(command.sessionId, command.muted),
         });
         return command.sessionId;
+      case 'session.archive':
+        if (command.archived && terminals.has(session.id))
+          throw new DomainError('native_busy', phrase('service:session.inCcdt'));
+        store.archive(session.id, command.archived);
+        if (command.archived) {
+          compactions.cancel(session.id);
+          limits.cancel(session.id);
+        } else if (compactions.settings.enabled) armCompaction(session.id);
+        updated(session.id);
+        return session.id;
       case 'terminal.close':
         await closeTerminal(peer, command);
         return command.sessionId;
@@ -2817,6 +2835,7 @@ export function createProxyServer(options: ServerOptions) {
         await sendToTerminal(command);
         return command.sessionId;
       case 'terminal.open':
+        requireUnarchived(session);
         await openTerminal(peer, command, session);
         return command.sessionId;
       case 'subagent.list':
@@ -2899,6 +2918,7 @@ export function createProxyServer(options: ServerOptions) {
       throw new DomainError('native_busy', phrase('service:session.inCcdt'));
     switch (command.type) {
       case 'session.configure':
+        requireUnarchived(session);
         broadcast({
           type: 'session.updated',
           session: store.configure(

@@ -83,6 +83,8 @@
     "agentUnavailable": "这段子代理记录不可用。",
     "manageRunActive": "请先结束当前运行再管理会话。",
     "updateFailed": "Claude Code 会话更新失败，这里的记录保留。请检查服务端的存储和权限。",
+    "archived": "此会话已归档。请先取消归档，或运行 ccdt unarchive <会话 ID>。",
+    "archiveRunActive": "请先结束当前运行，再归档会话。",
     "forkRunActive": "请先结束当前运行再分叉会话。",
     "forkFailed": "分叉失败，没有创建新会话。Claude Code 的记录里可能没有这个位置。",
     "moveRunActive": "请先结束当前运行再把会话移到另一台电脑。",

@@ -1,4 +1,13 @@
 {
+  "archive": {
+    "save": "Archive",
+    "restore": "Unarchive",
+    "locked": "This session is archived. You can’t send messages.",
+    "time": "Archived on {{at, datetime}}",
+    "continue": "Unarchive and continue",
+    "target": "{{title}} (archived)",
+    "notSent": "The target session is archived. Unarchive it first."
+  },
   "agent": {
     "history": "Show past subagents ({{count}})",
     "hideHistory": "Hide past subagents",

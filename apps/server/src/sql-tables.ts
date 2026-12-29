@@ -5,7 +5,7 @@
 // Each table open, with what a reader has to know that its columns do not say.
 export const OPEN_TABLES: Record<string, string> = {
   sessions:
-    'Every session of every project. metadata: JSON with title, projectPath, device (the computer: id, name, platform), model, permissionMode, createdAt, updatedAt, activeRun.',
+    'Every session of every project. metadata: JSON with title, projectPath, device (the computer: id, name, platform), model, permissionMode, createdAt, updatedAt, archivedAt, activeRun.',
   events:
     "What happened in each session, in order. data: JSON with createdAt (ISO 8601) and payload, whose type says what it is: message.user (text), text.delta (Claude's words, the whole stretch), thinking.delta, tool.requested (toolId, name, input), tool.result (toolId, status, output), run.status, run.error, turn.stats, native.compact and others.",
   subagents:

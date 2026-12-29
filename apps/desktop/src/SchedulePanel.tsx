@@ -101,7 +101,8 @@ function Editor({
   cancel: () => void;
 }) {
   const t = useT();
-  const [form, setForm] = useState(() => formOf(task, sessions, projects));
+  const available = sessions.filter((item) => !item.archivedAt);
+  const [form, setForm] = useState(() => formOf(task, available, projects));
   const [failure, setFailure] = useState<string | null>(null);
   const change = (values: Partial<Form>) => {
     setFailure(null);
@@ -235,7 +236,12 @@ function Editor({
               {!session && (
                 <option value={form.sessionId}>{t('schedules:form.sessionGone')}</option>
               )}
-              {sessions.map((item) => (
+              {session?.archivedAt && (
+                <option value={session.id} disabled>
+                  {t('session:archive.target', { title: session.title })}
+                </option>
+              )}
+              {available.map((item) => (
                 <option key={item.id} value={item.id}>
                   {item.title} · {folderName(item.projectPath)}
                 </option>
@@ -350,7 +356,10 @@ export default function SchedulePanel({
     if (task.target.type === 'new')
       return t('schedules:where.new', { folder: folderName(task.target.projectPath) });
     const { sessionId } = task.target;
-    return sessions.find((session) => session.id === sessionId)?.title ?? t('schedules:where.gone');
+    const session = sessions.find((item) => item.id === sessionId);
+    return session?.archivedAt
+      ? t('session:archive.target', { title: session.title })
+      : (session?.title ?? t('schedules:where.gone'));
   };
   return (
     <>

@@ -10,7 +10,13 @@ export type Place = {
   // The help's article; none is its front page.
   article?: string;
 };
-type Entry = { place: Place; index: number; drawer?: boolean; furthest?: number };
+type Entry = {
+  place: Place;
+  index: number;
+  drawer?: boolean;
+  preview?: boolean;
+  furthest?: number;
+};
 const same = (a: Place, b: Place) =>
   a.page === b.page &&
   a.section === b.section &&
@@ -78,19 +84,22 @@ export function useWebNavigation(
     const entry = current.current;
     if (!!entry.drawer === open) return;
     if (open) write({ ...entry, index: entry.index + 1, drawer: true });
+    else if (entry.preview) write({ place: entry.place, index: entry.index }, true);
     else step(-1);
   }
-  function visit(place: Place) {
+  function visit(place: Place, keepDrawer = false) {
     if (pending.current) {
-      queued.current = () => visit(place);
+      queued.current = () => visit(place, keepDrawer);
       return;
     }
     const entry = current.current;
     if (same(entry.place, place)) {
-      drawer(false);
+      if (!keepDrawer) drawer(false);
       return;
     }
-    write({ place, index: entry.index + (entry.drawer ? 0 : 1) }, !!entry.drawer);
+    // Selecting the preview must close the drawer without stepping back to the previous chat.
+    if (entry.drawer && keepDrawer) write({ ...entry, place, preview: true }, true);
+    else write({ place, index: entry.index + (entry.drawer ? 0 : 1) }, !!entry.drawer);
   }
   function canStep(by: number) {
     return by < 0 ? current.current.index > 0 : current.current.index < furthest.current;

@@ -36,6 +36,26 @@ import {
   tunnelCredentialsSchema,
 } from '../src/index.ts';
 
+test('archive commands are strict and session updates retain the archive time', () => {
+  const sessionId = randomUUID();
+  const command = { type: 'session.archive', requestId: randomUUID(), sessionId, archived: true };
+  assert.deepEqual(commandSchema.parse(command), command);
+  assert.ok(!commandSchema.safeParse({ ...command, archived: 1 }).success);
+  assert.ok(!commandSchema.safeParse({ ...command, muted: true }).success);
+  const at = new Date().toISOString();
+  const session = {
+    id: sessionId,
+    title: 'test',
+    projectPath: '/test',
+    createdAt: at,
+    updatedAt: at,
+    activeRun: null,
+    archivedAt: at,
+  };
+  const message = serverMessageSchema.parse({ type: 'session.updated', session });
+  assert.ok(message.type === 'session.updated' && message.session.archivedAt === at);
+});
+
 test('tunnel credentials accept spaces in usernames without allowing config delimiters', () => {
   const credentials = {
     type: 'tunnel.credentials',
