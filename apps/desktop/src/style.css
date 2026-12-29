@@ -2970,6 +2970,9 @@ details[open] > summary > .fold-chevron {
 .tool-fields + .clipped-text {
   border-top: 1px solid var(--line-soft);
 }
+.tool-edit + .tool-edit {
+  border-top: 1px solid var(--line-soft);
+}
 .tool-field-name {
   padding: 8px 10px 0;
   color: var(--muted);

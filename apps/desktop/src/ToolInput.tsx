@@ -41,10 +41,16 @@ function Words({ row }: { row: DiffRow }) {
   );
 }
 
+const wholeLines = (text: string, kind: DiffRow['kind']): DiffRow[] =>
+  (text.match(/[^\n]*\n|[^\n]+$/g) ?? []).map((line) => ({ kind, text: line, marks: [] }));
+
 function Edit({ before, after }: { before: string; after: string }) {
   const compare = useLineDiff(true);
-  if (!compare) return null;
-  const rows = compare.diffRows(before, after);
+  // The comparison comes a moment later, and not at all when the service was upgraded under an open page or the
+  // connection is gone. What is being allowed is in view all the same: all of the old text out, all of the new in.
+  const rows = compare
+    ? compare.diffRows(before, after)
+    : [...wholeLines(before, 'removed'), ...wholeLines(after, 'added')];
   // Where only one of the two ends its last line, that end is what is taken out or put in.
   const uneven = !!before && !!after && before.endsWith('\n') !== after.endsWith('\n');
   const side = before.endsWith('\n') ? 'removed' : 'added';
@@ -61,10 +67,24 @@ function Edit({ before, after }: { before: string; after: string }) {
   );
 }
 
+const Fields = ({ parts }: { parts: InputPart[] }) => (
+  <div className="tool-fields">
+    {parts.map((part, index) => (
+      <Part key={index} part={part} />
+    ))}
+  </div>
+);
+
 function Part({ part, root }: { part: InputPart; root?: string }) {
   const t = useT();
   if (part.kind === 'described') return null;
-  if (part.kind === 'edit') return <Edit before={part.before} after={part.after} />;
+  if (part.kind === 'edit')
+    return (
+      <div className="tool-edit">
+        <Edit before={part.before} after={part.after} />
+        {part.set && <Fields parts={part.set} />}
+      </div>
+    );
   if (part.kind === 'path')
     return (
       <p className="tool-path" title={part.text}>
@@ -205,13 +225,7 @@ export default function ToolInput({
   // What a tool of its own asks for reads like a letter, where to and about what before the text. A command or an
   // edit is itself what matters, and what else was set for it follows.
   const heading = !!parts?.every((part) => part.kind === 'field');
-  const fields = short.length > 0 && (
-    <div className="tool-fields">
-      {short.map((part, index) => (
-        <Part key={index} part={part} />
-      ))}
-    </div>
-  );
+  const fields = short.length > 0 && <Fields parts={short} />;
   return (
     <div className="tool-input" data-search-content="toolInput">
       <span className="tool-copy">

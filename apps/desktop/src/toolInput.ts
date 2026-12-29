@@ -7,7 +7,8 @@ export type InputPart =
   | { kind: 'described'; text: string }
   | { kind: 'path'; text: string }
   | { kind: 'command' | 'content'; text: string }
-  | { kind: 'edit'; before: string; after: string }
+  // `set`: what was set for this one of several edits.
+  | { kind: 'edit'; before: string; after: string; set?: InputPart[] }
   // What Claude Code's own tools may be set to, said in words.
   | { kind: 'timeout'; ms: number }
   | { kind: 'background' }
@@ -59,9 +60,11 @@ export const timeSpan = (ms: number) =>
       ? ({ unit: 'seconds', count: ms / 1000 } as const)
       : ({ unit: 'milliseconds', count: ms } as const);
 
-const edit = (value: Fields): InputPart[] => [
-  { kind: 'edit', before: value.old_string as string, after: value.new_string as string },
-];
+const edit = (value: Fields) => ({
+  kind: 'edit' as const,
+  before: value.old_string as string,
+  after: value.new_string as string,
+});
 
 // Null for what is no set of named values, as while the input is still coming: it is shown as it is.
 export function inputParts(tool: string, input: string): InputPart[] | null {
@@ -85,7 +88,7 @@ export function inputParts(tool: string, input: string): InputPart[] | null {
   const name = allText(value, 'file_path') ? 'file_path' : 'notebook_path';
   const path: InputPart = { kind: 'path', text: value[name] as string };
   if (tool === 'Edit' && allText(value, 'old_string', 'new_string'))
-    return [path, ...edit(value), ...settings(value, name, 'old_string', 'new_string')];
+    return [path, edit(value), ...settings(value, name, 'old_string', 'new_string')];
   if (
     tool === 'MultiEdit' &&
     Array.isArray(value.edits) &&
@@ -93,7 +96,10 @@ export function inputParts(tool: string, input: string): InputPart[] | null {
   )
     return [
       path,
-      ...value.edits.flatMap((one) => [...edit(one), ...settings(one, 'old_string', 'new_string')]),
+      ...value.edits.map((one) => {
+        const set = settings(one, 'old_string', 'new_string');
+        return { ...edit(one), ...(set.length ? { set } : {}) };
+      }),
       ...rest(value, name, 'edits'),
     ];
   const content = tool === 'Write' ? 'content' : tool === 'NotebookEdit' ? 'new_source' : '';
@@ -107,9 +113,9 @@ export function inputParts(tool: string, input: string): InputPart[] | null {
 }
 
 // The text shown of an input, for a find to look in.
-const partTexts = (part: InputPart, root?: string) =>
+const partTexts = (part: InputPart, root?: string): string[] =>
   part.kind === 'edit'
-    ? [part.before, part.after]
+    ? [part.before, part.after, ...(part.set ?? []).flatMap((one) => partTexts(one))]
     : part.kind === 'path'
       ? [insideOf(part.text, root) ?? part.text]
       : 'text' in part

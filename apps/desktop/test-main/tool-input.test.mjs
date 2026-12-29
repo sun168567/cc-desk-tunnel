@@ -39,6 +39,26 @@ test('a call is shown with all it was given, what it is about on its own', () =>
   ]);
 });
 
+test('what is set for one of several edits stays with that edit', () => {
+  const [first, second] = ['a', 'b'].map((text) => ({ old_string: text, new_string: text + text }));
+  assert.deepEqual(
+    parts('MultiEdit', {
+      file_path: '/p/a.ts',
+      edits: [
+        { ...first, replace_all: true },
+        { ...second, replace_all: false },
+      ],
+      other: 1,
+    }),
+    [
+      { kind: 'path', text: '/p/a.ts' },
+      { kind: 'edit', before: 'a', after: 'aa', set: [{ kind: 'replaceAll' }] },
+      { kind: 'edit', before: 'b', after: 'bb' },
+      { kind: 'field', name: 'other', text: '1' },
+    ],
+  );
+});
+
 test('what is not known is shown as it came', () => {
   // A tool of someone else's may mean something of its own by the same names.
   assert.deepEqual(parts('mcp__x__run', { timeout: 5, replace_all: false, file_path: '/p/a' }), [

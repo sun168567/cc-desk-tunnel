@@ -190,6 +190,35 @@ test('a removal denied because nobody answered in time is named so on its line',
   await expect(page.locator('.work')).toHaveCount(0);
 });
 
+test('an edit is in view before it is compared, and when the comparison cannot be loaded', async ({
+  page,
+}) => {
+  let wait = () => {};
+  const asked = new Promise<void>((done) => (wait = done));
+  await page.route(/\/lineDiff\b/, async (route) => {
+    wait();
+    await route.abort();
+  });
+  await opened(page, 'default', {}, '', {
+    name: 'MultiEdit',
+    input: JSON.stringify({
+      file_path: 'D:\\工作\\安全检查\\a.ts',
+      edits: [
+        { old_string: 'same\nold\n', new_string: 'same\nnew\u202E\n' },
+        { old_string: 'x', new_string: 'y', replace_all: true },
+      ],
+    }),
+  });
+  await asked;
+  await expect(page.getByRole('button', { name: '允许', exact: true })).toBeVisible();
+  const lines = (kind: string) => page.locator(`.diff-line.${kind}`);
+  await expect(lines('removed')).toHaveText(['same', 'old', 'x']);
+  await expect(lines('added')).toHaveText(['same', 'new\u202E', 'y']);
+  await expect(page.locator('.hidden-sign')).toHaveAttribute('data-sign', '\\u{202E}');
+  await expect(page.locator('.tool-edit').nth(0)).not.toContainText('全部替换');
+  await expect(page.locator('.tool-edit').nth(1)).toContainText('全部替换');
+});
+
 test('a long command shows its beginning with the answer in view, and how much is left', async ({
   page,
 }) => {
