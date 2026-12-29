@@ -327,7 +327,6 @@ export default function Sidebar({
   }
 
   function renderSession(session: Session) {
-    const isPinned = prefs.pinnedSessions.includes(session.id);
     return (
       <Fragment key={session.id}>
         <div
@@ -386,20 +385,8 @@ export default function Sidebar({
             <small>{activity(t, session)}</small>
           </button>
           <IconButton
-            title={isPinned ? t('nav:unpin') : t('nav:pin')}
-            className="row-action"
-            onClick={() =>
-              setPrefs((value) => ({
-                ...value,
-                pinnedSessions: toggled(value.pinnedSessions, session.id),
-              }))
-            }
-          >
-            <Pin />
-          </IconButton>
-          <IconButton
             title={t('nav:sessionActions')}
-            className="row-action session-more"
+            className="session-more"
             onClick={(event) => {
               const box = event.currentTarget.getBoundingClientRect();
               leave();

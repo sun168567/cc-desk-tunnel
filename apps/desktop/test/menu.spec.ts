@@ -134,6 +134,32 @@ test('a submenu opens on the other side and further up where there is no room', 
   expect(sub.y + sub.height).toBeLessThanOrEqual(452);
 });
 
+test('pointing at a row of the sidebar moves nothing in it', async ({ page }) => {
+  await open(page);
+  await page.keyboard.press('Escape');
+  const places = () =>
+    page
+      .locator('.session-row strong, .elsewhere-device .project-toggle > span, .device-state')
+      .evaluateAll((all) => all.map((one) => [one.getBoundingClientRect().x, one.clientWidth]));
+  const row = page.locator('.session-row');
+  const more = row.getByRole('button', { name: '会话操作', exact: true });
+  await page.mouse.move(900, 300);
+  await expect(more).toHaveCSS('opacity', '0');
+  const before = await places();
+  await row.hover({ position: { x: 60, y: 16 } });
+  await expect(more).toHaveCSS('opacity', '1');
+  expect(await places()).toEqual(before);
+  await page.locator('.elsewhere-device').hover();
+  expect(await places()).toEqual(before);
+  // Clicked and left, the row shows its time again; reached with the keys, its button.
+  await row.click({ position: { x: 60, y: 16 } });
+  await page.mouse.move(900, 300);
+  await expect(more).toHaveCSS('opacity', '0');
+  await page.keyboard.press('Tab');
+  await expect(more).toBeFocused();
+  await expect(more).toHaveCSS('opacity', '1');
+});
+
 test('in a narrow window a submenu takes the place of the menu, with a way back', async ({
   page,
 }) => {
