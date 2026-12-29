@@ -168,6 +168,24 @@ test('a menu by the message box stays with its button as a phone’s keyboard go
   await expect(menu).toHaveCount(0);
 });
 
+test('a session of another computer is pinned on top, and marked with its computer', async ({
+  page,
+}) => {
+  await open(page);
+  await item(page, '置顶').click();
+  const row = page.locator('.list-heading:text-is("置顶") + .session-row');
+  await expect(row).toContainText('菜单');
+  await expect(row.getByRole('img', { name: '设备 · 另一台电脑', exact: true })).toBeVisible();
+  // Its computer's list has it no more, and has it again once it is unpinned.
+  await expect(page.locator('.session-row')).toHaveCount(1);
+  await expect(page.locator('.elsewhere-device')).toHaveCount(1);
+  await row.click({ button: 'right', position: { x: 60, y: 16 } });
+  await item(page, '取消置顶').click();
+  await expect(row).toHaveCount(0);
+  await expect(page.locator('.elsewhere-project + .session-row')).toHaveCount(1);
+  await expect(page.locator('.session-row').getByRole('img')).toHaveCount(0);
+});
+
 test('pointing at a row of the sidebar moves nothing in it', async ({ page }) => {
   await open(page);
   await page.keyboard.press('Escape');

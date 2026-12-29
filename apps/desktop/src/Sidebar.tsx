@@ -161,6 +161,11 @@ export default function Sidebar({
       else if (project) grouped.get(pathKey(project.path))!.sessions.push(session);
       else plain.push(session);
     }
+    // A pinned session stands on top wherever it is.
+    for (const session of elsewhere)
+      if (prefs.pinnedSessions.includes(session.id) && found(session, inProject(session), term))
+        pinned.push(session);
+    pinned.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     const first = (key: string) => (prefs.pinnedProjects.includes(key) ? 0 : 1);
     return {
       pinned,
@@ -176,7 +181,7 @@ export default function Sidebar({
         // Array.sort is stable: pinned projects come first, the rest keep their order.
         .sort((a, b) => first(a.key) - first(b.key)),
     };
-  }, [sessions, search, projects, hereId, prefs.pinnedSessions, prefs.pinnedProjects]);
+  }, [sessions, elsewhere, search, projects, hereId, prefs.pinnedSessions, prefs.pinnedProjects]);
 
   const others = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -204,6 +209,7 @@ export default function Sidebar({
       if (!found(session, project, term)) continue;
       // A session from before computers were told apart, whose folder is not on this one.
       const entry = entryOf(session.device ?? { id: '', name: t('nav:unknownDevice') });
+      if (prefs.pinnedSessions.includes(session.id)) continue;
       if (!project) {
         entry.plain.push(session);
         continue;
@@ -214,7 +220,7 @@ export default function Sidebar({
       entry.projects.set(key, group);
     }
     return [...groups.entries()];
-  }, [elsewhere, devices, serverDeviceId, projects, search, hereId, t]);
+  }, [elsewhere, devices, serverDeviceId, projects, search, hereId, prefs.pinnedSessions, t]);
   const othersCount = others.reduce(
     (count, [, device]) =>
       count +
@@ -326,7 +332,17 @@ export default function Sidebar({
     );
   }
 
+  // The other computer a session is on.
+  const computerOf = (session: Session) =>
+    elsewhere.includes(session)
+      ? session.device
+        ? deviceName(t, session.device, serverDeviceId)
+        : t('nav:unknownDevice')
+      : undefined;
+
   function renderSession(session: Session) {
+    // Among the pinned no heading names it.
+    const computer = prefs.pinnedSessions.includes(session.id) ? computerOf(session) : undefined;
     return (
       <Fragment key={session.id}>
         <div
@@ -354,6 +370,16 @@ export default function Sidebar({
           <AgentToggle session={session} agents={agents} />
           <button type="button" className="session-select" onClick={() => select(session.id)}>
             <strong>{session.title}</strong>
+            {computer && (
+              <span
+                className="session-muted"
+                role="img"
+                aria-label={t('nav:deviceLabel', { name: computer })}
+                title={t('nav:deviceLabel', { name: computer })}
+              >
+                <Laptop />
+              </span>
+            )}
             {session.muted && (
               <span
                 className="session-muted"
@@ -587,7 +613,7 @@ export default function Sidebar({
                 label: t('nav:elsewhereSessions'),
                 icon: <Laptop />,
                 name: t('nav:elsewhere'),
-                members: elsewhere,
+                members: elsewhere.filter((session) => !prefs.pinnedSessions.includes(session.id)),
                 toggle: () =>
                   setLayout((value) => ({ ...value, elsewhereOpen: !value.elsewhereOpen })),
               })}
@@ -756,7 +782,8 @@ export default function Sidebar({
         >
           <strong>{card.session.title}</strong>
           <span>
-            <Folder />
+            {computerOf(card.session) ? <Laptop /> : <Folder />}
+            {computerOf(card.session) && `${computerOf(card.session)} · `}
             {inProject(card.session) ? card.session.projectPath : t('nav:plainSessions')}
           </span>
           <small>
