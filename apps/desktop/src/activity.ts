@@ -53,11 +53,14 @@ export function describe(t: T, tool: Tool, active: boolean) {
   const category = categoryOf(tool);
   const input = fields(tool.input);
   let subject = '';
+  // The subject is a description in words, not code.
+  let prose = false;
   let added = 0;
   let removed = 0;
-  if (category === 'command')
+  if (category === 'command') {
+    prose = !!text(input.description);
     subject = text(input.description) || (text(input.command) || tool.input).trim().split('\n')[0];
-  else if (category === 'edit') {
+  } else if (category === 'edit') {
     subject = fileName(input.file_path ?? input.notebook_path);
     const edits = Array.isArray(input.edits) ? (input.edits as Record<string, unknown>[]) : [input];
     for (const edit of edits) {
@@ -67,8 +70,10 @@ export function describe(t: T, tool: Tool, active: boolean) {
   } else if (category === 'read') subject = fileName(input.file_path);
   else if (category === 'search') subject = text(input.pattern) || text(input.query);
   else if (category === 'web') subject = text(input.url) || text(input.query);
-  else if (category === 'agent') subject = text(input.description);
-  else subject = tool.name;
+  else if (category === 'agent') {
+    prose = true;
+    subject = text(input.description);
+  } else subject = tool.name;
   const running = active && isRunning(tool);
   return {
     category,
@@ -76,6 +81,7 @@ export function describe(t: T, tool: Tool, active: boolean) {
       ? t(`session:toolState.${tool.state === 'denied' && tool.expired ? 'expired' : tool.state}`)
       : verbs(t, category)[running ? 'running' : 'done'],
     subject,
+    prose,
     added,
     removed,
     running,

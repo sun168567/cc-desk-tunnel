@@ -304,7 +304,11 @@ const minutes = (ms: number) => {
 
 function ToolRow({ tool, active, live }: { tool: Tool; active: boolean; live: Live }) {
   const t = useT();
-  const { category, verb, subject, added, removed, running, failed } = describe(t, tool, active);
+  const { category, verb, subject, prose, added, removed, running, failed } = describe(
+    t,
+    tool,
+    active,
+  );
   const Icon = icons[category];
   const pictures = useMemo(() => (tool.output ? toolPictures(tool.output) : null), [tool.output]);
   const approval = live.canApprove(tool);
@@ -330,7 +334,7 @@ function ToolRow({ tool, active, live }: { tool: Tool; active: boolean; live: Li
         <span className="tool-heading">
           {running ? <LoaderCircle className="spinning" /> : <Icon />}
           <span className="tool-verb">{verb}</span>
-          <span className="tool-subject" title={subject}>
+          <span className={`tool-subject${prose ? ' prose' : ''}`} title={subject}>
             {subject}
           </span>
           {category === 'agent' && live.agentLink?.(tool)}

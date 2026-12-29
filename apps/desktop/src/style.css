@@ -56,8 +56,10 @@
   --shadow:
     0 10px 32px light-dark(#1b253324, #00000080), 0 1px 3px light-dark(#1b253314, #0000004d);
   --bar: 40px;
+  /* Chinese in it takes the text's own font: Windows would fill in SimSun. */
   --font-mono:
-    Consolas, 'Cascadia Mono', 'Cascadia Code', 'SF Mono', Menlo, ui-monospace, monospace;
+    Consolas, 'Cascadia Mono', 'Cascadia Code', 'SF Mono', Menlo, ui-monospace, 'Microsoft YaHei',
+    monospace;
   font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
   font-size: 14px;
   color: var(--text);
@@ -1530,7 +1532,7 @@ dialog:has(.release-notes) {
   border: 1px solid var(--line);
   border-radius: var(--radius-s);
   background: var(--surface);
-  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 13px;
   line-height: 1.55;
   resize: vertical;
@@ -1981,7 +1983,7 @@ a.link-elsewhere {
   transform: translateY(-100%);
 }
 .link-card-target {
-  font-family: Consolas, 'Cascadia Code', monospace;
+  font-family: var(--font-mono);
   font-size: 11.5px;
   color: var(--text-2);
   overflow-wrap: anywhere;
@@ -2006,7 +2008,7 @@ a.link-elsewhere {
   border: 1px solid var(--line);
   border-radius: var(--radius-s);
   background: var(--surface-2);
-  font-family: Consolas, 'Cascadia Code', monospace;
+  font-family: var(--font-mono);
   font-size: 12.5px;
   overflow-wrap: anywhere;
   max-height: 160px;
@@ -2718,13 +2720,17 @@ details[open] > summary > .fold-chevron {
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--text-2);
-  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 11.5px;
+}
+.tool-subject.prose {
+  font-family: inherit;
+  font-size: inherit;
 }
 .tool-diff {
   display: flex;
   gap: 5px;
-  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 11px;
 }
 .tool-diff ins {
@@ -4629,7 +4635,7 @@ dialog:modal {
   border-radius: var(--radius-s);
   background: var(--surface-2);
   color: var(--ink);
-  font-family: monospace;
+  font-family: var(--font-mono);
   resize: none;
 }
 .delete-question {
@@ -5417,7 +5423,7 @@ dialog:has(.web-settings-form) {
 }
 .web-settings-form textarea {
   resize: vertical;
-  font-family: monospace;
+  font-family: var(--font-mono);
   font-size: 12px;
 }
 .web-settings-form > .error-text {
@@ -5754,12 +5760,12 @@ dialog:has(.ccdt-dialog) {
 }
 .mcp-target {
   overflow-wrap: anywhere;
-  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 12px;
 }
 .mcp-claude-name {
   overflow-wrap: anywhere;
-  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 11.5px;
   color: var(--muted);
 }
