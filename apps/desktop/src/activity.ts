@@ -110,12 +110,14 @@ export function summarize(t: T, work: Work, active: boolean, latest: boolean) {
   const running = active ? tools.filter(isRunning) : [];
   const started = work.items[0].at;
   const last = work.items.at(-1)!;
-  const ended = running.length
-    ? undefined
-    : tools.reduce(
-        (latest, tool) => (tool.endedAt && tool.endedAt > latest ? tool.endedAt : latest),
-        last.at,
-      );
+  // When a thought ended nothing records; a group of nothing else tells no time once it is over.
+  const ended =
+    running.length || !tools.length
+      ? undefined
+      : tools.reduce(
+          (latest, tool) => (tool.endedAt && tool.endedAt > latest ? tool.endedAt : latest),
+          last.at,
+        );
   let label: string;
   // Each call is in one place: what failed, was declined or cancelled is told first and is not among what was done.
   let trouble = '';

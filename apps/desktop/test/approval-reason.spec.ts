@@ -179,6 +179,12 @@ test('a removal denied because nobody answered in time is named so on its line',
   await expect(page.locator('.work > summary')).toContainText('1 项未成功');
   await page.locator('.work > summary').click();
   await expect(page.locator('.tool-verb')).toHaveText('超时已拒绝');
+  // The turn over, its steps fold once; a group of one is that one, with no line of its own around it.
+  push({ type: 'run.status', status: 'completed', connectionId: randomUUID() });
+  await expect(page.locator('.tool-verb')).toHaveCount(0);
+  await page.locator('.turn-process > summary').click();
+  await expect(page.locator('.tool-verb')).toHaveText('超时已拒绝');
+  await expect(page.locator('.work')).toHaveCount(0);
 });
 
 test('a long command shows its beginning with the answer in view, and how much is left', async ({

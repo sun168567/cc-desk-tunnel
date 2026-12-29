@@ -556,11 +556,14 @@ function AgentPreview({ links }: { links: ReactNode[] }) {
 function WorkGroup({
   work,
   active,
+  over,
   latest,
   live,
 }: {
   work: Work;
   active: boolean;
+  // The turn is over and folded: nothing joins the group any more.
+  over: boolean;
   latest: boolean;
   live: Live;
 }) {
@@ -572,6 +575,14 @@ function WorkGroup({
     (item): item is Tool => item.kind === 'tool' && !!live.taskControl(item),
   );
   const control = controlled.length === 1 ? live.taskControl(controlled[0]) : undefined;
+  // A group of one is the one. While the turn goes on it stays a group: the next step would fold away what is being read.
+  if (over && work.items.length === 1)
+    return (
+      <div className="work-flat">
+        <WorkItems work={work} active={active} live={live} />
+        {agentPreview([work], live)}
+      </div>
+    );
   return (
     <Fold
       className="work"
@@ -586,7 +597,9 @@ function WorkGroup({
             {trouble && label && ' · '}
             {label}
           </span>
-          {!waiting && <small>{duration(t, started, ended && !running ? ended : live.now)}</small>}
+          {!waiting && (ended || running) && (
+            <small>{duration(t, started, ended && !running ? ended : live.now)}</small>
+          )}
           {control && !shown && <TaskActions tool={controlled[0]} control={control} live={live} />}
         </span>
       )}
@@ -895,10 +908,10 @@ function TurnView({
   const folds = turn.steps.some((step) => step.kind === 'work' || step.kind === 'assistant');
   // A turn that is over keeps its plans in view, folded to their heading, outside the steps folded away.
   const plans = turn.steps.filter((step): step is Tool => isPlan(step));
-  const steps = (withPlans = true) =>
+  const steps = (over = false) =>
     turn.steps.map((step, index) =>
       step.kind === 'tool' ? (
-        withPlans && <PlanStep key={step.id} tool={step} live={live} />
+        !over && <PlanStep key={step.id} tool={step} live={live} />
       ) : step.kind === 'compact' ? (
         <CompactMark key={step.id} item={step} active={active} now={live.now} />
       ) : step.kind === 'notice' || step.kind === 'note' ? (
@@ -913,6 +926,7 @@ function TurnView({
             key={step.id}
             work={step}
             active={active}
+            over={over}
             latest={index === turn.steps.length - 1}
             live={live}
           />
@@ -951,7 +965,7 @@ function TurnView({
                   </span>
                 }
               >
-                {() => steps(false)}
+                {() => steps(true)}
               </Fold>
               {plans.map((plan) => (
                 <PlanStep key={plan.id} tool={plan} live={live} folded />
