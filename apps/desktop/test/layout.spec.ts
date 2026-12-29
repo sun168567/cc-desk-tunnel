@@ -360,6 +360,7 @@ test('a stationary project drag scrolls the list and drops at the updated line',
   }
   const list = page.locator('.session-list');
   const ours = page.locator(`.project-group:has(> h2[title*="${stamp}"])`);
+  await expect(ours).toHaveCount(8);
   const row = ours.last().locator('h2');
   const title = (await row.getAttribute('title'))!;
   await row.scrollIntoViewIfNeeded();
