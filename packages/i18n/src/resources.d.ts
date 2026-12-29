@@ -1944,7 +1944,7 @@ export type Resources = {
         words: '项目 文件夹 分叉 编辑重发 置顶 重命名 导出 移除 普通会话 最近 以前 历史 记录 查询 sql';
         blocks: {
           list1: readonly [
-            '**项目**：左栏“项目”旁点 + 添加，可以改名。在 `ccdt` 里开会话，也会把那个文件夹登记为项目。按住项目那一行拖到别的项目前后，或在项目的右键菜单（或 ⋯）的“顺序”里上移、下移；置顶的项目在别的电脑上也排在这台电脑的项目前面。',
+            '**项目**：左栏“项目”旁点 + 添加，可以改名。在 `ccdt` 里开会话，也会把那个文件夹登记为项目。按住项目那一行拖到别的项目前后，就能换顺序；置顶的项目在别的电脑上也排在这台电脑的项目前面。',
             '**普通会话**：点“新建会话”得到，不属于项目，列在“最近”。工作目录默认在“文档\\CC Desk Tunnel”下，可在[常规](settings:general)里更换。',
           ];
           list2: readonly [
@@ -4397,9 +4397,6 @@ export type Resources = {
       add: '添加';
       renameHint: '只改名字，不改动文件夹 <code>{{path}}</code>；留空恢复文件夹名。';
       pathHere: '这台电脑上的项目目录';
-      order: '顺序';
-      moveUp: '上移';
-      moveDown: '下移';
       changeFolder: '更改文件夹…';
       openFolder: '打开文件夹';
       remove: '移除项目';
@@ -8584,9 +8581,6 @@ export type Messages = {
   'session:project.add': Record<string, never>;
   'session:project.renameHint': { path: Value };
   'session:project.pathHere': Record<string, never>;
-  'session:project.order': Record<string, never>;
-  'session:project.moveUp': Record<string, never>;
-  'session:project.moveDown': Record<string, never>;
   'session:project.changeFolder': Record<string, never>;
   'session:project.openFolder': Record<string, never>;
   'session:project.remove': Record<string, never>;

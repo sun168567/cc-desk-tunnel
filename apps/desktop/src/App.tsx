@@ -28,9 +28,6 @@ import {
   Laptop,
   LogOut,
   Pencil,
-  ArrowDown,
-  ArrowUp,
-  ArrowUpDown,
   Pin,
   PinOff,
   Plus,
@@ -2014,7 +2011,7 @@ export function App({
   // Every window and computer lists this computer's projects in this order; the pinned ones lead it, so that the
   // others show them first too.
   function orderProjects(paths: string[]) {
-    // Shown at once, so that a next step starts from it; the service then says how it is.
+    // Shown at once; the service then says how it is.
     const known = client.state.projects;
     const own = known
       .filter((entry) => entry.device.id === state.device?.id)
@@ -2036,18 +2033,6 @@ export function App({
     const here = entry.device.id === state.device?.id;
     const key = pathKey(path);
     const pinned = prefs.pinnedProjects.includes(key);
-    // A project moves up or down among this computer's, within the pinned ones or the rest.
-    const order = here ? projectOrder(prefs.pinnedProjects) : [];
-    const at = order.findIndex((item) => pathKey(item) === key);
-    const beside = (step: number) => {
-      const other = order[at + step];
-      return other !== undefined && prefs.pinnedProjects.includes(pathKey(other)) === pinned;
-    };
-    const move = (step: number) => {
-      const next = order.filter((item) => pathKey(item) !== key);
-      next.splice(at + step, 0, path);
-      orderProjects(next);
-    };
     const reached = state.devices.some((device) => device.id === entry.device.id && device.ready);
     const create: MenuItem = {
       label: t('nav:newSession'),
@@ -2079,31 +2064,6 @@ export function App({
               setPrefs((value) => ({ ...value, pinnedProjects: pins }));
               if (connected) orderProjects(projectOrder(pins));
             },
-          },
-        ]
-      : [];
-    // Dragging puts projects in order too; these are for the keyboard and for touch, pressed once a place.
-    const ordering: MenuItem[] = here
-      ? [
-          {
-            label: t('session:project.order'),
-            icon: <ArrowUpDown />,
-            items: [
-              {
-                label: t('session:project.moveUp'),
-                icon: <ArrowUp />,
-                stays: true,
-                disabled: !connected || !beside(-1),
-                run: () => move(-1),
-              },
-              {
-                label: t('session:project.moveDown'),
-                icon: <ArrowDown />,
-                stays: true,
-                disabled: !connected || !beside(1),
-                run: () => move(1),
-              },
-            ],
           },
         ]
       : [];
@@ -2161,12 +2121,7 @@ export function App({
         });
       },
     };
-    return ruled(
-      [create, ...folder],
-      [...pin, rename, ...ordering],
-      [memory, ...sync, ...repointing],
-      [remove],
-    );
+    return ruled([create, ...folder], [...pin, rename], [memory, ...sync, ...repointing], [remove]);
   }
   // Every project the session could belong to, the one it is in marked. A session of another computer is in
   // none of them, also when a folder here has the same path: moving it into one takes it over.

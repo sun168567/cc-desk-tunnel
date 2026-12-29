@@ -410,9 +410,7 @@ test('a stationary project drag scrolls the list and drops at the updated line',
   expect(await top()).toBe(end);
 });
 
-test('a project moves up and down from its menu, and pinned ones lead the order kept for every window', async ({
-  page,
-}) => {
+test('pinned projects lead the order kept for every window', async ({ page }) => {
   await page.goto('/');
   await login(page);
   const stamp = Date.now();
@@ -432,32 +430,15 @@ test('a project moves up and down from its menu, and pinned ones lead the order 
         folders,
       );
   const item = async (folder: string, name: string) => {
-    // The menu that moves a project stays open for the next step.
-    while (await page.getByRole('menu').count()) await page.keyboard.press('Escape');
     await page
       .locator(`.project-group > h2[title="${folder.replaceAll('\\', '\\\\')}"]`)
       .click({ button: 'right' });
-    if (/移$/.test(name))
-      await page.getByRole('menuitem', { name: '顺序', exact: true }).press('ArrowRight');
     return page.getByRole('menuitem', { name, exact: true });
   };
   await expect.poll(order).toEqual([first, second, third]);
-  // The last one goes no further down.
-  await expect(await item(third, '下移')).toBeDisabled();
-  await (await item(third, '上移')).click();
-  await expect.poll(order).toEqual([first, third, second]);
-  // Pressed again in the same menu it goes on, and at the top the other way takes the focus.
-  await page.keyboard.press('Enter');
-  await expect.poll(order).toEqual([third, first, second]);
-  await expect(page.getByRole('menuitem', { name: '上移', exact: true })).toBeDisabled();
-  await expect(page.getByRole('menuitem', { name: '下移', exact: true })).toBeFocused();
-  await page.keyboard.press('Enter');
-  await expect.poll(order).toEqual([first, third, second]);
-  // Pinned, it leads, and moves only among the pinned.
+  // Pinned, it leads; no menu puts projects in order, they are dragged.
   await (await item(second, '置顶')).click();
   await expect.poll(order).toEqual([second, first, third]);
-  await expect(await item(second, '顺序')).toBeDisabled();
-  await page.keyboard.press('Escape');
   // The service was told the order with it leading: unpinned, it stays there, and after a reload too.
   await (await item(second, '取消置顶')).click();
   await expect.poll(order).toEqual([second, first, third]);
