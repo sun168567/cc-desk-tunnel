@@ -38,7 +38,7 @@ import { isWindowsPath } from '@cc-desk-tunnel/protocol';
 import type { PlanMode, Session, SessionEvent } from '@cc-desk-tunnel/protocol';
 import { localeOf, type T, useT } from './i18n.ts';
 import { fileName, pieces } from './attachments.ts';
-import { describe, duration, editCounts, summarize } from './activity.ts';
+import { describe, duration, editCounts, isRunning, summarize } from './activity.ts';
 import type { Category } from './activity.ts';
 import type { HistoryState, TaskProgress } from './client.ts';
 import { RunStatus, TaskLine } from './RunStatus.tsx';
@@ -358,7 +358,8 @@ function ToolRow({ tool, active, live }: { tool: Tool; active: boolean; live: Li
       summary={
         <span className="tool-heading">
           {running ? <LoaderCircle className="spinning" /> : <Icon />}
-          <span className="tool-verb">{verb}</span>
+          {/* Asked here, the question is in the buttons and the group's heading: the line says what it is about. */}
+          {!approval && <span className="tool-verb">{verb}</span>}
           <span
             className={`tool-subject${prose ? ' prose' : ''}`}
             title={subject}
@@ -906,6 +907,12 @@ function TurnView({
   const notes = turn.steps.filter((step) => step.kind === 'assistant').length;
   // A turn of nothing but a compaction, as /compact makes, has nothing to fold away.
   const folds = turn.steps.some((step) => step.kind === 'work' || step.kind === 'assistant');
+  const folded = !turn.open && !expanded && folds;
+  // The folded line says that a turn was stopped; a notice of only that would say it again.
+  const notices =
+    folded && turn.outcome === 'cancelled'
+      ? turn.notices.filter((item) => item.text !== t('session:note.stopped'))
+      : turn.notices;
   // A turn that is over keeps its plans in view, folded to their heading, outside the steps folded away.
   const plans = turn.steps.filter((step): step is Tool => isPlan(step));
   const steps = (over = false) =>
@@ -946,7 +953,7 @@ function TurnView({
           joined={turn.joined}
         />
       )}
-      {turn.open || expanded || !folds
+      {!folded
         ? steps()
         : turn.steps.length > 0 && (
             <>
@@ -990,7 +997,7 @@ function TurnView({
           </div>
         )
       )}
-      {turn.notices.map((item) => (
+      {notices.map((item) => (
         <NoticeLine key={item.id} item={item} />
       ))}
     </>
@@ -1092,11 +1099,22 @@ export default function Conversation({
   shownSession.current = session?.id;
   // A compaction under way counts its time in its own line, as a tool does.
   const steps = turns.at(-1)?.steps ?? [];
+  const calls = steps.flatMap((step) =>
+    step.kind === 'work' ? step.items : step.kind === 'tool' ? [step] : [],
+  );
   const toolAtWork =
     steps.some((step) => step.kind === 'compact' && !step.endedAt) ||
-    steps
-      .flatMap((step) => (step.kind === 'work' ? step.items : []))
-      .some((item) => item.kind === 'tool' && item.state === 'running');
+    calls.some((item) => item.kind === 'tool' && item.state === 'running');
+  const asked = calls.some((item) => item.kind === 'tool' && item.state === 'approval');
+  // The line above says what Claude is doing: a tool or a compaction at work, or a group of thoughts alone.
+  const expanded = usePrefs().view.mode === 'expanded' || readOnly;
+  const lastStep = steps.at(-1);
+  const told =
+    toolAtWork ||
+    calls.some((item) => item.kind === 'tool' && isRunning(item)) ||
+    (!expanded &&
+      lastStep?.kind === 'work' &&
+      lastStep.items.every((item) => item.kind !== 'tool'));
   // A task has been waited for since the run first listed it.
   const listedAt = (taskId: string) =>
     Date.parse(
@@ -1294,9 +1312,7 @@ export default function Conversation({
   // A parallel command left in the foreground would still block the next model request.
   // Target only the tasks shown for this turn, even if the request arrives after it ends.
   const waitedOn = pending.length
-    ? steps
-        .flatMap((step) => (step.kind === 'work' ? step.items : step.kind === 'tool' ? [step] : []))
-        .filter((item): item is Tool => item.kind === 'tool' && foreground(item))
+    ? calls.filter((item): item is Tool => item.kind === 'tool' && foreground(item))
     : [];
   const ready = waitedOn.filter((tool) => !taskSent.has(tool.id));
   const sendNow = waitedOn.length
@@ -1805,6 +1821,7 @@ export default function Conversation({
                 (session.activeRun.status !== 'awaiting_approval' ? (
                   <RunStatus
                     tool={toolAtWork}
+                    told={told}
                     since={Math.max(
                       clock.activityAt(session.id),
                       Date.parse(events.at(-1)?.createdAt ?? '') || 0,
@@ -1814,15 +1831,18 @@ export default function Conversation({
                     suffix={ownsRun ? '' : ` · ${t('session:run.offline')}`}
                   />
                 ) : (
-                  <div className="run-indicator" role="status">
-                    <span className="running-dot" />
-                    {t(
-                      session.activeRun.waiting === 'question'
-                        ? 'session:work.waitingAnswer'
-                        : 'session:work.waitingApproval',
-                    )}
-                    {!ownsRun && ` · ${t('session:run.offline')}`}
-                  </div>
+                  // The card above, where it is asked here, says so itself.
+                  !(asked && ownsRun) && (
+                    <div className="run-indicator" role="status">
+                      <span className="running-dot" />
+                      {t(
+                        session.activeRun.waiting === 'question'
+                          ? 'session:work.waitingAnswer'
+                          : 'session:work.waitingApproval',
+                      )}
+                      {!ownsRun && ` · ${t('session:run.offline')}`}
+                    </div>
+                  )
                 ))}
             </div>
           )}

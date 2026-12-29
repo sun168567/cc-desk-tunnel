@@ -121,6 +121,9 @@ test('an approval asked by a safety check says so, and why, even when permission
     { reason, safetyCheck: true },
     'mkdir -p /tmp/pcx/sa && cd /tmp/pcx/sa && rm -f *',
   );
+  // The group's heading says what is waited for; the call's own line and the end of the conversation do not repeat it.
+  await expect(page.locator('.transcript').getByText('等待审批')).toHaveCount(1);
+  await expect(page.locator('.tool-heading')).toContainText('mkdir -p /tmp/pcx/sa');
   const note = page.getByRole('note').filter({ hasText: 'Claude Code 安全拦截' });
   await expect(note).toContainText('绕过时也提醒');
   await expect(note).toContainText(reason);

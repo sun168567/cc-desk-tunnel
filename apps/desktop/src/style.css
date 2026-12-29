@@ -3190,6 +3190,7 @@ details[open] > summary > .fold-chevron {
   border-top-color: var(--accent);
 }
 .run-indicator {
+  min-height: 1lh;
   display: flex;
   align-items: center;
   gap: 8px;
