@@ -3325,6 +3325,7 @@ export function App({
                   layout={filesPage ? 'page' : filesShownWidth < 620 ? 'narrow' : 'wide'}
                   noticeKey={window.desktop?.boot.connection ?? ''}
                   project={selected && onThis(selected) ? selected.projectPath : null}
+                  working={!!selected && runWorking(selected.activeRun)}
                   request={filesRequest}
                   aliasOf={nativeLabels(state.projects, state.sessions)}
                   sessionFolders={serverFolders(selectedForFiles ?? undefined, state.files)}

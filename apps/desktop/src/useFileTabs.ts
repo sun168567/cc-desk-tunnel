@@ -22,8 +22,24 @@ export type TabContent = {
   fullLoaded?: boolean;
   refreshing?: boolean;
   shown: Preview | null;
+  // The text the last commit has, where it differs from the text shown; `gone` when the file is no longer there.
+  committed?: string;
+  gone?: boolean;
   error?: string;
 };
+
+const textOf = (shown: Preview | null | undefined) =>
+  shown?.kind === 'text' || shown?.kind === 'markdown' ? shown.text : undefined;
+const sameText = (a: string, b: string) =>
+  a === b || a.replace(/\r\n?/g, '\n') === b.replace(/\r\n?/g, '\n');
+
+// Whether a tab shows what changed in its file since the last commit, rather than the file.
+export const comparing = (tab: FileTab, content: TabContent | undefined) =>
+  content?.committed !== undefined && (Boolean(content.gone) || !tab.whole);
+// Whether it shows lines of text, which can be wrapped, searched and gone to.
+export const showsCode = (tab: FileTab, content: TabContent | undefined) =>
+  content?.shown?.kind === 'text' ||
+  (content?.shown?.kind === 'markdown' && (Boolean(tab.source) || comparing(tab, content)));
 
 export type CachedEditorSnapshot = {
   state: unknown;
@@ -226,9 +242,23 @@ export function useFileTabs(sessionKey: string, styleOf: (placeId: string) => Fi
       };
 
       try {
-        const read = await window.desktop!.files.read(tab.place, tab.path, limit);
-        const targetStyle = styleOf(tab.place);
-        const shown = previewOf(baseName(targetStyle, tab.path), read.bytes);
+        const files = window.desktop!.files;
+        const name = baseName(styleOf(tab.place), tab.path);
+        const [read, commit] = await Promise.all([
+          files.read(tab.place, tab.path, limit).catch((error: Error) => error),
+          tab.place === 'local' && !imageType(tab.path)
+            ? files.committed(tab.path).catch(() => null)
+            : null,
+        ]);
+        const before = commit ? textOf(previewOf(name, commit.bytes)) : undefined;
+        const gone = read instanceof Error && Boolean(commit?.gone) && before !== undefined;
+        if (read instanceof Error && !gone) throw read;
+        const { size, truncated, bytes } =
+          read instanceof Error ? { size: 0, truncated: false, bytes: new Uint8Array() } : read;
+        const shown = previewOf(name, bytes);
+        const now = textOf(shown);
+        const changed =
+          before !== undefined && now !== undefined && !truncated && !sameText(before, now);
         if (!stillValid()) {
           revokeShown(shown);
           cleanupDiscarded();
@@ -239,11 +269,13 @@ export function useFileTabs(sessionKey: string, styleOf: (placeId: string) => Fi
           return {
             ...all,
             [tab.key]: {
-              size: read.size,
-              truncated: read.truncated,
+              size,
+              truncated,
               fullLoaded: full,
               refreshing: false,
               shown,
+              ...(changed ? { committed: before } : {}),
+              ...(gone ? { gone } : {}),
             },
           };
         });
@@ -287,11 +319,7 @@ export function useFileTabs(sessionKey: string, styleOf: (placeId: string) => Fi
 
   // Every explicit file open re-reads fresh content; switching tabs (`selectTab`) reuses cached content.
   const openFileTab = useCallback(
-    (
-      placeId: string,
-      path: string,
-      options: { pin?: boolean; line?: number; endLine?: number; at?: number } = {},
-    ) => {
+    (placeId: string, path: string, options: Parameters<typeof openTab>[2] = {}) => {
       const targetStyle = styleOf(placeId);
       const key = tabKey(targetStyle, placeId, path);
       writeTabsFor(sessionKey, (prev) =>

@@ -1497,6 +1497,37 @@ button.file-viewer-crumb:hover {
 }
 
 /* Theme-native CodeMirror search panel & built-in Go-to-line dialog */
+.cm-diff-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 6px 0 12px;
+  background: var(--side);
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.cm-diff-bar .grow {
+  flex: 1;
+}
+.cm-diff-bar .icon-button {
+  width: 22px;
+  height: 22px;
+  margin-left: -6px;
+}
+.cm-diff-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cm-diff-added {
+  color: var(--added);
+  font-variant-numeric: tabular-nums;
+}
+.cm-diff-removed {
+  color: var(--danger-text);
+  font-variant-numeric: tabular-nums;
+}
 .cm-file-search {
   display: flex;
   align-items: center;

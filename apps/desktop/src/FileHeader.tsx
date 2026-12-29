@@ -9,6 +9,7 @@ import {
   Download,
   Ellipsis,
   ExternalLink,
+  FileDiff,
   FileText,
   Folder,
   FolderTree,
@@ -23,6 +24,7 @@ import type { BreadcrumbStep, FileTab } from './fileViewer.ts';
 import { useT } from './i18n.ts';
 import { followLink, linkMenu } from './linkActions.ts';
 import { isMac } from './platform.ts';
+import { comparing, showsCode } from './useFileTabs.ts';
 import type { TabContent } from './useFileTabs.ts';
 import { IconButton } from './ui.tsx';
 import type { MenuItem, MenuPosition } from './ui.tsx';
@@ -47,6 +49,7 @@ export default function FileHeader({
   findOpen,
   splitMenuOpen,
   onToggleSource,
+  onToggleCompare,
   onToggleWordWrap,
   onToggleFind,
   onGotoLine,
@@ -64,6 +67,7 @@ export default function FileHeader({
   findOpen: boolean;
   splitMenuOpen: boolean;
   onToggleSource: () => void;
+  onToggleCompare: () => void;
   onToggleWordWrap: () => void;
   onToggleFind: () => void;
   onGotoLine: () => void;
@@ -103,8 +107,8 @@ export default function FileHeader({
     return isFile ? width + 28 : Math.min(180, width + 22);
   });
 
-  const showingCode =
-    content?.shown?.kind === 'text' || (content?.shown?.kind === 'markdown' && Boolean(tab.source));
+  const showingCode = showsCode(tab, content);
+  const showingChanges = comparing(tab, content);
   const canSearch = content?.shown?.kind === 'text' || content?.shown?.kind === 'markdown';
   const findShortcut = isMac ? '⌘F' : 'Ctrl+F';
   const gotoShortcut = isMac ? '⌥⌘G' : 'Ctrl+Alt+G';
@@ -233,7 +237,16 @@ export default function FileHeader({
       </nav>
 
       <div className="file-viewer-actions">
-        {content?.shown?.kind === 'markdown' && (
+        {content?.committed !== undefined && !content.gone && (
+          <IconButton
+            title={showingChanges ? t('files:diff.whole') : t('files:diff.show')}
+            className={showingChanges ? 'active' : ''}
+            onClick={onToggleCompare}
+          >
+            <FileDiff />
+          </IconButton>
+        )}
+        {content?.shown?.kind === 'markdown' && !showingChanges && (
           <IconButton
             title={tab.source ? t('files:rendered') : t('files:source')}
             className={tab.source ? 'active' : ''}

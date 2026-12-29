@@ -37,7 +37,7 @@ import { failure, phrase } from './failure.cjs';
 import { say } from './words.mjs';
 // Loaded by the main process from here, so that the package's bundle of this module holds it.
 export { probeService, upgradeService } from './service-upgrade.mjs';
-export { createFiles, gitChanges } from './files.mjs';
+export { createFiles, gitChanges, gitCommitted } from './files.mjs';
 export { createBrowser } from './browser.mjs';
 export { failureText, followLanguage, say, t } from './words.mjs';
 

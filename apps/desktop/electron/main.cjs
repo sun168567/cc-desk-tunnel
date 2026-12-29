@@ -418,6 +418,12 @@ handle('panel:changes', async (_event, directory) => {
   const { gitChanges } = await import(pathToFileURL(path.join(__dirname, 'proxy-bridge.mjs')).href);
   return gitChanges(text(directory));
 });
+handle('panel:committed', async (_event, file) => {
+  const { gitCommitted } = await import(
+    pathToFileURL(path.join(__dirname, 'proxy-bridge.mjs')).href
+  );
+  return gitCommitted(text(file));
+});
 // Dragging files and folders of this computer out of the panel, to the desktop, a folder window or another program,
 // or onto a folder of the panel. It has to start while the drag does, so it is a message, not a request.
 ipcMain.on('panel:drag', (event, files) => {

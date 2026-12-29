@@ -82,7 +82,7 @@ import { followLink } from './linkActions.ts';
 import { isMac } from './platform.ts';
 import { IconButton, Menu, Modal } from './ui.tsx';
 import type { MenuItem, MenuPosition } from './ui.tsx';
-import { useFileTabs } from './useFileTabs.ts';
+import { showsCode, useFileTabs } from './useFileTabs.ts';
 
 // The file panel: the files of this computer, of the service and of the user's other connected computers, in a
 // tree with a tabbed viewer beside it, and what is copied between them. Everything is done by the desktop's main
@@ -273,6 +273,7 @@ export default function FilePanel({
   layout,
   noticeKey,
   project,
+  working,
   request,
   aliasOf,
   sessionFolders,
@@ -286,6 +287,8 @@ export default function FilePanel({
   layout: PanelLayout;
   noticeKey: string;
   project: string | null;
+  // Whether Claude is at work in the session: what it changed is read again when it stops.
+  working: boolean;
   request?: { place: string; path: string; line?: number; endLine?: number; at: number } | null;
   aliasOf: (name: string) => string | undefined;
   sessionFolders?: { work: string; records: string } | null;
@@ -540,6 +543,7 @@ export default function FilePanel({
         line?: number;
         endLine?: number;
         at?: number;
+        compare?: boolean;
       } = {},
     ) => {
       const targetPlace = options.targetPlace ?? place.id;
@@ -745,7 +749,17 @@ export default function FilePanel({
     return () => {
       live = false;
     };
-  }, [place.kind, project, folders]);
+  }, [place.kind, project, folders, working]);
+
+  // The files open here are read again too.
+  const workedIn = useRef<string | null>(null);
+  useEffect(() => {
+    const ended = !working && workedIn.current === sessionKey;
+    workedIn.current = working ? sessionKey : null;
+    if (!ended) return;
+    for (const tab of tabsState.tabs)
+      if (tab.place === 'local' && contents[tab.key]?.shown) void loadTabContent(tab);
+  }, [contents, loadTabContent, sessionKey, tabsState.tabs, working]);
 
   useEffect(
     () =>
@@ -1601,7 +1615,7 @@ export default function FilePanel({
       return;
     setNarrowViewing(true);
     setFindOpen(true);
-    if (content.shown.kind === 'markdown' && !activeTab.source) {
+    if (!showsCode(activeTab, content)) {
       patchOpenTab(activeTab.key, { source: true });
     }
     setFindFocusAt(() => ++nextFindFocusSeq);
@@ -1837,10 +1851,12 @@ export default function FilePanel({
                   title={change.path}
                   onClick={(event) => {
                     if (!change.path.endsWith('/') && event.detail < 2) {
-                      openFile(path, { pin: false });
+                      openFile(path, { pin: false, compare: true });
                     }
                   }}
-                  onDoubleClick={() => !change.path.endsWith('/') && openFile(path, { pin: true })}
+                  onDoubleClick={() =>
+                    !change.path.endsWith('/') && openFile(path, { pin: true, compare: true })
+                  }
                   onContextMenu={(event) => entryMenu(event, path, change.path.endsWith('/'))}
                 >
                   {iconOf(change.path, change.path.endsWith('/'))}
@@ -2119,9 +2135,7 @@ export default function FilePanel({
         ? project
         : start(activePlaceObj)
       : null;
-  const showingCode =
-    activeContent?.shown?.kind === 'text' ||
-    (activeContent?.shown?.kind === 'markdown' && Boolean(activeTab?.source));
+  const showingCode = activeTab !== null && showsCode(activeTab, activeContent);
 
   const previewPane = activeTab ? (
     <section className="file-preview" aria-label={t('files:previewLabel')}>
@@ -2136,6 +2150,9 @@ export default function FilePanel({
         splitMenuOpen={Boolean(menu?.fromSplit)}
         onToggleSource={() =>
           patchOpenTab(activeTab.key, { pinned: true, source: !activeTab.source })
+        }
+        onToggleCompare={() =>
+          patchOpenTab(activeTab.key, { pinned: true, whole: !activeTab.whole })
         }
         onToggleWordWrap={toggleWordWrap}
         onToggleFind={() => {
