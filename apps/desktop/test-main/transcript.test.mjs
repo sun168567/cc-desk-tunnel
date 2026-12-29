@@ -128,6 +128,114 @@ test("a terminal's turns are marked, and each ends with the last thing recorded 
   );
 });
 
+// Which turns are folded as the events come, each named by its question: what is shown, whenever it changes.
+const folding = (events) => {
+  const views = [];
+  for (let count = 1; count <= events.length; count++) {
+    const view = conversation(events.slice(0, count))
+      .map((turn) => `${turn.question.text} ${turn.open ? 'open' : 'folded'}`)
+      .join(', ');
+    if (view && view !== views.at(-1)) views.push(view);
+  }
+  return views;
+};
+const asked = (second, text, runId = 'run') =>
+  event(runId, second, { type: 'message.user', messageId: text, text, scenario: 'chat' });
+const worked = (second) => said('run', second, `text-${second}`, '一段话');
+const chat = (second, status = 'running', waiting) =>
+  event('run', second, {
+    type: 'run.status',
+    status,
+    connectionId: 'c',
+    ...(waiting ? { waiting } : {}),
+  });
+const terminal = (second, activity, waiting) =>
+  event('run', second, {
+    type: 'run.status',
+    status: 'running',
+    surface: 'terminal',
+    connectionId: 'c',
+    activity,
+    ...(waiting ? { waiting } : {}),
+  });
+
+test('a turn folds once, when it is over: in a chat', () => {
+  // Background tasks go on after the answer, and Claude with them.
+  const background = [
+    asked(0, 'one'),
+    chat(0),
+    worked(1),
+    chat(2, 'running', 'background'),
+    chat(10),
+    worked(11),
+    chat(12, 'running', 'background'),
+  ];
+  assert.deepEqual(folding(background), ['one open']);
+  assert.equal(conversation(background)[0].answer.text, '一段话');
+  assert.deepEqual(folding([...background, chat(20, 'completed')]), ['one open', 'one folded']);
+  // The next question ends it while a task still goes on, and it stays folded.
+  assert.deepEqual(
+    folding([...background, asked(20, 'two'), chat(20), worked(21), chat(22, 'completed')]),
+    ['one open', 'one folded, two open', 'one folded, two folded'],
+  );
+  // One put in once Claude had gone on after a task holds both open.
+  assert.deepEqual(
+    folding([...background.slice(0, 6), asked(12, 'two'), worked(13), chat(14, 'completed')]),
+    ['one open', 'one open, two open', 'one folded, two folded'],
+  );
+});
+
+test('a turn folds once, when it is over: in a terminal', () => {
+  const start = [terminal(0, 'idle'), terminal(5, 'working'), asked(5, 'one'), worked(6)];
+  // The CLI rested and went on by itself, as after a hook that has Claude go on: the turn opens again.
+  assert.deepEqual(
+    folding([
+      ...start,
+      terminal(7, 'idle'),
+      terminal(8, 'working'),
+      worked(9),
+      terminal(10, 'idle'),
+    ]),
+    ['one open', 'one folded', 'one open', 'one folded'],
+  );
+  // With background tasks left it is known to go on.
+  const background = [...start, terminal(7, 'idle', 'background')];
+  assert.deepEqual(
+    folding([...background, terminal(20, 'working'), worked(21), terminal(22, 'idle')]),
+    ['one open', 'one folded'],
+  );
+  assert.deepEqual(
+    folding([...background, terminal(20, 'working'), asked(20, 'two'), worked(21)]),
+    ['one open', 'one folded, two open'],
+  );
+  // A prompt typed while the CLI works belongs to the turn; one typed after it does not.
+  const typed = [...start, asked(7, 'two'), worked(8), terminal(9, 'idle')];
+  assert.deepEqual(folding(typed), ['one open', 'one open, two open', 'one folded, two folded']);
+  assert.equal(conversation(typed)[1].joined, true);
+  const next = [...start, terminal(7, 'idle'), terminal(8, 'working'), asked(8, 'two'), worked(9)];
+  // The terminal says it works before the question is read, which opens nothing.
+  assert.deepEqual(folding(next), ['one open', 'one folded', 'one folded, two open']);
+  assert.equal(conversation(next)[1].joined, false);
+  // A /compact at the prompt does not have the terminal say it works: the next question is no part of it.
+  const compacted = [
+    ...start,
+    terminal(7, 'idle'),
+    asked(8, '/compact'),
+    event('run', 9, { type: 'native.compact', trigger: 'manual', previousTokens: 1000 }),
+    terminal(10, 'working'),
+    asked(10, 'two'),
+    worked(11),
+  ];
+  assert.deepEqual(
+    conversation(compacted).map((turn) => [turn.question.text, turn.open, turn.joined]),
+    [
+      ['one', undefined, false],
+      ['/compact', undefined, false],
+      ['two', true, false],
+    ],
+  );
+});
+
 // A reply is the turn's answer once the turn is over, and one of its steps before.
 const replied = (turn, text) =>
   [...turn.steps, turn.answer].some((step) => step?.kind === 'assistant' && step.text === text);
