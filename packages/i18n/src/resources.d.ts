@@ -1944,7 +1944,7 @@ export type Resources = {
         words: '项目 文件夹 分叉 编辑重发 置顶 重命名 导出 移除 普通会话 最近 以前 历史 记录 查询 sql';
         blocks: {
           list1: readonly [
-            '**项目**：左栏“项目”旁点 + 添加，可以改名。在 `ccdt` 里开会话，也会把那个文件夹登记为项目。按住项目那一行拖到别的项目前后，或在项目的右键菜单（或 ⋯）里选“上移”“下移”，可以调整顺序；置顶的项目在别的电脑上也排在这台电脑的项目前面。',
+            '**项目**：左栏“项目”旁点 + 添加，可以改名。在 `ccdt` 里开会话，也会把那个文件夹登记为项目。按住项目那一行拖到别的项目前后，或在项目的右键菜单（或 ⋯）的“顺序”里上移、下移；置顶的项目在别的电脑上也排在这台电脑的项目前面。',
             '**普通会话**：点“新建会话”得到，不属于项目，列在“最近”。工作目录默认在“文档\\CC Desk Tunnel”下，可在[常规](settings:general)里更换。',
           ];
           list2: readonly [
@@ -3027,7 +3027,7 @@ export type Resources = {
           project: '让 Claude 读你项目里的说明';
           p0: '两种办法。一是同步到服务端：Claude Code 读服务端那一份，下一条消息起生效。';
           list0: readonly [
-            '在侧栏的项目菜单、输入框的 `/`，或[全局说明](settings:instructions)里，选“同步项目说明与技能”。',
+            '在侧栏的项目菜单、输入框的 `/`，或[全局说明](settings:instructions)里，选“同步说明与技能”。',
             '同步 `CLAUDE.md`、`CLAUDE.local.md` 和 `.claude/` 下的 rules、skills、commands、agents。项目设置和 MCP 不同步，它们会在服务器上运行。',
             '先对比两边：新文件直接复制；内容不同的可以覆盖，或复制一段提示词让 Claude 对比后合并。也能从服务端同步回电脑。',
           ];
@@ -4375,7 +4375,7 @@ export type Resources = {
       send: '发送消息';
       contextUsed: '已使用 {{percent}}%';
       tooLong: '消息超过 {{limit}} 字，删减后再发送';
-      sync: '同步项目说明与技能';
+      sync: '同步说明与技能';
       syncDetail: '让服务器上的 Claude Code 读到项目的 CLAUDE.md、skills';
       bgRunning_other: '{{count}} 个后台任务运行中';
     };
@@ -4397,7 +4397,7 @@ export type Resources = {
       add: '添加';
       renameHint: '只改名字，不改动文件夹 <code>{{path}}</code>；留空恢复文件夹名。';
       pathHere: '这台电脑上的项目目录';
-      rename: '修改显示名称';
+      order: '顺序';
       moveUp: '上移';
       moveDown: '下移';
       changeFolder: '更改文件夹…';
@@ -4573,7 +4573,7 @@ export type Resources = {
       move: '移到项目';
       ccdt: '用 ccdt 打开';
       delete: '删除';
-      sync: '同步项目说明与技能…';
+      sync: '同步说明与技能…';
     };
     closeError: '关闭错误提示';
     sync: {
@@ -8583,7 +8583,7 @@ export type Messages = {
   'session:project.add': Record<string, never>;
   'session:project.renameHint': { path: Value };
   'session:project.pathHere': Record<string, never>;
-  'session:project.rename': Record<string, never>;
+  'session:project.order': Record<string, never>;
   'session:project.moveUp': Record<string, never>;
   'session:project.moveDown': Record<string, never>;
   'session:project.changeFolder': Record<string, never>;

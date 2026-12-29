@@ -216,6 +216,8 @@ type MenuEntry = {
   checked?: boolean;
   // One of several that may each be on: pressing it turns it on or off and leaves the menu open.
   multiple?: boolean;
+  // May be pressed several times over: the menu stays open.
+  stays?: boolean;
   disabled?: boolean;
   danger?: boolean;
   // A rule is drawn above this item.
@@ -326,6 +328,7 @@ function MenuLevel({
   const ref = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState<{ key: string; focused: boolean } | null>(null);
   const [inPlace] = useState(() => matchMedia('(pointer: coarse), (max-width: 700px)').matches);
+  const pressed = useRef<HTMLButtonElement | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // Where the pointer was last on the open item, and the way from there to the near edge of its submenu.
   const last = useRef<Point | null>(null);
@@ -350,6 +353,12 @@ function MenuLevel({
     button?.focus();
   }, [placed, focused, replaced]);
   useEffect(() => () => clearTimeout(timer.current), []);
+  // An item that its own press disabled drops the focus: the next one takes it, and the keys go on working.
+  useEffect(() => {
+    if (!pressed.current?.disabled) return;
+    pressed.current = null;
+    ref.current!.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
+  });
   const buttonOf = (key: string) =>
     [...ref.current!.querySelectorAll<HTMLButtonElement>('button')].find(
       (button) => button.dataset.key === key,
@@ -468,9 +477,10 @@ function MenuLevel({
               onPointerEnter={(event) => moved(item, event)}
               onPointerMove={(event) => moved(item, event)}
               onPointerLeave={() => left(item)}
-              onClick={() => {
+              onClick={(event) => {
+                pressed.current = item.stays ? event.currentTarget : null;
                 if (item.items) return show(itemKey(item), true);
-                if (!item.multiple) onClose();
+                if (!item.multiple && !item.stays) onClose();
                 item.run();
               }}
             >

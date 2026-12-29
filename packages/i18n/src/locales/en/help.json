@@ -288,7 +288,7 @@
       "words": "project folder fork edit and resend pin rename export remove plain session recent earlier history look up sql",
       "blocks": {
         "list1": [
-          "**Projects**: click + next to “Projects” in the left column to add one; you can rename it. Starting a session in `ccdt` also adds its folder as a project. Drag a project by its row to put it before or after another, or choose Move up or Move down in its right-click menu (or ⋯); pinned projects come first among this computer’s on the others too.",
+          "**Projects**: click + next to “Projects” in the left column to add one; you can rename it. Starting a session in `ccdt` also adds its folder as a project. Drag a project by its row to put it before or after another, or move it up or down under Order in its right-click menu (or ⋯); pinned projects come first among this computer’s on the others too.",
           "**Plain sessions**: “New session” gives you one. It belongs to no project and is listed under “Recent”. Its working folder is under “Documents\\CC Desk Tunnel” unless you change it in [General](settings:general)."
         ],
         "list2": [
@@ -1404,7 +1404,7 @@
         "project": "Having Claude read your project’s instructions",
         "p0": "There are two ways. One is to sync them to the server: Claude Code reads the server’s copy, from the next message on.",
         "list0": [
-          "Choose “Sync project instructions and skills” in the project’s menu in the sidebar, after `/` in the input box, or in [Global instructions](settings:instructions).",
+          "Choose “Sync instructions and skills” in the project’s menu in the sidebar, after `/` in the input box, or in [Global instructions](settings:instructions).",
           "It syncs `CLAUDE.md`, `CLAUDE.local.md`, and the rules, skills, commands and agents under `.claude/`. The project’s settings and MCP servers are not synced: they would run on the server.",
           "Both sides are compared first: new files are copied; ones that differ can be replaced, or handed to Claude with a prompt to compare and merge them. It works from the server back to the computer too."
         ],

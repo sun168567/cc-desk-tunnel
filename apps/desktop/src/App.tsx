@@ -30,6 +30,7 @@ import {
   Pencil,
   ArrowDown,
   ArrowUp,
+  ArrowUpDown,
   Pin,
   PinOff,
   Plus,
@@ -2007,8 +2008,21 @@ export function App({
   // Every window and computer lists this computer's projects in this order; the pinned ones lead it, so that the
   // others show them first too.
   function orderProjects(paths: string[]) {
+    // Shown at once, so that a next step starts from it; the service then says how it is.
+    const known = client.state.projects;
+    const own = known
+      .filter((entry) => entry.device.id === state.device?.id)
+      .toSorted((a, b) => paths.indexOf(a.path) - paths.indexOf(b.path));
+    client.update({
+      projects: known.map((entry) => (entry.device.id === state.device?.id ? own.shift()! : entry)),
+    });
     void act(async () => {
-      await client.request({ type: 'project.order', deviceId: state.device?.id, paths });
+      try {
+        await client.request({ type: 'project.order', deviceId: state.device?.id, paths });
+      } catch (error) {
+        client.update({ projects: known });
+        throw error;
+      }
     });
   }
   function projectMenu(entry: Project): MenuItem[] {
@@ -2029,108 +2043,124 @@ export function App({
       orderProjects(next);
     };
     const reached = state.devices.some((device) => device.id === entry.device.id && device.ready);
-    return [
-      {
-        label: t('nav:newSession'),
-        icon: <Plus />,
-        disabled: !connected || busy || refreshing || (!here && !reached),
-        run: () => {
-          void (here ? createInProject(path) : createElsewhere(entry.device.id, path));
-        },
+    const create: MenuItem = {
+      label: t('nav:newSession'),
+      icon: <Plus />,
+      disabled: !connected || busy || refreshing || (!here && !reached),
+      run: () => {
+        void (here ? createInProject(path) : createElsewhere(entry.device.id, path));
       },
-      ...(here
-        ? [
-            {
-              label: pinned ? t('nav:unpin') : t('nav:pin'),
-              icon: pinned ? <PinOff /> : <Pin />,
-              run: () => {
-                const pins = toggled(prefs.pinnedProjects, key);
-                setPrefs((value) => ({ ...value, pinnedProjects: pins }));
-                if (connected) orderProjects(projectOrder(pins));
-              },
-            },
-            {
-              label: t('session:project.moveUp'),
-              icon: <ArrowUp />,
-              disabled: !connected || !beside(-1),
-              run: () => move(-1),
-            },
-            {
-              label: t('session:project.moveDown'),
-              icon: <ArrowDown />,
-              disabled: !connected || !beside(1),
-              run: () => move(1),
-            },
-          ]
-        : []),
-      ...syncItem(
-        syncable({ device: entry.device, path, root: entry.root, name: projectName(entry) }),
-      ),
-      {
-        label: t('session:memory.menu'),
-        icon: <Brain />,
-        hint: entry.memory?.overfull
-          ? t('session:memory.menuFull')
-          : memoryMembers(t, entry, state.projects, state.serverDeviceId).length
-            ? t('session:memory.menuShared')
-            : undefined,
-        disabled: !connected,
-        run: () => {
-          setError(null);
-          setMemoryProject({ deviceId: entry.device.id, path });
-        },
-      },
-      {
-        label: t('session:project.rename'),
-        icon: <Pencil />,
-        disabled: !connected,
-        run: () => {
-          setError(null);
-          setRenameProject(entry);
-        },
-      },
-      ...(here
-        ? [
-            {
-              label: t('session:project.changeFolder'),
-              icon: <FolderInput />,
-              disabled: !connected || busy,
-              run: () => {
-                if (!window.desktop) return setRepointProject(path);
-                void act(async () => {
-                  const chosen = await window.desktop!.chooseProject();
-                  if (chosen) await repoint(path, chosen);
-                });
-              },
-            },
-          ]
-        : []),
-      ...(here && window.desktop
+    };
+    const folder: MenuItem[] =
+      here && window.desktop
         ? [
             {
               label: t('session:project.openFolder'),
               icon: <FolderOpen />,
-              separated: true,
               run: () => {
                 void act(() => window.desktop!.openFolder(path));
               },
             },
           ]
-        : []),
-      // The folder and its sessions stay; the sessions are plain ones until it is a project again.
-      {
-        label: t('session:project.remove'),
-        icon: <FolderMinus />,
-        danger: true,
-        separated: true,
-        disabled: !connected || busy,
-        run: () => {
-          void act(async () => {
-            await client.request({ type: 'project.remove', deviceId: entry.device.id, path });
-          });
-        },
+        : [];
+    const pin: MenuItem[] = here
+      ? [
+          {
+            label: pinned ? t('nav:unpin') : t('nav:pin'),
+            icon: pinned ? <PinOff /> : <Pin />,
+            run: () => {
+              const pins = toggled(prefs.pinnedProjects, key);
+              setPrefs((value) => ({ ...value, pinnedProjects: pins }));
+              if (connected) orderProjects(projectOrder(pins));
+            },
+          },
+        ]
+      : [];
+    // Dragging puts projects in order too; these are for the keyboard and for touch, pressed once a place.
+    const ordering: MenuItem[] = here
+      ? [
+          {
+            label: t('session:project.order'),
+            icon: <ArrowUpDown />,
+            items: [
+              {
+                label: t('session:project.moveUp'),
+                icon: <ArrowUp />,
+                stays: true,
+                disabled: !connected || !beside(-1),
+                run: () => move(-1),
+              },
+              {
+                label: t('session:project.moveDown'),
+                icon: <ArrowDown />,
+                stays: true,
+                disabled: !connected || !beside(1),
+                run: () => move(1),
+              },
+            ],
+          },
+        ]
+      : [];
+    const sync = syncItem(
+      syncable({ device: entry.device, path, root: entry.root, name: projectName(entry) }),
+    );
+    const memory: MenuItem = {
+      label: t('session:memory.menu'),
+      icon: <Brain />,
+      hint: entry.memory?.overfull
+        ? t('session:memory.menuFull')
+        : memoryMembers(t, entry, state.projects, state.serverDeviceId).length
+          ? t('session:memory.menuShared')
+          : undefined,
+      disabled: !connected,
+      run: () => {
+        setError(null);
+        setMemoryProject({ deviceId: entry.device.id, path });
       },
-    ];
+    };
+    const rename: MenuItem = {
+      label: t('session:action.rename'),
+      icon: <Pencil />,
+      disabled: !connected,
+      run: () => {
+        setError(null);
+        setRenameProject(entry);
+      },
+    };
+    const repointing: MenuItem[] = here
+      ? [
+          {
+            label: t('session:project.changeFolder'),
+            icon: <FolderInput />,
+            disabled: !connected || busy,
+            run: () => {
+              if (!window.desktop) return setRepointProject(path);
+              void act(async () => {
+                const chosen = await window.desktop!.chooseProject();
+                if (chosen) await repoint(path, chosen);
+              });
+            },
+          },
+        ]
+      : [];
+    // The folder and its sessions stay; the sessions are plain ones until it is a project again.
+    const remove: MenuItem = {
+      label: t('session:project.remove'),
+      icon: <FolderMinus />,
+      danger: true,
+      disabled: !connected || busy,
+      run: () => {
+        void act(async () => {
+          await client.request({ type: 'project.remove', deviceId: entry.device.id, path });
+        });
+      },
+    };
+    return ruled(
+      [create, ...folder],
+      [...pin, rename, ...ordering],
+      [memory, ...sync, ...repointing],
+      [remove],
+    );
   }
   // Every project the session could belong to, the one it is in marked. A session of another computer is in
   // none of them, also when a folder here has the same path: moving it into one takes it over.
