@@ -217,4 +217,33 @@ test("a terminal's turns fold as a chat's do, each once its CLI waits for the ne
   await expect(folds).toHaveCount(2);
   await expect(page.getByText('读一下这个文件。')).toBeHidden();
   await shot(page, '03-终端最后一轮结束');
+
+  // The CLI goes on by itself: the turn opens again as it does, and stays open while only a background task goes on.
+  const does = (activity: 'working' | 'idle', waiting?: 'background') =>
+    next({
+      type: 'run.status',
+      status: 'running',
+      connectionId,
+      surface: 'terminal',
+      activity,
+      ...(waiting ? { waiting } : {}),
+    });
+  does('working');
+  next({ type: 'native.compact', trigger: 'auto', previousTokens: 990_035 });
+  next({ type: 'text.delta', messageId: randomUUID(), text: '压缩之后接着做。' });
+  await expect(folds).toHaveCount(1);
+  await expect(page.getByText('读一下这个文件。')).toBeVisible();
+  await expect(page.getByText('压缩之后接着做。')).toBeVisible();
+  does('idle', 'background');
+  // Its answer is one by now, with what belongs under it.
+  await expect(page.locator('.message.assistant.latest')).toContainText('压缩之后接着做。');
+  await expect(folds).toHaveCount(1);
+  await expect(page.getByText('读一下这个文件。')).toBeVisible();
+  await shot(page, '04-只剩后台任务');
+  does('working');
+  next({ type: 'text.delta', messageId: randomUUID(), text: '后台任务也做完了。' });
+  does('idle');
+  await expect(folds).toHaveCount(2);
+  await expect(page.getByText('读一下这个文件。')).toBeHidden();
+  await expect(page.getByText('后台任务也做完了。')).toBeVisible();
 });

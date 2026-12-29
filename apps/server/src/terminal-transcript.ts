@@ -405,8 +405,9 @@ export class RecordReader {
   limitedUntil: number | undefined;
   // The last entry of the conversation read, unknown until one is.
   private tip: string | undefined;
-  // What the boundary before a compaction's summary says of it, by the boundary's ID: the summary may come in a later
-  // read than its boundary.
+  // What the boundary before a compaction's summary says of it, by the boundary's ID, which is the summary's parent, and
+  // by that of the summary where the boundary names it, as CLI 2.1.354 does when it compacts within a turn: the parent
+  // is another then. The summary may come in a later read than its boundary.
   private boundaries = new Map<string, Entry['compact']>();
   readonly path: string;
   constructor(path: string, offset = 0) {
@@ -450,8 +451,14 @@ export class RecordReader {
         continue;
       }
       if (!raw || typeof raw !== 'object') continue;
-      if (raw.type === 'system' && raw.subtype === 'compact_boundary')
-        this.boundaries.set(String(raw.uuid), raw.compactMetadata as Entry['compact']);
+      if (raw.type === 'system' && raw.subtype === 'compact_boundary') {
+        const said = raw.compactMetadata as
+          | (NonNullable<Entry['compact']> & { preservedSegment?: { anchorUuid?: unknown } })
+          | undefined;
+        this.boundaries.set(String(raw.uuid), said);
+        const summary = said?.preservedSegment?.anchorUuid;
+        if (typeof summary === 'string') this.boundaries.set(summary, said);
+      }
       if (raw.type === 'custom-title' || raw.type === 'ai-title') this.title = true;
       this.join(raw);
       const queued = queuedPrompt(raw);
@@ -472,7 +479,10 @@ export class RecordReader {
         timestamp: raw.timestamp,
         ...(raw.isMeta ? { is_meta: true } : {}),
         ...(raw.isCompactSummary
-          ? { isCompactSummary: true, compact: this.boundaries.get(String(raw.parentUuid)) }
+          ? {
+              isCompactSummary: true,
+              compact: this.boundaries.get(raw.uuid) ?? this.boundaries.get(String(raw.parentUuid)),
+            }
           : {}),
         ...(raw.origin ? { origin: raw.origin } : {}),
       } as unknown as SessionMessage;
@@ -782,6 +792,8 @@ export type TerminalHook = {
   transcript_path?: unknown;
   notification_type?: unknown;
   permission_mode?: unknown;
+  source?: unknown;
+  background_tasks?: unknown;
 };
 // The hooks written since `offset`, up to the last whole line, and where the next read starts. A tool's hook carries
 // what the tool was given and what it returned, so the file grows with every command the terminal runs.
@@ -844,6 +856,12 @@ export function childActivity(
   }
 }
 
+// Whether a turn that ended left background tasks, each of which gives Claude another turn when it is done.
+export const leavesTasks = (hook: TerminalHook) =>
+  hook.hook_event_name === 'Stop' &&
+  Array.isArray(hook.background_tasks) &&
+  hook.background_tasks.length > 0;
+
 // What a hook says the CLI is doing: working on a prompt, waiting for the user to allow a tool or answer it, or done
 // with the turn and waiting for the next prompt. A tool that ran, or failed, was allowed, so the CLI is working again.
 // The CLI 2.1.293 runs PermissionRequest as the dialog opens, and no Notification for it. A turn the user interrupts
@@ -863,7 +881,9 @@ export function terminalActivity(hook: TerminalHook): TerminalActivity | undefin
         hook.notification_type === 'elicitation_dialog'
         ? 'waiting'
         : undefined;
+    // Also run once the CLI has compacted the context, where it goes on with what it was doing.
     case 'SessionStart':
+      return hook.source === 'compact' ? undefined : 'idle';
     case 'Stop':
     // The turn ended on an API error, as when the plan quota is used up; the CLI may go on by itself after the reset.
     case 'StopFailure':

@@ -344,14 +344,20 @@ export type Step = Text | Work | Compact | Notice | Tool;
 export type Turn = {
   id: string;
   question?: Text;
-  // The question was added while the previous one was still being worked on, inside the same run.
+  // The question was added inside the run of the previous one: while that was still being worked on, or, in a chat,
+  // also while only its background tasks went on. A terminal's questions are all of one run: there, only the former.
   joined?: boolean;
+  // The question was put in while Claude worked on the one before.
+  midTurn?: boolean;
   steps: Step[];
   answer?: Text;
   // Said after the answer: how the run ended, and what was done after it before the next question.
   notices: Notice[];
   startedAt: string;
   endedAt?: string;
+  // Not over for the reader yet, and not to be folded: Claude is at work on it, or on a question put in meanwhile, or
+  // has answered and goes on once the background tasks it left are done.
+  open?: boolean;
   // The "continue" button takes a stopped turn up again: the messages it sent, and how long the turn stood stopped.
   continuations: string[];
   pausedMs: number;
@@ -364,27 +370,28 @@ export type Turn = {
 
 // `hidden`: messages left out, such as the ones Claude has not taken yet (see `pendingMessages`).
 export function conversation(events: SessionEvent[], t: T, hidden?: ReadonlySet<string>): Turn[] {
-  // A run that goes on only for its background tasks has finished its turn; the turn a task starts reopens it.
   const ended = new Map<string, string>();
   const endedHow = new Map<string, string>();
-  // Each time a run stopped working, finished or not: a question put in later ends the turn at the last of them.
-  // A terminal that continues the session stops each time its CLI waits for the next prompt.
-  const stops = new Map<string, string[]>();
-  const stop = (runId: string, at: string) => stops.set(runId, [...(stops.get(runId) ?? []), at]);
-  for (const { runId, createdAt, payload } of events)
+  // What each run said of itself in turn: that it rests, or that it is at work. A chat rests while only its background
+  // tasks go on, a terminal each time its CLI waits for the next prompt; either may go on by itself, as when a task is
+  // done.
+  type Said = { at: string; rests: boolean; background: boolean };
+  const said = new Map<string, Said[]>();
+  // A terminal of an older service does not say what its CLI is doing.
+  const silent = new Set<string>();
+  for (const { runId, createdAt: at, payload } of events) {
     if (payload.type !== 'run.status') continue;
-    else if (payload.surface === 'terminal' && payload.activity === 'idle') stop(runId, createdAt);
-    else if (
-      ['completed', 'cancelled', 'failed'].includes(payload.status) ||
-      payload.waiting === 'background'
-    ) {
-      ended.set(runId, createdAt);
+    if (['completed', 'cancelled', 'failed'].includes(payload.status)) {
+      ended.set(runId, at);
       endedHow.set(runId, payload.status);
-      stop(runId, createdAt);
-    } else if (payload.status === 'running') {
-      ended.delete(runId);
-      endedHow.delete(runId);
+    } else if (payload.surface === 'terminal' && !payload.activity) silent.add(runId);
+    else {
+      const background = payload.waiting === 'background';
+      const rests = payload.surface === 'terminal' ? payload.activity === 'idle' : background;
+      if (!said.has(runId)) said.set(runId, []);
+      said.get(runId)!.push({ at, rests, background });
     }
+  }
   // How the run ended, when it did not finish.
   const outcome = (runId: string) => {
     const how = endedHow.get(runId);
@@ -396,6 +403,21 @@ export function conversation(events: SessionEvent[], t: T, hidden?: ReadonlySet<
   const seen = new Map<Turn, string>();
   const close = (turn: Turn, at: string | undefined) => {
     turn.endedAt = turn.question?.terminal ? (seen.get(turn) ?? at) : at;
+  };
+  // Where Claude came to rest on a turn, before the question asked at `until` if there is one, unless it has gone on
+  // with the turn since. That a run is at work again is not enough: a terminal says so before the next question is read.
+  // One it rested on before the turn began counts as well: a terminal rests all through a /compact. Asked of one turn
+  // after another, so each looks only at what the run said since the last.
+  const heard = new Map<string, number>();
+  const rested = (turn: Turn, runId: string, until?: string) => {
+    const all = said.get(runId) ?? [];
+    let next = heard.get(runId) ?? 0;
+    let rest = all[next - 1]?.rests ? all[next - 1] : undefined;
+    for (; next < all.length && (!until || all[next].at <= until); next++)
+      if (all[next].rests) rest = all[next];
+      else if (rest && seen.get(turn)! > all[next].at) rest = undefined;
+    heard.set(runId, next);
+    return rest;
   };
   let runId = '';
   for (const item of transcript(events, t, hidden)) {
@@ -411,20 +433,21 @@ export function conversation(events: SessionEvent[], t: T, hidden?: ReadonlySet<
       continue;
     }
     if (!turn || item.kind === 'user') {
-      // A terminal's turns are all of one run, each asked once the one before was over.
-      const joined = !!turn && item.runId === runId && !(item.kind === 'user' && item.terminal);
-      // The next question closes the turn before it. One put in while the same run goes on closes it where the run
-      // last stopped working, or else at the question; how the run ends later belongs to the turn it ends in.
-      if (turn && !turn.endedAt && joined) {
-        const from = turn.startedAt;
-        close(turn, stops.get(runId)?.findLast((at) => at >= from && at <= item.at) ?? item.at);
-      } else if (turn && !turn.endedAt) {
-        close(turn, ended.get(runId) ?? item.at);
-        turn.outcome = outcome(runId);
+      // The next question closes the turn before it. One put in while the same run goes on closes it where Claude came
+      // to rest, or else at the question; how the run ends later belongs to the turn it ends in.
+      const same = !!turn && item.runId === runId;
+      const rest = turn && rested(turn, runId, item.at);
+      const terminal = item.kind === 'user' && !!item.terminal;
+      const midTurn = same && !rest && !(terminal && silent.has(runId));
+      if (turn) {
+        const at = rest && rest.at > turn.startedAt ? rest.at : item.at;
+        close(turn, same ? at : (ended.get(runId) ?? at));
+        if (!same) turn.outcome = outcome(runId);
       }
       turn = {
         id: item.id,
-        joined,
+        joined: terminal ? midTurn : same,
+        midTurn,
         steps: [],
         notices: [],
         startedAt: item.at,
@@ -461,12 +484,17 @@ export function conversation(events: SessionEvent[], t: T, hidden?: ReadonlySet<
     }
   }
   const last = turns.at(-1);
-  if (last && !last.endedAt && ended.has(runId)) {
-    close(last, ended.get(runId));
-    last.outcome = outcome(runId);
-  } else if (last && !last.endedAt && last.question?.terminal) {
-    const idle = stops.get(runId)?.findLast((at) => at >= last.startedAt);
-    if (idle) close(last, idle);
+  if (last) {
+    const now = rested(last, runId);
+    const rest = now && now.at >= last.startedAt ? now : undefined;
+    if (ended.has(runId)) {
+      close(last, ended.get(runId));
+      last.outcome = outcome(runId);
+    } else if (rest) close(last, rest.at);
+    last.open = !ended.has(runId) && (!rest || rest.background);
+    // What came before a question put in meanwhile stays as it was until that one is over as well.
+    for (let index = turns.length - 1; index > 0 && turns[index].midTurn; index--)
+      turns[index - 1].open = turns[index].open;
   }
   // A page of history may start after the question a report belongs to. A turn taken up again is reported once
   // for each of its messages, and each report may come several times: the last one counts.

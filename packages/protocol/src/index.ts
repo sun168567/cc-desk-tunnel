@@ -322,7 +322,8 @@ export const runStatusSchema = z.enum([
   'failed',
 ]);
 // What a run waits for. In `awaiting_approval`: a decision on a tool, or an answer to a question Claude asked.
-// While `running`, `background`: Claude has finished its turn and only the background tasks it started go on.
+// While `running`, `background`: Claude has finished its turn and only the background tasks it started go on; so
+// says a terminal's CLI at rest (`activity`) in its events, not in the session's `activeRun`.
 export const waitingSchema = z.enum(['approval', 'question', 'background']);
 // What the CLI of a terminal that continues its session is doing, as its hooks report it.
 export const terminalActivitySchema = z.enum(['working', 'waiting', 'idle']);
