@@ -4115,7 +4115,17 @@ export type Resources = {
       endHint: '只结束这一条，这一轮不停止，Claude 会接着处理';
       end: '终止';
       hasPictures: '含图片';
+      copyCommand: '复制命令';
+      copyContent: '复制内容';
       copyInput: '复制工具输入';
+      more_other: '展开其余 {{count}} 行';
+      timeout: {
+        minutes: '超时 {{count}} 分钟';
+        seconds: '超时 {{count}} 秒';
+        milliseconds: '超时 {{count}} 毫秒';
+      };
+      inBackground: '在后台运行';
+      replaceAll: '全部替换';
       copyOutput: '复制工具输出';
       thinking: '思考';
     };
@@ -8365,7 +8375,15 @@ export type Messages = {
   'session:tool.endHint': Record<string, never>;
   'session:tool.end': Record<string, never>;
   'session:tool.hasPictures': Record<string, never>;
+  'session:tool.copyCommand': Record<string, never>;
+  'session:tool.copyContent': Record<string, never>;
   'session:tool.copyInput': Record<string, never>;
+  'session:tool.more': { count: number };
+  'session:tool.timeout.minutes': { count: Value };
+  'session:tool.timeout.seconds': { count: Value };
+  'session:tool.timeout.milliseconds': { count: Value };
+  'session:tool.inBackground': Record<string, never>;
+  'session:tool.replaceAll': Record<string, never>;
   'session:tool.copyOutput': Record<string, never>;
   'session:tool.thinking': Record<string, never>;
   'session:toolState.requested': Record<string, never>;

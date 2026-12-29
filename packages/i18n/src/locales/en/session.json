@@ -101,7 +101,18 @@
     "endHint": "Ends just this one; the turn goes on and Claude carries on",
     "end": "End",
     "hasPictures": "Contains images",
+    "copyCommand": "Copy command",
+    "copyContent": "Copy content",
     "copyInput": "Copy tool input",
+    "more_one": "Show {{count}} more line",
+    "more_other": "Show {{count}} more lines",
+    "timeout": {
+      "minutes": "Timeout {{count}} min",
+      "seconds": "Timeout {{count}} s",
+      "milliseconds": "Timeout {{count}} ms"
+    },
+    "inBackground": "Runs in the background",
+    "replaceAll": "Replaces every match",
     "copyOutput": "Copy tool output",
     "thinking": "Thinking"
   },

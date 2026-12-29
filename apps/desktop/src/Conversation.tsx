@@ -76,6 +76,8 @@ import type { FilesWhere, Link, Place } from './links.ts';
 import { followLink, linkMenu } from './linkActions.ts';
 import { pictureUrl, toolPictures } from './pictures.ts';
 import { useLineDiff } from './useLineDiff.ts';
+import ToolInput, { Clipped } from './ToolInput.tsx';
+import { inputFind, inputParts } from './toolInput.ts';
 import { Picture, PictureDialog } from './Picture.tsx';
 import { Rich } from './Rich.tsx';
 
@@ -87,6 +89,8 @@ type Text = Extract<TranscriptItem, { kind: 'user' | 'assistant' | 'thinking' }>
 export type PlanReply = { mode?: PlanMode; edited?: string; feedback?: string };
 // What the rows need from the session: the clock for running timers and how to answer an approval.
 type Live = {
+  // The folder of the session's project.
+  root?: string;
   readOnly?: boolean;
   agentLink?: (tool: Tool, preview?: boolean) => ReactNode;
   now: number;
@@ -124,16 +128,16 @@ const icons: Record<Category, typeof Wrench> = {
 };
 
 // What a find may look for in a call: its input, and its output as shown.
-const toolParts = (tool: Tool): FindParts => [
-  ['toolInput', tool.input],
+const toolParts = (tool: Tool, root?: string): FindParts => [
+  ...inputFind(inputParts(tool.name, tool.input), tool.input, root),
   ['toolOutput', tool.output || tool.liveOutput],
 ];
 // What a find may look for in the steps a fold holds.
-const stepParts = (steps: Turn['steps']): FindParts =>
+const stepParts = (steps: Turn['steps'], root?: string): FindParts =>
   steps.flatMap((step): FindParts => {
     if (step.kind === 'work')
       return step.items.flatMap((item) =>
-        item.kind === 'tool' ? toolParts(item) : [['thinking', item.text] as const],
+        item.kind === 'tool' ? toolParts(item, root) : [['thinking', item.text] as const],
       );
     if (step.kind === 'assistant' || step.kind === 'notice' || step.kind === 'note')
       return [['assistant', step.text]];
@@ -304,6 +308,24 @@ const minutes = (ms: number) => {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 };
 
+// What a call gave back; `children` stand before it.
+function ToolOutput({ text, children }: { text: string; children?: ReactNode }) {
+  const t = useT();
+  return (
+    <div className="tool-result">
+      <span className="tool-copy">
+        <CopyButton text={text} label={t('session:tool.copyOutput')} />
+      </span>
+      <Clipped find={[['toolOutput', text]]}>
+        <pre className="tool-output" data-search-content="toolOutput">
+          {children}
+          {text}
+        </pre>
+      </Clipped>
+    </div>
+  );
+}
+
 function ToolRow({ tool, active, live }: { tool: Tool; active: boolean; live: Live }) {
   const t = useT();
   const { category, verb, subject, prose, running, failed } = describe(t, tool, active);
@@ -332,12 +354,16 @@ function ToolRow({ tool, active, live }: { tool: Tool; active: boolean; live: Li
     <Fold
       className={`tool ${failed ? 'failed' : ''}`}
       forced={approval}
-      find={toolParts(tool)}
+      find={toolParts(tool, live.root)}
       summary={
         <span className="tool-heading">
           {running ? <LoaderCircle className="spinning" /> : <Icon />}
           <span className="tool-verb">{verb}</span>
-          <span className={`tool-subject${prose ? ' prose' : ''}`} title={subject}>
+          <span
+            className={`tool-subject${prose ? ' prose' : ''}`}
+            title={subject}
+            data-search-content={prose ? 'toolInput' : undefined}
+          >
             {subject}
           </span>
           {category === 'agent' && live.agentLink?.(tool)}
@@ -362,10 +388,7 @@ function ToolRow({ tool, active, live }: { tool: Tool; active: boolean; live: Li
     >
       {() => (
         <div className="tool-detail">
-          <CopyButton text={tool.input} label={t('session:tool.copyInput')} />
-          <pre className="tool-input" data-search-content="toolInput">
-            {tool.input}
-          </pre>
+          <ToolInput name={tool.name} input={tool.input} root={live.root} deciding={approval} />
           {tool.liveOutput && !tool.output && (
             <pre className="tool-output" data-search-content="toolOutput">
               {tool.liveOutput}
@@ -373,14 +396,7 @@ function ToolRow({ tool, active, live }: { tool: Tool; active: boolean; live: Li
           )}
           {pictures ? (
             <>
-              {pictures.text && (
-                <>
-                  <CopyButton text={pictures.text} label={t('session:tool.copyOutput')} />
-                  <pre className="tool-output" data-search-content="toolOutput">
-                    {pictures.text}
-                  </pre>
-                </>
-              )}
+              {pictures.text && <ToolOutput text={pictures.text} />}
               <div className="tool-pictures">
                 {pictures.pictures.map((picture, index) => (
                   <Picture
@@ -393,18 +409,14 @@ function ToolRow({ tool, active, live }: { tool: Tool; active: boolean; live: Li
             </>
           ) : (
             tool.output && (
-              <>
-                <CopyButton text={tool.output} label={t('session:tool.copyOutput')} />
-                <pre className="tool-output" data-search-content="toolOutput">
-                  {/* The program's own words, not the command's: not found by a search of its output. */}
-                  {tool.exitCode !== null && tool.exitCode !== undefined && (
-                    <span data-search-ignore>
-                      {`${t('session:tool.exitCode', { code: tool.exitCode })}\n`}
-                    </span>
-                  )}
-                  {tool.output}
-                </pre>
-              </>
+              <ToolOutput text={tool.output}>
+                {/* The program's own words, not the command's: not found by a search of its output. */}
+                {tool.exitCode !== null && tool.exitCode !== undefined && (
+                  <span data-search-ignore>
+                    {`${t('session:tool.exitCode', { code: tool.exitCode })}\n`}
+                  </span>
+                )}
+              </ToolOutput>
             )
           )}
           {approval && (tool.safetyCheck || tool.approvalReason) && (
@@ -565,7 +577,7 @@ function WorkGroup({
       className="work"
       preview={agentPreview([work], live)}
       forced={waiting}
-      find={stepParts([work])}
+      find={stepParts([work], live.root)}
       summary={(shown) => (
         <span className="work-heading">
           {running && <LoaderCircle className="spinning" />}
@@ -923,7 +935,7 @@ function TurnView({
               <Fold
                 className="turn-process"
                 preview={agentPreview(turn.steps, live)}
-                find={stepParts(turn.steps)}
+                find={stepParts(turn.steps, live.root)}
                 summary={
                   <span className={turn.outcome}>
                     {[
@@ -1210,6 +1222,7 @@ export default function Conversation({
     );
   };
   const live: Live = {
+    root: session?.projectPath,
     readOnly,
     agentLink: (tool, preview) => agentLink(tool.id, true, undefined, preview),
     now,
