@@ -41,7 +41,7 @@ const runAsync = (file, args, options = {}) =>
     );
   });
 
-const WINDOWS_SCRIPT = [
+export const WINDOWS_SCRIPT = [
   '$ErrorActionPreference = "Stop"',
   '[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)',
   'Add-Type -AssemblyName System.Windows.Forms, System.Drawing',
@@ -51,15 +51,24 @@ const WINDOWS_SCRIPT = [
   '    $ms = New-Object System.IO.MemoryStream',
   '    try {',
   '      $img.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png)',
-  `      if ($ms.Length -gt ${PASTED_LIMIT}) { [Console]::Out.Write("TOO_LARGE") }`,
-  '      else { [Console]::Out.Write("PNG:" + [Convert]::ToBase64String($ms.ToArray())) }',
+  `      if ($ms.Length -gt ${PASTED_LIMIT}) { [Console]::Out.Write("TOO_LARGE") } else { [Console]::Out.Write("PNG:" + [Convert]::ToBase64String($ms.ToArray())) }`,
   '    } finally { $ms.Dispose(); $img.Dispose() }',
   '  }',
   '} elseif ([System.Windows.Forms.Clipboard]::ContainsFileDropList()) {',
   '  $files = @([System.Windows.Forms.Clipboard]::GetFileDropList() | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf })',
   '  if ($files.Count -gt 0) { [Console]::Out.Write("FILES:" + (ConvertTo-Json -InputObject $files -Compress)) }',
   '}',
-].join('; ');
+].join('\n');
+// Passed via -EncodedCommand (UTF-16LE base64) so Windows command-line quoting rules never strip double quotes inside
+// the PowerShell script, and lines are joined with newlines so `; else` syntax errors cannot occur.
+const WINDOWS_ARGS = [
+  '-NoLogo',
+  '-NoProfile',
+  '-NonInteractive',
+  '-STA',
+  '-EncodedCommand',
+  Buffer.from(WINDOWS_SCRIPT, 'utf16le').toString('base64'),
+];
 
 export const MACOS_SCRIPT = `(() => {
   ObjC.import('AppKit');
@@ -196,11 +205,10 @@ export async function readClipboardImage({
   if (platform === 'win32') {
     let stdout;
     try {
-      stdout = await run(
-        'powershell.exe',
-        ['-NoLogo', '-NoProfile', '-NonInteractive', '-STA', '-Command', WINDOWS_SCRIPT],
-        { encoding: 'utf8', maxBuffer: TEXT_MAX_BUFFER },
-      );
+      stdout = await run('powershell.exe', WINDOWS_ARGS, {
+        encoding: 'utf8',
+        maxBuffer: TEXT_MAX_BUFFER,
+      });
     } catch {
       return null;
     }

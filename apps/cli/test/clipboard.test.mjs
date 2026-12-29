@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -9,6 +10,7 @@ import headless from '@xterm/headless';
 import { followLanguage } from '../../desktop/electron/words.mjs';
 import {
   MACOS_SCRIPT,
+  WINDOWS_SCRIPT,
   isPasteImageKey,
   parseClipboardOutput,
   pasteClipboardImage,
@@ -106,6 +108,13 @@ test('readClipboardImage dispatches per platform and fails softly when no image 
   });
   assert.equal(winCalls[0][0], 'powershell.exe');
   assert.ok(winCalls[0][1].includes('-STA'));
+  assert.ok(winCalls[0][1].includes('-EncodedCommand'));
+  assert.ok(!winCalls[0][1].includes('-Command'));
+  const encodedIdx = winCalls[0][1].indexOf('-EncodedCommand');
+  const decodedScript = Buffer.from(winCalls[0][1][encodedIdx + 1], 'base64').toString('utf16le');
+  assert.ok(decodedScript.includes('Clipboard]::ContainsImage()'));
+  assert.ok(decodedScript.includes('"PNG:"'));
+  assert.ok(!/;\s*else\b/.test(decodedScript));
   assert.deepEqual(winImg, { kind: 'bytes', bytes: PNG_SAMPLE, extension: 'png' });
 
   // macOS
@@ -421,3 +430,28 @@ test('in-flight clipboard paste does not race with compose submit or opening the
   });
   await ended2;
 });
+
+test(
+  'the Windows clipboard script parses in Windows PowerShell',
+  { skip: process.platform !== 'win32' },
+  () => {
+    const wrapper =
+      "$errors = $null; $tokens = $null; [void][System.Management.Automation.Language.Parser]::ParseInput($env:CCDT_SCRIPT, [ref]$tokens, [ref]$errors); if ($errors.Count) { $errors | ForEach-Object { $_.Message }; exit 1 }; 'OK'";
+    const out = execFileSync(
+      'powershell.exe',
+      [
+        '-NoLogo',
+        '-NoProfile',
+        '-NonInteractive',
+        '-EncodedCommand',
+        Buffer.from(wrapper, 'utf16le').toString('base64'),
+      ],
+      {
+        env: { ...process.env, CCDT_SCRIPT: WINDOWS_SCRIPT },
+        encoding: 'utf8',
+        windowsHide: true,
+      },
+    );
+    assert.equal(out.trim(), 'OK');
+  },
+);
