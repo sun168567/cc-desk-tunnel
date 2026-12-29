@@ -587,6 +587,19 @@ export default function Composer({
             />
           )}
           <span className="toolbar-space" />
+          {/* Coming and going, it moves neither the model nor the button that sends. */}
+          {session.activeRun &&
+            session.activeRun.waiting !== 'background' &&
+            session.activeRun.surface !== 'terminal' && (
+              <IconButton
+                title={t('session:composer.stop')}
+                className="stop-button"
+                disabled={!connected || !ownsRun || busy}
+                onClick={stop}
+              >
+                <Square />
+              </IconButton>
+            )}
           {native && (
             <ComposerControls
               key={session.id}
@@ -605,18 +618,6 @@ export default function Composer({
               canRefreshModels={canRefreshModels}
             />
           )}
-          {session.activeRun &&
-            session.activeRun.waiting !== 'background' &&
-            session.activeRun.surface !== 'terminal' && (
-              <IconButton
-                title={t('session:composer.stop')}
-                className="stop-button"
-                disabled={!connected || !ownsRun || busy}
-                onClick={stop}
-              >
-                <Square />
-              </IconButton>
-            )}
           {resume && !draft.trim() ? (
             <IconButton
               title={t('session:composer.continue')}
