@@ -84,6 +84,9 @@ export default function ComposerControls({
   const effectiveModel = model ?? nativeSession?.model ?? defaultModel;
   const chosen = effectiveModel
     ? (capabilities?.models.find((row) => row.value === effectiveModel) ??
+      capabilities?.models.find(
+        (row) => row.value !== 'default' && row.resolvedModel === effectiveModel,
+      ) ??
       capabilities?.models.find((row) => row.resolvedModel === effectiveModel))
     : defaultRow;
   const levels =

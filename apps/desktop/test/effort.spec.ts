@@ -77,7 +77,16 @@ for (const model of [undefined, 'test-model']) {
                     {
                       value: 'default',
                       displayName: 'Default (recommended)',
-                      description: '',
+                      description: 'Opus 5.6 · For complex work',
+                      resolvedModel: 'claude-opus-5-6',
+                      source: 'native',
+                      supportedEffortLevels: ['low', 'medium', 'high'],
+                    },
+                    {
+                      value: 'opus',
+                      displayName: 'Opus',
+                      description: 'Opus 5.6 · For complex work',
+                      resolvedModel: 'claude-opus-5-6',
                       source: 'native',
                       supportedEffortLevels: ['low', 'medium', 'high'],
                     },
@@ -125,6 +134,9 @@ for (const model of [undefined, 'test-model']) {
     const slider = page.getByRole('slider', { name: '推理强度' });
     await expect(slider).toHaveValue('2');
     if (!model) {
+      broadcast('claude-opus-5-6', 'high');
+      await expect(button.locator('span')).toHaveText('Opus 5.6');
+      await expect(slider).toHaveValue('2');
       broadcast('no-effort', 'high');
       await expect(button.locator('span')).toHaveText('无推理强度');
       await expect(slider).toHaveCount(0);
