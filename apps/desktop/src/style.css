@@ -1425,6 +1425,8 @@ dialog:has(.release-notes) {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  /* Pages with and without a scroll bar begin at the same place. */
+  scrollbar-gutter: stable both-edges;
 }
 .page-body {
   max-width: 820px;
@@ -1713,12 +1715,24 @@ kbd {
   content-visibility: auto;
   contain-intrinsic-size: auto 120px;
 }
+.conversation-frame {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  container-type: inline-size;
+}
+/* Room for the scroll bar on both sides, whether there is one or not: the text stays where it is as the conversation
+   grows, in line with the message box. How wide a bar is depends on the system and its scaling, so the text's width
+   comes from the frame around rather than from what the bar leaves. */
 .conversation {
+  --side: 28px;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 28px;
+  scrollbar-gutter: stable both-edges;
+  padding: 28px 0;
 }
 /* Focused by the program alone, for the keys that scroll it: a ring around the whole view tells nothing. */
 .conversation:focus-visible {
@@ -2180,7 +2194,7 @@ dialog:has(.picture-view) {
 .transcript {
   /* A question and a plan end where the details of a call do: those are 680 px wide, 38 px further in. */
   --card-width: 718px;
-  max-width: 820px;
+  width: min(820px, 100cqi - 2 * var(--side));
   margin: 0 auto;
   min-width: 0;
 }
@@ -5167,7 +5181,8 @@ dialog:modal {
     display: none;
   }
   .conversation {
-    padding: 24px 16px;
+    --side: 16px;
+    padding: 24px 0;
   }
   .composer-area {
     padding: 6px 12px 14px;

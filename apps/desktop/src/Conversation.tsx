@@ -1463,382 +1463,384 @@ export default function Conversation({
           }}
         />
       )}
-      <div
-        className={`conversation ${searching ? 'searching' : ''}`}
-        tabIndex={-1}
-        ref={scroll}
-        onContextMenu={(event) => {
-          const target = event.target as HTMLElement;
-          if (touched.current || target.closest('input, textarea, [contenteditable="true"]'))
-            return;
-          event.preventDefault();
-          const selection = window.getSelection()?.toString() ?? '';
-          const message = target.closest<HTMLElement>('[data-copy-text]');
-          const block = target.closest('pre');
-          const copy = (text: string) => {
-            void copyText(text).then(
-              () => setCopyStatus(t('common:copy.done')),
-              () => setCopyStatus(t('common:copy.failed')),
-            );
-          };
-          const passage = ask && selectedPassage(transcriptRoot.current)?.text;
-          const items: MenuItem[] = [
-            { label: t('common:copy.copy'), disabled: !selection, run: () => copy(selection) },
-            ...(passage ? [{ label: t('session:composer.ask'), run: () => ask(passage) }] : []),
-            ...(block
-              ? [{ label: t('common:copy.code'), run: () => copy(block.textContent ?? '') }]
-              : []),
-            ...(message
-              ? [
-                  {
-                    label: t('common:copy.message'),
-                    run: () => copy(message.dataset.copyText ?? ''),
-                  },
-                ]
-              : []),
-            {
-              label: t('common:copy.selectAll'),
-              run: () => {
-                if (!transcriptRoot.current) return;
-                const range = document.createRange();
-                range.selectNodeContents(transcriptRoot.current);
-                const selected = window.getSelection();
-                selected?.removeAllRanges();
-                selected?.addRange(range);
+      <div className="conversation-frame">
+        <div
+          className={`conversation ${searching ? 'searching' : ''}`}
+          tabIndex={-1}
+          ref={scroll}
+          onContextMenu={(event) => {
+            const target = event.target as HTMLElement;
+            if (touched.current || target.closest('input, textarea, [contenteditable="true"]'))
+              return;
+            event.preventDefault();
+            const selection = window.getSelection()?.toString() ?? '';
+            const message = target.closest<HTMLElement>('[data-copy-text]');
+            const block = target.closest('pre');
+            const copy = (text: string) => {
+              void copyText(text).then(
+                () => setCopyStatus(t('common:copy.done')),
+                () => setCopyStatus(t('common:copy.failed')),
+              );
+            };
+            const passage = ask && selectedPassage(transcriptRoot.current)?.text;
+            const items: MenuItem[] = [
+              { label: t('common:copy.copy'), disabled: !selection, run: () => copy(selection) },
+              ...(passage ? [{ label: t('session:composer.ask'), run: () => ask(passage) }] : []),
+              ...(block
+                ? [{ label: t('common:copy.code'), run: () => copy(block.textContent ?? '') }]
+                : []),
+              ...(message
+                ? [
+                    {
+                      label: t('common:copy.message'),
+                      run: () => copy(message.dataset.copyText ?? ''),
+                    },
+                  ]
+                : []),
+              {
+                label: t('common:copy.selectAll'),
+                run: () => {
+                  if (!transcriptRoot.current) return;
+                  const range = document.createRange();
+                  range.selectNodeContents(transcriptRoot.current);
+                  const selected = window.getSelection();
+                  selected?.removeAllRanges();
+                  selected?.addRange(range);
+                },
               },
-            },
-            { label: t('session:find.find'), separated: true, run: openFind },
-          ];
-          const { clientX: x, clientY: y } = event;
-          const element = target.closest<HTMLElement>('[data-link]');
-          const link = element?.dataset.link ? linkTarget(element.dataset.link, place) : null;
-          clearTimeout(resting.current);
-          setLinkCard(null);
-          if (!element || !link) {
-            setContextMenu({ x, y, items });
-            return;
-          }
-          // A link's own choices come first; what is done to the text follows.
-          void linkMenu(link, (note) => showLink(element, link, note), copy).then(
-            (menu) =>
-              setContextMenu({
-                x,
-                y,
-                heading: menu.heading,
-                items: [
-                  ...menu.items,
-                  ...(openInFiles && link.kind !== 'web'
-                    ? [
-                        {
-                          label: t('session:link.showInFiles'),
-                          icon: <PanelRight />,
-                          run: () =>
-                            openInFiles(
-                              link.path,
-                              filesWhere(link) ?? 'session',
-                              link.line,
-                              link.endLine,
-                            ),
-                        },
-                      ]
-                    : []),
-                  { ...items[0], separated: true },
-                  ...items.slice(1),
-                ],
-              }),
-            () => setContextMenu({ x, y, items }),
-          );
-        }}
-        onClick={(event) => {
-          // The window opens no page itself: a link is followed here, where the session's project is known.
-          const anchor = (event.target as HTMLElement).closest<HTMLElement>('a[href]');
-          if (!anchor || !transcriptRoot.current?.contains(anchor)) return;
-          event.preventDefault();
-          const link = anchor.dataset.link ? linkTarget(anchor.dataset.link, place) : null;
-          clearTimeout(resting.current);
-          const held = commandKey ? event.metaKey : event.ctrlKey;
-          const where = link && filesWhere(link);
-          if (link?.kind === 'web' && !held) {
+              { label: t('session:find.find'), separated: true, run: openFind },
+            ];
+            const { clientX: x, clientY: y } = event;
+            const element = target.closest<HTMLElement>('[data-link]');
+            const link = element?.dataset.link ? linkTarget(element.dataset.link, place) : null;
+            clearTimeout(resting.current);
             setLinkCard(null);
-            setLeaving(link.url);
-          } else if (
-            link &&
-            link.kind !== 'web' &&
-            where &&
-            openInFiles &&
-            !(held && link.kind === 'path')
-          ) {
-            // A file or folder is looked at in the file panel; the key held opens it in its own application.
-            setLinkCard(null);
-            openInFiles(link.path, where, link.line, link.endLine, {
-              x: event.clientX,
-              y: event.clientY,
-            });
-          } else if (link) void followLink(link, (note) => showLink(anchor, link, note));
-        }}
-        onPointerOver={(event) => {
-          const anchor = (event.target as HTMLElement).closest<HTMLElement>('a[data-link]');
-          if (!anchor || linkCard?.note) return;
-          clearTimeout(resting.current);
-          resting.current = setTimeout(() => {
-            const link = linkTarget(anchor.dataset.link!, place);
-            if (link) showLink(anchor, link);
-          }, 350);
-        }}
-        onPointerOut={(event) => {
-          const anchor = (event.target as HTMLElement).closest('a[data-link]');
-          if (!anchor || anchor.contains(event.relatedTarget as Node | null)) return;
-          clearTimeout(resting.current);
-          setLinkCard((card) => (card?.note ? card : null));
-        }}
-        onScroll={() => {
-          // Only when one is shown: scrolling must not draw the conversation again.
-          if (linkCard) setLinkCard(null);
-          if (!scroll.current) return;
-          const top = scroll.current.scrollTop;
-          const end = fromEnd(scroll.current) < 40;
-          // Coming down to the end follows again; only moving down does, so a slow wheel or a flick upwards is not
-          // pulled back while output comes in fast. Moving up away from it leaves, by touch as well: heights that
-          // settle or shrink keep the view at the end, where the reader never is after scrolling up.
-          if (end && top > lastTop.current) rejoin();
-          else if (!end && top < lastTop.current && (follow.current || !away)) leave();
-          // Reading on upwards past what is loaded brings the page before it; a failed load waits for the button.
-          if (top < lastTop.current && top < 240 && !loadError) void loadMore();
-          lastTop.current = top;
-        }}
-        onTouchStart={(event) => {
-          const touch = event.touches[0];
-          pullStart.current =
-            event.touches.length === 1 && history?.hasEarlier
-              ? { x: touch.clientX, y: touch.clientY }
-              : null;
-        }}
-        onTouchEnd={(event) => {
-          const start = pullStart.current;
-          pullStart.current = null;
-          if (!start || event.currentTarget.scrollTop > 0) return;
-          const touch = event.changedTouches[0];
-          const down = touch.clientY - start.y;
-          if (down > 40 && down > Math.abs(touch.clientX - start.x) * 1.5) {
-            leave();
-            void loadMore();
-          }
-        }}
-        onPointerDown={(event) => {
-          touched.current = event.pointerType === 'touch';
-          // Steps opened or closed are being read where they are: stop following without mounting
-          // the to-end button mid-tap, where it can intercept the upcoming click.
-          if ((event.target as HTMLElement).closest('summary')) follow.current = false;
-        }}
-        onKeyDown={(event) => {
-          if ((event.target as HTMLElement).closest('input, textarea, [contenteditable="true"]'))
-            return;
-          if (['ArrowUp', 'PageUp', 'Home'].includes(event.key)) leave();
-          else if (event.key === 'End') rejoin();
-        }}
-        onWheel={(event) => {
-          // Left at once, before the scroll it starts arrives: output in between would pull the view back.
-          if (
-            event.deltaY < 0 &&
-            scroll.current &&
-            scroll.current.scrollHeight > scroll.current.clientHeight
-          )
-            leave();
-          // A turn down that reaches the end follows again from it. The scroll it makes is told too late for that
-          // when output is coming in: by then the end has moved on.
-          if (event.deltaY > 0 && scroll.current && !follow.current) {
-            const box = scroll.current;
-            const by =
-              event.deltaMode === 1
-                ? event.deltaY * 40
-                : event.deltaMode === 2
-                  ? event.deltaY * box.clientHeight
-                  : event.deltaY;
-            if (fromEnd(box) <= by + 40) rejoin();
-          }
-          // A loaded page shorter than the window cannot scroll, so the wheel itself asks for more.
-          if (event.deltaY < 0 && scroll.current?.scrollTop === 0 && !loadError) void loadMore();
-        }}
-      >
-        {!session ? (
-          <div className="empty-state">
-            <MessageSquare />
-            <h2>{t('session:empty.title')}</h2>
-            <button
-              type="button"
-              className="button primary"
-              disabled={!connected}
-              onClick={newSession}
-            >
-              <Plus />
-              {t('session:empty.create')}
-            </button>
-          </div>
-        ) : (
-          <div className="transcript" ref={transcriptRoot}>
-            {loadError && (
-              <div className="history-status" role="alert">
-                {loadError}
-              </div>
-            )}
-            {history?.hasEarlier && (
+            if (!element || !link) {
+              setContextMenu({ x, y, items });
+              return;
+            }
+            // A link's own choices come first; what is done to the text follows.
+            void linkMenu(link, (note) => showLink(element, link, note), copy).then(
+              (menu) =>
+                setContextMenu({
+                  x,
+                  y,
+                  heading: menu.heading,
+                  items: [
+                    ...menu.items,
+                    ...(openInFiles && link.kind !== 'web'
+                      ? [
+                          {
+                            label: t('session:link.showInFiles'),
+                            icon: <PanelRight />,
+                            run: () =>
+                              openInFiles(
+                                link.path,
+                                filesWhere(link) ?? 'session',
+                                link.line,
+                                link.endLine,
+                              ),
+                          },
+                        ]
+                      : []),
+                    { ...items[0], separated: true },
+                    ...items.slice(1),
+                  ],
+                }),
+              () => setContextMenu({ x, y, items }),
+            );
+          }}
+          onClick={(event) => {
+            // The window opens no page itself: a link is followed here, where the session's project is known.
+            const anchor = (event.target as HTMLElement).closest<HTMLElement>('a[href]');
+            if (!anchor || !transcriptRoot.current?.contains(anchor)) return;
+            event.preventDefault();
+            const link = anchor.dataset.link ? linkTarget(anchor.dataset.link, place) : null;
+            clearTimeout(resting.current);
+            const held = commandKey ? event.metaKey : event.ctrlKey;
+            const where = link && filesWhere(link);
+            if (link?.kind === 'web' && !held) {
+              setLinkCard(null);
+              setLeaving(link.url);
+            } else if (
+              link &&
+              link.kind !== 'web' &&
+              where &&
+              openInFiles &&
+              !(held && link.kind === 'path')
+            ) {
+              // A file or folder is looked at in the file panel; the key held opens it in its own application.
+              setLinkCard(null);
+              openInFiles(link.path, where, link.line, link.endLine, {
+                x: event.clientX,
+                y: event.clientY,
+              });
+            } else if (link) void followLink(link, (note) => showLink(anchor, link, note));
+          }}
+          onPointerOver={(event) => {
+            const anchor = (event.target as HTMLElement).closest<HTMLElement>('a[data-link]');
+            if (!anchor || linkCard?.note) return;
+            clearTimeout(resting.current);
+            resting.current = setTimeout(() => {
+              const link = linkTarget(anchor.dataset.link!, place);
+              if (link) showLink(anchor, link);
+            }, 350);
+          }}
+          onPointerOut={(event) => {
+            const anchor = (event.target as HTMLElement).closest('a[data-link]');
+            if (!anchor || anchor.contains(event.relatedTarget as Node | null)) return;
+            clearTimeout(resting.current);
+            setLinkCard((card) => (card?.note ? card : null));
+          }}
+          onScroll={() => {
+            // Only when one is shown: scrolling must not draw the conversation again.
+            if (linkCard) setLinkCard(null);
+            if (!scroll.current) return;
+            const top = scroll.current.scrollTop;
+            const end = fromEnd(scroll.current) < 40;
+            // Coming down to the end follows again; only moving down does, so a slow wheel or a flick upwards is not
+            // pulled back while output comes in fast. Moving up away from it leaves, by touch as well: heights that
+            // settle or shrink keep the view at the end, where the reader never is after scrolling up.
+            if (end && top > lastTop.current) rejoin();
+            else if (!end && top < lastTop.current && (follow.current || !away)) leave();
+            // Reading on upwards past what is loaded brings the page before it; a failed load waits for the button.
+            if (top < lastTop.current && top < 240 && !loadError) void loadMore();
+            lastTop.current = top;
+          }}
+          onTouchStart={(event) => {
+            const touch = event.touches[0];
+            pullStart.current =
+              event.touches.length === 1 && history?.hasEarlier
+                ? { x: touch.clientX, y: touch.clientY }
+                : null;
+          }}
+          onTouchEnd={(event) => {
+            const start = pullStart.current;
+            pullStart.current = null;
+            if (!start || event.currentTarget.scrollTop > 0) return;
+            const touch = event.changedTouches[0];
+            const down = touch.clientY - start.y;
+            if (down > 40 && down > Math.abs(touch.clientX - start.x) * 1.5) {
+              leave();
+              void loadMore();
+            }
+          }}
+          onPointerDown={(event) => {
+            touched.current = event.pointerType === 'touch';
+            // Steps opened or closed are being read where they are: stop following without mounting
+            // the to-end button mid-tap, where it can intercept the upcoming click.
+            if ((event.target as HTMLElement).closest('summary')) follow.current = false;
+          }}
+          onKeyDown={(event) => {
+            if ((event.target as HTMLElement).closest('input, textarea, [contenteditable="true"]'))
+              return;
+            if (['ArrowUp', 'PageUp', 'Home'].includes(event.key)) leave();
+            else if (event.key === 'End') rejoin();
+          }}
+          onWheel={(event) => {
+            // Left at once, before the scroll it starts arrives: output in between would pull the view back.
+            if (
+              event.deltaY < 0 &&
+              scroll.current &&
+              scroll.current.scrollHeight > scroll.current.clientHeight
+            )
+              leave();
+            // A turn down that reaches the end follows again from it. The scroll it makes is told too late for that
+            // when output is coming in: by then the end has moved on.
+            if (event.deltaY > 0 && scroll.current && !follow.current) {
+              const box = scroll.current;
+              const by =
+                event.deltaMode === 1
+                  ? event.deltaY * 40
+                  : event.deltaMode === 2
+                    ? event.deltaY * box.clientHeight
+                    : event.deltaY;
+              if (fromEnd(box) <= by + 40) rejoin();
+            }
+            // A loaded page shorter than the window cannot scroll, so the wheel itself asks for more.
+            if (event.deltaY < 0 && scroll.current?.scrollTop === 0 && !loadError) void loadMore();
+          }}
+        >
+          {!session ? (
+            <div className="empty-state">
+              <MessageSquare />
+              <h2>{t('session:empty.title')}</h2>
               <button
                 type="button"
-                className={readOnly ? 'history-load agent-earlier' : 'history-load'}
-                disabled={!connected || history.loadingEarlier || history.loading}
-                onClick={() => void loadMore()}
+                className="button primary"
+                disabled={!connected}
+                onClick={newSession}
               >
-                <ArrowUpToLine />
-                {history.loadingEarlier
-                  ? t('session:history.loading')
-                  : t('session:history.loadEarlier')}
+                <Plus />
+                {t('session:empty.create')}
               </button>
-            )}
-            {history?.loading && (
-              <div className="history-status" role="status">
-                {t('session:history.syncing')}
-              </div>
-            )}
-            {turns.length === 0 && !history?.loading && !readOnly && (
-              <div className="empty-state">
-                <MessageSquare />
-                <h2>{session.title}</h2>
-                <span className="empty-project">{session.projectPath}</span>
-                {suggestions && suggest && suggestions.length > 0 && (
-                  <div className="empty-suggestions">
-                    <small>{t('session:empty.suggestions')}</small>
-                    {suggestions.map((text) => (
-                      <button
-                        type="button"
-                        className="empty-suggestion"
-                        key={text}
-                        onClick={() => suggest(text)}
-                      >
-                        <CornerDownRight />
-                        {text}
-                      </button>
-                    ))}
-                    {moreExamples && (
-                      <button type="button" className="text-link" onClick={moreExamples}>
-                        {t('session:empty.more')}
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
-            <LinkPlace.Provider value={place}>
-              {turns.map((turn, index) => (
-                <TurnView
-                  key={turn.id}
-                  turn={turn}
-                  native={native}
-                  live={live}
-                  latest={index === turns.length - 1}
-                />
-              ))}
-            </LinkPlace.Provider>
-            {pending.length > 0 && (
-              <PendingMessages messages={pending} now={sendNow} takeBack={takeBack} />
-            )}
-            {session.activeRun && background && (
-              <div className="background-tasks">
-                <div className="run-indicator" role="status">
-                  <span className={`running-dot${connected ? ' breathing' : ''}`} />
-                  {tasks.length
-                    ? t('session:background.count', { count: tasks.length })
-                    : t('session:background.title')}
-                  {!ownsRun && ` · ${t('session:run.offline')}`}
-                </div>
-                {/* The run is still on, so the controls that need it over are greyed out; this says why. */}
-                <p className="background-hint">
-                  {t(ownsRun ? 'session:background.lockedSend' : 'session:background.locked')}
-                </p>
-                <ul>
-                  {tasks.map((task) => (
-                    <li key={task.id}>
-                      <span>
-                        {agentLink(task.id, false, task.description || task.kind)}
-                        <TaskLine
-                          since={listedAt(task.id)}
-                          progress={progress?.[task.id]}
-                          clock={clock}
-                          connected={connected}
-                        />
-                      </span>
-                      <button
-                        type="button"
-                        className="button"
-                        disabled={!connected || !ownsRun || busy}
-                        onClick={() => stopTask(task.id)}
-                      >
-                        {t('session:background.end')}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-                {tasks.length !== 1 && (
-                  <button
-                    type="button"
-                    className="button"
-                    disabled={!connected || !ownsRun || busy}
-                    onClick={stop}
-                  >
-                    {t('session:background.endAll')}
-                  </button>
-                )}
-              </div>
-            )}
-            {terminalControl}
-            {/* A draft can hide the input's placeholder when the terminal needs a decision. */}
-            {!terminalControl &&
-              session.activeRun?.surface === 'terminal' &&
-              session.activeRun.activity === 'waiting' && (
-                <div className="run-indicator" role="status">
-                  {t('session:terminal.waiting')}
+            </div>
+          ) : (
+            <div className="transcript" ref={transcriptRoot}>
+              {loadError && (
+                <div className="history-status" role="alert">
+                  {loadError}
                 </div>
               )}
-            {session.activeRun &&
-              session.activeRun.surface !== 'terminal' &&
-              !background &&
-              (session.activeRun.status !== 'awaiting_approval' ? (
-                <RunStatus
-                  tool={toolAtWork}
-                  since={Math.max(
-                    clock.activityAt(session.id),
-                    Date.parse(events.at(-1)?.createdAt ?? '') || 0,
-                  )}
-                  clock={clock}
-                  connected={connected}
-                  suffix={ownsRun ? '' : ` · ${t('session:run.offline')}`}
-                />
-              ) : (
-                <div className="run-indicator" role="status">
-                  <span className="running-dot" />
-                  {t(
-                    session.activeRun.waiting === 'question'
-                      ? 'session:work.waitingAnswer'
-                      : 'session:work.waitingApproval',
-                  )}
-                  {!ownsRun && ` · ${t('session:run.offline')}`}
+              {history?.hasEarlier && (
+                <button
+                  type="button"
+                  className={readOnly ? 'history-load agent-earlier' : 'history-load'}
+                  disabled={!connected || history.loadingEarlier || history.loading}
+                  onClick={() => void loadMore()}
+                >
+                  <ArrowUpToLine />
+                  {history.loadingEarlier
+                    ? t('session:history.loading')
+                    : t('session:history.loadEarlier')}
+                </button>
+              )}
+              {history?.loading && (
+                <div className="history-status" role="status">
+                  {t('session:history.syncing')}
                 </div>
-              ))}
-          </div>
-        )}
-        {session && away && (
-          <div className="to-end">
-            <IconButton
-              title={t('session:toEnd')}
-              className="to-end-button"
-              onClick={() => {
-                rejoin();
-                toEnd();
-              }}
-            >
-              <ArrowDown />
-            </IconButton>
-          </div>
-        )}
+              )}
+              {turns.length === 0 && !history?.loading && !readOnly && (
+                <div className="empty-state">
+                  <MessageSquare />
+                  <h2>{session.title}</h2>
+                  <span className="empty-project">{session.projectPath}</span>
+                  {suggestions && suggest && suggestions.length > 0 && (
+                    <div className="empty-suggestions">
+                      <small>{t('session:empty.suggestions')}</small>
+                      {suggestions.map((text) => (
+                        <button
+                          type="button"
+                          className="empty-suggestion"
+                          key={text}
+                          onClick={() => suggest(text)}
+                        >
+                          <CornerDownRight />
+                          {text}
+                        </button>
+                      ))}
+                      {moreExamples && (
+                        <button type="button" className="text-link" onClick={moreExamples}>
+                          {t('session:empty.more')}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+              <LinkPlace.Provider value={place}>
+                {turns.map((turn, index) => (
+                  <TurnView
+                    key={turn.id}
+                    turn={turn}
+                    native={native}
+                    live={live}
+                    latest={index === turns.length - 1}
+                  />
+                ))}
+              </LinkPlace.Provider>
+              {pending.length > 0 && (
+                <PendingMessages messages={pending} now={sendNow} takeBack={takeBack} />
+              )}
+              {session.activeRun && background && (
+                <div className="background-tasks">
+                  <div className="run-indicator" role="status">
+                    <span className={`running-dot${connected ? ' breathing' : ''}`} />
+                    {tasks.length
+                      ? t('session:background.count', { count: tasks.length })
+                      : t('session:background.title')}
+                    {!ownsRun && ` · ${t('session:run.offline')}`}
+                  </div>
+                  {/* The run is still on, so the controls that need it over are greyed out; this says why. */}
+                  <p className="background-hint">
+                    {t(ownsRun ? 'session:background.lockedSend' : 'session:background.locked')}
+                  </p>
+                  <ul>
+                    {tasks.map((task) => (
+                      <li key={task.id}>
+                        <span>
+                          {agentLink(task.id, false, task.description || task.kind)}
+                          <TaskLine
+                            since={listedAt(task.id)}
+                            progress={progress?.[task.id]}
+                            clock={clock}
+                            connected={connected}
+                          />
+                        </span>
+                        <button
+                          type="button"
+                          className="button"
+                          disabled={!connected || !ownsRun || busy}
+                          onClick={() => stopTask(task.id)}
+                        >
+                          {t('session:background.end')}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                  {tasks.length !== 1 && (
+                    <button
+                      type="button"
+                      className="button"
+                      disabled={!connected || !ownsRun || busy}
+                      onClick={stop}
+                    >
+                      {t('session:background.endAll')}
+                    </button>
+                  )}
+                </div>
+              )}
+              {terminalControl}
+              {/* A draft can hide the input's placeholder when the terminal needs a decision. */}
+              {!terminalControl &&
+                session.activeRun?.surface === 'terminal' &&
+                session.activeRun.activity === 'waiting' && (
+                  <div className="run-indicator" role="status">
+                    {t('session:terminal.waiting')}
+                  </div>
+                )}
+              {session.activeRun &&
+                session.activeRun.surface !== 'terminal' &&
+                !background &&
+                (session.activeRun.status !== 'awaiting_approval' ? (
+                  <RunStatus
+                    tool={toolAtWork}
+                    since={Math.max(
+                      clock.activityAt(session.id),
+                      Date.parse(events.at(-1)?.createdAt ?? '') || 0,
+                    )}
+                    clock={clock}
+                    connected={connected}
+                    suffix={ownsRun ? '' : ` · ${t('session:run.offline')}`}
+                  />
+                ) : (
+                  <div className="run-indicator" role="status">
+                    <span className="running-dot" />
+                    {t(
+                      session.activeRun.waiting === 'question'
+                        ? 'session:work.waitingAnswer'
+                        : 'session:work.waitingApproval',
+                    )}
+                    {!ownsRun && ` · ${t('session:run.offline')}`}
+                  </div>
+                ))}
+            </div>
+          )}
+          {session && away && (
+            <div className="to-end">
+              <IconButton
+                title={t('session:toEnd')}
+                className="to-end-button"
+                onClick={() => {
+                  rejoin();
+                  toEnd();
+                }}
+              >
+                <ArrowDown />
+              </IconButton>
+            </div>
+          )}
+        </div>
       </div>
       {contextMenu && (
         <Menu label={t('session:textMenu')} {...contextMenu} onClose={() => setContextMenu(null)} />
