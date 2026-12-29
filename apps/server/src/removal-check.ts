@@ -245,6 +245,9 @@ function serverScript(
           [text, 'cmd'],
           [text, 'sh'],
         ]);
+    // `pwsh -Command -` and `powershell -Command -` run the standard input as PowerShell.
+    if (!shell && stdin.length && powershellReadsStdin(remote))
+      scripts.push(...stdin.map((text): [string, Shell] => [text, 'ps']));
     for (const [text, kind] of scripts) {
       const found = scan(text, kind, context());
       if (found) return found;
@@ -457,6 +460,51 @@ function shCommand(words: Word[], context: Context, input: string[] = []): Remov
 }
 
 const SHELLS = ['bash', 'sh', 'zsh', 'dash', 'ksh'];
+const PS_OPTIONS_WITH_VALUE = new Set([
+  '-executionpolicy',
+  '-ep',
+  '-ex',
+  '-workingdirectory',
+  '-wd',
+  '-configurationname',
+  '-settingsfile',
+  '-windowstyle',
+  '-w',
+  '-outputformat',
+  '-of',
+  '-inputformat',
+  '-if',
+  '-version',
+  '-v',
+  '-psconsolefile',
+  '-custompipename',
+]);
+// Whether a command line starts PowerShell on its standard input, as `pwsh -Command -` does.
+function powershellReadsStdin(scriptText: string): boolean {
+  const commands = [...lexSh(scriptText).map(({ words }) => words), ...lexCmd(scriptText)];
+  for (const words of commands) {
+    const at = commandWord(words, 0);
+    if (at === undefined) continue;
+    const name = commandName(words[at]);
+    if (name !== 'pwsh' && name !== 'powershell') continue;
+    const args = words.slice(at + 1);
+    for (let index = 0; index < args.length; index++) {
+      const option = (literal(args[index] ?? []) ?? '').toLowerCase().replace(/^\//, '-');
+      if (!option.startsWith('-')) break;
+      const takes = (full: string, shortest: number) =>
+        option.length > shortest && full.startsWith(option.slice(1));
+      if (option === '-e' || option === '-ec' || takes('encodedcommand', 1)) break;
+      if (option === '-c' || takes('command', 1)) {
+        if (literal(args[index + 1] ?? []) === '-') return true;
+        break;
+      }
+      if (option === '-f' || takes('file', 1)) break;
+      // Options that take a value.
+      if (PS_OPTIONS_WITH_VALUE.has(option)) index++;
+    }
+  }
+  return false;
+}
 // A shell started on a command of its own: `bash -c`, `cmd /c`, `powershell -Command` and `-EncodedCommand`.
 function runsOther(name: string, args: Word[], from: Shell, context: Context): Removal | undefined {
   if (SHELLS.includes(name)) {
@@ -523,28 +571,7 @@ function runsOther(name: string, args: Word[], from: Shell, context: Context): R
       }
       if (option === '-f' || takes('file', 1)) return undefined;
       // Options that take a value.
-      if (
-        [
-          '-executionpolicy',
-          '-ep',
-          '-ex',
-          '-workingdirectory',
-          '-wd',
-          '-configurationname',
-          '-settingsfile',
-          '-windowstyle',
-          '-w',
-          '-outputformat',
-          '-of',
-          '-inputformat',
-          '-if',
-          '-version',
-          '-v',
-          '-psconsolefile',
-          '-custompipename',
-        ].includes(option)
-      )
-        at++;
+      if (PS_OPTIONS_WITH_VALUE.has(option)) at++;
     }
   }
   return undefined;
@@ -806,6 +833,7 @@ function cmdCommand(words: Word[], context: Context): Removal | undefined {
     } else break;
   }
   if (from) words = words.slice(from);
+  if (!words.length) return undefined;
   // `@` before a command, and switches written on to its name, as in `rd/s/q`.
   const head = literal(words[0] ?? [])?.replace(/^@+/, '');
   const glued = head !== undefined ? /^([a-z]+)(\/.*)$/i.exec(head) : null;
