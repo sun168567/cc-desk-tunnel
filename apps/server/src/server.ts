@@ -108,7 +108,11 @@ import { CLI_MEMORY, memoryFree, memoryTotal } from './memory.ts';
 import { NativeInput } from './native-input.ts';
 import { statusLineQuota } from './native-controls.ts';
 import { completeOnboarding } from './native-onboarding.ts';
-import { readNativeSettings, updateNativeSettings } from './native-settings.ts';
+import {
+  readNativeSettings,
+  safeReadNativeSettings,
+  updateNativeSettings,
+} from './native-settings.ts';
 import { readInstructions, writeInstructions } from './native-instructions.ts';
 import {
   ccMcpServerName,
@@ -2460,7 +2464,9 @@ export function createProxyServer(options: ServerOptions) {
               ? readNativeSettings()
               : updateNativeSettings(command.values);
           if (values.autoContinueAtUsageLimit === false) limits.cancelAll();
-          send(peer, { type: 'settings.state', requestId: command.requestId, values });
+          const message = { type: 'settings.state', requestId: command.requestId, values } as const;
+          if (command.type === 'settings.update') broadcast(message);
+          else send(peer, message);
         } catch {
           throw new DomainError('settings_failed', phrase('service:settings.failed'));
         }
@@ -2953,6 +2959,7 @@ export function createProxyServer(options: ServerOptions) {
         connectionId: peer.id,
         adapter,
         model: options.claude?.model,
+        settings: options.claude && safeReadNativeSettings(),
         version,
         sessions: store.list(),
         projects: store.projects(),
@@ -3011,6 +3018,7 @@ export function createProxyServer(options: ServerOptions) {
       connectionId: peer.id,
       adapter,
       model: options.claude?.model,
+      settings: options.claude && safeReadNativeSettings(),
       version,
       update: updates?.state,
       client: installer(),

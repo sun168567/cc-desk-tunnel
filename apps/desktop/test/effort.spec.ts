@@ -2,8 +2,149 @@ import { test, expect } from '@playwright/test';
 import type { WebSocketRoute } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
-import { PROTOCOL_VERSION } from '@cc-desk-tunnel/protocol';
+import { nativeSettingsSchema, PROTOCOL_VERSION } from '@cc-desk-tunnel/protocol';
 import type { Session, Effort } from '@cc-desk-tunnel/protocol';
+
+for (const model of [undefined, 'test-model']) {
+  test(`a new session follows defaults from ${model ? 'CLAUDE_MODEL' : 'settings.json'} and live effort changes`, async ({
+    page,
+  }) => {
+    const now = new Date().toISOString();
+    const session: Session = {
+      id: randomUUID(),
+      title: '默认设置',
+      projectPath: 'D:\\工作',
+      autoTitle: false,
+      permissionMode: 'auto',
+      model: null,
+      effort: null,
+      createdAt: now,
+      updatedAt: now,
+      activeRun: null,
+    };
+    const settings = {
+      ...Object.fromEntries(Object.keys(nativeSettingsSchema.shape).map((key) => [key, null])),
+      model: 'claude-opus-5-5',
+      effortLevel: 'high',
+    };
+    let broadcast!: (model: string, effortLevel: Effort) => void;
+    let saved: Effort | undefined;
+    await page.routeWebSocket('ws://127.0.0.1:18888/ws', (route) => {
+      const send = (value: unknown) => route.send(JSON.stringify(value));
+      broadcast = (model, effortLevel) =>
+        send({
+          type: 'settings.state',
+          values: { ...settings, model, effortLevel },
+        });
+      route.onMessage((raw) => {
+        const message = JSON.parse(String(raw));
+        if (message.type === 'device') return;
+        if (message.type === 'auth') {
+          send({
+            type: 'ready',
+            protocolVersion: PROTOCOL_VERSION,
+            serverDeviceId: randomUUID(),
+            version: '0.0.1',
+            connectionId: randomUUID(),
+            adapter: 'claude-code',
+            projects: [],
+            sessions: [session],
+            model,
+            settings,
+          });
+          return;
+        }
+        if (message.type === 'session.subscribe')
+          send({
+            type: 'session.snapshot',
+            requestId: message.requestId,
+            session,
+            mode: 'replace',
+            firstSequence: 1,
+            lastSequence: 1,
+            hasEarlier: false,
+            events: [
+              {
+                sessionId: session.id,
+                runId: randomUUID(),
+                sequence: 1,
+                createdAt: now,
+                payload: {
+                  type: 'native.capabilities',
+                  account: {},
+                  commands: [],
+                  models: [
+                    {
+                      value: 'default',
+                      displayName: 'Default (recommended)',
+                      description: '',
+                      source: 'native',
+                      supportedEffortLevels: ['low', 'medium', 'high'],
+                    },
+                    {
+                      value: 'test-model',
+                      displayName: '测试模型',
+                      description: '',
+                      source: 'native',
+                      supportedEffortLevels: ['low', 'medium', 'high'],
+                    },
+                    {
+                      value: 'no-effort',
+                      displayName: '无推理强度',
+                      description: '',
+                      source: 'native',
+                      supportedEffortLevels: [],
+                    },
+                    {
+                      value: settings.model,
+                      displayName: settings.model,
+                      description: '',
+                      source: 'configured',
+                      supportedEffortLevels: [],
+                    },
+                  ],
+                },
+              },
+            ],
+          });
+        if (message.type === 'session.configure') saved = message.effort;
+        send({ type: 'response', requestId: message.requestId, ok: true });
+      });
+    });
+    await page.goto('/');
+    await page.getByLabel('服务地址', { exact: true }).fill('ws://127.0.0.1:18888/ws');
+    await page
+      .getByLabel('服务凭据', { exact: true })
+      .fill('test-only-effort-token-with-enough-length');
+    await page.getByRole('button', { name: '连接', exact: true }).click();
+    await page.locator('.session-select').filter({ hasText: session.title }).click();
+    const button = page.locator('.model-trigger');
+    await expect(button.locator('span')).toHaveText(model ? '测试模型' : settings.model);
+    await expect(button.locator('small')).toHaveText('高');
+    await button.click();
+    const slider = page.getByRole('slider', { name: '推理强度' });
+    await expect(slider).toHaveValue('2');
+    if (!model) {
+      broadcast('no-effort', 'high');
+      await expect(button.locator('span')).toHaveText('无推理强度');
+      await expect(slider).toHaveCount(0);
+      broadcast('test-model', 'max');
+      await expect(button.locator('small')).toHaveText('最高');
+      await expect(page.locator('.effort-heading')).toContainText('最高');
+      await expect(slider).toHaveAttribute('data-unset', '');
+      await expect(slider).toHaveValue('2');
+      expect(await slider.evaluate((el) => el.style.getPropertyValue('--fill'))).toBe('0');
+      await slider.click({ position: { x: (await slider.boundingBox())!.width - 8, y: 5 } });
+      await expect.poll(() => saved).toBe('high');
+    }
+    broadcast('another-model', 'low');
+    await expect(button.locator('span')).toHaveText(model ? '测试模型' : 'another-model');
+    await expect(button.locator('small')).toHaveText('低');
+    await expect(slider).toHaveValue('0');
+    await slider.press('ArrowRight');
+    await expect.poll(() => saved).toBe('medium');
+  });
+}
 
 test('effort drag previews continuously, saves on release and keeps the menu open while saving', async ({
   page,
@@ -15,7 +156,7 @@ test('effort drag previews continuously, saves on release and keeps the menu ope
     autoTitle: false,
     projectPath: 'D:\\工作\\滑条回归',
     permissionMode: 'auto',
-    model: 'test-model',
+    model: 'sonnet',
     effort: 'high',
     createdAt: now,
     updatedAt: now,
@@ -40,6 +181,17 @@ test('effort drag previews continuously, saves on release and keeps the menu ope
           adapter: 'claude-code',
           projects: [],
           sessions: [session],
+          model: 'opus',
+          quota: {
+            rateLimits: {
+              available: true,
+              measuredAt: now,
+              windows: [
+                { name: 'seven_day_opus', utilization: 91, resetsAt: null },
+                { name: 'seven_day_sonnet', utilization: 32, resetsAt: null },
+              ],
+            },
+          },
         });
       } else if (message.type === 'session.subscribe') {
         send({
@@ -62,7 +214,7 @@ test('effort drag previews continuously, saves on release and keeps the menu ope
                 commands: [],
                 models: [
                   {
-                    value: 'test-model',
+                    value: 'sonnet',
                     displayName: '测试模型',
                     description: '回归夹具',
                     source: 'native',
@@ -79,7 +231,7 @@ test('effort drag previews continuously, saves on release and keeps the menu ope
               payload: {
                 type: 'native.session',
                 nativeSessionId: randomUUID(),
-                model: 'test-model',
+                model: 'sonnet',
                 version: 'test',
                 effort: 'high',
               },
@@ -110,6 +262,9 @@ test('effort drag previews continuously, saves on release and keeps the menu ope
       }),
     );
   }
+  await page.addInitScript(() =>
+    localStorage.setItem('proxy-prefs', JSON.stringify({ quota: true })),
+  );
   await page.goto('/');
   await page.getByLabel('服务地址', { exact: true }).fill('ws://127.0.0.1:18888/ws');
   await page
@@ -117,6 +272,7 @@ test('effort drag previews continuously, saves on release and keeps the menu ope
     .fill('test-only-effort-token-with-enough-length');
   await page.getByRole('button', { name: '连接', exact: true }).click();
   await page.locator('.session-select').filter({ hasText: session.title }).click();
+  await expect(page.locator('.quota-note')).toHaveText('Sonnet 每周 32%');
   await page.getByRole('button', { name: '模型与推理强度', exact: true }).click();
   const menu = page.getByRole('dialog', { name: '模型与推理强度', exact: true });
   const slider = page.getByRole('slider', { name: '推理强度', exact: true });
@@ -137,6 +293,7 @@ test('effort drag previews continuously, saves on release and keeps the menu ope
   }
   await expect(slider).toHaveValue('4');
   await expect(menu.locator('.effort-heading')).toContainText('最高');
+  await expect(page.locator('.model-trigger small')).toHaveText('最高');
   await page.mouse.up();
   await expect.poll(() => saves).toBe(1);
   await expect(slider).toBeDisabled();

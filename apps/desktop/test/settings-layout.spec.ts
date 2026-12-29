@@ -107,6 +107,8 @@ async function serve(page: Page, url: string, shells?: string[], chosen: unknown
             precomputeCompactionEnabled: null,
             autoDreamEnabled: null,
             subagentPromptCacheTtl: null,
+            model: null,
+            effortLevel: null,
             fallbackModel: null,
             askUserQuestionTimeout: null,
             bashOutputMaxChars: null,

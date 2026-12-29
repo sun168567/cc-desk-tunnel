@@ -4729,6 +4729,15 @@ export type Resources = {
         title: '文件检查点';
         detail: '编辑前留快照，供 /rewind 撤回；只在 ccdt 里有用';
       };
+      model: {
+        title: '默认模型';
+        detail: '选择模型或输入模型 ID；留空由 CLI 决定，CLAUDE_MODEL 优先';
+        placeholder: '例如 claude-opus-5-5';
+      };
+      effortLevel: {
+        title: '默认推理强度';
+        detail: '会话未指定推理强度时使用';
+      };
       alwaysThinkingEnabled: {
         title: '思考';
         detail: '只对老一些的模型有用，新模型总会思考';
@@ -4922,7 +4931,7 @@ export type Resources = {
       };
       claude: {
         name: 'CLI 设置';
-        words: '自动压缩 思考 快速模式 记忆 检查点 缓存 语言 模型 备用模型 署名 工具搜索 版本 升级 更新 自定义 最新版 latest';
+        words: '自动压缩 思考 快速模式 记忆 检查点 缓存 语言 模型 备用模型 署名 工具搜索 版本 升级 更新 自定义 最新版 latest 推理强度';
       };
       instructions: {
         name: '全局说明';
@@ -8810,6 +8819,11 @@ export type Messages = {
   'settings:cli.autoDreamEnabled.detail': Record<string, never>;
   'settings:cli.fileCheckpointingEnabled.title': Record<string, never>;
   'settings:cli.fileCheckpointingEnabled.detail': Record<string, never>;
+  'settings:cli.model.title': Record<string, never>;
+  'settings:cli.model.detail': Record<string, never>;
+  'settings:cli.model.placeholder': Record<string, never>;
+  'settings:cli.effortLevel.title': Record<string, never>;
+  'settings:cli.effortLevel.detail': Record<string, never>;
   'settings:cli.alwaysThinkingEnabled.title': Record<string, never>;
   'settings:cli.alwaysThinkingEnabled.detail': Record<string, never>;
   'settings:cli.showThinkingSummaries.title': Record<string, never>;

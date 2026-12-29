@@ -154,6 +154,30 @@ export const cliSettingGroups = (
     name: t('settings:cli.group.model'),
     fields: [
       {
+        key: 'model',
+        kind: 'text',
+        title: t('settings:cli.model.title'),
+        detail: t('settings:cli.model.detail'),
+        placeholder: t('settings:cli.model.placeholder'),
+        write: (value) => (typeof value === 'string' ? value : ''),
+        read: (text) => text || null,
+      },
+      {
+        key: 'effortLevel',
+        kind: 'choice',
+        title: t('settings:cli.effortLevel.title'),
+        detail: t('settings:cli.effortLevel.detail'),
+        unset: t('session:effort.default'),
+        options: [
+          ['low', t('session:effort.low')],
+          ['medium', t('session:effort.medium')],
+          ['high', t('session:effort.high')],
+          ['xhigh', t('session:effort.xhigh')],
+          ['max', t('session:effort.max')],
+        ],
+        read: (text) => text as CliValue,
+      },
+      {
         key: 'alwaysThinkingEnabled',
         kind: 'toggle',
         title: t('settings:cli.alwaysThinkingEnabled.title'),

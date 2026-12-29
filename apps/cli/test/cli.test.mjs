@@ -608,6 +608,8 @@ test('ccdt’s settings: its own waits, the service’s and Claude Code’s with
       autoCompactEnabled: null,
       autoCompactWindow: 250_000,
       fastMode: null,
+      model: 'opus',
+      effortLevel: 'high',
       fallbackModel: ['sonnet'],
       toolSearch: null,
       todoTools: null,
@@ -632,6 +634,21 @@ test('ccdt’s settings: its own waits, the service’s and Claude Code’s with
   assert.equal(shown(named('cli.toolSearch')), '默认（自动）');
   // A value set by hand that is not among the choices is still one of them.
   assert.equal(shown(named('cli.autoCompactWindow')), '250K tokens');
+  assert.equal(shown(named('cli.model')), 'opus');
+  assert.equal(shown(named('cli.effortLevel')), '高');
+  assert.equal(choices(named('cli.model')), undefined);
+  assert.deepEqual(choices(named('cli.effortLevel')), [
+    [null, '默认'],
+    ['low', '低'],
+    ['medium', '中'],
+    ['high', '高'],
+    ['xhigh', '极高'],
+    ['max', '最高'],
+  ]);
+  assert.equal(parse(named('cli.model'), ' claude-opus-5-5 '), 'claude-opus-5-5');
+  assert.equal(parse(named('cli.model'), ''), null);
+  assert.equal(parse(named('cli.effortLevel'), 'xhigh'), 'xhigh');
+  assert.equal(parse(named('cli.effortLevel'), 'default'), null);
   assert.equal(shown(named('cli.fallbackModel')), 'sonnet');
   assert.equal(shown(named('cli.instructions')), '暂不支持');
   assert.deepEqual(choices(named('cli.autoCompactEnabled')), [

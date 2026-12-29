@@ -147,6 +147,8 @@ export type SetupTokenResult = z.infer<typeof setupTokenResultSchema>;
 // The part of the official CLI's user settings the GUI edits. null means unset: the CLI's own default applies.
 const toggle = z.boolean().nullable();
 export const nativeSettingsSchema = z.object({
+  model: z.string().trim().min(1).max(200).nullable().default(null),
+  effortLevel: effortSchema.nullable().default(null),
   autoCompactEnabled: toggle,
   autoCompactWindow: z.number().int().min(100_000).max(1_000_000).nullable(),
   alwaysThinkingEnabled: toggle,
@@ -932,7 +934,15 @@ export const commandSchema = z.discriminatedUnion('type', [
     .object({
       type: z.literal('settings.update'),
       ...request,
-      values: nativeSettingsSchema.partial().strict(),
+      // Defaults are for old replies only. Applying them to a patch would clear unrelated settings.
+      values: nativeSettingsSchema
+        .extend({
+          model: nativeSettingsSchema.shape.model.removeDefault(),
+          effortLevel: nativeSettingsSchema.shape.effortLevel.removeDefault(),
+          todoTools: nativeSettingsSchema.shape.todoTools.removeDefault(),
+        })
+        .partial()
+        .strict(),
     })
     .strict(),
   // Sets the service's identity, or with null takes it away.
@@ -1541,6 +1551,7 @@ export const serverMessageSchema = z.discriminatedUnion('type', [
     connectionId: id,
     adapter: z.enum(['simulation', 'claude-code']),
     model: z.string().optional(),
+    settings: nativeSettingsSchema.optional(),
     // The service's own release version, and where it stands against the published releases if it follows them.
     version: versionSchema,
     update: serviceUpdateSchema.optional(),
@@ -1622,7 +1633,11 @@ export const serverMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('account.state'), ...accountStateSchema.shape }),
   // One-time result for the connection that generated it; never part of broadcast account state or history.
   z.object({ type: z.literal('account.token.created'), ...setupTokenResultSchema.shape }),
-  z.object({ type: z.literal('settings.state'), requestId: id, values: nativeSettingsSchema }),
+  z.object({
+    type: z.literal('settings.state'),
+    requestId: id.optional(),
+    values: nativeSettingsSchema,
+  }),
   // Sent to every connection when it changes; the one that asked finds its request ID.
   z.object({
     type: z.literal('identity.state'),

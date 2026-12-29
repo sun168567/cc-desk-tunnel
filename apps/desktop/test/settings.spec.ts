@@ -19,6 +19,8 @@ const cliValues = (): NativeSettings => ({
   precomputeCompactionEnabled: null,
   autoDreamEnabled: null,
   subagentPromptCacheTtl: null,
+  model: null,
+  effortLevel: null,
   fallbackModel: null,
   askUserQuestionTimeout: null,
   bashOutputMaxChars: 45_000,
@@ -36,8 +38,11 @@ test('Claude Code settings load from the service and save each change at once', 
 }) => {
   const values = cliValues();
   const updates: unknown[] = [];
+  let broadcast!: () => void;
   await page.routeWebSocket('ws://127.0.0.1:18889/ws', (route) => {
     const send = (value: unknown) => route.send(JSON.stringify(value));
+    broadcast = () =>
+      send({ type: 'settings.state', values: { ...values, model: 'opus', effortLevel: 'low' } });
     route.onMessage((raw) => {
       const message = JSON.parse(String(raw));
       if (message.type === 'device') return;
@@ -71,6 +76,7 @@ test('Claude Code settings load from the service and save each change at once', 
   await page.getByRole('button', { name: '连接', exact: true }).click();
   await page.getByRole('button', { name: '设置与账号', exact: true }).click();
   await page.getByRole('menuitem', { name: '设置', exact: true }).click();
+  await page.getByLabel('搜索设置', { exact: true }).fill('推理强度');
   await page
     .getByRole('navigation', { name: '设置分类' })
     .getByRole('button', { name: 'CLI 设置', exact: true })
@@ -92,6 +98,21 @@ test('Claude Code settings load from the service and save each change at once', 
   await expect(page.locator('#help-fast')).toBeInViewport();
   await page.getByRole('button', { name: '后退', exact: true }).click();
   await expect(panel.getByLabel('快速模式', { exact: true })).toHaveValue('false');
+  const model = panel.getByLabel('默认模型', { exact: true });
+  const effort = panel.getByLabel('默认推理强度', { exact: true });
+  broadcast();
+  await expect(model).toHaveValue('opus');
+  await expect(effort).toHaveValue('low');
+  await model.fill(' claude-opus-5-5 ');
+  await model.press('Enter');
+  await expect(model).toHaveValue('claude-opus-5-5');
+  await effort.selectOption('xhigh');
+  await expect(effort).toHaveValue('xhigh');
+  await model.fill('');
+  await model.press('Enter');
+  await effort.selectOption('');
+  await expect(model).toHaveValue('');
+  await expect(effort).toHaveValue('');
   await panel.getByLabel('自动压缩窗口', { exact: true }).selectOption('1000000');
   await panel.getByLabel('额度用尽后自动继续', { exact: true }).selectOption('true');
   await panel.getByLabel('快速模式', { exact: true }).selectOption('');
@@ -109,6 +130,10 @@ test('Claude Code settings load from the service and save each change at once', 
   await expect
     .poll(() => updates)
     .toEqual([
+      { model: 'claude-opus-5-5' },
+      { effortLevel: 'xhigh' },
+      { model: null },
+      { effortLevel: null },
       { autoCompactWindow: 1_000_000 },
       { autoContinueAtUsageLimit: true },
       { fastMode: null },

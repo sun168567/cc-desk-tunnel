@@ -3228,6 +3228,8 @@ export function App({
                 scenario={scenario}
                 setScenario={setScenario}
                 capabilities={capabilities}
+                defaultModel={state.model ?? state.settings?.model ?? null}
+                defaultEffort={state.settings?.effortLevel ?? null}
                 nativeSession={nativeSession}
                 metrics={metrics}
                 quota={quota}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { NativeSettings } from '@cc-desk-tunnel/protocol';
 import { useT } from './i18n.ts';
 import { cliSettingGroups } from './setting-fields.ts';
@@ -11,17 +11,17 @@ import ClaudeVersionSettings from './ClaudeVersionSettings.tsx';
 // key so the CLI's own default applies.
 export default function SettingsPanel({ client }: { client: ProxyClient }) {
   const t = useT();
-  const [values, setValues] = useState<NativeSettings | null>(null);
+  const values = useSyncExternalStore(client.subscribe, () => client.state.settings);
+  const models = useSyncExternalStore(client.subscribe, () => client.state.capabilities?.models);
   const [failure, setFailure] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   // Text being typed, by key; it is saved when the box is left.
   const [typed, setTyped] = useState<Partial<Record<CliKey, string>>>({});
   useEffect(() => {
     let current = true;
-    client.fetch({ type: 'settings.get' }).then(
-      (reply) => current && setValues(reply.values),
-      (error: Error) => current && setFailure(error.message),
-    );
+    client.fetch({ type: 'settings.get' }).catch((error: Error) => {
+      if (current) setFailure(error.message);
+    });
     return () => {
       current = false;
     };
@@ -30,8 +30,7 @@ export default function SettingsPanel({ client }: { client: ProxyClient }) {
     setFailure(null);
     setSaving(true);
     try {
-      const reply = await client.fetch({ type: 'settings.update', values: change });
-      setValues(reply.values);
+      await client.fetch({ type: 'settings.update', values: change });
       setTyped({});
     } catch (error) {
       setFailure(error instanceof Error ? error.message : t('settings:saveFailed'));
@@ -49,6 +48,7 @@ export default function SettingsPanel({ client }: { client: ProxyClient }) {
           disabled={saving}
           value={text}
           placeholder={field.placeholder}
+          list={field.key === 'model' ? 'cli-models' : undefined}
           maxLength={200}
           spellCheck={false}
           onChange={(event) => setTyped({ ...typed, [field.key]: event.target.value })}
@@ -97,6 +97,15 @@ export default function SettingsPanel({ client }: { client: ProxyClient }) {
   return (
     <Page title={t('settings:section.claude.name')} intro={t('settings:cli.intro')}>
       <ClaudeVersionSettings client={client} />
+      <datalist id="cli-models">
+        {models
+          ?.filter((row) => row.value !== 'default')
+          .map((row) => (
+            <option key={row.value} value={row.value}>
+              {row.displayName}
+            </option>
+          ))}
+      </datalist>
       {failure && (
         <p className="error-text" role="alert">
           {failure}

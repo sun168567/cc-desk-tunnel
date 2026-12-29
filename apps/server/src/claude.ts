@@ -32,7 +32,7 @@ import { cacheTtl, cacheWrites } from './idle-compaction.ts';
 import { loginExpiryWarnings } from './login-expiry.ts';
 import { loginOf, nativeCapabilities, nativeMetrics, Quotas } from './native-controls.ts';
 import type { NativeInput } from './native-input.ts';
-import { readNativeSettings } from './native-settings.ts';
+import { safeReadNativeSettings } from './native-settings.ts';
 import { questionTally } from './question.ts';
 import { removalAsk } from './removal-hook.ts';
 import { countdownOff } from './approval-countdown.ts';
@@ -93,11 +93,7 @@ export function renamedInCli(session: Pick<Session, 'title'>, info: SDKSessionIn
 // Whether reasoning summaries are asked for: only when the setting is on, as in the interactive CLI, whose
 // default is off. A settings file that cannot be read leaves them off.
 function thinkingShown() {
-  try {
-    return readNativeSettings().showThinkingSummaries === true;
-  } catch {
-    return false;
-  }
+  return safeReadNativeSettings()?.showThinkingSummaries === true;
 }
 
 export type ClaudeOptions = {
@@ -609,7 +605,7 @@ export async function runClaude(
         initialized.models,
         initialized.account,
         commands,
-        run.model ?? options.model,
+        run.model ?? options.model ?? safeReadNativeSettings()?.model ?? undefined,
         terminal,
       );
       const key =
@@ -958,7 +954,7 @@ export async function readNativeStatus(
       initialized.models,
       initialized.account,
       initialized.commands,
-      options.model,
+      options.model ?? safeReadNativeSettings()?.model ?? undefined,
     );
     return { events: [capabilities, metrics], unread };
   } finally {

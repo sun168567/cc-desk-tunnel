@@ -90,6 +90,18 @@ test('native settings edit only the listed keys of the CLI user settings file', 
   assert.equal(readNativeSettings(path).blockWritesOutsideWorkingDirectories, true);
   updateNativeSettings({ blockWritesOutsideWorkingDirectories: null }, path);
   assert.deepEqual(JSON.parse(readFileSync(path, 'utf8')), {});
+  const defaults = updateNativeSettings({ model: 'claude-opus-5-5', effortLevel: 'xhigh' }, path);
+  assert.equal(defaults.model, 'claude-opus-5-5');
+  assert.equal(defaults.effortLevel, 'xhigh');
+  assert.deepEqual(JSON.parse(readFileSync(path, 'utf8')), {
+    model: 'claude-opus-5-5',
+    effortLevel: 'xhigh',
+  });
+  updateNativeSettings({ model: null, effortLevel: null }, path);
+  assert.deepEqual(JSON.parse(readFileSync(path, 'utf8')), {});
+  writeFileSync(path, JSON.stringify({ model: '  ', effortLevel: 'unknown' }));
+  assert.equal(readNativeSettings(path).model, null);
+  assert.equal(readNativeSettings(path).effortLevel, null);
   writeFileSync(path, '{ broken');
   assert.throws(() => updateNativeSettings({ fastMode: true }, path));
   assert.equal(readFileSync(path, 'utf8'), '{ broken', 'An unreadable file is never overwritten');

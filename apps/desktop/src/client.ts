@@ -15,6 +15,7 @@ import type {
   Command,
   Device,
   IdleCompaction,
+  NativeSettings,
   ServiceIdentity,
   ClaudeVersions,
   NativeCapabilities,
@@ -195,6 +196,7 @@ export type ClientState = {
   setupToken: SetupTokenResult | null;
   // The service's idle compaction setting, as it last said; every window is told when it changes.
   compaction: IdleCompaction | null;
+  settings: NativeSettings | null;
   // What the user named the service by, as it last said, to tell it from their others; every window is told when
   // it changes.
   identity: ServiceIdentity | null;
@@ -245,6 +247,7 @@ export class ProxyClient {
     account: null,
     setupToken: null,
     compaction: null,
+    settings: null,
     identity: null,
     claudeVersions: null,
     progress: {},
@@ -375,6 +378,7 @@ export class ProxyClient {
       quota: null,
       account: null,
       compaction: null,
+      settings: null,
       identity: null,
       claudeVersions: null,
     });
@@ -586,6 +590,7 @@ export class ProxyClient {
           service: message.version,
           update: message.update ?? null,
           model: message.model ?? null,
+          settings: message.settings ?? null,
           quota: message.quota ?? null,
           identity: message.identity ?? null,
         });
@@ -656,7 +661,6 @@ export class ProxyClient {
         message.type === 'usage.summary' ||
         message.type === 'usage.page' ||
         message.type === 'session.stats' ||
-        message.type === 'settings.state' ||
         message.type === 'instructions.state' ||
         message.type === 'web.settings.state' ||
         message.type === 'web.totp.setup' ||
@@ -669,6 +673,10 @@ export class ProxyClient {
         if (message.requestId && this.pending.has(message.requestId))
           this.results.set(message.requestId, message);
         this.update({ identity: message.identity });
+      } else if (message.type === 'settings.state') {
+        if (message.requestId && this.pending.has(message.requestId))
+          this.results.set(message.requestId, message);
+        this.update({ settings: message.values });
       } else if (message.type === 'compaction.state') {
         if (message.requestId && this.pending.has(message.requestId))
           this.results.set(message.requestId, message);
