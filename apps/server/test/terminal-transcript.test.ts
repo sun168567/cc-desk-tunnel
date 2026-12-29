@@ -22,6 +22,7 @@ import {
   focusIn,
   RecordReader,
   statusLineContext,
+  leavesTasks,
   terminalActivity,
   terminalEvents,
   TerminalFollow,
@@ -400,6 +401,26 @@ test('the record is read as the CLI writes it, and a turn shows part by part as 
       }),
   );
   assert.deepEqual(read(), ['native.compact auto 250000']);
+  // Within a turn it keeps the last messages, and the boundary names the summary, whose parent is another entry.
+  appendFileSync(
+    path,
+    line({
+      type: 'system',
+      subtype: 'compact_boundary',
+      uuid: 'b4',
+      logicalParentUuid: 'i2',
+      compactMetadata: {
+        trigger: 'auto',
+        preTokens: 990035,
+        preservedSegment: { headUuid: 'h1', anchorUuid: 'i3', tailUuid: 't1' },
+      },
+    }) +
+      said('i3', 'This session is being continued…', {
+        parentUuid: 'other',
+        isCompactSummary: true,
+      }),
+  );
+  assert.deepEqual(read(), ['native.compact auto 990035']);
 
   // A command of the CLI's that asks the model is a question as any other.
   appendFileSync(
@@ -697,6 +718,12 @@ test('the hooks file is read as it grows, and says what the CLI is doing', (t) =
     'idle',
   );
   assert.equal(terminalActivity({ hook_event_name: 'PostToolUse' }), 'working');
+  // The CLI runs this one as well when it compacts the context in the middle of a turn, and goes on.
+  assert.equal(terminalActivity({ hook_event_name: 'SessionStart', source: 'compact' }), undefined);
+  const task = { id: 'b1', type: 'shell', status: 'running', description: 'build' };
+  assert.equal(leavesTasks({ hook_event_name: 'Stop', background_tasks: [task] }), true);
+  assert.equal(leavesTasks({ hook_event_name: 'Stop', background_tasks: [] }), false);
+  assert.equal(leavesTasks({ hook_event_name: 'Stop' }), false);
   assert.equal(terminalActivity({ hook_event_name: 'PermissionRequest' }), 'waiting');
 });
 

@@ -127,6 +127,7 @@ import {
   statusLineContext,
   terminalActivity,
   TerminalFollow,
+  leavesTasks,
   terminalHooks,
   terminalSettings,
   watchPath,
@@ -293,6 +294,8 @@ type Terminal = {
     offset: number;
     heard: Promise<void>;
     activity?: TerminalActivity;
+    // Its last turn ended with background tasks still going on.
+    background?: boolean;
     childWaits: Set<string>;
     at: string;
     // The connection showing it and the name of its computer, as the session tells them.
@@ -1736,7 +1739,7 @@ export function createProxyServer(options: ServerOptions) {
           type: 'run.status',
           status: 'running',
           surface: 'terminal',
-          activity: current.continued.activity,
+          ...terminalDoes(current),
           connectionId: peer.id,
           holder: peerName(peer),
         },
@@ -1763,6 +1766,13 @@ export function createProxyServer(options: ServerOptions) {
       }
       throw new DomainError('terminal_failed', phrase('service:terminal.startFailed'));
     }
+  }
+  // What a terminal's CLI is doing, as the session's events tell it.
+  function terminalDoes({ continued: { activity, background } }: Terminal) {
+    return {
+      activity,
+      ...(activity === 'idle' && background ? { waiting: 'background' as const } : {}),
+    };
   }
   // Another look at a terminal that keeps running. The connection that showed it is told it no longer does.
   async function attachTerminal(
@@ -1792,7 +1802,7 @@ export function createProxyServer(options: ServerOptions) {
           type: 'run.status',
           status: 'running',
           surface: 'terminal',
-          activity: continued.activity,
+          ...terminalDoes(terminal),
           connectionId: peer.id,
           holder: peerName(peer),
         },
@@ -1829,6 +1839,7 @@ export function createProxyServer(options: ServerOptions) {
         continued.offset = offset;
         const said: TerminalActivity[] = [];
         let parentHooks = false;
+        let background = false;
         for (const hook of hooks) {
           if (!continued.elsewhere && hook.session_id === terminal.sessionId) {
             const agent = terminalAgent(hook);
@@ -1856,6 +1867,7 @@ export function createProxyServer(options: ServerOptions) {
             continued.follow.submitted();
           const activity = terminalActivity(hook);
           if (activity) said.push(activity);
+          if (activity) background = leavesTasks(hook);
         }
         if (told && !parentHooks) said.push(told);
         const stopped = told === 'idle' && !parentHooks && continued.activity !== 'idle';
@@ -1871,12 +1883,13 @@ export function createProxyServer(options: ServerOptions) {
         if (!steps.length) return;
         for (const step of steps) {
           continued.activity = step;
+          continued.background = background;
           if (step === 'working') limits.begun(terminal.sessionId);
           record(terminal.sessionId, terminal.id, {
             type: 'run.status',
             status: 'running',
             surface: 'terminal',
-            activity: step,
+            ...terminalDoes(terminal),
             connectionId: continued.connectionId,
             holder: continued.holder,
           });

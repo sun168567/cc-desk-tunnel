@@ -1211,7 +1211,10 @@ export class SessionStore {
             status: payload.status,
             connectionId: payload.connectionId,
             ...(payload.surface ? { surface: payload.surface } : {}),
-            ...(payload.waiting ? { waiting: payload.waiting } : {}),
+            // A terminal's `activity` says all there is to show of it.
+            ...(payload.waiting && payload.surface !== 'terminal'
+              ? { waiting: payload.waiting }
+              : {}),
             ...(payload.activity ? { activity: payload.activity } : {}),
             ...(payload.holder ? { holder: payload.holder } : {}),
           };
