@@ -4365,6 +4365,7 @@ export type Resources = {
       surfaceSdk: '在应用里对话，经 Agent SDK';
       surfaceCli: '在终端里，经 Claude Code CLI';
       surfaceCliOn: '在电脑“{{holder}}”的终端里，经 Claude Code CLI';
+      wait: '稍等，正在处理';
       toTerminal: '发到终端';
       terminalWaiting: '终端在等确认';
       placeholder: '随心输入…';
@@ -8559,6 +8560,7 @@ export type Messages = {
   'session:composer.surfaceSdk': Record<string, never>;
   'session:composer.surfaceCli': Record<string, never>;
   'session:composer.surfaceCliOn': { holder: Value };
+  'session:composer.wait': Record<string, never>;
   'session:composer.toTerminal': Record<string, never>;
   'session:composer.terminalWaiting': Record<string, never>;
   'session:composer.placeholder': Record<string, never>;

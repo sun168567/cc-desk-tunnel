@@ -808,12 +808,18 @@ export function App({
   // A native run accepts follow-up messages from wherever it can be worked on. A terminal of ccdt holding the session
   // takes them as typed at it, except while it waits on a choice there, which they would answer.
   const terminalRun = selected?.activeRun?.surface === 'terminal' ? selected.activeRun : undefined;
-  const inputDisabled =
-    !connected ||
-    busy ||
-    !!history?.loading ||
-    (terminalRun ? terminalRun.activity === 'waiting' : !!selected?.activeRun && !ownsRun) ||
-    refreshing;
+  // Why nothing can be sent now; what is written in the box waits for it.
+  const sendingOff = !connected
+    ? t('connection:reconnect.lost')
+    : terminalRun?.activity === 'waiting'
+      ? t('session:terminal.waiting')
+      : busy ||
+          refreshing ||
+          !!history?.loading ||
+          (!terminalRun && !!selected?.activeRun && !ownsRun)
+        ? t('session:composer.wait')
+        : null;
+  const inputDisabled = !!sendingOff;
   // A terminal at rest is compacted as it would be by typing /compact there; another session, when no run holds it.
   const compactable = terminalRun
     ? connected && !busy && terminalRun.activity === 'idle'
@@ -821,6 +827,10 @@ export function App({
   // What is selected in the window joins the message being written: lines of a file as the file and their numbers,
   // where the caret is; a passage of the conversation or of a document quoted, with the caret after it.
   const messageBox = useRef<MessageInputHandle>(null);
+  // A session made or opened is one to write in; not on touch, where a keyboard would come up over it.
+  useEffect(() => {
+    if (!matchMedia('(pointer: coarse)').matches) messageBox.current?.focus();
+  }, [selected?.id]);
   const showMessageBox = () => {
     if (!sidePanelOpen) return;
     // The panel covers the conversation as a page, and on a narrow window.
@@ -1769,6 +1779,7 @@ export function App({
     if (!queued && selected.activeRun && !nativeMode)
       return setError(t('session:queue.noSimulatedNow'));
     setSlashOpen(false);
+    const written = drafts.get(sessionId);
     await act(async () => {
       await client.request(
         queued
@@ -1777,7 +1788,9 @@ export function App({
             ? { type: 'terminal.send', sessionId, terminalId: terminalRun.id, text }
             : { type: 'message.send', sessionId, text, scenario },
       );
-      setDraft(sessionId, '');
+      // What was typed on meanwhile stays.
+      const draft = drafts.get(sessionId);
+      setDraft(sessionId, draft.startsWith(written) ? draft.slice(written.length) : draft);
     });
   }
   // The session is not taken up by itself once the plan quota resets.
@@ -2487,6 +2500,24 @@ export function App({
     }
     if (event.key === 'Escape' && agents.active && place.page === 'chat') {
       agents.close();
+      return;
+    }
+    // A character typed while the focus is on nothing that takes text is meant for the message: the box takes the
+    // focus, and the key with it. Space and Enter press what has the focus.
+    const at = event.target as HTMLElement;
+    if (
+      event.key.length === 1 &&
+      event.key !== ' ' &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey &&
+      place.page === 'chat' &&
+      !agents.active &&
+      !document.querySelector('[role="menu"]') &&
+      !at.isContentEditable &&
+      !at.closest('input, textarea, select, .file-panel, .browser-panel')
+    ) {
+      messageBox.current?.focus();
       return;
     }
     if (!prefs.shortcuts.enabled) return;
@@ -3261,7 +3292,7 @@ export function App({
                 canRefreshModels={!state.sessions.some((session) => session.activeRun)}
                 ownsRun={ownsRun}
                 notice={lostNotice}
-                inputDisabled={inputDisabled}
+                sendingOff={sendingOff}
                 controlsDisabled={controlsDisabled}
                 slashOpen={slashOpen}
                 setSlashOpen={setSlashOpen}

@@ -25,7 +25,6 @@ type Props = {
   onChange: (text: string) => void;
   // Whether the paths in it are Windows paths, those of the computer the session's project is on.
   windows: boolean;
-  disabled: boolean;
   placeholder: string;
   onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
   // Sees a paste first; what it takes, it prevents.
@@ -36,7 +35,7 @@ const limit = MESSAGE_LIMIT;
 
 // A browser can put no files in a message: the box there is plain text.
 const PlainInput = forwardRef<MessageInputHandle, Props>(function PlainInput(
-  { value, onChange, disabled, placeholder, onKeyDown, onPaste },
+  { value, onChange, placeholder, onKeyDown, onPaste },
   ref,
 ) {
   const t = useT();
@@ -71,7 +70,6 @@ const PlainInput = forwardRef<MessageInputHandle, Props>(function PlainInput(
       aria-label={t('session:composer.message')}
       placeholder={placeholder}
       value={value}
-      disabled={disabled}
       maxLength={limit}
       rows={2}
       onChange={(event) => onChange(event.target.value)}
@@ -172,7 +170,7 @@ function showCaret(box: HTMLElement) {
 // In the desktop window the files in a message show as files, where they stand in the text, while the text holds
 // their paths as before: the box is editable rich text that only ever stands for plain text.
 const RichInput = forwardRef<MessageInputHandle, Props>(function RichInput(
-  { value, onChange, windows, disabled, placeholder, onKeyDown, onPaste },
+  { value, onChange, windows, placeholder, onKeyDown, onPaste },
   ref,
 ) {
   const t = useT();
@@ -273,7 +271,7 @@ const RichInput = forwardRef<MessageInputHandle, Props>(function RichInput(
     if (!selection?.rangeCount || selection.isCollapsed) return;
     event.preventDefault();
     event.clipboardData.setData('text/plain', textOf(selection.getRangeAt(0).cloneContents()));
-    if (cut && !disabled) document.execCommand('delete');
+    if (cut) document.execCommand('delete');
   }
   return (
     <>
@@ -283,13 +281,12 @@ const RichInput = forwardRef<MessageInputHandle, Props>(function RichInput(
         role="textbox"
         aria-multiline="true"
         aria-label={t('session:composer.message')}
-        aria-disabled={disabled || undefined}
         aria-placeholder={placeholder}
         data-placeholder={placeholder}
         data-empty={value ? undefined : ''}
-        contentEditable={!disabled}
+        contentEditable
         suppressContentEditableWarning
-        tabIndex={disabled ? -1 : 0}
+        tabIndex={0}
         onInput={changed}
         onKeyDown={onKeyDown}
         onPaste={(event) => {
@@ -297,7 +294,7 @@ const RichInput = forwardRef<MessageInputHandle, Props>(function RichInput(
           if (event.defaultPrevented) return;
           event.preventDefault();
           const text = event.clipboardData.getData('text/plain');
-          if (text && !disabled) put(text.slice(0, limit));
+          if (text) put(text.slice(0, limit));
         }}
         onCopy={(event) => copy(event, false)}
         onCut={(event) => copy(event, true)}
@@ -307,7 +304,6 @@ const RichInput = forwardRef<MessageInputHandle, Props>(function RichInput(
           if (!found || !box.current!.contains(found)) return;
           const path = found.dataset.path!;
           if (target.closest('.path-chip-remove')) {
-            if (disabled) return;
             // The space put in after it goes with it.
             const range = document.createRange();
             range.selectNode(found);
@@ -329,7 +325,7 @@ const RichInput = forwardRef<MessageInputHandle, Props>(function RichInput(
           if (event.dataTransfer.files.length) return;
           event.preventDefault();
           const text = event.dataTransfer.getData('text/plain');
-          if (!text || disabled) return;
+          if (!text) return;
           const range = document.caretRangeFromPoint(event.clientX, event.clientY);
           box.current!.focus();
           if (range && box.current!.contains(range.startContainer)) {

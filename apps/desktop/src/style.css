@@ -3391,10 +3391,6 @@ div.message-input[data-empty]::before {
   color: var(--faint);
   pointer-events: none;
 }
-div.message-input[aria-disabled] {
-  cursor: default;
-  color: var(--muted);
-}
 /* A file in a message: a small picture or a file's icon, and its name. */
 .path-chip {
   display: inline-flex;
@@ -3455,7 +3451,7 @@ a.path-chip:hover,
 .path-chip-remove:hover {
   color: var(--text);
 }
-div.message-input:not([aria-disabled]) .path-chip:hover .path-chip-remove {
+div.message-input .path-chip:hover .path-chip-remove {
   display: block;
 }
 .message-content .path-chip {

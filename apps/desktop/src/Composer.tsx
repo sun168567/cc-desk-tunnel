@@ -84,7 +84,7 @@ export default function Composer({
   canRefreshModels,
   ownsRun,
   notice,
-  inputDisabled,
+  sendingOff,
   controlsDisabled,
   slashOpen,
   setSlashOpen,
@@ -141,7 +141,8 @@ export default function Composer({
   ownsRun: boolean;
   // Stands in the place of what the session is on, above the box: that the connection is gone.
   notice?: ReactNode;
-  inputDisabled: boolean;
+  // Why nothing can be sent now, if so; the box takes text all the same.
+  sendingOff: string | null;
   controlsDisabled: boolean;
   slashOpen: boolean;
   setSlashOpen: (open: boolean) => void;
@@ -183,8 +184,10 @@ export default function Composer({
   const setDraft = (text: string) => drafts.set(session.id, text);
   const running = !!session.activeRun && session.activeRun.surface !== 'terminal';
   // While a run goes on, Enter and a click send one way and the queue key and a hold the other.
-  const first = () => (running && enterQueues ? enqueue : send)(drafts.get(session.id));
-  const second = () => (running && enterQueues ? send : enqueue)(drafts.get(session.id));
+  const first = () =>
+    !sendingOff && (running && enterQueues ? enqueue : send)(drafts.get(session.id));
+  const second = () =>
+    !sendingOff && (running && enterQueues ? send : enqueue)(drafts.get(session.id));
   const [holding, setHolding] = useState(false);
   const holdTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   // A press that was held is no click, whether it counted or not.
@@ -279,7 +282,7 @@ export default function Composer({
               : metrics?.context
                 ? t('session:composer.contextUsed', { percent: metrics.context.percentage })
                 : '/compact',
-            disabled: running ? inputDisabled : !canCompact,
+            disabled: running ? !!sendingOff : !canCompact,
             run: compact,
           },
         ]
@@ -326,7 +329,7 @@ export default function Composer({
         </>
       ),
       detail: command.description,
-      disabled: inputDisabled,
+      disabled: !!sendingOff,
       run: () => send(`/${command.name}`),
       fill: `/${command.name} `,
     })),
@@ -476,15 +479,14 @@ export default function Composer({
           first();
         }}
         onDragOver={(event) => {
-          if (!window.desktop || inputDisabled || !event.dataTransfer.types.includes('Files'))
-            return;
+          if (!window.desktop || sendingOff || !event.dataTransfer.types.includes('Files')) return;
           event.preventDefault();
           setDropping(true);
         }}
         onDragLeave={() => setDropping(false)}
         onDrop={(event) => {
           setDropping(false);
-          if (!window.desktop || inputDisabled || !event.dataTransfer.files.length) return;
+          if (!window.desktop || sendingOff || !event.dataTransfer.files.length) return;
           event.preventDefault();
           void paste([...event.dataTransfer.files]);
         }}
@@ -502,7 +504,6 @@ export default function Composer({
                   : t('session:composer.toTerminal')
           }
           value={draft}
-          disabled={inputDisabled}
           onChange={(text) => {
             setDraft(text);
             setSlashOpen(native && slashDraft.test(text));
@@ -562,7 +563,7 @@ export default function Composer({
             <IconButton
               title={t('session:composer.addFiles')}
               className="attach-button"
-              disabled={inputDisabled}
+              disabled={!!sendingOff}
               onClick={() => void window.desktop!.chooseFiles().then(attach)}
             >
               <Plus />
@@ -575,7 +576,7 @@ export default function Composer({
                 aria-label={t('session:simulation.label')}
                 value={scenario}
                 onChange={(event) => setScenario(event.target.value as Scenario)}
-                disabled={inputDisabled}
+                disabled={!!sendingOff}
               >
                 <option value="chat">{t('session:simulation.chat')}</option>
                 <option value="tool">{t('session:simulation.approval')}</option>
@@ -637,8 +638,10 @@ export default function Composer({
                 type="submit"
                 className="icon-button send-button"
                 aria-label={t('session:composer.send')}
+                aria-description={sendingOff ?? undefined}
                 title={
-                  tooLong
+                  sendingOff ??
+                  (tooLong
                     ? t('session:composer.tooLong', { limit: messageLimit })
                     : running
                       ? t(queueKey ? 'session:queue.sendHint' : 'session:queue.holdHint', {
@@ -646,9 +649,9 @@ export default function Composer({
                           first: t(enterQueues ? 'session:queue.queue' : 'session:queue.now'),
                           second: t(enterQueues ? 'session:queue.now' : 'session:queue.queue'),
                         })
-                      : t('session:composer.send')
+                      : t('session:composer.send'))
                 }
-                disabled={!draft.trim() || tooLong || inputDisabled}
+                disabled={!draft.trim() || tooLong || !!sendingOff}
                 {...(running && {
                   onPointerDown: (event) => event.button === 0 && press(),
                   onPointerUp: release,

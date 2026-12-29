@@ -180,6 +180,17 @@ test('Enter sends the picked command; the arrow keys pick another', async ({ pag
   await expect.poll(() => sent).toEqual(['/context', '/my-skill']);
 });
 
+test('what is typed goes in the box: once a session is opened, and with the focus elsewhere on the page', async ({
+  page,
+}) => {
+  await open(page);
+  await expect(box(page)).toBeFocused();
+  await page.keyboard.type('先');
+  await page.getByRole('button', { name: '视图' }).focus();
+  await page.keyboard.type('ab');
+  await expect(box(page)).toHaveValue('先ab');
+});
+
 test('a click puts a command in the box, to be given its arguments', async ({ page }) => {
   const sent = await open(page);
   await box(page).fill('/');
@@ -193,6 +204,12 @@ test('a click puts a command in the box, to be given its arguments', async ({ pa
 
 test.describe('on a touch screen', () => {
   test.use({ hasTouch: true, isMobile: true });
+
+  test('a session opened brings up no keyboard', async ({ page }) => {
+    await open(page);
+    await expect(page.locator('.transcript, .conversation').first()).toBeVisible();
+    await expect(box(page)).not.toBeFocused();
+  });
 
   test('Enter starts a new line, and still picks a command from the menu', async ({ page }) => {
     const sent = await open(page);
