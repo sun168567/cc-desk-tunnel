@@ -381,7 +381,6 @@
     "openFolder": "打开文件夹",
     "remove": "移除项目",
     "otherFolder": "其他文件夹…",
-    "moveHint": "下一条消息会告诉 Claude 换了项目或电脑；聊过的会话仍沿用原项目的记忆，新项目与别的项目共用记忆时改用共用的",
     "changeFolderTitle": "更改项目文件夹",
     "change": "更改"
   },

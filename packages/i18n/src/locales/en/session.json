@@ -395,7 +395,6 @@
     "openFolder": "Open folder",
     "remove": "Remove project",
     "otherFolder": "Other folder…",
-    "moveHint": "The next message tells Claude the project or computer changed; a session already talked in keeps the old project’s memory, unless the new one shares a memory with other projects",
     "changeFolderTitle": "Change project folder",
     "change": "Change"
   },

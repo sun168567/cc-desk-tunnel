@@ -2663,7 +2663,6 @@ export function App({
             : menu.kind === 'move'
               ? {
                   label: t('session:composer.project'),
-                  heading: t('session:project.moveHint'),
                   items: moved ? moveMenu(moved) : [],
                 }
               : menu.kind === 'bgSession'
@@ -3402,7 +3401,6 @@ export function App({
           // One menu may give way to another in the same place, which is then laid out anew.
           key={menu.kind}
           label={openMenu.label}
-          heading={'heading' in openMenu ? openMenu.heading : undefined}
           x={menu.x}
           y={menu.y}
           above={menu.above}
