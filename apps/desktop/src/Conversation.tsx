@@ -1146,15 +1146,15 @@ export default function Conversation({
     if (!agents?.active && findRequest !== lastFindRequest.current) openFind();
     lastFindRequest.current = findRequest;
   }, [findRequest]);
-  // Running timers tick once a second, and only while something runs.
+  // Running timers tick once a second, and only while something runs and is heard of.
   const [now, setNow] = useState(Date.now);
   const running = !!session?.activeRun || !!(readOnly && turns.length && !turns.at(-1)?.endedAt);
   useEffect(() => {
-    if (!running) return;
+    if (!running || !connected) return;
     setNow(Date.now());
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, [running]);
+  }, [running, connected]);
   // Approvals answered from here, until the service has them; one it refused can be answered again. The
   // ref stops a second press before the page has drawn the first; the state greys the buttons out.
   const answering = useRef(new Set<string>());

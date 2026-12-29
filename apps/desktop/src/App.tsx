@@ -192,6 +192,9 @@ const LOOK_MS = 4000;
 // A folder of a computer, the service's directory for it, and what to call it (see instructionsSync.ts).
 type SyncPlace = { device: Device; path: string; root: string; name: string };
 
+// The service is tried again a second after a connection ended; what that mends is not worth a word.
+const LOST_MS = 2000;
+
 export function App({
   browser,
   signIn,
@@ -895,7 +898,23 @@ export function App({
   const quota = signedOut || apiKeyUsed ? null : state.quota;
   const quotaSession = selected ?? state.sessions[0];
   const actionError = error instanceof RequestInterruptedError ? error.describe(connected) : error;
-  const currentError = actionError ?? state.error;
+  // Why a connection is not back yet stands with the notice that it is gone.
+  const currentError = actionError ?? (state.status === 'reconnecting' ? null : state.error);
+  // A drop is told once the first attempt to come back, after a second, did not mend it.
+  const [lost, setLost] = useState(false);
+  useEffect(() => {
+    if (state.status !== 'reconnecting') return setLost(false);
+    const timer = setTimeout(() => setLost(true), LOST_MS);
+    return () => clearTimeout(timer);
+  }, [state.status]);
+  const lostNotice = lost && (
+    <div className="lost-notice" role="status" title={state.error?.split('\n')[0]}>
+      <Unplug />
+      <span>
+        {t(selected?.activeRun ? 'connection:reconnect.lostRun' : 'connection:reconnect.lost')}
+      </span>
+    </div>
+  );
   const [upgradeError, setUpgradeError] = useState<string | null>(null);
   const upgrading = useClientUpgrade(setUpgradeError);
   // A service of a newer version: what that version changed can be read here, whether or not this system's
@@ -2982,12 +3001,7 @@ export function App({
                 </IconButton>
               </div>
             )}
-            {!connected && (
-              <div className="connection-banner" role="status">
-                <Unplug />
-                {t('connection:reconnect.waiting')}
-              </div>
-            )}
+            {!selected && lostNotice}
             <Conversation
               agents={agents}
               openInFiles={filesAvailable ? (...args) => void openInFiles(...args) : undefined}
@@ -3092,21 +3106,6 @@ export function App({
                 return sent;
               }}
             />
-            {state.status === 'reconnecting' && (
-              <div className="elsewhere-bar" role="status">
-                <Unplug />
-                <p>
-                  {state.error
-                    ? t('connection:reconnect.bodyWithReason', {
-                        reason: state.error.split('\n')[0],
-                      })
-                    : t('connection:reconnect.body')}
-                </p>
-                <button type="button" className="button" onClick={disconnect}>
-                  {t('connection:reconnect.leave')}
-                </button>
-              </div>
-            )}
             {beside.length > 0 && (
               <div className="elsewhere-bar" role="status">
                 <Laptop />
@@ -3261,6 +3260,7 @@ export function App({
                 refreshing={refreshing}
                 canRefreshModels={!state.sessions.some((session) => session.activeRun)}
                 ownsRun={ownsRun}
+                notice={lostNotice}
                 inputDisabled={inputDisabled}
                 controlsDisabled={controlsDisabled}
                 slashOpen={slashOpen}

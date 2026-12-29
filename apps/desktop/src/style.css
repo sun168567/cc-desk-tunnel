@@ -4661,6 +4661,28 @@ button.quota-period:hover {
   border-color: var(--warn-line);
   justify-content: flex-start;
 }
+.lost-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 820px;
+  height: 30px;
+  margin: 0 auto 8px;
+  padding: 0 10px;
+  color: var(--warn-text);
+  font-size: 12.5px;
+  animation: appear 0.15s;
+}
+.lost-notice span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lost-notice svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
 .elsewhere-bar {
   display: flex;
   align-items: center;

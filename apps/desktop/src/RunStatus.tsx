@@ -55,7 +55,8 @@ export function RunStatus({
   const t = useT();
   useTick(!tool, 5000);
   const quiet = (clock.now() - since) / 1000;
-  const silent = !tool && quiet >= 60;
+  // Cut off from the service, nothing is known of how quiet the run is.
+  const silent = connected && !tool && quiet >= 60;
   return (
     <div className="run-indicator" role="status">
       <span className={`running-dot${connected && !silent ? ' breathing' : ''}`} />

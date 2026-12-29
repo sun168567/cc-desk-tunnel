@@ -83,6 +83,7 @@ export default function Composer({
   refreshing,
   canRefreshModels,
   ownsRun,
+  notice,
   inputDisabled,
   controlsDisabled,
   slashOpen,
@@ -138,6 +139,8 @@ export default function Composer({
   refreshing: boolean;
   canRefreshModels: boolean;
   ownsRun: boolean;
+  // Stands in the place of what the session is on, above the box: that the connection is gone.
+  notice?: ReactNode;
   inputDisabled: boolean;
   controlsDisabled: boolean;
   slashOpen: boolean;
@@ -405,64 +408,66 @@ export default function Composer({
           ))}
         </div>
       )}
-      <div className="composer-context">
-        {elsewhere && (
+      {notice || (
+        <div className="composer-context">
+          {elsewhere && (
+            <button
+              type="button"
+              className="chip quiet"
+              title={t('session:elsewhere.show')}
+              onClick={elsewhere.show}
+            >
+              <Laptop />
+              <span>{elsewhere.name}</span>
+            </button>
+          )}
           <button
             type="button"
             className="chip quiet"
-            title={t('session:elsewhere.show')}
-            onClick={elsewhere.show}
-          >
-            <Laptop />
-            <span>{elsewhere.name}</span>
-          </button>
-        )}
-        <button
-          type="button"
-          className="chip quiet"
-          aria-label={t('session:composer.project')}
-          aria-haspopup="menu"
-          title={session.projectPath}
-          disabled={!chooseProject}
-          onClick={(event) => {
-            const box = event.currentTarget.getBoundingClientRect();
-            chooseProject!({ x: box.left, y: box.top - 6, above: true });
-          }}
-        >
-          <Folder />
-          <span>{projectName ?? t('session:composer.plain')}</span>
-        </button>
-        {branch && (
-          <span className="chip quiet" title={t('session:composer.branch')}>
-            <GitBranch />
-            <span>{branch}</span>
-          </span>
-        )}
-        {native &&
-          (terminalControl || (
-            <span className="chip surface-chip sdk" title={t('session:composer.surfaceSdk')}>
-              <AppWindow />
-              <span>SDK</span>
-            </span>
-          ))}
-        {runningBg && runningBg.length > 0 && onOpenBg && (
-          <button
-            type="button"
-            className="chip quiet bg-session-chip"
-            aria-label={t('session:composer.bgRunning', { count: runningBg.length })}
-            aria-haspopup={runningBg.length > 1 ? 'menu' : undefined}
-            title={runningBg.map((entry) => entry.service.name).join(', ')}
+            aria-label={t('session:composer.project')}
+            aria-haspopup="menu"
+            title={session.projectPath}
+            disabled={!chooseProject}
             onClick={(event) => {
               const box = event.currentTarget.getBoundingClientRect();
-              onOpenBg(runningBg, { x: box.left, y: box.top - 6, above: true });
+              chooseProject!({ x: box.left, y: box.top - 6, above: true });
             }}
           >
-            <span className="bg-status-dot running" aria-hidden="true" />
-            <SquareTerminal />
-            <span>{runningBg.length === 1 ? runningBg[0]!.service.name : runningBg.length}</span>
+            <Folder />
+            <span>{projectName ?? t('session:composer.plain')}</span>
           </button>
-        )}
-      </div>
+          {branch && (
+            <span className="chip quiet" title={t('session:composer.branch')}>
+              <GitBranch />
+              <span>{branch}</span>
+            </span>
+          )}
+          {native &&
+            (terminalControl || (
+              <span className="chip surface-chip sdk" title={t('session:composer.surfaceSdk')}>
+                <AppWindow />
+                <span>SDK</span>
+              </span>
+            ))}
+          {runningBg && runningBg.length > 0 && onOpenBg && (
+            <button
+              type="button"
+              className="chip quiet bg-session-chip"
+              aria-label={t('session:composer.bgRunning', { count: runningBg.length })}
+              aria-haspopup={runningBg.length > 1 ? 'menu' : undefined}
+              title={runningBg.map((entry) => entry.service.name).join(', ')}
+              onClick={(event) => {
+                const box = event.currentTarget.getBoundingClientRect();
+                onOpenBg(runningBg, { x: box.left, y: box.top - 6, above: true });
+              }}
+            >
+              <span className="bg-status-dot running" aria-hidden="true" />
+              <SquareTerminal />
+              <span>{runningBg.length === 1 ? runningBg[0]!.service.name : runningBg.length}</span>
+            </button>
+          )}
+        </div>
+      )}
       {queuePanel}
       <form
         className={`composer ${dropping ? 'dropping' : ''}`}

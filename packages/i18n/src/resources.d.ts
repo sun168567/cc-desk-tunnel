@@ -1161,11 +1161,9 @@ export type Resources = {
       confirmInstall: '安装 {{version}} 会退出这份应用的所有连接，其他连接上正在运行的任务可能中断；终端里打开的 ccdt 也请先退出。安装后客户端会自动重启。继续升级？';
     };
     reconnect: {
-      body: '与服务端的连接断开了，正在重新连接。服务端上的任务照常运行，连上后补上期间的内容。';
-      bodyWithReason: '与服务端的连接断开了，正在重新连接。服务端上的任务照常运行，连上后补上期间的内容。原因：{{reason}}';
       button: '重新连接';
-      waiting: '连接中断，等待恢复';
-      leave: '断开并回到登录页';
+      lost: '连接断开，正在重连';
+      lostRun: '连接断开，正在重连。连上后会补上这段内容';
     };
     connectFailed: '连接失败。';
     connecting: '正在连接…';
@@ -6398,11 +6396,9 @@ export type Messages = {
   'connection:update.notes': { version: Value };
   'connection:update.clientAvailable': { version: Value };
   'connection:update.confirmInstall': { version: Value };
-  'connection:reconnect.body': Record<string, never>;
-  'connection:reconnect.bodyWithReason': { reason: Value };
   'connection:reconnect.button': Record<string, never>;
-  'connection:reconnect.waiting': Record<string, never>;
-  'connection:reconnect.leave': Record<string, never>;
+  'connection:reconnect.lost': Record<string, never>;
+  'connection:reconnect.lostRun': Record<string, never>;
   'connection:connectFailed': Record<string, never>;
   'connection:connecting': Record<string, never>;
   'connection:notes.title': { version: Value };
