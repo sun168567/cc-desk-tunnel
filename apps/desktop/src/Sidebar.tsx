@@ -14,7 +14,6 @@ import {
   Search,
   SquarePen,
   X,
-  MessageCircleQuestion,
   Terminal,
   Hand,
 } from 'lucide-react';
@@ -54,15 +53,13 @@ function activity(t: T, session: Session) {
 }
 
 // The most urgent first, which stands for a folded project.
-const signs = ['approval', 'question', 'working'] as const;
+const signs = ['waiting', 'working'] as const;
 type Sign = (typeof signs)[number] | 'open';
 // What a session's run is to the user: it waits for them, it is at work, or it only is open, a terminal at rest.
 function signOf({ activeRun: run }: Session): Sign | undefined {
   if (!run) return undefined;
-  if (run.surface === 'terminal')
-    return run.activity === 'waiting' ? 'approval' : run.activity === 'idle' ? 'open' : 'working';
-  if (run.status !== 'awaiting_approval') return 'working';
-  return run.waiting === 'question' ? 'question' : 'approval';
+  if (run.status === 'awaiting_approval' || run.activity === 'waiting') return 'waiting';
+  return run.activity === 'idle' ? 'open' : 'working';
 }
 function RunSign({ sign }: { sign: Sign }) {
   const t = useT();
@@ -75,7 +72,9 @@ function RunSign({ sign }: { sign: Sign }) {
       </span>
     );
   return (
-    <i className="waiting-sign">{sign === 'question' ? <MessageCircleQuestion /> : <Hand />}</i>
+    <i className="waiting-sign">
+      <Hand />
+    </i>
   );
 }
 
@@ -437,7 +436,7 @@ export default function Sidebar({
               </span>
             )}
             {sign && <RunSign sign={sign} />}
-            <small className={sign === 'approval' || sign === 'question' ? 'waiting' : undefined}>
+            <small className={sign === 'waiting' ? 'waiting' : undefined}>
               {activity(t, session)}
             </small>
           </button>
