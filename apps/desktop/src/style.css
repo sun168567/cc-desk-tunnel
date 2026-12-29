@@ -2174,6 +2174,17 @@ dialog:has(.picture-view) {
 .message-content ol {
   padding-left: 22px;
 }
+/* A box of a task list stands where the bullet would, before its words; other inputs fill their row. */
+:is(.message-content, .file-markdown) .task-list-item {
+  list-style: none;
+}
+:is(.message-content, .file-markdown) .task-list-item input {
+  width: 13px;
+  height: 13px;
+  margin: 0 6px 0 -19px;
+  padding: 0;
+  vertical-align: -2px;
+}
 .message-content pre {
   background: var(--surface-2);
   border: 1px solid var(--line-soft);
