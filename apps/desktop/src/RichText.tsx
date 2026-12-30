@@ -29,6 +29,7 @@ function CodeBlock({ children }: { children?: ReactNode }) {
   const svg = drawing(children);
   const [shown, setShown] = useState<'picture' | 'source' | 'broken'>('picture');
   const picture = svg !== null && shown === 'picture';
+  const other = t(picture ? 'session:rich.source' : 'session:rich.picture');
   return (
     <div className="code-block">
       {picture ? (
@@ -46,10 +47,12 @@ function CodeBlock({ children }: { children?: ReactNode }) {
           <button
             type="button"
             className="copy-button"
+            aria-label={other}
+            title={other}
             onClick={() => setShown(picture ? 'source' : 'picture')}
           >
             {picture ? <Code /> : <Image />}
-            <span>{picture ? t('session:rich.source') : t('session:rich.picture')}</span>
+            <span>{other}</span>
           </button>
         )}
         <CopyButton

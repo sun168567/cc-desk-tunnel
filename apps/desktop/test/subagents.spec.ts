@@ -489,7 +489,7 @@ test('open a tool row, retry an unavailable record and follow new parent output 
 }) => {
   const { view, readState, approval } = await setup(page);
   const parent = page.locator('.workspace > .conversation');
-  await parent.locator('details.turn-process > summary').click();
+  // The turn stays open while its background work goes on.
   await parent.locator('details.work > summary').click();
   await expect(parent.locator('.tool-heading').filter({ hasText: '验证断线重连' })).toContainText(
     '已派发子任务',

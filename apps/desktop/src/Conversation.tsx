@@ -304,7 +304,11 @@ const minutes = (ms: number) => {
 
 function ToolRow({ tool, active, live }: { tool: Tool; active: boolean; live: Live }) {
   const t = useT();
-  const { category, verb, subject, added, removed, running, failed } = describe(t, tool, active);
+  const { category, verb, subject, prose, added, removed, running, failed } = describe(
+    t,
+    tool,
+    active,
+  );
   const Icon = icons[category];
   const pictures = useMemo(() => (tool.output ? toolPictures(tool.output) : null), [tool.output]);
   const approval = live.canApprove(tool);
@@ -330,7 +334,7 @@ function ToolRow({ tool, active, live }: { tool: Tool; active: boolean; live: Li
         <span className="tool-heading">
           {running ? <LoaderCircle className="spinning" /> : <Icon />}
           <span className="tool-verb">{verb}</span>
-          <span className="tool-subject" title={subject}>
+          <span className={`tool-subject${prose ? ' prose' : ''}`} title={subject}>
             {subject}
           </span>
           {category === 'agent' && live.agentLink?.(tool)}
@@ -1113,10 +1117,7 @@ export default function Conversation({
   const transcriptRoot = useRef<HTMLDivElement>(null);
   const lastFindRequest = useRef(findRequest);
   const searching = useSearching(findStore);
-  const openFind = () => {
-    leave();
-    setFindOpen(true);
-  };
+  const openFind = () => setFindOpen(true);
   useEffect(() => {
     setFindOpen(false);
     setLoadError('');
@@ -1418,7 +1419,10 @@ export default function Conversation({
           loadEarlier={loadMore}
           close={() => {
             setFindOpen(false);
-            scroll.current?.focus();
+            if (!scroll.current) return;
+            // The view stayed where the reader looked while output came in below.
+            if (fromEnd(scroll.current) >= 40) leave();
+            scroll.current.focus();
           }}
         />
       )}
