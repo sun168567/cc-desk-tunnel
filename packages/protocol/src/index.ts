@@ -19,7 +19,7 @@ export * from './pictures.ts';
 export * from './hosts.ts';
 export * from './remote.ts';
 
-export const PROTOCOL_VERSION = 38;
+export const PROTOCOL_VERSION = 39;
 // The release each protocol version began with, from 0.2.4 on: a client newer than its service signs in with
 // the service's number to have it upgrade (see the README). A new number adds its line here.
 export const PROTOCOL_HISTORY: Readonly<Record<string, number>> = {
@@ -52,6 +52,7 @@ export const PROTOCOL_HISTORY: Readonly<Record<string, number>> = {
   '0.3.30': 36,
   '0.3.31': 37,
   '0.3.32': 38,
+  '0.3.34': 39,
 };
 export const MAX_FRAME_BYTES = 256 * 1024;
 // The longest chat or terminal message in characters; keeps every control frame within MAX_FRAME_BYTES.
@@ -645,6 +646,9 @@ export const sessionSchema = z.object({
   effort: effortSchema.nullable().default(null),
   // The user asked not to be told of the session: no window notifies of it, and no plugin hears of its runs.
   muted: z.boolean().optional(),
+  // Pinned on top of every client's list. False once it was unpinned, rather than absent: a computer that kept its
+  // pins itself, before the service did, hands over only those nobody decided on here.
+  pinned: z.boolean().optional(),
   // How many messages wait in the session's queue, and whether it is paused: what a list of sessions shows of it.
   // The service works it out from the queue; the messages themselves come in `session.queue`.
   queued: z
@@ -1043,6 +1047,10 @@ export const commandSchema = z.discriminatedUnion('type', [
   // Mutes a session's notifications, or lets them be heard again, during a run as well.
   z
     .object({ type: z.literal('session.mute'), ...request, sessionId: id, muted: z.boolean() })
+    .strict(),
+  // Pins a session or unpins it, during a run as well; it does not count as an update of the session.
+  z
+    .object({ type: z.literal('session.pin'), ...request, sessionId: id, pinned: z.boolean() })
     .strict(),
   // Points a session at a directory on the computer that asks, which the session is on from then and which becomes
   // a project, or at a project of another connected computer (`deviceId`).

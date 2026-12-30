@@ -21,6 +21,7 @@ import {
   FileDown,
   FolderInput,
   FolderMinus,
+  Folder,
   FolderOpen,
   FolderSymlink,
   FolderSync,
@@ -28,8 +29,6 @@ import {
   Laptop,
   LogOut,
   Pencil,
-  ArrowDown,
-  ArrowUp,
   Pin,
   PinOff,
   Plus,
@@ -1761,6 +1760,12 @@ export function App({
       setDraft(sessionId, '');
     });
   }
+  // The conversation read again, and once it is back the status, as when the session is first shown.
+  function refreshSession() {
+    if (!selected) return;
+    if (!selected.activeRun) refreshed.current.delete(selected.id);
+    client.resync(selected.id);
+  }
   // The session is not taken up by itself once the plan quota resets.
   function cancelContinue() {
     if (!selected) return;
@@ -1821,6 +1826,33 @@ export function App({
         setError(error instanceof Error ? error.message : t('common:failed')),
       );
   }
+  function pinSession(sessionId: string, pinned: boolean) {
+    setError(null);
+    client
+      .request({ type: 'session.pin', sessionId, pinned })
+      .catch((error: unknown) =>
+        setError(error instanceof Error ? error.message : t('common:failed')),
+      );
+  }
+  // Each computer kept its pins itself before the service did. This one's go there once, but for a session pinned or
+  // unpinned there since, and are forgotten here; those of another service wait until it is connected.
+  useEffect(() => {
+    if (!connected) return;
+    for (const sessionId of prefs.pinnedSessions) {
+      const session = state.sessions.find((item) => item.id === sessionId);
+      if (!session) continue;
+      const forget = () =>
+        setPrefs((value) => ({
+          ...value,
+          pinnedSessions: value.pinnedSessions.filter((item) => item !== sessionId),
+        }));
+      if (session.pinned !== undefined) forget();
+      else
+        void client
+          .request({ type: 'session.pin', sessionId, pinned: true })
+          .then(forget, () => {});
+    }
+  }, [state.connectionId]);
   function deviceMenu(device: { id: string; name: string; hostname?: string }): MenuItem[] {
     const quiet = prefs.notify.quietDevices.includes(device.id);
     return [
@@ -1837,109 +1869,95 @@ export function App({
       },
     ];
   }
+  // Groups of entries with a rule between them.
+  const ruled = (...groups: MenuItem[][]): MenuItem[] =>
+    groups
+      .filter((group) => group.length)
+      .flatMap((group, at) =>
+        group.map((item, index) => (at && !index ? { ...item, separated: true } : item)),
+      );
   function sessionMenu(session: Session): MenuItem[] {
     const idle = connected && !busy;
-    const pinned = prefs.pinnedSessions.includes(session.id);
-    const device = session.device;
-    const quietDevice = !!device && prefs.notify.quietDevices.includes(device.id);
-    return [
-      {
-        label: pinned ? t('nav:unpin') : t('nav:pin'),
-        icon: pinned ? <PinOff /> : <Pin />,
-        run: () =>
-          setPrefs((value) => ({
-            ...value,
-            pinnedSessions: toggled(value.pinnedSessions, session.id),
-          })),
+    const pin: MenuItem = {
+      label: session.pinned ? t('nav:unpin') : t('nav:pin'),
+      icon: session.pinned ? <PinOff /> : <Pin />,
+      disabled: !connected,
+      run: () => pinSession(session.id, !session.pinned),
+    };
+    const rename: MenuItem = {
+      label: t('session:action.rename'),
+      icon: <Pencil />,
+      disabled: !idle || !!session.activeRun,
+      run: () => {
+        setError(null);
+        closeSide();
+        setRenameSession(session);
       },
-      {
-        label: session.muted ? t('nav:unmute') : t('nav:mute'),
-        icon: session.muted ? <Bell /> : <BellOff />,
-        disabled: !connected,
-        run: () => muteSession(session.id, !session.muted),
-      },
-      ...(!onThis(session) && device
-        ? [
-            {
-              label: quietDevice
-                ? t('nav:unquietDevice', { name: deviceName(t, device, state.serverDeviceId) })
-                : t('nav:quietDevice', { name: deviceName(t, device, state.serverDeviceId) }),
-              icon: quietDevice ? <Bell /> : <BellOff />,
-              run: () => setQuietDevice(device.id, !quietDevice),
+    };
+    const mute: MenuItem = {
+      label: session.muted ? t('nav:unmute') : t('nav:mute'),
+      icon: session.muted ? <Bell /> : <BellOff />,
+      disabled: !connected,
+      run: () => muteSession(session.id, !session.muted),
+    };
+    const forking: MenuItem[] = host.localProjects
+      ? [
+          {
+            label: t('session:action.fork'),
+            icon: <GitFork />,
+            // A terminal is copied between its turns, as a chat is once its run ended.
+            disabled:
+              !idle ||
+              (!!session.activeRun &&
+                !(
+                  session.activeRun.surface === 'terminal' && session.activeRun.activity === 'idle'
+                )),
+            run: () => {
+              void fork(session);
             },
-          ]
-        : []),
-      {
-        label: t('session:action.rename'),
-        icon: <Pencil />,
-        disabled: !idle || !!session.activeRun,
-        run: () => {
-          setError(null);
-          closeSide();
-          setRenameSession(session);
-        },
+          },
+        ]
+      : [];
+    const exported: MenuItem = {
+      label: t('session:action.export'),
+      icon: <FileDown />,
+      disabled: !connected,
+      run: () => {
+        setExporting(session);
       },
-      ...(host.localProjects
-        ? [
-            {
-              label: t('session:action.fork'),
-              icon: <GitFork />,
-              // A terminal is copied between its turns, as a chat is once its run ended.
-              disabled:
-                !idle ||
-                (!!session.activeRun &&
-                  !(
-                    session.activeRun.surface === 'terminal' &&
-                    session.activeRun.activity === 'idle'
-                  )),
-              run: () => {
-                void fork(session);
-              },
+    };
+    // To a project here or of another connected computer; the browser keeps no projects.
+    const moving: MenuItem[] = browser
+      ? []
+      : [
+          {
+            label: t('session:action.move'),
+            icon: <FolderSymlink />,
+            disabled: !idle || !!session.activeRun,
+            items: moveMenu(session),
+          },
+        ];
+    const memory: MenuItem[] = browser
+      ? []
+      : [
+          {
+            label: t('session:memory.session.menu'),
+            icon: <Brain />,
+            hint: session.memory
+              ? projectName(
+                  projectOf(state.projects, session.memory.device, session.memory.path) ??
+                    session.memory,
+                )
+              : undefined,
+            disabled: !connected,
+            run: () => {
+              setError(null);
+              setMemorySession(session.id);
             },
-          ]
-        : []),
-      {
-        label: t('session:action.export'),
-        icon: <FileDown />,
-        disabled: !connected,
-        run: () => {
-          setExporting(session);
-        },
-      },
-      {
-        label: t('session:action.resync'),
-        icon: <RefreshCw />,
-        disabled: !connected,
-        run: () => client.resync(session.id),
-      },
-      ...syncItem(placeOf(session)),
-      // To a project here or of another connected computer; the browser keeps no projects.
-      ...(!browser
-        ? [
-            {
-              label: t('session:action.move'),
-              icon: <FolderSymlink />,
-              disabled: !idle || !!session.activeRun,
-              items: moveMenu(session),
-            },
-            {
-              label: t('session:memory.session.menu'),
-              icon: <Brain />,
-              hint: session.memory
-                ? projectName(
-                    projectOf(state.projects, session.memory.device, session.memory.path) ??
-                      session.memory,
-                  )
-                : undefined,
-              disabled: !connected,
-              run: () => {
-                setError(null);
-                setMemorySession(session.id);
-              },
-            },
-          ]
-        : []),
-      ...(nativeMode && host.terminalClient
+          },
+        ];
+    const ccdt: MenuItem[] =
+      nativeMode && host.terminalClient
         ? [
             {
               label: t('session:action.ccdt'),
@@ -1951,32 +1969,24 @@ export function App({
               },
             },
           ]
-        : []),
-      ...(nativeMode
-        ? [
-            {
-              label: t('session:action.refresh'),
-              icon: <RefreshCw />,
-              disabled: !idle || anyChat || refreshing || !!history?.loading,
-              run: () => {
-                void refreshStatus(session.id);
-              },
-            },
-          ]
-        : []),
-      {
-        label: t('session:action.delete'),
-        icon: <Trash2 />,
-        danger: true,
-        separated: true,
-        disabled: !connected || !!session.activeRun,
-        run: () => {
-          setError(null);
-          closeSide();
-          setDeleteSession(session);
-        },
+        : [];
+    const remove: MenuItem = {
+      label: t('session:action.delete'),
+      icon: <Trash2 />,
+      danger: true,
+      disabled: !connected || !!session.activeRun,
+      run: () => {
+        setError(null);
+        closeSide();
+        setDeleteSession(session);
       },
-    ];
+    };
+    return ruled(
+      [pin, rename, mute],
+      [...moving, ...memory, ...syncItem(placeOf(session))],
+      [...forking, ...ccdt, exported],
+      [remove],
+    );
   }
   // A project of this computer or of another of the user's, connected or not. Only this computer's are pinned,
   // opened or pointed at another folder here; a new session goes into another computer's while it is connected.
@@ -2022,11 +2032,24 @@ export function App({
     const first = (path: string) => (pins.includes(pathKey(path)) ? 0 : 1);
     return projects.map((entry) => entry.path).toSorted((a, b) => first(a) - first(b));
   };
-  // Every window and computer lists this computer's projects in this order; the pinned ones lead it, so that the
-  // others show them first too.
-  function orderProjects(paths: string[]) {
+  // Every window and computer lists a computer's projects in this order; the pinned ones of this one lead it, so that
+  // the others show them first too.
+  function orderProjects(deviceId: string, paths: string[]) {
+    // Shown at once; the service then says how it is.
+    const known = client.state.projects;
+    const own = known
+      .filter((entry) => entry.device.id === deviceId)
+      .toSorted((a, b) => paths.indexOf(a.path) - paths.indexOf(b.path));
+    client.update({
+      projects: known.map((entry) => (entry.device.id === deviceId ? own.shift()! : entry)),
+    });
     void act(async () => {
-      await client.request({ type: 'project.order', deviceId: state.device?.id, paths });
+      try {
+        await client.request({ type: 'project.order', deviceId, paths });
+      } catch (error) {
+        client.update({ projects: known });
+        throw error;
+      }
     });
   }
   function projectMenu(entry: Project): MenuItem[] {
@@ -2034,121 +2057,95 @@ export function App({
     const here = entry.device.id === state.device?.id;
     const key = pathKey(path);
     const pinned = prefs.pinnedProjects.includes(key);
-    // A project moves up or down among this computer's, within the pinned ones or the rest.
-    const order = here ? projectOrder(prefs.pinnedProjects) : [];
-    const at = order.findIndex((item) => pathKey(item) === key);
-    const beside = (step: number) => {
-      const other = order[at + step];
-      return other !== undefined && prefs.pinnedProjects.includes(pathKey(other)) === pinned;
-    };
-    const move = (step: number) => {
-      const next = order.filter((item) => pathKey(item) !== key);
-      next.splice(at + step, 0, path);
-      orderProjects(next);
-    };
     const reached = state.devices.some((device) => device.id === entry.device.id && device.ready);
-    return [
-      {
-        label: t('nav:newSession'),
-        icon: <Plus />,
-        disabled: !connected || busy || refreshing || (!here && !reached),
-        run: () => {
-          void (here ? createInProject(path) : createElsewhere(entry.device.id, path));
-        },
+    const create: MenuItem = {
+      label: t('nav:newSession'),
+      icon: <Plus />,
+      disabled: !connected || busy || refreshing || (!here && !reached),
+      run: () => {
+        void (here ? createInProject(path) : createElsewhere(entry.device.id, path));
       },
-      ...(here
-        ? [
-            {
-              label: pinned ? t('nav:unpin') : t('nav:pin'),
-              icon: pinned ? <PinOff /> : <Pin />,
-              run: () => {
-                const pins = toggled(prefs.pinnedProjects, key);
-                setPrefs((value) => ({ ...value, pinnedProjects: pins }));
-                if (connected) orderProjects(projectOrder(pins));
-              },
-            },
-            {
-              label: t('session:project.moveUp'),
-              icon: <ArrowUp />,
-              disabled: !connected || !beside(-1),
-              run: () => move(-1),
-            },
-            {
-              label: t('session:project.moveDown'),
-              icon: <ArrowDown />,
-              disabled: !connected || !beside(1),
-              run: () => move(1),
-            },
-          ]
-        : []),
-      ...syncItem(
-        syncable({ device: entry.device, path, root: entry.root, name: projectName(entry) }),
-      ),
-      {
-        label: t('session:memory.menu'),
-        icon: <Brain />,
-        hint: entry.memory?.overfull
-          ? t('session:memory.menuFull')
-          : memoryMembers(t, entry, state.projects, state.serverDeviceId).length
-            ? t('session:memory.menuShared')
-            : undefined,
-        disabled: !connected,
-        run: () => {
-          setError(null);
-          setMemoryProject({ deviceId: entry.device.id, path });
-        },
-      },
-      {
-        label: t('session:project.rename'),
-        icon: <Pencil />,
-        disabled: !connected,
-        run: () => {
-          setError(null);
-          setRenameProject(entry);
-        },
-      },
-      ...(here
-        ? [
-            {
-              label: t('session:project.changeFolder'),
-              icon: <FolderInput />,
-              disabled: !connected || busy,
-              run: () => {
-                if (!window.desktop) return setRepointProject(path);
-                void act(async () => {
-                  const chosen = await window.desktop!.chooseProject();
-                  if (chosen) await repoint(path, chosen);
-                });
-              },
-            },
-          ]
-        : []),
-      ...(here && window.desktop
+    };
+    const folder: MenuItem[] =
+      here && window.desktop
         ? [
             {
               label: t('session:project.openFolder'),
               icon: <FolderOpen />,
-              separated: true,
               run: () => {
                 void act(() => window.desktop!.openFolder(path));
               },
             },
           ]
-        : []),
-      // The folder and its sessions stay; the sessions are plain ones until it is a project again.
-      {
-        label: t('session:project.remove'),
-        icon: <FolderMinus />,
-        danger: true,
-        separated: true,
-        disabled: !connected || busy,
-        run: () => {
-          void act(async () => {
-            await client.request({ type: 'project.remove', deviceId: entry.device.id, path });
-          });
-        },
+        : [];
+    const pin: MenuItem[] = here
+      ? [
+          {
+            label: pinned ? t('nav:unpin') : t('nav:pin'),
+            icon: pinned ? <PinOff /> : <Pin />,
+            run: () => {
+              const pins = toggled(prefs.pinnedProjects, key);
+              setPrefs((value) => ({ ...value, pinnedProjects: pins }));
+              if (connected) orderProjects(entry.device.id, projectOrder(pins));
+            },
+          },
+        ]
+      : [];
+    const sync = syncItem(
+      syncable({ device: entry.device, path, root: entry.root, name: projectName(entry) }),
+    );
+    const memory: MenuItem = {
+      label: t('session:memory.menu'),
+      icon: <Brain />,
+      hint: entry.memory?.overfull
+        ? t('session:memory.menuFull')
+        : memoryMembers(t, entry, state.projects, state.serverDeviceId).length
+          ? t('session:memory.menuShared')
+          : undefined,
+      disabled: !connected,
+      run: () => {
+        setError(null);
+        setMemoryProject({ deviceId: entry.device.id, path });
       },
-    ];
+    };
+    const rename: MenuItem = {
+      label: t('session:action.rename'),
+      icon: <Pencil />,
+      disabled: !connected,
+      run: () => {
+        setError(null);
+        setRenameProject(entry);
+      },
+    };
+    const repointing: MenuItem[] = here
+      ? [
+          {
+            label: t('session:project.changeFolder'),
+            icon: <FolderInput />,
+            disabled: !connected || busy,
+            run: () => {
+              if (!window.desktop) return setRepointProject(path);
+              void act(async () => {
+                const chosen = await window.desktop!.chooseProject();
+                if (chosen) await repoint(path, chosen);
+              });
+            },
+          },
+        ]
+      : [];
+    // The folder and its sessions stay; the sessions are plain ones until it is a project again.
+    const remove: MenuItem = {
+      label: t('session:project.remove'),
+      icon: <FolderMinus />,
+      danger: true,
+      disabled: !connected || busy,
+      run: () => {
+        void act(async () => {
+          await client.request({ type: 'project.remove', deviceId: entry.device.id, path });
+        });
+      },
+    };
+    return ruled([create, ...folder], [...pin, rename], [memory, ...sync, ...repointing], [remove]);
   }
   // Every project the session could belong to, the one it is in marked. A session of another computer is in
   // none of them, also when a folder here has the same path: moving it into one takes it over.
@@ -2156,8 +2153,10 @@ export function App({
     const here = onThis(session);
     return [
       ...projects.map((entry) => ({
+        id: pathKey(entry.path),
         label: projectName(entry),
-        detail: entry.path,
+        icon: <Folder />,
+        tip: entry.path,
         checked: here && pathKey(entry.path) === pathKey(session.projectPath),
         run: () => {
           if (!here || pathKey(entry.path) !== pathKey(session.projectPath))
@@ -2177,9 +2176,11 @@ export function App({
           state.projects
             .filter((entry) => entry.device.id === device.id)
             .map((entry, index) => ({
+              id: `${device.id} ${pathKey(entry.path)}`,
               label: projectName(entry),
-              detail: `${device.name} · ${entry.path}`,
-              separated: index === 0,
+              icon: <Folder />,
+              tip: entry.path,
+              separated: index === 0 && device.name,
               checked:
                 session.device?.id === device.id &&
                 pathKey(entry.path) === pathKey(session.projectPath),
@@ -2395,6 +2396,12 @@ export function App({
           run: () => setFindRequest((value) => value + 1),
         },
         {
+          label: t('session:composer.refresh'),
+          hint: window.desktop && hint('refresh'),
+          disabled: !selected || place.page !== 'chat' || !connected || refreshing,
+          run: refreshSession,
+        },
+        {
           label: t(sideOpen ? 'nav:collapseSidebar' : 'nav:bar.expandSidebar'),
           hint: hint('toggleSide'),
           run: toggleSide,
@@ -2482,6 +2489,14 @@ export function App({
       newSession: canCreate && (() => void newSession()),
       settings: () => open('settings'),
       find: !!selected && place.page === 'chat' && (() => setFindRequest((value) => value + 1)),
+      // In a browser the key reads the whole page again.
+      refresh:
+        window.desktop &&
+        !!selected &&
+        place.page === 'chat' &&
+        connected &&
+        !refreshing &&
+        refreshSession,
       // As the mode menu, which a run going on keeps closed.
       cycleMode:
         !!selected &&
@@ -3292,9 +3307,7 @@ export function App({
                 compact={() => {
                   void compact();
                 }}
-                refresh={() => {
-                  void refreshStatus();
-                }}
+                refresh={refreshSession}
                 configure={configure}
                 stop={stopRun}
                 runningBg={selectedRunningBg}

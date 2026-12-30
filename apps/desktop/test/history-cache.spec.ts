@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { createProxyServer } from '../../server/src/server.ts';
 import type { Session } from '@cc-desk-tunnel/protocol';
-import { connectionArgs, connectionWindow, screenshots, sessionAction } from './helpers.ts';
+import { connectionArgs, connectionWindow, screenshots } from './helpers.ts';
 
 // About 320 KB of reply: a page of history holds one or two such turns.
 const long = 'history '.repeat(40000);
@@ -128,13 +128,6 @@ test('history read before shows from disk, the service sends only what came sinc
     // Every earlier page is read from disk.
     await readBack(page);
     expect(asked('session.history')).toHaveLength(0);
-
-    // One session read again from the service.
-    sent = [];
-    await sessionAction(page, '重新同步');
-    await expect.poll(() => asked('session.subscribe').at(-1)?.afterSequence).toBe(0);
-    await expect(page.getByText('缓存问题3', { exact: true })).toBeVisible();
-    await readBack(page);
 
     await page.getByRole('button', { name: '设置与账号', exact: true }).click();
     await page.getByRole('menuitem', { name: '设置', exact: true }).click();

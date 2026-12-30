@@ -1066,6 +1066,7 @@ export class SessionStore {
       autoTitle: false,
       // A copy is heard from until it is muted in its turn.
       muted: undefined,
+      pinned: undefined,
       // Claude Code forks a session beside it, in the directory it works in.
       nativeRoot: native
         ? (source.nativeRoot ?? source.id)
@@ -1631,6 +1632,12 @@ export class SessionStore {
     const { session } = this.get(sessionId);
     if (muted) session.muted = true;
     else delete session.muted;
+    this.save(session);
+    return session;
+  }
+  pin(sessionId: string, pinned: boolean) {
+    const { session } = this.get(sessionId);
+    session.pinned = pinned;
     this.save(session);
     return session;
   }

@@ -350,8 +350,8 @@
     "message": "Message",
     "remove": "Remove",
     "compact": "Compact context",
-    "refresh": "Refresh status",
-    "refreshDetail": "Context and plan quota",
+    "refresh": "Refresh",
+    "refreshDetail": "Rereads the conversation, context and plan quota",
     "commands": "Session commands",
     "project": "The session’s project",
     "plain": "Plain session",
@@ -369,7 +369,7 @@
     "send": "Send message",
     "contextUsed": "{{percent}}% used",
     "tooLong": "The message is over {{limit}} characters; shorten it to send",
-    "sync": "Sync project instructions and skills",
+    "sync": "Sync instructions and skills",
     "syncDetail": "So Claude Code on the server reads the project’s CLAUDE.md and skills",
     "bgRunning_one": "{{count}} background task running",
     "bgRunning_other": "{{count}} background tasks running"
@@ -392,9 +392,6 @@
     "add": "Add",
     "renameHint": "Changes only the name, not the folder <code>{{path}}</code>; leave it empty for the folder’s name.",
     "pathHere": "Project folder on this computer",
-    "rename": "Change display name",
-    "moveUp": "Move up",
-    "moveDown": "Move down",
     "changeFolder": "Change folder…",
     "openFolder": "Open folder",
     "remove": "Remove project",
@@ -565,12 +562,10 @@
     "rename": "Rename",
     "fork": "Fork",
     "export": "Export Markdown",
-    "resync": "Sync again",
     "move": "Move to project",
     "ccdt": "Open in ccdt",
-    "refresh": "Refresh status",
     "delete": "Delete",
-    "sync": "Sync project instructions and skills…"
+    "sync": "Sync instructions and skills…"
   },
   "closeError": "Dismiss error",
   "sync": {

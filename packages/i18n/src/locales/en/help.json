@@ -288,11 +288,11 @@
       "words": "project folder fork edit and resend pin rename export remove plain session recent earlier history look up sql",
       "blocks": {
         "list1": [
-          "**Projects**: click + next to “Projects” in the left column to add one; you can rename it. Starting a session in `ccdt` also adds its folder as a project. Drag a project by its row to put it before or after another, or choose Move up or Move down in its right-click menu (or ⋯); pinned projects come first among this computer’s on the others too.",
+          "**Projects**: click + next to “Projects” in the left column to add one; you can rename it. Starting a session in `ccdt` also adds its folder as a project. Drag a project by its row to put it before or after another; pinned projects come first among this computer’s on the others too.",
           "**Plain sessions**: “New session” gives you one. It belongs to no project and is listed under “Recent”. Its working folder is under “Documents\\CC Desk Tunnel” unless you change it in [General](settings:general)."
         ],
         "list2": [
-          "**The same projects everywhere**: the server keeps the list of projects, so every computer, browser and `ccdt` sees the same one, offline computers’ projects included; a new name or order shows everywhere.",
+          "**The same projects everywhere**: the server keeps the list of projects, so every computer, browser and `ccdt` sees the same one, offline computers’ projects included; a new name, a new order and the sessions you pin show everywhere.",
           "**Removing a project** only takes it off the list. The folder, its sessions and the project’s memory stay; its sessions become plain sessions. Add the same folder again and they’re all back."
         ],
         "list3": [
@@ -1404,7 +1404,7 @@
         "project": "Having Claude read your project’s instructions",
         "p0": "There are two ways. One is to sync them to the server: Claude Code reads the server’s copy, from the next message on.",
         "list0": [
-          "Choose “Sync project instructions and skills” in the session’s context menu (or ⋯), the project’s menu in the sidebar, after `/` in the input box, or in [Global instructions](settings:instructions).",
+          "Choose “Sync instructions and skills” in the menu of a project or a session in the sidebar, after `/` in the input box, or in [Global instructions](settings:instructions).",
           "It syncs `CLAUDE.md`, `CLAUDE.local.md`, and the rules, skills, commands and agents under `.claude/`. The project’s settings and MCP servers are not synced: they would run on the server.",
           "Both sides are compared first: new files are copied; ones that differ can be replaced, or handed to Claude with a prompt to compare and merge them. It works from the server back to the computer too."
         ],
@@ -1657,7 +1657,7 @@
         "terminal": "With ccdt",
         "p2": "When Claude in a terminal has replied, or the terminal waits for you to confirm, you’re notified and plugins push it too, unless the ccdt window is in front. Commands left running in the background don’t hold it back: you’re told once Claude has replied, and again when it replies after a command finishes.",
         "list3": [
-          "**Quiet one computer on this client**: right-click its name under “Other computers” in the sidebar, toggle it from its session menu, or switch it off in [Settings → Notifications](settings:notifications). No alert pops up here and the unread count doesn’t rise, while entries stay in the notification list.",
+          "**Quiet one computer on this client**: right-click its name under “Other computers” in the sidebar, or switch it off in [Settings → Notifications](settings:notifications). No alert pops up here and the unread count doesn’t rise, while entries stay in the notification list.",
           "**Unlike session mute**: this preference stays on the current client (shared across this desktop’s windows, separate per browser) and affects only here; other clients and server-side phone push plugins are unaffected. Click the crossed-out bell beside the computer’s name to resume."
         ]
       },

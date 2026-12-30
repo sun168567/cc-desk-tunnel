@@ -26,7 +26,7 @@ test('a menu longer than the window scrolls inside it', async ({ page }) => {
   await page.goto('/');
   await login(page);
   await createSession(page, '很多项目');
-  for (let index = 1; index <= 8; index++) {
+  for (let index = 1; index <= 14; index++) {
     await page.getByRole('button', { name: '添加项目', exact: true }).click();
     await page.getByLabel('本机项目目录').fill(`D:\\工作\\项目${index}`);
     await page.getByRole('button', { name: '添加', exact: true }).click();
@@ -61,7 +61,7 @@ test('pages, side column, menus, pins, export, settings and the notice list', as
   await expect(page.locator('.list-heading').first()).toHaveText('置顶');
   await page.getByRole('button', { name: `项目操作 · ${project}`, exact: true }).click();
   await shot(page, '02-项目菜单');
-  await page.getByRole('menuitem', { name: '修改显示名称', exact: true }).click();
+  await page.getByRole('menuitem', { name: '重命名', exact: true }).click();
   await page.getByRole('dialog').getByLabel('显示名称').fill('我的项目');
   await page.getByRole('dialog').getByRole('button', { name: '保存', exact: true }).click();
   const group = page.locator('.project-group > h2').filter({ hasText: '我的项目' });
@@ -360,6 +360,7 @@ test('a stationary project drag scrolls the list and drops at the updated line',
   }
   const list = page.locator('.session-list');
   const ours = page.locator(`.project-group:has(> h2[title*="${stamp}"])`);
+  await expect(ours).toHaveCount(8);
   const row = ours.last().locator('h2');
   const title = (await row.getAttribute('title'))!;
   await row.scrollIntoViewIfNeeded();
@@ -410,9 +411,7 @@ test('a stationary project drag scrolls the list and drops at the updated line',
   expect(await top()).toBe(end);
 });
 
-test('a project moves up and down from its menu, and pinned ones lead the order kept for every window', async ({
-  page,
-}) => {
+test('pinned projects lead the order kept for every window', async ({ page }) => {
   await page.goto('/');
   await login(page);
   const stamp = Date.now();
@@ -438,16 +437,9 @@ test('a project moves up and down from its menu, and pinned ones lead the order 
     return page.getByRole('menuitem', { name, exact: true });
   };
   await expect.poll(order).toEqual([first, second, third]);
-  // The last one goes no further down.
-  await expect(await item(third, '下移')).toBeDisabled();
-  await (await item(third, '上移')).click();
-  await expect.poll(order).toEqual([first, third, second]);
-  // Pinned, it leads, and moves only among the pinned.
+  // Pinned, it leads; no menu puts projects in order, they are dragged.
   await (await item(second, '置顶')).click();
   await expect.poll(order).toEqual([second, first, third]);
-  await expect(await item(second, '上移')).toBeDisabled();
-  await expect(page.getByRole('menuitem', { name: '下移', exact: true })).toBeDisabled();
-  await page.keyboard.press('Escape');
   // The service was told the order with it leading: unpinned, it stays there, and after a reload too.
   await (await item(second, '取消置顶')).click();
   await expect.poll(order).toEqual([second, first, third]);
