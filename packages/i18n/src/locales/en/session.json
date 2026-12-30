@@ -101,7 +101,18 @@
     "endHint": "Ends just this one; the turn goes on and Claude carries on",
     "end": "End",
     "hasPictures": "Contains images",
+    "copyCommand": "Copy command",
+    "copyContent": "Copy content",
     "copyInput": "Copy tool input",
+    "more_one": "Show {{count}} more line",
+    "more_other": "Show {{count}} more lines",
+    "timeout": {
+      "minutes": "Timeout {{count}} min",
+      "seconds": "Timeout {{count}} s",
+      "milliseconds": "Timeout {{count}} ms"
+    },
+    "inBackground": "Runs in the background",
+    "replaceAll": "Replaces every match",
     "copyOutput": "Copy tool output",
     "thinking": "Thinking"
   },
@@ -123,8 +134,10 @@
     "thinking": "Thinking",
     "thought": "Thought",
     "did": "{{what, commas}}",
-    "didFailed_one": "{{what, commas}}, {{count}} failed",
-    "didFailed_other": "{{what, commas}}, {{count}} failed"
+    "failed_one": "{{count}} unsuccessful",
+    "failed_other": "{{count}} unsuccessful",
+    "total_one": "{{count}} step",
+    "total_other": "{{count}} steps"
   },
   "note": {
     "planMode": "Claude entered plan mode: it researches and writes a plan, and acts only once you approve",

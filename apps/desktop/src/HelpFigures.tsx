@@ -959,10 +959,7 @@ function Approval({
         </span>
       </div>
       <div className="fig-approval-card">
-        <div className="fig-approval-copy">
-          <Copy />
-          {t('session:tool.copyInput')}
-        </div>
+        <Copy className="fig-approval-copy" />
         <code className="fig-approval-command">{command}</code>
         {safety && (
           <div className="fig-approval-safety">

@@ -4111,7 +4111,17 @@ export type Resources = {
       endHint: '只结束这一条，这一轮不停止，Claude 会接着处理';
       end: '终止';
       hasPictures: '含图片';
+      copyCommand: '复制命令';
+      copyContent: '复制内容';
       copyInput: '复制工具输入';
+      more_other: '展开其余 {{count}} 行';
+      timeout: {
+        minutes: '超时 {{count}} 分钟';
+        seconds: '超时 {{count}} 秒';
+        milliseconds: '超时 {{count}} 毫秒';
+      };
+      inBackground: '在后台运行';
+      replaceAll: '全部替换';
       copyOutput: '复制工具输出';
       thinking: '思考';
     };
@@ -4133,7 +4143,8 @@ export type Resources = {
       thinking: '正在思考';
       thought: '思考';
       did: '{{what, commas}}';
-      didFailed_other: '{{what, commas}}，{{count}} 项未成功';
+      failed_other: '{{count}} 项未成功';
+      total_other: '共 {{count}} 步';
     };
     note: {
       planMode: 'Claude 进入了计划模式：先调研并写出计划，经你批准后才动手';
@@ -8354,7 +8365,15 @@ export type Messages = {
   'session:tool.endHint': Record<string, never>;
   'session:tool.end': Record<string, never>;
   'session:tool.hasPictures': Record<string, never>;
+  'session:tool.copyCommand': Record<string, never>;
+  'session:tool.copyContent': Record<string, never>;
   'session:tool.copyInput': Record<string, never>;
+  'session:tool.more': { count: number };
+  'session:tool.timeout.minutes': { count: Value };
+  'session:tool.timeout.seconds': { count: Value };
+  'session:tool.timeout.milliseconds': { count: Value };
+  'session:tool.inBackground': Record<string, never>;
+  'session:tool.replaceAll': Record<string, never>;
   'session:tool.copyOutput': Record<string, never>;
   'session:tool.thinking': Record<string, never>;
   'session:toolState.requested': Record<string, never>;
@@ -8372,7 +8391,8 @@ export type Messages = {
   'session:work.thinking': Record<string, never>;
   'session:work.thought': Record<string, never>;
   'session:work.did': { what: ListValue };
-  'session:work.didFailed': { count: number; what: ListValue };
+  'session:work.failed': { count: number };
+  'session:work.total': { count: number };
   'session:note.planMode': Record<string, never>;
   'session:note.modeChanged': { mode: ListValue };
   'session:note.continued': Record<string, never>;

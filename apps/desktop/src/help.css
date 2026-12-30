@@ -1025,16 +1025,11 @@
   background: var(--surface-2);
 }
 .fig-approval-copy {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 6px 10px 0;
-  color: var(--muted);
-  font-size: 12px;
-}
-.fig-approval-copy svg {
+  float: right;
   width: 13px;
   height: 13px;
+  margin: 12px;
+  color: var(--muted);
 }
 .fig-approval-command {
   display: block;

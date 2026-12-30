@@ -236,6 +236,8 @@ test('a turn that was stopped, or failed, says so on its folded line', async ({ 
   const lines = page.locator('.turn-process > summary');
   await expect(lines.nth(0)).not.toContainText('已停止');
   await expect(lines.nth(1)).toContainText('已停止 · 用时');
+  // Once: no notice of the same words stands under the turn.
+  await expect(page.getByText('已停止')).toHaveCount(1);
   await page.goto('about:blank');
   await open(page, undefined, false, false, 'failed');
   await expect(page.locator('.turn-process > summary').nth(1)).toContainText('处理失败 · 用时');
