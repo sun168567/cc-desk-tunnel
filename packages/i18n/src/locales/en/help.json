@@ -411,7 +411,8 @@
           }
         ],
         "list4": [
-          "**See what Claude changed**: for a project on this computer that uses Git, “Changed files” are listed above the tree. Opening one shows the differences from the last commit, with long unchanged stretches folded; F7 goes to the next change, and a button in the header shows the whole file. It updates when Claude finishes."
+          "**See what Claude changed**: for a project on this computer that uses Git, “Changed files” are listed above the tree. Opening one shows the differences from the last commit, with long unchanged stretches folded; F7 goes to the next change, and a button in the header shows the whole file. It updates when Claude finishes.",
+          "**Hand Claude what you see**: select a passage in a file or a reply and press “Add to chat” beside it. The file and its lines, or the passage quoted, go in the message box for you to write on."
         ],
         "list1": [
           "Giving Claude a file needs no panel: drag it into the input box.",
@@ -441,7 +442,7 @@
         "list1": "Click a file path in a reply to open it in the file panel’s tabbed viewer",
         "list2": "Open a server session’s working folder and records in one click",
         "list3": "Type a path in the file panel, and reach other drives on Windows",
-        "list4": "Open a changed file in the file panel to see its differences from the last commit"
+        "list4": "Open a changed file in the file panel to see its differences from the last commit, and add a selected passage to the chat"
       }
     },
     "schedules": {

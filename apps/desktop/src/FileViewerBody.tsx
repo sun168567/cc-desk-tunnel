@@ -1,9 +1,10 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useRef } from 'react';
 import { AlertCircle, Download, ExternalLink, LoaderCircle, RefreshCw } from 'lucide-react';
+import { AskSelection } from './AskSelection.tsx';
 import { iconOf } from './fileIcons.tsx';
 import { baseName, formatSize, parentOf } from './files.ts';
 import type { FilePlace } from './files.ts';
-import type { FileTab } from './fileViewer.ts';
+import type { FilePassage, FileTab } from './fileViewer.ts';
 import { useT } from './i18n.ts';
 import { followLink } from './linkActions.ts';
 import { LinkPlace } from './links.ts';
@@ -24,6 +25,7 @@ export default function FileViewerBody({
   gotoSignal,
   onFindOpenChange,
   onClearTargetLine,
+  onAsk,
   onRefresh,
   onLoadFull,
   onDownload,
@@ -39,12 +41,14 @@ export default function FileViewerBody({
   gotoSignal: number;
   onFindOpenChange: (open: boolean) => void;
   onClearTargetLine: () => void;
+  onAsk?: (passage: FilePassage) => void;
   onRefresh: () => void;
   onLoadFull: () => void;
   onDownload: (placeId: string, paths: string[]) => void;
   onMessage: (text: string) => void;
 }) {
   const t = useT();
+  const page = useRef<HTMLDivElement>(null);
   const fileName = baseName(tabStyle, tab.path);
   const showingCode = showsCode(tab, content);
 
@@ -125,7 +129,8 @@ export default function FileViewerBody({
           ? { projectPath: parentOf(tabStyle, tab.path), here: true, browser: false }
           : null;
       return (
-        <div className="file-markdown">
+        <div className="file-markdown" ref={page}>
+          {onAsk && <AskSelection root={page} ask={(text) => onAsk({ text })} />}
           <LinkPlace.Provider value={localContext}>
             <Suspense fallback={<pre>{shown.text}</pre>}>
               <RichText text={shown.text} />
@@ -158,6 +163,7 @@ export default function FileViewerBody({
           gotoSignal={gotoSignal}
           onFindOpenChange={onFindOpenChange}
           onClearTargetLine={onClearTargetLine}
+          onAskLines={onAsk && ((from, to) => onAsk({ from, to }))}
         />
       </Suspense>
     );

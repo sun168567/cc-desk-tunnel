@@ -2048,6 +2048,34 @@ a.link-elsewhere {
   height: 14px;
 }
 /* Where a link leads, beside it; after a click, what came of it. */
+/* Beside what is selected, in the conversation and in the file viewer: puts it in the message being written. */
+.ask-selection button {
+  margin: 4px 0;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--raised);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.ask-selection button:hover {
+  background: var(--surface-2);
+}
+.ask-selection.floating {
+  position: fixed;
+  z-index: 20;
+}
+.ask-selection.floating.above {
+  transform: translateY(-100%);
+}
+.cm-tooltip.ask-selection {
+  border: 0;
+  background: none;
+}
 .link-card {
   position: fixed;
   z-index: 20;

@@ -74,9 +74,10 @@ const areas = {
       'server config replace-file legacy native-roots native-controls throttle package-server',
   },
   files: {
-    desktop: 'file-* files clipboard-files layout disk-path git-branch git-changes line-diff',
+    desktop:
+      'file-* files clipboard-files layout disk-path git-branch git-changes line-diff ask-selection',
     server: 'files',
-    ui: 'file-panel file-diff file-clipboard path-links',
+    ui: 'file-panel file-diff ask-selection file-clipboard path-links',
     build: true,
   },
   connections: {

@@ -222,6 +222,9 @@ export type FileTab = {
   whole?: boolean;
 };
 
+// What is selected in a file: lines of its text, or a passage of the document it is shown as.
+export type FilePassage = { from: number; to: number } | { text: string };
+
 export type TabsState = {
   tabs: FileTab[];
   active: string | null;

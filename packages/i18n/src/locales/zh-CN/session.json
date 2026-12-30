@@ -329,6 +329,10 @@
     "waitTerminal": "会话开在终端里，关闭后暂停"
   },
   "composer": {
+    "ask": "加到聊天",
+    "line": " 第 {{from}} 行",
+    "lines": " 第 {{from}}–{{to}} 行",
+    "fileOnServer": "（在服务端上）",
     "fileOn": "（在电脑“{{name}}”上）",
     "message": "消息",
     "remove": "移除",

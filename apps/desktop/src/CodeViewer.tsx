@@ -45,6 +45,7 @@ import {
 } from '@codemirror/view';
 import type { DecorationSet, Panel, ViewUpdate } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
+import { askSelection } from './askLines.ts';
 import { comparisonSlot, recolorComparison, showComparison } from './diffView.ts';
 import { codeLanguageOf } from './fileViewer.ts';
 import type { CodeLanguage } from './fileViewer.ts';
@@ -518,6 +519,7 @@ type ViewerBridge = {
   activeCacheKey: string | null;
   onFindOpenChange?: (open: boolean) => void;
   onClearTargetLine?: () => void;
+  onAskLines?: (from: number, to: number) => void;
 };
 
 // Module-level compartments and view bridge keep cached EditorStates portable even when CodeViewer unmounts across
@@ -795,6 +797,11 @@ function buildEditorState(
       }),
       languageCompartment.of(languageExt),
       comparisonSlot(),
+      askSelection((view) => {
+        const bridge = viewBridge.get(view);
+        const run = bridge?.onAskLines;
+        return run && { label: bridge.t('session:composer.ask'), run };
+      }),
       wrapCompartment.of(wordWrap ? EditorView.lineWrapping : []),
     ],
   });
@@ -817,6 +824,7 @@ export default function CodeViewer({
   follow,
   onFindOpenChange,
   onClearTargetLine,
+  onAskLines,
 }: {
   cacheKey: string;
   path: string;
@@ -837,6 +845,8 @@ export default function CodeViewer({
   follow?: { signal: number; onChange: (following: boolean) => void };
   onFindOpenChange?: (open: boolean) => void;
   onClearTargetLine?: () => void;
+  // Puts lines selected here in the message being written; absent where there is none to put them in.
+  onAskLines?: (from: number, to: number) => void;
 }) {
   const t = useT();
   // As the editor holds it, so that a text is replaced only when it is another one.
@@ -855,6 +865,7 @@ export default function CodeViewer({
     activeCacheKey: null,
     onFindOpenChange,
     onClearTargetLine,
+    onAskLines,
   });
 
   useEffect(() => {
@@ -865,6 +876,7 @@ export default function CodeViewer({
     bridgeRef.current.t = t;
     bridgeRef.current.onFindOpenChange = onFindOpenChange;
     bridgeRef.current.onClearTargetLine = onClearTargetLine;
+    bridgeRef.current.onAskLines = onAskLines;
   });
 
   const saveSnapshot = useCallback((key: string, view: EditorView) => {
