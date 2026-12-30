@@ -94,7 +94,7 @@
   color: var(--ok);
 }
 .agent-status[data-status='failed'] {
-  color: var(--fail);
+  color: var(--danger-text);
 }
 .agent-row.active {
   background: var(--selected);

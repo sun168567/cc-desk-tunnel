@@ -461,7 +461,7 @@ test('jump from a collapsed Agent call and from a different parent without cross
 
 test('search and scroll stay local to the visible transcript', async ({ page }) => {
   const { row, view, back } = await setup(page, true);
-  const parent = page.locator('.workspace > .conversation');
+  const parent = page.locator('.workspace > .conversation-frame > .conversation');
   await expect
     .poll(() => parent.evaluate((e) => e.scrollHeight - e.clientHeight))
     .toBeGreaterThan(700);
@@ -488,7 +488,7 @@ test('open a tool row, retry an unavailable record and follow new parent output 
   page,
 }) => {
   const { view, readState, approval } = await setup(page);
-  const parent = page.locator('.workspace > .conversation');
+  const parent = page.locator('.workspace > .conversation-frame > .conversation');
   // The turn stays open while its background work goes on.
   await parent.locator('details.work > summary').click();
   await expect(parent.locator('.tool-heading').filter({ hasText: '验证断线重连' })).toContainText(

@@ -1,4 +1,5 @@
 import type { T } from './i18n.ts';
+import type { lineCounts } from './lineDiff.ts';
 import type { TranscriptItem, Work } from './transcript.ts';
 
 type Tool = Extract<TranscriptItem, { kind: 'tool' }>;
@@ -27,8 +28,13 @@ const verbs = (t: T, category: Category) => ({
   doing: t(`session:tool.${category}.doing`),
   did: (count: number) => t(`session:tool.${category}.did`, { count }),
 });
+// Nothing came of the call, or nobody knows what did.
+const failures: Tool['state'][] = ['denied', 'cancelled', 'failed', 'unknown'];
 // The states a call's line names instead of its verb.
-const outcomes: Tool['state'][] = ['approval', 'denied', 'cancelled', 'failed', 'unknown'];
+const outcomes: Tool['state'][] = ['approval', ...failures];
+// A run of calls names two kinds of what was done, the first of these: what changed something before what was only
+// looked at.
+const weight: Category[] = ['edit', 'command', 'agent', 'other', 'web', 'search', 'read'];
 // A line that begins with words of a list starts with a capital where the language has them.
 const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
@@ -41,33 +47,43 @@ function fields(input: string): Record<string, unknown> {
   }
 }
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
-const lineCount = (value: unknown) => (text(value) ? text(value).split('\n').length : 0);
 const fileName = (value: unknown) => text(value).split(/[\\/]/).at(-1) ?? '';
 
 export const categoryOf = (tool: Tool): Category => categories[tool.name] ?? 'other';
 export const isRunning = (tool: Tool) =>
   !tool.endedAt && tool.state !== 'denied' && tool.state !== 'approval';
 
-// One line for a tool call: what it did, to what, and for edits how many lines went in and out.
+// How many lines an edit put in and took out. A file written whole does not say what it replaces.
+export function editCounts(
+  tool: Tool,
+  count: typeof lineCounts,
+): { added: number; removed?: number } | null {
+  if (categoryOf(tool) !== 'edit') return null;
+  const input = fields(tool.input);
+  const whole = input.content ?? input.new_source;
+  if (typeof whole === 'string') return { added: count('', whole).added };
+  const edits = Array.isArray(input.edits) ? (input.edits as Record<string, unknown>[]) : [input];
+  const sum = { added: 0, removed: 0 };
+  for (const edit of edits) {
+    const { added, removed } = count(text(edit?.old_string), text(edit?.new_string));
+    sum.added += added;
+    sum.removed += removed;
+  }
+  return sum.added || sum.removed ? sum : null;
+}
+
+// One line for a tool call: what it did, and to what.
 export function describe(t: T, tool: Tool, active: boolean) {
   const category = categoryOf(tool);
   const input = fields(tool.input);
   let subject = '';
   // The subject is a description in words, not code.
   let prose = false;
-  let added = 0;
-  let removed = 0;
   if (category === 'command') {
     prose = !!text(input.description);
     subject = text(input.description) || (text(input.command) || tool.input).trim().split('\n')[0];
-  } else if (category === 'edit') {
-    subject = fileName(input.file_path ?? input.notebook_path);
-    const edits = Array.isArray(input.edits) ? (input.edits as Record<string, unknown>[]) : [input];
-    for (const edit of edits) {
-      added += lineCount(edit.new_string ?? edit.content ?? edit.new_source);
-      removed += lineCount(edit.old_string);
-    }
-  } else if (category === 'read') subject = fileName(input.file_path);
+  } else if (category === 'edit') subject = fileName(input.file_path ?? input.notebook_path);
+  else if (category === 'read') subject = fileName(input.file_path);
   else if (category === 'search') subject = text(input.pattern) || text(input.query);
   else if (category === 'web') subject = text(input.url) || text(input.query);
   else if (category === 'agent') {
@@ -82,10 +98,8 @@ export function describe(t: T, tool: Tool, active: boolean) {
       : verbs(t, category)[running ? 'running' : 'done'],
     subject,
     prose,
-    added,
-    removed,
     running,
-    failed: ['failed', 'denied', 'cancelled', 'unknown'].includes(tool.state),
+    failed: failures.includes(tool.state),
   };
 }
 
@@ -96,13 +110,17 @@ export function summarize(t: T, work: Work, active: boolean, latest: boolean) {
   const running = active ? tools.filter(isRunning) : [];
   const started = work.items[0].at;
   const last = work.items.at(-1)!;
-  const ended = running.length
-    ? undefined
-    : tools.reduce(
-        (latest, tool) => (tool.endedAt && tool.endedAt > latest ? tool.endedAt : latest),
-        last.at,
-      );
+  // When a thought ended nothing records; a group of nothing else tells no time once it is over.
+  const ended =
+    running.length || !tools.length
+      ? undefined
+      : tools.reduce(
+          (latest, tool) => (tool.endedAt && tool.endedAt > latest ? tool.endedAt : latest),
+          last.at,
+        );
   let label: string;
+  // Each call is in one place: what failed, was declined or cancelled is told first and is not among what was done.
+  let trouble = '';
   if (waiting)
     label = t(
       waiting.name === 'AskUserQuestion'
@@ -115,18 +133,27 @@ export function summarize(t: T, work: Work, active: boolean, latest: boolean) {
   } else if (!tools.length)
     label = t(active && latest ? 'session:work.thinking' : 'session:work.thought');
   else {
-    const counts = new Map<Category, number>();
-    for (const tool of tools) counts.set(categoryOf(tool), (counts.get(categoryOf(tool)) ?? 0) + 1);
-    const what = [...counts].map(([category, count]) => verbs(t, category).did(count));
-    const failed = tools.filter((tool) => ['failed', 'unknown'].includes(tool.state)).length;
-    label = sentence(
-      failed
-        ? t('session:work.didFailed', { what, count: failed })
-        : t('session:work.did', { what }),
-    );
+    const failed = tools.filter((tool) => failures.includes(tool.state)).length;
+    if (failed) trouble = t('session:work.failed', { count: failed });
+    const counts = weight
+      .map((category) => ({
+        category,
+        count: tools.filter(
+          (tool) => categoryOf(tool) === category && !failures.includes(tool.state),
+        ).length,
+      }))
+      .filter(({ count }) => count)
+      .slice(0, 2);
+    const what = counts.map(({ category, count }) => verbs(t, category).did(count));
+    const told = counts.reduce((sum, { count }) => sum + count, failed);
+    label = [
+      ...(what.length ? [sentence(t('session:work.did', { what }))] : []),
+      ...(tools.length > told ? [t('session:work.total', { count: tools.length })] : []),
+    ].join(' · ');
   }
   return {
     label,
+    trouble,
     waiting: !!waiting,
     running: running.length > 0 || (!tools.length && active && latest),
     started,

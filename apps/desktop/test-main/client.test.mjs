@@ -619,10 +619,8 @@ test('conversation folds a finished turn into question, activity and answer', ()
   );
   assert.equal(summarize(t, turn.steps[1], true, true).label, '正在编辑文件');
   assert.deepEqual(
-    (({ verb, subject, added, removed }) => ({ verb, subject, added, removed }))(
-      describe(t, turn.steps[1].items[1], true),
-    ),
-    { verb: '编辑', subject: 'app.py', added: 3, removed: 1 },
+    (({ verb, subject }) => ({ verb, subject }))(describe(t, turn.steps[1].items[1], true)),
+    { verb: '编辑', subject: 'app.py' },
   );
   events.push(
     event(65, {
@@ -646,11 +644,39 @@ test('conversation folds a finished turn into question, activity and answer', ()
   assert.equal(turn.answer.text, '改好了。');
   assert.equal(turn.tools, 2);
   assert.equal(duration(t, turn.startedAt, turn.endedAt), '1 分 7 秒');
-  assert.equal(summarize(t, turn.steps[1], false, false).label, '读取了 1 个文件，编辑了 1 个文件');
+  assert.equal(summarize(t, turn.steps[1], false, false).label, '编辑了 1 个文件，读取了 1 个文件');
   const en = createI18n('en').t;
-  assert.equal(summarize(en, turn.steps[1], false, false).label, 'Read 1 file, edited 1 file');
+  assert.equal(summarize(en, turn.steps[1], false, false).label, 'Edited 1 file, read 1 file');
   assert.equal(duration(en, turn.startedAt, turn.endedAt), '1 min 7 s');
   assert.equal(turns[1].endedAt, undefined);
+});
+
+test('a run of calls names what failed first, then two kinds, and all of them only when that leaves some out', () => {
+  const words = (...calls) => {
+    const items = calls.map(([name, state]) => ({
+      kind: 'tool',
+      name,
+      state,
+      input: '{}',
+      at: '2026-01-01T00:00:00.000Z',
+      endedAt: '2026-01-01T00:00:01.000Z',
+    }));
+    const { trouble, label } = summarize(t, { items }, false, false);
+    return [trouble, label];
+  };
+  const [read, edit, run] = ['Read', 'Edit', 'Bash'].map((name) => [name, 'completed']);
+  assert.deepEqual(words(read, read, run), ['', '运行了 1 条命令，读取了 2 个文件']);
+  assert.deepEqual(words(read, run, edit), ['', '编辑了 1 个文件，运行了 1 条命令 · 共 3 步']);
+  // A command declined or cancelled was not run.
+  assert.deepEqual(words(['Bash', 'denied'], ['Bash', 'cancelled'], run), [
+    '2 项未成功',
+    '运行了 1 条命令',
+  ]);
+  assert.deepEqual(words(['Bash', 'failed'], read, edit, run), [
+    '1 项未成功',
+    '编辑了 1 个文件，运行了 1 条命令 · 共 4 步',
+  ]);
+  assert.deepEqual(words(['Bash', 'denied']), ['1 项未成功', '']);
 });
 
 test('scheduled tasks: the file round-trips, bad tasks are named, and rules find their next time', () => {
