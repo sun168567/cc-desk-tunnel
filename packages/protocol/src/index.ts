@@ -19,7 +19,7 @@ export * from './pictures.ts';
 export * from './hosts.ts';
 export * from './remote.ts';
 
-export const PROTOCOL_VERSION = 38;
+export const PROTOCOL_VERSION = 39;
 // The release each protocol version began with, from 0.2.4 on: a client newer than its service signs in with
 // the service's number to have it upgrade (see the README). A new number adds its line here.
 export const PROTOCOL_HISTORY: Readonly<Record<string, number>> = {
@@ -52,6 +52,7 @@ export const PROTOCOL_HISTORY: Readonly<Record<string, number>> = {
   '0.3.30': 36,
   '0.3.31': 37,
   '0.3.32': 38,
+  '0.3.33': 39,
 };
 export const MAX_FRAME_BYTES = 256 * 1024;
 // The longest chat or terminal message in characters; keeps every control frame within MAX_FRAME_BYTES.
@@ -1187,6 +1188,9 @@ export const commandSchema = z.discriminatedUnion('type', [
       terminalId: id.optional(),
       cols: z.number().int().min(20).max(400),
       rows: z.number().int().min(5).max(160),
+      // Set when the user explicitly allowed bypassing permissions on this computer (`ccdt config ccdt.bypassPermissions on`),
+      // so the terminal CLI may switch to bypassPermissions via Shift+Tab.
+      allowBypass: z.boolean().optional(),
     })
     .strict(),
   z

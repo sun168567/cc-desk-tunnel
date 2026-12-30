@@ -28,6 +28,7 @@ import {
   TerminalFollow,
   unpasted,
   terminalHooks,
+  terminalPermissionMode,
   terminalSettings,
   TerminalTranscript,
   watchPath,
@@ -725,6 +726,15 @@ test('the hooks file is read as it grows, and says what the CLI is doing', (t) =
   assert.equal(leavesTasks({ hook_event_name: 'Stop', background_tasks: [] }), false);
   assert.equal(leavesTasks({ hook_event_name: 'Stop' }), false);
   assert.equal(terminalActivity({ hook_event_name: 'PermissionRequest' }), 'waiting');
+  assert.equal(
+    terminalPermissionMode({ permission_mode: 'bypassPermissions' }),
+    'bypassPermissions',
+  );
+  assert.equal(terminalPermissionMode({ permission_mode: 'manual' }), 'default');
+  assert.equal(terminalPermissionMode({ permission_mode: 'auto' }), 'auto');
+  assert.equal(terminalPermissionMode({ permission_mode: 'plan' }), 'plan');
+  assert.equal(terminalPermissionMode({ permission_mode: 'unknown' }), undefined);
+  assert.equal(terminalPermissionMode({}), undefined);
 });
 
 // A removal on one of the user's computers that the CLI's own check would ask about there: the terminal's CLI runs the

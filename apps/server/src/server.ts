@@ -129,6 +129,7 @@ import {
   TerminalFollow,
   leavesTasks,
   terminalHooks,
+  terminalPermissionMode,
   terminalSettings,
   watchPath,
   CONTINUE,
@@ -1651,6 +1652,7 @@ export function createProxyServer(options: ServerOptions) {
             : {}),
           ...(execution ? { execution } : {}),
           ...(memory?.shared ? { memoryShared: true } : {}),
+          ...(command.allowBypass ? { allowBypass: true } : {}),
         }),
         {
           cwd,
@@ -1865,6 +1867,15 @@ export function createProxyServer(options: ServerOptions) {
             followRecord(terminal, hook.transcript_path);
           if (hook.hook_event_name === 'UserPromptSubmit' && !continued.elsewhere)
             continued.follow.submitted();
+          if (!continued.elsewhere) {
+            const mode = terminalPermissionMode(hook);
+            if (mode && store.get(terminal.sessionId).session.permissionMode !== mode) {
+              broadcast({
+                type: 'session.updated',
+                session: store.adoptMode(terminal.sessionId, mode),
+              });
+            }
+          }
           const activity = terminalActivity(hook);
           if (activity) said.push(activity);
           if (activity) background = leavesTasks(hook);

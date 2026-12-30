@@ -6,6 +6,7 @@ import {
   FORCED_UPGRADE_SINCE,
   MAX_FRAME_BYTES,
   MESSAGE_LIMIT,
+  permissionModeSchema,
   projectOf,
 } from '@cc-desk-tunnel/protocol';
 import { upgradeService } from '../../desktop/electron/service-upgrade.mjs';
@@ -505,6 +506,7 @@ async function configure(config, values, [name, ...words]) {
       language: config.language,
       compose: config.compose,
       composeOpen: config.composeOpen,
+      bypassPermissions: config.bypassPermissions,
       ...remote,
     });
   try {
@@ -714,6 +716,8 @@ async function show(config, values, service, session, fresh) {
         service.serverDeviceId,
       );
     if (memory) say(dim(memory));
+    if ((service.sessions.get(session.id) ?? session).permissionMode === 'bypassPermissions')
+      say(notice(t('cli:open.bypassNotice')));
   };
   introduce(fresh);
   if (newer(service.update)) say(notice(newer(service.update)));
@@ -773,6 +777,7 @@ async function show(config, values, service, session, fresh) {
               draft,
               key: config.compose || undefined,
               open: opening,
+              allowBypass: config.bypassPermissions === true,
             });
       } catch (error) {
         unwatch?.();
@@ -1082,6 +1087,39 @@ function mcpService(config, server) {
   };
 }
 
+// Validates `--permission-mode` for interactive ccdt commands; bypassPermissions must be opted in on this computer.
+export function validateInteractivePermissionMode(mode, config) {
+  if (mode === undefined) return undefined;
+  const parsed = permissionModeSchema.safeParse(mode);
+  if (!parsed.success)
+    throw new Error(
+      t('cli:permissionMode.invalid', {
+        value: mode,
+        options: permissionModeSchema.options.join(', '),
+      }),
+    );
+  if (parsed.data === 'bypassPermissions' && !config.bypassPermissions)
+    throw new Error(t('cli:permissionMode.bypassNotAllowed'));
+  return parsed.data;
+}
+
+// Confirms switching an interactive session to bypassPermissions before modifying it or creating a new one.
+export async function confirmBypassPermissions(
+  values,
+  io = { input: process.stdin, output: process.stderr, pick },
+) {
+  if (values.yes) return true;
+  if (!io.input.isTTY) throw new Error(t('cli:permissionMode.bypassConfirmNotTty'));
+  const chosen = await io.pick(
+    t('cli:permissionMode.bypassQuestion'),
+    [t('cli:permissionMode.cancel'), t('cli:permissionMode.confirmBypass')],
+    io.input,
+    io.output,
+    { hint: t('cli:permissionMode.confirmHint') },
+  );
+  return chosen === 1;
+}
+
 export async function main(argv) {
   const config = new Config();
   useLanguage(config.language);
@@ -1329,6 +1367,9 @@ export async function main(argv) {
     if (AGENT_COMMANDS[command]) return await agentCommand(config, values, command, rest);
     if (command && !['new', 'open', 'sessions', 'usage'].includes(command))
       return (say(`${t('cli:unknownCommand', { command })}\n\n${help()}`), 2);
+    const requestedMode = ['sessions', 'usage'].includes(command)
+      ? undefined
+      : validateInteractivePermissionMode(values['permission-mode'], config);
     // Listing sessions and usage runs no command on this computer.
     service = await signIn(
       config,
@@ -1407,6 +1448,11 @@ export async function main(argv) {
       }
     } else if (command !== 'new' && mine.length) session = newest(mine)[0];
     else {
+      if (requestedMode === 'bypassPermissions' && !(await confirmBypassPermissions(values))) {
+        await service.close();
+        say(t('cli:cancelled'));
+        return 0;
+      }
       const response = await service.request({
         type: 'session.create',
         title: (rest.join(' ') || basename(here) || here).slice(0, 120),
@@ -1418,8 +1464,36 @@ export async function main(argv) {
         id: response.sessionId,
         title: rest.join(' ') || basename(here),
         projectPath: here,
+        permissionMode: 'auto',
       };
       fresh = true;
+    }
+    if (requestedMode && (session.permissionMode ?? 'auto') !== requestedMode) {
+      if (busy(service, session)) {
+        await service.close();
+        say(t('cli:open.busy'));
+        return 1;
+      }
+      if ((service.sessions.get(session.id) ?? session).activeRun?.surface === 'terminal') {
+        await service.close();
+        say(t('cli:permissionMode.inTerminal'));
+        return 1;
+      }
+      if (
+        !fresh &&
+        requestedMode === 'bypassPermissions' &&
+        !(await confirmBypassPermissions(values))
+      ) {
+        await service.close();
+        say(t('cli:cancelled'));
+        return 0;
+      }
+      await service.request({
+        type: 'session.configure',
+        sessionId: session.id,
+        permissionMode: requestedMode,
+      });
+      session = service.sessions.get(session.id) ?? { ...session, permissionMode: requestedMode };
     }
     return await show(config, values, service, session, fresh);
   } catch (error) {

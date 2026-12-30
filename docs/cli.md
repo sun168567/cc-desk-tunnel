@@ -100,6 +100,7 @@ ccdt login
 | `ccdt` | 接着这个项目最近的会话，没有就新建（像 `claude -c`） |
 | `ccdt -r` | 从这个项目的会话里选一个，方向键选择（像 `claude -r`）；加 `--all` 从全部会话里选 |
 | `ccdt new [标题]` | 新建会话 |
+| `ccdt --permission-mode <模式>` | 打开或新建交互式会话前切换审批模式：`auto`、`default`、`acceptEdits`、`plan`、`bypassPermissions`（`bypassPermissions` 须先在本机启用 `ccdt config ccdt.bypassPermissions on`，开启后终端内也可用 `Shift+Tab` 切入并同步回会话；切换前会再次确认，加 `--yes` 跳过确认，从不作为默认） |
 | `ccdt sessions [--all] [--json]` | 列出这个项目的会话，或全部会话 |
 | `ccdt online` | 不开终端，让这台电脑保持在线（见[保持在线](#保持在线)） |
 | `ccdt forward` | 端口转发：列出、添加、删除、开关（见[端口转发](#端口转发)） |
@@ -359,7 +360,7 @@ Windows 上 acpx 只接受可执行文件，写 `ccdt` 自带的 node 和脚本�
 
 | 分组 | 设置 | 保存在 |
 | --- | --- | --- |
-| 本机 | `ccdt` 的语言（默认跟随系统：`LANG` 等环境变量），[本地输入框](#本地输入框)的开关，连接服务器、本机 SSH 服务启动、执行通道就绪的等待时间 | `ccdt` 自己的设置文件，只影响 `ccdt` |
+| 本机 | `ccdt` 的语言（默认跟随系统：`LANG` 等环境变量），[本地输入框](#本地输入框)的开关，允许绕过权限（`ccdt.bypassPermissions`，默认关闭），连接服务器、本机 SSH 服务启动、执行通道就绪的等待时间 | `ccdt` 自己的设置文件，只影响 `ccdt` |
 | 服务端 | 缓存过期前自动压缩（开关、空闲时间、上下文大小）、浏览器访问的开关 | 服务端，与图形客户端相同 |
 | Claude Code | 云端 Claude Code 的常用设置，与图形客户端“CLI 设置”的各项相同 | 云端 CLI 的用户设置文件 |
 
