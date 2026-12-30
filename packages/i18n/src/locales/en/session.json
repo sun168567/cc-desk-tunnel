@@ -561,6 +561,7 @@
     "rename": "Rename",
     "fork": "Fork",
     "export": "Export Markdown",
+    "copyId": "Copy session ID",
     "resync": "Sync again",
     "move": "Move to project",
     "ccdt": "Open in ccdt",

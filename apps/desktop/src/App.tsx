@@ -17,6 +17,7 @@ import {
   BellOff,
   Brain,
   CircleHelp,
+  Copy,
   Download,
   FileDown,
   FolderInput,
@@ -43,6 +44,7 @@ import {
   UserRound,
   X,
 } from 'lucide-react';
+import { copyText } from './copy.tsx';
 import { GithubMark, openProject, project } from './project.tsx';
 import type {
   Device,
@@ -1862,6 +1864,17 @@ export function App({
         disabled: !connected,
         run: () => {
           setExporting(session);
+        },
+      },
+      {
+        label: t('session:action.copyId'),
+        icon: <Copy />,
+        hint: session.id.slice(0, 8),
+        run: () => {
+          void copyText(session.id).then(
+            () => setError(null),
+            () => setError(t('common:copy.failed')),
+          );
         },
       },
       {

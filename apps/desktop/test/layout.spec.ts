@@ -43,6 +43,76 @@ test('a menu longer than the window scrolls inside it', async ({ page }) => {
   await expect(last).toBeInViewport();
 });
 
+test('the session menu shows a short ID and copies the full ID on web and desktop', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  let sessionId = '';
+  page.on('websocket', (socket) => {
+    socket.on('framesent', ({ payload }) => {
+      if (typeof payload !== 'string') return;
+      try {
+        const command = JSON.parse(payload);
+        if (command.type === 'session.rename') sessionId = command.sessionId;
+      } catch {
+        // Not a frame of the protocol.
+      }
+    });
+  });
+  await page.goto('/');
+  await login(page);
+  await createSession(page, '复制会话 ID');
+  expect(sessionId.length).toBeGreaterThan(8);
+  const writes = await page.evaluateHandle(() => {
+    const values: string[] = [];
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: async (text: string) => values.push(text) },
+    });
+    return values;
+  });
+  const row = page.locator('.session-row.selected');
+  await row.click({ button: 'right' });
+  const copy = page.getByRole('menuitem', { name: '复制会话 ID', exact: true });
+  await expect(copy).toBeVisible();
+  await expect(copy.locator('kbd')).toHaveText(sessionId.slice(0, 8));
+  await copy.click();
+  await expect.poll(() => writes.jsonValue()).toEqual([sessionId]);
+
+  await writes.evaluate((values) => {
+    Object.assign(window, {
+      desktop: {
+        onNotifyClicked: () => () => {},
+        saveDrafts: async () => {},
+        copyText: async (text: string) => values.push(`desktop:${text}`),
+      },
+    });
+  });
+  await sessionAction(page, '复制会话 ID');
+  await expect.poll(() => writes.jsonValue()).toEqual([sessionId, `desktop:${sessionId}`]);
+
+  await page.evaluate(() => {
+    window.desktop!.copyText = async () => {
+      throw new Error('Clipboard denied');
+    };
+  });
+  await sessionAction(page, '复制会话 ID');
+  const failure = page.getByText('复制失败，请重试', { exact: true });
+  await expect(failure).toBeVisible();
+
+  await writes.evaluate((values) => {
+    window.desktop!.copyText = async (text: string) => {
+      values.push(`desktop:${text}`);
+    };
+  });
+  await sessionAction(page, '复制会话 ID');
+  await expect(failure).toBeHidden();
+  await expect
+    .poll(() => writes.jsonValue())
+    .toEqual([sessionId, `desktop:${sessionId}`, `desktop:${sessionId}`]);
+  expect(errors).toEqual([]);
+});
+
 test('pages, side column, menus, pins, export, settings and the notice list', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
