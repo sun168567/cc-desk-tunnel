@@ -776,16 +776,6 @@ dialog:has(.release-notes) {
   background: var(--accent-soft);
   color: var(--accent-strong);
 }
-.archive-toggle .notice-badge {
-  top: -2px;
-  right: -3px;
-  background: var(--ink);
-  color: var(--ink-text);
-}
-.archive-toggle[aria-pressed='true'] .notice-badge {
-  background: var(--accent);
-  color: white;
-}
 .archive-mode-bar,
 .archive-scope-pills,
 .search-archived-hint {

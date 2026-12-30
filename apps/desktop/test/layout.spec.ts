@@ -28,6 +28,7 @@ test('archiving unpins a session and opens the latest archive read-only', async 
   await login(page);
   const title = await createSession(page, '归档项目');
   const toggle = page.getByRole('button', { name: '已归档会话', exact: true });
+  const addProject = page.getByRole('button', { name: '添加项目', exact: true });
   const selected = page.locator('.session-row.selected strong');
   const input = page.getByRole('textbox', { name: '消息', exact: true });
   await page.getByRole('button', { name: `新建会话 · ${project}`, exact: true }).click();
@@ -37,13 +38,14 @@ test('archiving unpins a session and opens the latest archive read-only', async 
   await sessionAction(page, '归档');
   await expect(selected).toHaveText(title);
   await expect(page.locator('.list-heading').filter({ hasText: '置顶' })).toHaveCount(0);
-  await expect(toggle).toHaveText('1');
+  await expect(toggle.locator('.notice-badge')).toHaveCount(0);
   await sessionAction(page, '归档');
-  await expect(toggle).toHaveText('2');
   await expect(page.locator('.session-row').filter({ hasText: title })).toHaveCount(0);
+  await expect(toggle.locator('.notice-badge')).toHaveCount(0);
   await toggle.click();
   await expect(page.getByRole('button', { name: '未归档会话', exact: true })).toBeVisible();
   await expect(page.locator('.archive-mode-bar')).toContainText('已归档 2 条');
+  await expect(addProject).toBeHidden();
   await expect(page.locator('.archive-scope-pills button')).toHaveText([
     '全部',
     '这台电脑',
@@ -62,8 +64,10 @@ test('archiving unpins a session and opens the latest archive read-only', async 
   await page.getByRole('button', { name: '取消归档并继续' }).click();
   await expect(input).toBeEnabled();
   await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await expect(addProject).toBeVisible();
   await expect(selected).toHaveText(title);
   await toggle.click();
+  await expect(page.locator('.archive-mode-bar')).toContainText('已归档 1 条');
   const row = page.locator('.session-row.selected');
   await row.hover();
   await row.getByRole('button', { name: '取消归档', exact: true }).click();
@@ -137,7 +141,7 @@ test('a scheduled task keeps its archived target but sends no commands when due'
   await expect(row).toContainText('下次');
   await page.getByRole('button', { name: '会话', exact: true }).click();
   await sessionAction(page, '归档');
-  await expect(page.locator('.archive-toggle .notice-badge')).toBeVisible();
+  await expect(page.locator('.archive-toggle .notice-badge')).toHaveCount(0);
   await tasks.click();
   await expect(row).toContainText(`${title}（已归档）`);
   await page.getByRole('button', { name: `编辑 ${title}`, exact: true }).click();

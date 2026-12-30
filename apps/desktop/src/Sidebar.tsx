@@ -491,7 +491,6 @@ export default function Sidebar({
           onClick={toggleArchive}
         >
           <Archive />
-          {archivedCount > 0 && <span className="notice-badge">{archivedCount}</span>}
         </IconButton>
         <IconButton
           title={searching ? t('nav:closeSearch') : t('nav:search')}
@@ -595,13 +594,15 @@ export default function Sidebar({
               {t('nav:projects')}
               <HelpLink article="sessions" title={t('nav:projectsHelp')} />
             </span>
-            <IconButton
-              title={t('nav:addProject')}
-              disabled={!connected || busy}
-              onClick={addProject}
-            >
-              <Plus />
-            </IconButton>
+            {!archiveView && (
+              <IconButton
+                title={t('nav:addProject')}
+                disabled={!connected || busy}
+                onClick={addProject}
+              >
+                <Plus />
+              </IconButton>
+            )}
           </div>
         )}
         {groups.map(({ key, project, sessions: members }, index) => {
