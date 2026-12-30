@@ -125,6 +125,18 @@ test('Electron: what is selected in a file or a reply is added to the message be
     // On a narrow window the panel lies over the conversation, and makes room for the message.
     await box.fill('');
     await resize(900);
+    const at = async (part: string) => (await page.locator(`.shell > ${part}`).boundingBox())!;
+    const over = await at('.file-column');
+    for (const part of ['.rail', '.sidebar', '.workspace'])
+      expect(await at(part)).toMatchObject({ y: over.y, height: over.height });
+    expect((await at('.sidebar')).x).toBe((await at('.rail')).width);
+    await shot(page, '6-narrow');
+    // On one narrower still, it takes the place of the conversation.
+    await resize(640);
+    await expect(line(7)).toBeVisible();
+    await expect(page.locator('.workspace')).toBeHidden();
+    await shot(page, '7-phone');
+    await resize(900);
     await line(7).click({ clickCount: 3 });
     await add.click();
     await expect(box).toHaveText(/main\.ts 第 7 行/);
