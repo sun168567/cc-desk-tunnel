@@ -7,7 +7,7 @@ import type { Session } from '@cc-desk-tunnel/protocol';
 const other = { id: randomUUID(), name: '另一台电脑' };
 
 // A session of another connected computer, or of this one (`here`), whose menu leads to that computer's projects.
-async function open(page: Page, here = false) {
+async function open(page: Page, here = false, more: Partial<Session> = {}) {
   const now = new Date().toISOString();
   const projects = ['甲', '乙', '丙'].map((name) => ({
     device: other,
@@ -27,8 +27,9 @@ async function open(page: Page, here = false) {
     createdAt: now,
     updatedAt: now,
     activeRun: null,
+    ...more,
   };
-  const sent: { type: string; projectPath?: string }[] = [];
+  const sent: { type: string; projectPath?: string; deviceId?: string; paths?: string[] }[] = [];
   await page.routeWebSocket('ws://127.0.0.1:18892/ws', (route) => {
     const reply = (value: unknown) => route.send(JSON.stringify(value));
     route.onMessage((raw) => {
@@ -58,6 +59,10 @@ async function open(page: Page, here = false) {
           hasEarlier: false,
           events: [],
         });
+      if (message.type === 'session.pin') {
+        session.pinned = message.pinned;
+        reply({ type: 'session.updated', session });
+      }
       reply({ type: 'response', requestId: message.requestId, ok: true });
     });
   });
@@ -103,6 +108,34 @@ test('a submenu opens beside its item under a resting pointer and stays on the w
   await expect
     .poll(() => sent.find((message) => message.type === 'session.move')?.projectPath)
     .toBe('D:\\工作\\乙');
+});
+
+test('the projects a session can move to stand under their computer, with the folder on hover', async ({
+  page,
+}) => {
+  await open(page);
+  await item(page, '移到项目').click();
+  await expect(submenu(page)).toHaveText('另一台电脑甲乙丙其他文件夹…');
+  await expect(submenu(page).locator('hr')).toHaveCount(1);
+  await expect(page.getByRole('menuitemradio', { name: '甲', exact: true })).toHaveAttribute(
+    'title',
+    'D:\\工作\\甲',
+  );
+});
+
+test('a project of another computer is dragged to another place among that computer’s', async ({
+  page,
+}) => {
+  const sent = await open(page);
+  await page.keyboard.press('Escape');
+  const rows = page.locator('.elsewhere-project');
+  await expect(rows).toContainText(['甲', '乙', '丙']);
+  await rows.nth(2).dragTo(rows.nth(0), { targetPosition: { x: 60, y: 3 } });
+  await expect(rows).toContainText(['丙', '甲', '乙']);
+  expect(sent.find((message) => message.type === 'project.order')).toMatchObject({
+    deviceId: other.id,
+    paths: ['D:\\工作\\丙', 'D:\\工作\\甲', 'D:\\工作\\乙'],
+  });
 });
 
 test('the keyboard goes into a submenu and back out one level at a time', async ({ page }) => {
@@ -168,6 +201,85 @@ test('a menu by the message box stays with its button as a phone’s keyboard go
   await expect(menu).toHaveCount(0);
 });
 
+test('a session of another computer is pinned on top, and marked with its computer', async ({
+  page,
+}) => {
+  await open(page);
+  await item(page, '置顶').click();
+  const row = page.locator('.list-heading:text-is("置顶") + .session-row');
+  await expect(row).toContainText('菜单');
+  await expect(row.getByRole('img', { name: '设备 · 另一台电脑', exact: true })).toBeVisible();
+  // Its computer's list has it no more, and has it again once it is unpinned.
+  await expect(page.locator('.session-row')).toHaveCount(1);
+  await expect(page.locator('.elsewhere-device')).toHaveCount(1);
+  await row.click({ button: 'right', position: { x: 60, y: 16 } });
+  await item(page, '取消置顶').click();
+  await expect(row).toHaveCount(0);
+  await expect(page.locator('.elsewhere-project + .session-row')).toHaveCount(1);
+  await expect(page.locator('.session-row').getByRole('img')).toHaveCount(0);
+});
+
+// Before the service kept the pins, each computer kept its own.
+for (const [what, pinned] of [
+  ['nobody decided on', undefined],
+  ['unpinned meanwhile', false],
+] as const)
+  test(`this computer’s own pins go to the service once: one ${what}`, async ({ page }) => {
+    const id = randomUUID();
+    const elsewhere = randomUUID();
+    await page.addInitScript(
+      (ids) => {
+        localStorage.setItem('proxy-prefs', JSON.stringify({ pinnedSessions: ids }));
+      },
+      [id, elsewhere],
+    );
+    const sent = await open(page, false, { id, ...(pinned === undefined ? {} : { pinned }) });
+    const kept = () =>
+      page.evaluate(() => JSON.parse(localStorage.getItem('proxy-prefs')!).pinnedSessions);
+    // One of another service waits for that service.
+    await expect.poll(kept).toEqual([elsewhere]);
+    expect(sent.filter((message) => message.type === 'session.pin')).toHaveLength(
+      pinned === undefined ? 1 : 0,
+    );
+    await expect(page.locator('.list-heading:text-is("置顶") + .session-row')).toHaveCount(
+      pinned === undefined ? 1 : 0,
+    );
+  });
+
+test('a session that waits for the user has another sign than one at work, in its folded project too', async ({
+  page,
+}) => {
+  const activeRun = {
+    id: randomUUID(),
+    connectionId: randomUUID(),
+    status: 'awaiting_approval' as const,
+    waiting: 'question' as const,
+  };
+  await open(page, false, { activeRun });
+  await page.keyboard.press('Escape');
+  const list = page.locator('.session-list');
+  await expect(page.locator('.session-row .waiting-sign')).toBeVisible();
+  await expect(list.locator('.running-dot')).toHaveCount(0);
+  await page.locator('.project-toggle[aria-expanded="true"]').filter({ hasText: '甲' }).click();
+  await expect(page.locator('.session-row .waiting-sign')).toHaveCount(0);
+  await expect(page.locator('.project-toggle .waiting-sign')).toBeVisible();
+});
+
+test('a terminal open at rest is a quiet sign beside the time of the session', async ({ page }) => {
+  const activeRun = {
+    id: randomUUID(),
+    connectionId: randomUUID(),
+    status: 'running' as const,
+    surface: 'terminal' as const,
+    activity: 'idle' as const,
+  };
+  await open(page, false, { activeRun, updatedAt: new Date(Date.now() - 300_000).toISOString() });
+  const row = page.locator('.session-row');
+  await expect(row.getByRole('img', { name: '终端打开中' })).toBeVisible();
+  await expect(row.locator('small')).toHaveText('5 分钟');
+  await expect(row.locator('.running-dot')).toHaveCount(0);
+});
+
 test('pointing at a row of the sidebar moves nothing in it', async ({ page }) => {
   await open(page);
   await page.keyboard.press('Escape');
@@ -214,7 +326,7 @@ test('in a narrow window a submenu takes the place of the menu, with a way back'
   await open(page);
   await item(page, '移到项目').click();
   await expect(page.getByRole('menu')).toHaveCount(1);
-  await expect(page.getByRole('menuitemradio')).toHaveText([/^甲/, /^乙/, /^丙/]);
+  await expect(page.getByRole('menuitemradio')).toHaveText(['甲', '乙', '丙']);
   const box = (await submenu(page).boundingBox())!;
   expect(box.x + box.width).toBeLessThanOrEqual(382);
   await item(page, '返回 · 移到项目').click();

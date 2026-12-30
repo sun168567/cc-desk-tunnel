@@ -157,7 +157,7 @@ test('a session a terminal of ccdt holds says where and what the terminal does, 
   await expect(button).toHaveAttribute('title', '终端等你确认');
   expect(typed).toHaveLength(1);
   send({ type: 'session.updated', session: held('idle') });
-  await expect(row).toContainText('终端打开中');
+  await expect(row.getByRole('img', { name: '终端打开中' })).toBeVisible();
   await expect(surface).toHaveText('CLI');
   await expect(surface.locator('.running-dot')).toHaveCount(0);
   await expect(status).toHaveCount(0);

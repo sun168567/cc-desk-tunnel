@@ -694,6 +694,20 @@ dialog:has(.release-notes) {
 .running-dot {
   background: var(--accent);
 }
+/* It waits for the user: another colour and another shape than what is at work. */
+.waiting-sign {
+  display: inline-flex;
+  flex: none;
+  color: var(--warn-text);
+}
+.waiting-sign svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 2.2;
+}
+.session-select small.waiting {
+  color: var(--warn-text);
+}
 .rail {
   display: flex;
   flex-direction: column;
@@ -942,15 +956,17 @@ dialog:has(.release-notes) {
 .project-group > h2:hover {
   background: var(--hover);
 }
-.project-group {
+.project-group,
+.elsewhere-group {
   position: relative;
 }
 /* Keep the margins of the heading and last child inside the drop target.
    Otherwise the insertion line can land in a gap that won't accept a drop. */
-.project-group[data-project-index] {
+[data-project] {
   display: flow-root;
 }
-.project-group.dragging > h2 {
+.project-group.dragging > h2,
+.elsewhere-group.dragging > .elsewhere-project {
   opacity: 0.45;
 }
 /* A layer of its own, or Chrome's picture of it shows the row behind in the rounded corners. */
@@ -961,8 +977,8 @@ dialog:has(.release-notes) {
   transform: translate(0, 0);
 }
 /* Where a dragged project lands: a line between projects, with a dot at its start. */
-.project-group.drop-before::before,
-.project-group.drop-after::after {
+.drop-before::before,
+.drop-after::after {
   position: absolute;
   right: 4px;
   left: 4px;
@@ -973,10 +989,10 @@ dialog:has(.release-notes) {
   content: '';
   pointer-events: none;
 }
-.project-group.drop-before::before {
+.drop-before::before {
   top: -4px;
 }
-.project-group.drop-after::after {
+.drop-after::after {
   bottom: -4px;
 }
 .project-toggle {

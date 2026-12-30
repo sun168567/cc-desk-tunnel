@@ -337,8 +337,8 @@
     "message": "消息",
     "remove": "移除",
     "compact": "压缩上下文",
-    "refresh": "刷新状态",
-    "refreshDetail": "上下文与订阅额度",
+    "refresh": "刷新",
+    "refreshDetail": "重读对话、上下文与额度",
     "commands": "会话命令",
     "project": "会话所在的项目",
     "plain": "普通会话",
@@ -357,7 +357,7 @@
     "send": "发送消息",
     "contextUsed": "已使用 {{percent}}%",
     "tooLong": "消息超过 {{limit}} 字，删减后再发送",
-    "sync": "同步项目说明与技能",
+    "sync": "同步说明与技能",
     "syncDetail": "让服务器上的 Claude Code 读到项目的 CLAUDE.md、skills",
     "bgRunning_other": "{{count}} 个后台任务运行中"
   },
@@ -379,9 +379,6 @@
     "add": "添加",
     "renameHint": "只改名字，不改动文件夹 <code>{{path}}</code>；留空恢复文件夹名。",
     "pathHere": "这台电脑上的项目目录",
-    "rename": "修改显示名称",
-    "moveUp": "上移",
-    "moveDown": "下移",
     "changeFolder": "更改文件夹…",
     "openFolder": "打开文件夹",
     "remove": "移除项目",
@@ -552,12 +549,10 @@
     "rename": "重命名",
     "fork": "分叉",
     "export": "导出 Markdown",
-    "resync": "重新同步",
     "move": "移到项目",
     "ccdt": "用 ccdt 打开",
-    "refresh": "刷新状态",
     "delete": "删除",
-    "sync": "同步项目说明与技能…"
+    "sync": "同步说明与技能…"
   },
   "closeError": "关闭错误提示",
   "sync": {
@@ -610,7 +605,7 @@
       "try": "新会话里试试"
     },
     "session": {
-      "menu": "使用其他项目的记忆…",
+      "menu": "用其他项目的记忆…",
       "title": "这个会话用哪份记忆",
       "label": "记忆",
       "own": "所在项目自己的记忆（默认）",

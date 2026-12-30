@@ -270,6 +270,39 @@ test('plugins hear nothing more of a session muted during its run, nor of one sh
   ]);
 });
 
+test('a session is pinned for every window, during its run too, without counting as updated; a copy is not', async (t) => {
+  const f = await fixture(t);
+  const client = await f.connect();
+  const other = await f.connect();
+  const sessionId = await f.create(client);
+  const session = () => f.server.store.get(sessionId).session;
+  const { updatedAt } = session();
+  const pin = async (pinned: boolean) => {
+    const answer = await client.request({ type: 'session.pin', sessionId, pinned });
+    assert.ok(answer.type === 'response' && answer.ok);
+    await other.wait(
+      (message) =>
+        message.type === 'session.updated' &&
+        message.session.id === sessionId &&
+        message.session.pinned === pinned,
+    );
+  };
+  await pin(true);
+  assert.equal(session().updatedAt, updatedAt);
+  const fork = await client.request({ type: 'session.fork', sessionId, title: '副本' });
+  assert.ok(fork.type === 'response' && fork.ok && fork.sessionId);
+  assert.equal(f.server.store.get(fork.sessionId).session.pinned, undefined);
+  await client.request({ type: 'message.send', sessionId, text: '需要审批', scenario: 'tool' });
+  await client.wait(
+    (message) =>
+      message.type === 'session.updated' &&
+      message.session.activeRun?.status === 'awaiting_approval',
+  );
+  // Told apart from one nobody decided on, which a computer's pins of before may still pin.
+  await pin(false);
+  assert.equal(session().pinned, false);
+});
+
 test('requires authentication, rejects wrong token/version/origin and accepts health', async (t) => {
   const f = await fixture(t);
   assert.deepEqual(await (await fetch(f.url + '/health')).json(), {

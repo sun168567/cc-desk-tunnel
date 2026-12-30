@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { DragEvent, ReactNode } from 'react';
 import {
   BellOff,
   ChevronDown,
@@ -14,6 +14,8 @@ import {
   Search,
   SquarePen,
   X,
+  Terminal,
+  Hand,
 } from 'lucide-react';
 import { projectOf } from '@cc-desk-tunnel/protocol';
 import type { Project, Session } from '@cc-desk-tunnel/protocol';
@@ -39,7 +41,10 @@ function activity(t: T, session: Session) {
     return session.queued?.paused
       ? t('nav:activity.queuePaused')
       : ago(t, Date.parse(session.updatedAt));
-  if (session.activeRun.surface === 'terminal') return terminalState(t, session.activeRun.activity);
+  if (session.activeRun.surface === 'terminal')
+    return session.activeRun.activity === 'idle'
+      ? ago(t, Date.parse(session.updatedAt))
+      : terminalState(t, session.activeRun.activity);
   if (session.activeRun.waiting === 'background') return t('nav:activity.background');
   if (session.activeRun.status !== 'awaiting_approval') return t('nav:activity.running');
   return session.activeRun.waiting === 'question'
@@ -47,8 +52,31 @@ function activity(t: T, session: Session) {
     : t('nav:activity.approval');
 }
 
-const breathing = (run: NonNullable<Session['activeRun']>) =>
-  run.activity ? run.activity === 'working' : run.status !== 'awaiting_approval';
+// The most urgent first, which stands for a folded project.
+const signs = ['waiting', 'working'] as const;
+type Sign = (typeof signs)[number] | 'open';
+// What a session's run is to the user: it waits for them, it is at work, or it only is open, a terminal at rest.
+function signOf({ activeRun: run }: Session): Sign | undefined {
+  if (!run) return undefined;
+  if (run.status === 'awaiting_approval' || run.activity === 'waiting') return 'waiting';
+  return run.activity === 'idle' ? 'open' : 'working';
+}
+function RunSign({ sign }: { sign: Sign }) {
+  const t = useT();
+  const open = terminalState(t, 'idle');
+  if (sign === 'working') return <i className="running-dot breathing" />;
+  if (sign === 'open')
+    return (
+      <span className="session-muted" role="img" aria-label={open} title={open}>
+        <Terminal />
+      </span>
+    );
+  return (
+    <i className="waiting-sign">
+      <Hand />
+    </i>
+  );
+}
 
 // A list of sessions shows its latest few until it is listed in full.
 const PAGE = 5;
@@ -119,8 +147,8 @@ export default function Sidebar({
   newSession: () => void;
   addProject: () => void;
   createInProject: (path: string) => void;
-  // Puts this computer's projects in this order; absent where projects are not managed.
-  orderProjects?: (paths: string[]) => void;
+  // Puts a computer's projects in this order; absent where projects are not managed.
+  orderProjects?: (deviceId: string, paths: string[]) => void;
   sessionMenu: (session: Session, position: MenuPosition) => void;
   // Absent where projects are not managed.
   projectMenu?: (project: Project, position: MenuPosition) => void;
@@ -157,10 +185,14 @@ export default function Sidebar({
     for (const session of sessions) {
       const project = inProject(session);
       if (!found(session, project, term)) continue;
-      if (prefs.pinnedSessions.includes(session.id)) pinned.push(session);
+      if (session.pinned) pinned.push(session);
       else if (project) grouped.get(pathKey(project.path))!.sessions.push(session);
       else plain.push(session);
     }
+    // A pinned session stands on top wherever it is.
+    for (const session of elsewhere)
+      if (session.pinned && found(session, inProject(session), term)) pinned.push(session);
+    pinned.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     const first = (key: string) => (prefs.pinnedProjects.includes(key) ? 0 : 1);
     return {
       pinned,
@@ -176,7 +208,7 @@ export default function Sidebar({
         // Array.sort is stable: pinned projects come first, the rest keep their order.
         .sort((a, b) => first(a.key) - first(b.key)),
     };
-  }, [sessions, search, projects, hereId, prefs.pinnedSessions, prefs.pinnedProjects]);
+  }, [sessions, elsewhere, search, projects, hereId, prefs.pinnedProjects]);
 
   const others = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -204,6 +236,7 @@ export default function Sidebar({
       if (!found(session, project, term)) continue;
       // A session from before computers were told apart, whose folder is not on this one.
       const entry = entryOf(session.device ?? { id: '', name: t('nav:unknownDevice') });
+      if (session.pinned) continue;
       if (!project) {
         entry.plain.push(session);
         continue;
@@ -225,22 +258,29 @@ export default function Sidebar({
   // A search shows what it found, folded or not.
   const othersOpen = layout.elsewhereOpen || !!search.trim();
 
-  // A project is dragged by its row to another place among this computer's projects, pinned or not as it is; a
-  // search lists only part of them, so it cannot be.
-  const [dragged, setDragged] = useState<string>();
+  // A project is dragged by its row to another place among its computer's projects, pinned or not as it is; a search
+  // lists only part of them, so it cannot be.
+  const [dragged, setDragged] = useState<{ device: string; key: string }>();
   const [dropAt, setDropAt] = useState<{ key: string; after: boolean }>();
   const list = useRef<HTMLElement>(null);
-  const pinnedProject = (key: string) => prefs.pinnedProjects.includes(key);
-  const from = dragged ? groups.findIndex((group) => group.key === dragged) : -1;
+  const pinnedProject = (key: string) =>
+    dragged?.device === hereId && prefs.pinnedProjects.includes(key);
+  const order =
+    dragged?.device === hereId
+      ? groups
+      : [...(others.find(([id]) => id === dragged?.device)?.[1].projects ?? [])].map(
+          ([key, { project }]) => ({ key, project }),
+        );
+  const from = dragged ? order.findIndex((entry) => entry.key === dragged.key) : -1;
   // A scroll can move a different project under a stationary pointer. Use the
   // same hit test for the line and for the drop, never the previous dragover.
   function projectAt(x: number, y: number) {
     if (!dragged || from < 0 || !orderProjects || search.trim()) return;
-    const row = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-project-index]');
-    if (!row || !list.current?.contains(row)) return;
-    const to = Number(row.dataset.projectIndex);
-    const key = groups[to]?.key;
-    if (!key || pinnedProject(dragged) !== pinnedProject(key)) return;
+    const row = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-project]');
+    if (!row || !list.current?.contains(row) || row.dataset.device !== dragged.device) return;
+    const key = row.dataset.project!;
+    const to = order.findIndex((entry) => entry.key === key);
+    if (to < 0 || pinnedProject(dragged.key) !== pinnedProject(key)) return;
     const box = row.getBoundingClientRect();
     const after = y > box.top + box.height / 2;
     // Account for removing the source before inserting it at the new position.
@@ -254,11 +294,45 @@ export default function Sidebar({
   }
   useDragScroll(list, !!dragged, preview);
   function dropProject(index: number) {
-    const order = groups.map((group) => group.project.path);
-    const [path] = order.splice(from, 1);
-    order.splice(index, 0, path);
-    orderProjects?.(order);
+    const paths = order.map(({ project }) => project.path);
+    const [path] = paths.splice(from, 1);
+    paths.splice(index, 0, path);
+    orderProjects?.(dragged!.device, paths);
   }
+  // What makes a project one to drop beside, and its row one to drag.
+  const dropTarget = (device: string, key: string, className: string) => {
+    const at = dragged?.device === device && dropAt?.key === key ? dropAt : undefined;
+    return {
+      className: [
+        className,
+        dragged?.device === device && dragged.key === key && 'dragging',
+        at && (at.after ? 'drop-after' : 'drop-before'),
+      ]
+        .filter(Boolean)
+        .join(' '),
+      'data-device': device,
+      'data-project': key,
+    };
+  };
+  const dragSource = (device: string, key: string) => ({
+    draggable: !!orderProjects && !search.trim(),
+    onDragStart: (event: DragEvent<HTMLElement>) => {
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('application/x-cc-desk-project', key);
+      // What follows the pointer is the folder and the name, on a chip of their own.
+      const toggle = event.currentTarget.querySelector<HTMLElement>('.project-toggle');
+      if (toggle) {
+        toggle.classList.add('drag-image');
+        event.dataTransfer.setDragImage(toggle, 16, 14);
+        requestAnimationFrame(() => toggle.classList.remove('drag-image'));
+      }
+      setDragged({ device, key });
+    },
+    onDragEnd: () => {
+      setDragged(undefined);
+      setDropAt(undefined);
+    },
+  });
 
   // A card beside the row tells what the short line cannot: the whole title, the project and the time.
   const [card, setCard] = useState<{ session: Session; top: number; left: number } | null>(null);
@@ -286,6 +360,8 @@ export default function Sidebar({
     members: Session[];
     toggle: () => void;
   }) {
+    // Folded, the most urgent of what its sessions are at.
+    const sum = signs.find((sign) => members.some((session) => signOf(session) === sign));
     return (
       <button
         type="button"
@@ -296,7 +372,7 @@ export default function Sidebar({
       >
         {icon}
         <span>{name}</span>
-        {!open && members.some((session) => session.activeRun) && <i className="running-dot" />}
+        {!open && sum && <RunSign sign={sum} />}
         {!open && members.length > 0 && <small>{members.length}</small>}
       </button>
     );
@@ -326,7 +402,18 @@ export default function Sidebar({
     );
   }
 
+  // The other computer a session is on.
+  const computerOf = (session: Session) =>
+    elsewhere.includes(session)
+      ? session.device
+        ? deviceName(t, session.device, serverDeviceId)
+        : t('nav:unknownDevice')
+      : undefined;
+
   function renderSession(session: Session) {
+    // Among the pinned no heading names it.
+    const computer = session.pinned ? computerOf(session) : undefined;
+    const sign = signOf(session);
     return (
       <Fragment key={session.id}>
         <div
@@ -354,6 +441,16 @@ export default function Sidebar({
           <AgentToggle session={session} agents={agents} />
           <button type="button" className="session-select" onClick={() => select(session.id)}>
             <strong>{session.title}</strong>
+            {computer && (
+              <span
+                className="session-muted"
+                role="img"
+                aria-label={t('nav:deviceLabel', { name: computer })}
+                title={t('nav:deviceLabel', { name: computer })}
+              >
+                <Laptop />
+              </span>
+            )}
             {session.muted && (
               <span
                 className="session-muted"
@@ -379,10 +476,10 @@ export default function Sidebar({
                 {session.queued.count}
               </span>
             )}
-            {session.activeRun && (
-              <span className={`running-dot${breathing(session.activeRun) ? ' breathing' : ''}`} />
-            )}
-            <small>{activity(t, session)}</small>
+            {sign && <RunSign sign={sign} />}
+            <small className={sign === 'waiting' ? 'waiting' : undefined}>
+              {activity(t, session)}
+            </small>
           </button>
           <IconButton
             title={t('nav:sessionActions')}
@@ -490,42 +587,16 @@ export default function Sidebar({
             </IconButton>
           </div>
         )}
-        {groups.map(({ key, project, sessions: members }, index) => {
+        {groups.map(({ key, project, sessions: members }) => {
           const { path } = project;
           // A search shows what it found, folded or not.
           const collapsed = !search.trim() && prefs.collapsedProjects.includes(key);
           const name = projectName(project);
           return (
-            <section
-              className={[
-                'project-group',
-                dragged === key && 'dragging',
-                dropAt?.key === key && (dropAt.after ? 'drop-after' : 'drop-before'),
-              ]
-                .filter(Boolean)
-                .join(' ')}
-              key={key}
-              data-project-index={index}
-            >
+            <section {...dropTarget(project.device.id, key, 'project-group')} key={key}>
               <h2
                 title={path}
-                draggable={!!orderProjects && !search.trim()}
-                onDragStart={(event) => {
-                  event.dataTransfer.effectAllowed = 'move';
-                  event.dataTransfer.setData('application/x-cc-desk-project', key);
-                  // What follows the pointer is the folder and the name, on a chip of their own.
-                  const toggle = event.currentTarget.querySelector<HTMLElement>('.project-toggle');
-                  if (toggle) {
-                    toggle.classList.add('drag-image');
-                    event.dataTransfer.setDragImage(toggle, 16, 14);
-                    requestAnimationFrame(() => toggle.classList.remove('drag-image'));
-                  }
-                  setDragged(key);
-                }}
-                onDragEnd={() => {
-                  setDragged(undefined);
-                  setDropAt(undefined);
-                }}
+                {...dragSource(project.device.id, key)}
                 onContextMenu={(event) => {
                   event.preventDefault();
                   projectMenu?.(project, { x: event.clientX, y: event.clientY });
@@ -587,7 +658,7 @@ export default function Sidebar({
                 label: t('nav:elsewhereSessions'),
                 icon: <Laptop />,
                 name: t('nav:elsewhere'),
-                members: elsewhere,
+                members: elsewhere.filter((session) => !session.pinned),
                 toggle: () =>
                   setLayout((value) => ({ ...value, elsewhereOpen: !value.elsewhereOpen })),
               })}
@@ -665,10 +736,11 @@ export default function Sidebar({
                         const key = `${id}\n${path}`;
                         const name = projectName(project);
                         return (
-                          <Fragment key={path}>
+                          <section {...dropTarget(id, path, 'elsewhere-group')} key={path}>
                             <div
                               className="elsewhere-project"
                               title={project.path}
+                              {...dragSource(id, path)}
                               onContextMenu={(event) => {
                                 if (!projectMenu) return;
                                 event.preventDefault();
@@ -713,7 +785,7 @@ export default function Sidebar({
                               )}
                             </div>
                             {open(key) && renderSessions(key, members)}
-                          </Fragment>
+                          </section>
                         );
                       })}
                     {open(id) && device.plain.length > 0 && projects.length > 0 && (
@@ -756,7 +828,8 @@ export default function Sidebar({
         >
           <strong>{card.session.title}</strong>
           <span>
-            <Folder />
+            {computerOf(card.session) ? <Laptop /> : <Folder />}
+            {computerOf(card.session) && `${computerOf(card.session)} · `}
             {inProject(card.session) ? card.session.projectPath : t('nav:plainSessions')}
           </span>
           <small>

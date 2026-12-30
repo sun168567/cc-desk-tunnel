@@ -310,7 +310,7 @@ export default function Composer({
             icon: <RefreshCw />,
             title: t('session:composer.refresh'),
             detail: t('session:composer.refreshDetail'),
-            disabled: controlsDisabled || refreshing,
+            disabled: !connected || refreshing,
             run: () => {
               setSlashOpen(false);
               setDraft('');
