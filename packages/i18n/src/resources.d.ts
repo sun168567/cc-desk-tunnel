@@ -980,6 +980,7 @@ export type Resources = {
       system: '跟随系统';
     };
     cancel: '取消';
+    menuBack: '返回 · {{name}}';
     retry: '重试';
     device: {
       browser: '浏览器';
@@ -1941,7 +1942,7 @@ export type Resources = {
             '**移除项目**：只是不再列为项目。文件夹、会话和项目记忆都不动，其中的会话变成普通会话；再添加同一个文件夹，就都回来了。',
           ];
           list3: readonly [
-            '**移到别处**：点输入框上方的项目标签，把会话移到另一个项目或另一台在线电脑。聊过的会话移走后，仍沿用原项目的记忆。',
+            '**移到别处**：点输入框上方的项目标签，把会话移到另一个项目或另一台在线电脑，下一条消息会告诉 Claude 换了地方。聊过的会话移走后，仍沿用原项目的记忆。',
             '**编辑重发**：鼠标移到自己的消息上点“编辑重发”，从那条消息之前分叉出新会话。原会话保留，已经做过的文件改动不会撤回。',
             '**问以前的事**：Claude 能查服务端保存的会话和用量，所有项目的都在内，比如问它“上次登录报错是怎么修的”。只能查，不能改；网页登录的信息查不到。',
           ];
@@ -2136,7 +2137,7 @@ export type Resources = {
           ];
           list2: readonly [
             '**在那台电脑上开会话**：它在线时，悬停它的项目点 +，会话就在那台电脑上执行。',
-            '**把会话移过去**：点输入框上方的项目标签，“移到项目…”按电脑列出。运行中的会话不能移到另一台电脑。',
+            '**把会话移过去**：点输入框上方的项目标签，其中按电脑列出项目。运行中的会话不能移到另一台电脑。',
           ];
           'no-project': '那台电脑上还没有项目';
           p1: '这里只能在别的电脑已有的项目里开会话。它还没有项目时，两种办法：';
@@ -4386,7 +4387,6 @@ export type Resources = {
       openFolder: '打开文件夹';
       remove: '移除项目';
       otherFolder: '其他文件夹…';
-      moveHint: '下一条消息会告诉 Claude 换了项目或电脑；聊过的会话仍沿用原项目的记忆，新项目与别的项目共用记忆时改用共用的';
       changeFolderTitle: '更改项目文件夹';
       change: '更改';
     };
@@ -4531,7 +4531,7 @@ export type Resources = {
       notConnected: '设备“{{device}}”未连接，当前只能查看会话。';
       takeOver: '在本机继续…';
       forkHere: '分叉到本机…';
-      hide: '关闭提示（会话右键菜单的“移到项目…”“分叉”同样可用）';
+      hide: '关闭提示（会话右键菜单的“移到项目”“分叉”同样可用）';
       show: '会话所在的电脑，命令在那里执行；点击显示提示';
     };
     files: {
@@ -4554,7 +4554,7 @@ export type Resources = {
       fork: '分叉';
       export: '导出 Markdown';
       resync: '重新同步';
-      move: '移到项目…';
+      move: '移到项目';
       ccdt: '用 ccdt 打开';
       refresh: '刷新状态';
       delete: '删除';
@@ -6233,6 +6233,7 @@ export type Messages = {
   'common:language.detail': Record<string, never>;
   'common:language.system': Record<string, never>;
   'common:cancel': Record<string, never>;
+  'common:menuBack': { name: Value };
   'common:retry': Record<string, never>;
   'common:device.browser': Record<string, never>;
   'common:device.server': Record<string, never>;
@@ -8561,7 +8562,6 @@ export type Messages = {
   'session:project.openFolder': Record<string, never>;
   'session:project.remove': Record<string, never>;
   'session:project.otherFolder': Record<string, never>;
-  'session:project.moveHint': Record<string, never>;
   'session:project.changeFolderTitle': Record<string, never>;
   'session:project.change': Record<string, never>;
   'session:delete.title': Record<string, never>;

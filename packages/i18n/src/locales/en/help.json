@@ -296,7 +296,7 @@
           "**Removing a project** only takes it off the list. The folder, its sessions and the project’s memory stay; its sessions become plain sessions. Add the same folder again and they’re all back."
         ],
         "list3": [
-          "**Moving elsewhere**: click the project tag above the input box to move the session to another project or to another computer that is online. A session that has been used keeps the memory of the project it came from.",
+          "**Moving elsewhere**: click the project tag above the input box to move the session to another project or to another computer that is online; your next message tells Claude about the change. A session that has been used keeps the memory of the project it came from.",
           "**Edit and resend**: hover over a message of yours and click “Edit and resend” to fork a new session from just before it. The original session stays; changes already made to files are not undone.",
           "**Asking about earlier work**: Claude can look up the sessions and usage kept on the server, those of every project, as in “how did we fix that sign-in error last time?”. It can only read them, not change them; what browser sign-ins keep is out of its reach."
         ],
@@ -491,7 +491,7 @@
         ],
         "list2": [
           "**A session on that computer**: while it is online, hover over one of its projects and click +; the session runs on that computer.",
-          "**Moving a session there**: click the project tag above the input box; “Move to project…” lists them by computer. A running session can’t move to another computer."
+          "**Moving a session there**: click the project tag above the input box; it lists the projects by computer. A running session can’t move to another computer."
         ],
         "no-project": "That computer has no projects yet",
         "p1": "Here you can only start sessions in projects the other computer already has. Until it has one, there are two ways:",

@@ -327,7 +327,6 @@ export default function Sidebar({
   }
 
   function renderSession(session: Session) {
-    const isPinned = prefs.pinnedSessions.includes(session.id);
     return (
       <Fragment key={session.id}>
         <div
@@ -386,20 +385,8 @@ export default function Sidebar({
             <small>{activity(t, session)}</small>
           </button>
           <IconButton
-            title={isPinned ? t('nav:unpin') : t('nav:pin')}
-            className="row-action"
-            onClick={() =>
-              setPrefs((value) => ({
-                ...value,
-                pinnedSessions: toggled(value.pinnedSessions, session.id),
-              }))
-            }
-          >
-            <Pin />
-          </IconButton>
-          <IconButton
             title={t('nav:sessionActions')}
-            className="row-action session-more"
+            className="session-more"
             onClick={(event) => {
               const box = event.currentTarget.getBoundingClientRect();
               leave();
@@ -757,7 +744,16 @@ export default function Sidebar({
       </nav>
       {footer}
       {card && (
-        <div className="session-card" role="tooltip" style={{ top: card.top, left: card.left }}>
+        <div
+          className="session-card"
+          role="tooltip"
+          style={{ left: card.left }}
+          // Level with its row, or higher where it would run out of the window.
+          ref={(element) => {
+            if (element)
+              element.style.top = `${Math.min(card.top, innerHeight - element.offsetHeight - 8)}px`;
+          }}
+        >
           <strong>{card.session.title}</strong>
           <span>
             <Folder />

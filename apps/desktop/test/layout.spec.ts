@@ -57,7 +57,7 @@ test('pages, side column, menus, pins, export, settings and the notice list', as
   // A pinned session moves under its own heading; a project gets a local name and a pin of its own.
   const row = page.locator('.session-row.selected');
   await row.hover();
-  await row.getByRole('button', { name: '置顶', exact: true }).click();
+  await sessionAction(page, '置顶');
   await expect(page.locator('.list-heading').first()).toHaveText('置顶');
   await page.getByRole('button', { name: `项目操作 · ${project}`, exact: true }).click();
   await shot(page, '02-项目菜单');
@@ -498,8 +498,8 @@ test('a question is answered with its choices, and a session or a whole project 
   const row = page.locator('.session-row.selected');
   await row.hover();
   await row.getByRole('button', { name: '会话操作', exact: true }).click();
-  await page.getByRole('menuitem', { name: '移到项目…', exact: true }).click();
-  await expect(page.getByRole('menu', { name: '会话所在的项目', exact: true })).toBeVisible();
+  await page.getByRole('menuitem', { name: '移到项目', exact: true }).click();
+  await expect(page.getByRole('menu', { name: '移到项目', exact: true })).toBeVisible();
   await page.getByRole('menuitemradio', { name: '另一个项目', exact: true }).click();
   await expect(chip).toContainText('另一个项目');
   await chip.click();

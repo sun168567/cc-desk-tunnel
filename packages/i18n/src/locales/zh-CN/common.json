@@ -5,6 +5,7 @@
     "system": "跟随系统"
   },
   "cancel": "取消",
+  "menuBack": "返回 · {{name}}",
   "retry": "重试",
   "device": {
     "browser": "浏览器",

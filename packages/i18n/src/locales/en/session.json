@@ -395,7 +395,6 @@
     "openFolder": "Open folder",
     "remove": "Remove project",
     "otherFolder": "Other folder…",
-    "moveHint": "The next message tells Claude the project or computer changed; a session already talked in keeps the old project’s memory, unless the new one shares a memory with other projects",
     "changeFolderTitle": "Change project folder",
     "change": "Change"
   },
@@ -540,7 +539,7 @@
     "notConnected": "The device “{{device}}” isn’t connected; the session can only be read for now.",
     "takeOver": "Continue on this computer…",
     "forkHere": "Fork to this computer…",
-    "hide": "Close the notice (the session menu’s “Move to project…” and “Fork” do the same)",
+    "hide": "Close the notice (the session menu’s “Move to project” and “Fork” do the same)",
     "show": "The computer the session is on, where commands run; click to show the notice"
   },
   "files": {
@@ -563,7 +562,7 @@
     "fork": "Fork",
     "export": "Export Markdown",
     "resync": "Sync again",
-    "move": "Move to project…",
+    "move": "Move to project",
     "ccdt": "Open in ccdt",
     "refresh": "Refresh status",
     "delete": "Delete",
