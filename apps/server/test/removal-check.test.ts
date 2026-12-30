@@ -337,6 +337,15 @@ test('names the target and host', () => {
   );
 });
 
+test('reads PowerShell from standard input after pwsh -Command -', () => {
+  const command = `ssh device 'pwsh -Command -' <<'PS'\nif ($true) { Remove-Item -Recurse -Force C:\\ }\nPS`;
+  assert.deepEqual(deviceRemoval(command, PROJECT), {
+    target: 'C:\\',
+    host: 'device',
+    rm: false,
+  });
+});
+
 test('a session without a project still checks the critical paths', () => {
   assert.ok(deviceRemoval(bash('rm -rf ~')));
   assert.equal(deviceRemoval(bash('rm -rf /d/work/app')), undefined);

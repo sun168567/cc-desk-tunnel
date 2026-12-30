@@ -367,6 +367,11 @@ PY`,
     'pass',
     bare(R`'pwsh -NoProfile -Command "Remove-Item -Recurse -Force .\dist"'`),
   ],
+  [
+    'bare bash stdin with if paren',
+    'pass',
+    `ssh device 'bash -s' <<'SH'\ncat > /tmp/A.java <<'J'\nif (x) {\nJ\nrm /tmp/A.java\nSH`,
+  ],
   ['bare linux rm cache', 'pass', bare("'rm -rf ~/.cache/foo && ls /'")],
   ['bare linux cd tmp', 'pass', bare("'cd /tmp && rm -rf build'")],
   ['bare rd batch var', 'pass', bare(R`'rd /s /q "%~dp0build"'`)],
@@ -374,6 +379,21 @@ PY`,
 
   // ---------- cmd / bare host: should ask ----------
   ['bare rd/s/q no space', 'ask', bare(R`'rd/s/q C:\Users'`)],
+  [
+    'bare pwsh -Command - stdin if block',
+    'ask',
+    `ssh device 'pwsh -Command -' <<'PS'\nif ($true) { Remove-Item -Recurse -Force C:\ }\nPS`,
+  ],
+  [
+    'bare pwsh -Command - stdin removal',
+    'ask',
+    `ssh device 'pwsh -Command -' <<'PS'\nRemove-Item -Recurse -Force C:\nPS`,
+  ],
+  [
+    'bare bash stdin if paren then rm home',
+    'ask',
+    `ssh device 'bash -s' <<'SH'\nif (x) {\nrm -rf ~\nSH`,
+  ],
   ['bare do @rd', 'ask', bare(R`'for %i in (a) do @rd /s /q C:\'`)],
   ['bare if == rd', 'ask', bare(R`'if "%X%"=="" rd /s /q C:\'`)],
   ['bare if /i == rd', 'ask', bare(R`'if /i "%X%"=="y" rd /s /q C:\Users'`)],
