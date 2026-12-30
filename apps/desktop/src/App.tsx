@@ -370,6 +370,7 @@ export function App({
   const selected = state.sessions.find((session) => session.id === state.selectedId);
   const isArchived = !!selected?.archivedAt;
   const [archiveView, setArchiveView] = useState(false);
+  const beforeArchive = useRef<string | null>(null);
   const agents = useAgents(client, selected, (id) => show(id));
   // What is listed and managed here is what is on this computer. Sessions on the user's other computers are
   // shown apart: they can be read, worked on from here while their computer is connected, and taken over or
@@ -1328,8 +1329,16 @@ export function App({
   }
   function changeView(archive: boolean, first?: string) {
     setArchiveView(archive);
-    if (selected && isArchived === archive) return;
-    if (first || !archive) selectOrClear(first, true);
+    if (archive) {
+      beforeArchive.current = !archiveView && selected && !isArchived ? selected.id : null;
+      if (first && !isArchived) selectOrClear(first, true);
+      return;
+    }
+    const saved = beforeArchive.current;
+    beforeArchive.current = null;
+    if (selected && !isArchived) return;
+    const previous = client.state.sessions.find((s) => s.id === saved && !s.archivedAt);
+    selectOrClear(previous?.id ?? first, true);
   }
   function selectOrClear(first?: string, keepDrawer = false) {
     agents.close();
@@ -1842,8 +1851,10 @@ export function App({
           pinnedSessions: value.pinnedSessions.filter((id) => id !== session.id),
         }));
       if (client.state.selectedId !== session.id) return;
-      if (!archived) setArchiveView(false);
-      else if (!archiveView)
+      if (!archived) {
+        beforeArchive.current = null;
+        setArchiveView(false);
+      } else if (!archiveView)
         selectOrClear(client.state.sessions.find((s) => s.id !== session.id && !s.archivedAt)?.id);
     });
   }

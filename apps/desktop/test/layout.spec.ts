@@ -76,17 +76,38 @@ test('archiving unpins a session and opens the latest archive read-only', async 
   await expect(page.locator('.list-heading').filter({ hasText: '置顶' })).toHaveCount(0);
 });
 
+test('leaving the archive restores the active session below the first row', async ({ page }) => {
+  await page.goto('/');
+  await login(page);
+  const title = await createSession(page, '返回原会话');
+  const add = page.getByRole('button', { name: `新建会话 · ${project}`, exact: true });
+  await add.click();
+  await expect(page.locator('.session-row.selected strong')).toHaveText('新会话');
+  await sessionAction(page, '归档');
+  await add.click();
+  const rows = page.locator('.project-group .session-select');
+  await expect(rows.nth(1)).toContainText(title);
+  await rows.nth(1).click();
+  await page.locator('.archive-toggle').click();
+  await expect(page.locator('.archived-gate')).toBeVisible();
+  await page.getByRole('button', { name: '未归档会话', exact: true }).click();
+  await expect(page.locator('.session-row.selected strong')).toHaveText(title);
+});
+
 test('search carries the query into archived sessions and back', async ({ page }) => {
   await page.goto('/');
   await login(page);
   const title = await createSession(page, '跨归档搜索');
   await sessionAction(page, '归档');
+  await page.getByRole('button', { name: `新建会话 · ${project}`, exact: true }).click();
+  await expect(page.locator('.titlebar h1')).toHaveText('新会话');
   await search(page, title);
   await page.getByRole('button', { name: '已归档中另有 1 条匹配 → 查看' }).click();
   await expect(page.getByLabel('搜索会话')).toHaveValue(title);
   await expect(page.locator('.session-row.selected strong')).toHaveText(title);
   await page.getByRole('button', { name: '未归档会话', exact: true }).click();
   await expect(page.locator('.search-archived-hint')).toBeVisible();
+  await expect(page.locator('.titlebar h1')).toHaveText('新会话');
   await expect(page.locator('.archived-gate')).toHaveCount(0);
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.setViewportSize({ width: 320, height: 720 });
@@ -827,7 +848,7 @@ test('approval modes are described where they are chosen, and models sit behind 
         reply({
           type: 'session.snapshot',
           requestId: message.requestId,
-          session: message.sessionId === archived.id ? archived : session,
+          session: [session, background, archived].find((s) => s.id === message.sessionId),
           mode: 'replace',
           firstSequence: 1,
           lastSequence: 1,
@@ -967,6 +988,11 @@ test('approval modes are described where they are chosen, and models sit behind 
   await expect(page.locator('.archive-mode-bar')).toBeVisible();
   expect(statuses).toContain(session.id);
   expect(statuses).not.toContain(archived.id);
+
+  updateSession!({ ...session, archivedAt: now });
+  await expect(page.locator('.archive-mode-bar')).toContainText('已归档 2 条');
+  await page.getByRole('button', { name: '未归档会话', exact: true }).click();
+  await expect(page.locator('.session-row.selected strong')).toHaveText(background.title);
 });
 
 test('Electron: frameless window, the project branch, files by path and window settings', async () => {

@@ -53,6 +53,11 @@ test('a newer client signs in to an older service with its protocol version and 
   assert.deepEqual(updates, ['available', 'installing', 'restarting']);
 });
 
+test('a 0.3.33 service still receives protocol 38 at sign-in', async () => {
+  const { received } = await upgrade('available', '0.3.33');
+  assert.equal(received[0].protocolVersion, 38);
+});
+
 test('a service that cannot upgrade from here says why', async () => {
   const manual = (await upgrade('manual')).result;
   assert.match(failureText(manual), /cc-desk-tunnel upgrade/);
