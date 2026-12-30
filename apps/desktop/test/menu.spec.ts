@@ -29,7 +29,7 @@ async function open(page: Page, here = false, more: Partial<Session> = {}) {
     activeRun: null,
     ...more,
   };
-  const sent: { type: string; projectPath?: string }[] = [];
+  const sent: { type: string; projectPath?: string; deviceId?: string; paths?: string[] }[] = [];
   await page.routeWebSocket('ws://127.0.0.1:18892/ws', (route) => {
     const reply = (value: unknown) => route.send(JSON.stringify(value));
     route.onMessage((raw) => {
@@ -108,6 +108,34 @@ test('a submenu opens beside its item under a resting pointer and stays on the w
   await expect
     .poll(() => sent.find((message) => message.type === 'session.move')?.projectPath)
     .toBe('D:\\工作\\乙');
+});
+
+test('the projects a session can move to stand under their computer, with the folder on hover', async ({
+  page,
+}) => {
+  await open(page);
+  await item(page, '移到项目').click();
+  await expect(submenu(page)).toHaveText('另一台电脑甲乙丙其他文件夹…');
+  await expect(submenu(page).locator('hr')).toHaveCount(1);
+  await expect(page.getByRole('menuitemradio', { name: '甲', exact: true })).toHaveAttribute(
+    'title',
+    'D:\\工作\\甲',
+  );
+});
+
+test('a project of another computer is dragged to another place among that computer’s', async ({
+  page,
+}) => {
+  const sent = await open(page);
+  await page.keyboard.press('Escape');
+  const rows = page.locator('.elsewhere-project');
+  await expect(rows).toContainText(['甲', '乙', '丙']);
+  await rows.nth(2).dragTo(rows.nth(0), { targetPosition: { x: 60, y: 3 } });
+  await expect(rows).toContainText(['丙', '甲', '乙']);
+  expect(sent.find((message) => message.type === 'project.order')).toMatchObject({
+    deviceId: other.id,
+    paths: ['D:\\工作\\丙', 'D:\\工作\\甲', 'D:\\工作\\乙'],
+  });
 });
 
 test('the keyboard goes into a submenu and back out one level at a time', async ({ page }) => {
@@ -297,7 +325,7 @@ test('in a narrow window a submenu takes the place of the menu, with a way back'
   await open(page);
   await item(page, '移到项目').click();
   await expect(page.getByRole('menu')).toHaveCount(1);
-  await expect(page.getByRole('menuitemradio')).toHaveText([/^甲/, /^乙/, /^丙/]);
+  await expect(page.getByRole('menuitemradio')).toHaveText(['甲', '乙', '丙']);
   const box = (await submenu(page).boundingBox())!;
   expect(box.x + box.width).toBeLessThanOrEqual(382);
   await item(page, '返回 · 移到项目').click();

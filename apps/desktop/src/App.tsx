@@ -21,6 +21,7 @@ import {
   FileDown,
   FolderInput,
   FolderMinus,
+  Folder,
   FolderOpen,
   FolderSymlink,
   FolderSync,
@@ -2031,20 +2032,20 @@ export function App({
     const first = (path: string) => (pins.includes(pathKey(path)) ? 0 : 1);
     return projects.map((entry) => entry.path).toSorted((a, b) => first(a) - first(b));
   };
-  // Every window and computer lists this computer's projects in this order; the pinned ones lead it, so that the
-  // others show them first too.
-  function orderProjects(paths: string[]) {
+  // Every window and computer lists a computer's projects in this order; the pinned ones of this one lead it, so that
+  // the others show them first too.
+  function orderProjects(deviceId: string, paths: string[]) {
     // Shown at once; the service then says how it is.
     const known = client.state.projects;
     const own = known
-      .filter((entry) => entry.device.id === state.device?.id)
+      .filter((entry) => entry.device.id === deviceId)
       .toSorted((a, b) => paths.indexOf(a.path) - paths.indexOf(b.path));
     client.update({
-      projects: known.map((entry) => (entry.device.id === state.device?.id ? own.shift()! : entry)),
+      projects: known.map((entry) => (entry.device.id === deviceId ? own.shift()! : entry)),
     });
     void act(async () => {
       try {
-        await client.request({ type: 'project.order', deviceId: state.device?.id, paths });
+        await client.request({ type: 'project.order', deviceId, paths });
       } catch (error) {
         client.update({ projects: known });
         throw error;
@@ -2085,7 +2086,7 @@ export function App({
             run: () => {
               const pins = toggled(prefs.pinnedProjects, key);
               setPrefs((value) => ({ ...value, pinnedProjects: pins }));
-              if (connected) orderProjects(projectOrder(pins));
+              if (connected) orderProjects(entry.device.id, projectOrder(pins));
             },
           },
         ]
@@ -2152,8 +2153,10 @@ export function App({
     const here = onThis(session);
     return [
       ...projects.map((entry) => ({
+        id: pathKey(entry.path),
         label: projectName(entry),
-        detail: entry.path,
+        icon: <Folder />,
+        tip: entry.path,
         checked: here && pathKey(entry.path) === pathKey(session.projectPath),
         run: () => {
           if (!here || pathKey(entry.path) !== pathKey(session.projectPath))
@@ -2173,9 +2176,11 @@ export function App({
           state.projects
             .filter((entry) => entry.device.id === device.id)
             .map((entry, index) => ({
+              id: `${device.id} ${pathKey(entry.path)}`,
               label: projectName(entry),
-              detail: `${device.name} · ${entry.path}`,
-              separated: index === 0,
+              icon: <Folder />,
+              tip: entry.path,
+              separated: index === 0 && device.name,
               checked:
                 session.device?.id === device.id &&
                 pathKey(entry.path) === pathKey(session.projectPath),

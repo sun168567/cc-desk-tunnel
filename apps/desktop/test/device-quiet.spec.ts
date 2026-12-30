@@ -389,7 +389,7 @@ test('two live clients: silencing one computer keeps unread at zero while loggin
 
   // Find the heading row above the first client's session and silence it via right-click.
   const headingIndex = await row.evaluate((element) => {
-    let above = element.previousElementSibling;
+    let above = (element.closest('.elsewhere-group') ?? element).previousElementSibling;
     while (above && !above.classList.contains('elsewhere-device'))
       above = above.previousElementSibling;
     return above ? [...document.querySelectorAll('.elsewhere-device')].indexOf(above) : -1;

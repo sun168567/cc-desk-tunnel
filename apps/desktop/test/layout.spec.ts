@@ -26,7 +26,7 @@ test('a menu longer than the window scrolls inside it', async ({ page }) => {
   await page.goto('/');
   await login(page);
   await createSession(page, '很多项目');
-  for (let index = 1; index <= 8; index++) {
+  for (let index = 1; index <= 14; index++) {
     await page.getByRole('button', { name: '添加项目', exact: true }).click();
     await page.getByLabel('本机项目目录').fill(`D:\\工作\\项目${index}`);
     await page.getByRole('button', { name: '添加', exact: true }).click();

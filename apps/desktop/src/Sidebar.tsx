@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { DragEvent, ReactNode } from 'react';
 import {
   BellOff,
   ChevronDown,
@@ -147,8 +147,8 @@ export default function Sidebar({
   newSession: () => void;
   addProject: () => void;
   createInProject: (path: string) => void;
-  // Puts this computer's projects in this order; absent where projects are not managed.
-  orderProjects?: (paths: string[]) => void;
+  // Puts a computer's projects in this order; absent where projects are not managed.
+  orderProjects?: (deviceId: string, paths: string[]) => void;
   sessionMenu: (session: Session, position: MenuPosition) => void;
   // Absent where projects are not managed.
   projectMenu?: (project: Project, position: MenuPosition) => void;
@@ -258,22 +258,29 @@ export default function Sidebar({
   // A search shows what it found, folded or not.
   const othersOpen = layout.elsewhereOpen || !!search.trim();
 
-  // A project is dragged by its row to another place among this computer's projects, pinned or not as it is; a
-  // search lists only part of them, so it cannot be.
-  const [dragged, setDragged] = useState<string>();
+  // A project is dragged by its row to another place among its computer's projects, pinned or not as it is; a search
+  // lists only part of them, so it cannot be.
+  const [dragged, setDragged] = useState<{ device: string; key: string }>();
   const [dropAt, setDropAt] = useState<{ key: string; after: boolean }>();
   const list = useRef<HTMLElement>(null);
-  const pinnedProject = (key: string) => prefs.pinnedProjects.includes(key);
-  const from = dragged ? groups.findIndex((group) => group.key === dragged) : -1;
+  const pinnedProject = (key: string) =>
+    dragged?.device === hereId && prefs.pinnedProjects.includes(key);
+  const order =
+    dragged?.device === hereId
+      ? groups
+      : [...(others.find(([id]) => id === dragged?.device)?.[1].projects ?? [])].map(
+          ([key, { project }]) => ({ key, project }),
+        );
+  const from = dragged ? order.findIndex((entry) => entry.key === dragged.key) : -1;
   // A scroll can move a different project under a stationary pointer. Use the
   // same hit test for the line and for the drop, never the previous dragover.
   function projectAt(x: number, y: number) {
     if (!dragged || from < 0 || !orderProjects || search.trim()) return;
-    const row = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-project-index]');
-    if (!row || !list.current?.contains(row)) return;
-    const to = Number(row.dataset.projectIndex);
-    const key = groups[to]?.key;
-    if (!key || pinnedProject(dragged) !== pinnedProject(key)) return;
+    const row = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-project]');
+    if (!row || !list.current?.contains(row) || row.dataset.device !== dragged.device) return;
+    const key = row.dataset.project!;
+    const to = order.findIndex((entry) => entry.key === key);
+    if (to < 0 || pinnedProject(dragged.key) !== pinnedProject(key)) return;
     const box = row.getBoundingClientRect();
     const after = y > box.top + box.height / 2;
     // Account for removing the source before inserting it at the new position.
@@ -287,11 +294,45 @@ export default function Sidebar({
   }
   useDragScroll(list, !!dragged, preview);
   function dropProject(index: number) {
-    const order = groups.map((group) => group.project.path);
-    const [path] = order.splice(from, 1);
-    order.splice(index, 0, path);
-    orderProjects?.(order);
+    const paths = order.map(({ project }) => project.path);
+    const [path] = paths.splice(from, 1);
+    paths.splice(index, 0, path);
+    orderProjects?.(dragged!.device, paths);
   }
+  // What makes a project one to drop beside, and its row one to drag.
+  const dropTarget = (device: string, key: string, className: string) => {
+    const at = dragged?.device === device && dropAt?.key === key ? dropAt : undefined;
+    return {
+      className: [
+        className,
+        dragged?.device === device && dragged.key === key && 'dragging',
+        at && (at.after ? 'drop-after' : 'drop-before'),
+      ]
+        .filter(Boolean)
+        .join(' '),
+      'data-device': device,
+      'data-project': key,
+    };
+  };
+  const dragSource = (device: string, key: string) => ({
+    draggable: !!orderProjects && !search.trim(),
+    onDragStart: (event: DragEvent<HTMLElement>) => {
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('application/x-cc-desk-project', key);
+      // What follows the pointer is the folder and the name, on a chip of their own.
+      const toggle = event.currentTarget.querySelector<HTMLElement>('.project-toggle');
+      if (toggle) {
+        toggle.classList.add('drag-image');
+        event.dataTransfer.setDragImage(toggle, 16, 14);
+        requestAnimationFrame(() => toggle.classList.remove('drag-image'));
+      }
+      setDragged({ device, key });
+    },
+    onDragEnd: () => {
+      setDragged(undefined);
+      setDropAt(undefined);
+    },
+  });
 
   // A card beside the row tells what the short line cannot: the whole title, the project and the time.
   const [card, setCard] = useState<{ session: Session; top: number; left: number } | null>(null);
@@ -546,42 +587,16 @@ export default function Sidebar({
             </IconButton>
           </div>
         )}
-        {groups.map(({ key, project, sessions: members }, index) => {
+        {groups.map(({ key, project, sessions: members }) => {
           const { path } = project;
           // A search shows what it found, folded or not.
           const collapsed = !search.trim() && prefs.collapsedProjects.includes(key);
           const name = projectName(project);
           return (
-            <section
-              className={[
-                'project-group',
-                dragged === key && 'dragging',
-                dropAt?.key === key && (dropAt.after ? 'drop-after' : 'drop-before'),
-              ]
-                .filter(Boolean)
-                .join(' ')}
-              key={key}
-              data-project-index={index}
-            >
+            <section {...dropTarget(project.device.id, key, 'project-group')} key={key}>
               <h2
                 title={path}
-                draggable={!!orderProjects && !search.trim()}
-                onDragStart={(event) => {
-                  event.dataTransfer.effectAllowed = 'move';
-                  event.dataTransfer.setData('application/x-cc-desk-project', key);
-                  // What follows the pointer is the folder and the name, on a chip of their own.
-                  const toggle = event.currentTarget.querySelector<HTMLElement>('.project-toggle');
-                  if (toggle) {
-                    toggle.classList.add('drag-image');
-                    event.dataTransfer.setDragImage(toggle, 16, 14);
-                    requestAnimationFrame(() => toggle.classList.remove('drag-image'));
-                  }
-                  setDragged(key);
-                }}
-                onDragEnd={() => {
-                  setDragged(undefined);
-                  setDropAt(undefined);
-                }}
+                {...dragSource(project.device.id, key)}
                 onContextMenu={(event) => {
                   event.preventDefault();
                   projectMenu?.(project, { x: event.clientX, y: event.clientY });
@@ -721,10 +736,11 @@ export default function Sidebar({
                         const key = `${id}\n${path}`;
                         const name = projectName(project);
                         return (
-                          <Fragment key={path}>
+                          <section {...dropTarget(id, path, 'elsewhere-group')} key={path}>
                             <div
                               className="elsewhere-project"
                               title={project.path}
+                              {...dragSource(id, path)}
                               onContextMenu={(event) => {
                                 if (!projectMenu) return;
                                 event.preventDefault();
@@ -769,7 +785,7 @@ export default function Sidebar({
                               )}
                             </div>
                             {open(key) && renderSessions(key, members)}
-                          </Fragment>
+                          </section>
                         );
                       })}
                     {open(id) && device.plain.length > 0 && projects.length > 0 && (

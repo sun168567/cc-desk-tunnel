@@ -210,6 +210,8 @@ type MenuEntry = {
   icon?: ReactNode;
   // A line under the label saying what the choice does.
   detail?: string;
+  // More of what the label names, for who rests on it.
+  tip?: string;
   // Shown at the right edge: a keyboard shortcut or a current value.
   hint?: string;
   // Present on a choice among alternatives; the chosen one carries the mark.
@@ -218,8 +220,8 @@ type MenuEntry = {
   multiple?: boolean;
   disabled?: boolean;
   danger?: boolean;
-  // A rule is drawn above this item.
-  separated?: boolean;
+  // A rule is drawn above this item, with what it and those after it have in common, if anything.
+  separated?: boolean | string;
 };
 // An item does something, or opens a menu of its own: `items`, which are disabled together when all of them are.
 export type MenuItem = MenuEntry &
@@ -448,7 +450,8 @@ function MenuLevel({
         )}
         {shown.map((item, index, all) => (
           <Fragment key={itemKey(item)}>
-            {item.separated && !(replaced && !index) && <hr />}
+            {item.separated && index > 0 && <hr />}
+            {typeof item.separated === 'string' && <p className="menu-heading">{item.separated}</p>}
             <button
               type="button"
               role={
@@ -465,6 +468,7 @@ function MenuLevel({
               data-key={itemKey(item)}
               className={`${item.danger ? 'danger' : ''} ${item.detail ? 'detailed' : ''}`}
               disabled={itemDisabled(item)}
+              title={item.tip}
               onPointerEnter={(event) => moved(item, event)}
               onPointerMove={(event) => moved(item, event)}
               onPointerLeave={() => left(item)}
