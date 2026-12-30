@@ -79,6 +79,24 @@ test('Electron: files in a message show as files, and are sent as their paths', 
       `看看 "${picture}" 有什么\n第二行 "${file}"`,
     );
     await expect(box).toHaveText('');
+    // A long text pasted leaves the caret, after it, in sight; it ends in an empty line, then in words.
+    for (const end of ['\n', '\n最后']) {
+      await box.evaluate(
+        (node, text) => {
+          const data = new DataTransfer();
+          data.setData('text/plain', text);
+          node.focus();
+          node.dispatchEvent(
+            new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }),
+          );
+        },
+        `${'一行\n'.repeat(60)}${end}`,
+      );
+      expect(
+        await box.evaluate((node) => node.scrollHeight - node.scrollTop - node.clientHeight),
+      ).toBeLessThan(10);
+      await box.fill('');
+    }
     await expect
       .poll(() =>
         question

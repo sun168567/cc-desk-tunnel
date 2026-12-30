@@ -61,7 +61,8 @@ const PlainInput = forwardRef<MessageInputHandle, Props>(function PlainInput(
     // Grow with the text; the stylesheet's max-height decides when scrolling takes over.
     if (!box.current) return;
     box.current.style.height = 'auto';
-    box.current.style.height = `${box.current.scrollHeight}px`;
+    const { scrollHeight, offsetHeight, clientHeight } = box.current;
+    box.current.style.height = `${scrollHeight + offsetHeight - clientHeight}px`;
   }, [value]);
   return (
     <textarea
@@ -154,6 +155,20 @@ function caretAtEnd(box: HTMLElement) {
   selection.addRange(range);
 }
 
+// Scrolls the box to the caret, which what is put in by a command leaves out of sight.
+function showCaret(box: HTMLElement) {
+  const range = getSelection()!.getRangeAt(0);
+  const caret = range.getClientRects()[0];
+  // On an empty line the caret has no place of its own: it is below the line break before it.
+  const before = range.startContainer.childNodes[range.startOffset - 1];
+  const above = before instanceof HTMLElement ? before.getBoundingClientRect() : null;
+  const bottom = caret?.bottom ?? (above && above.bottom + above.height);
+  if (!bottom) return;
+  const view = box.getBoundingClientRect();
+  if (bottom > view.bottom)
+    box.scrollTop += bottom - view.bottom + parseFloat(getComputedStyle(box).paddingBottom);
+}
+
 // In the desktop window the files in a message show as files, where they stand in the text, while the text holds
 // their paths as before: the box is editable rich text that only ever stands for plain text.
 const RichInput = forwardRef<MessageInputHandle, Props>(function RichInput(
@@ -220,6 +235,7 @@ const RichInput = forwardRef<MessageInputHandle, Props>(function RichInput(
     const holder = document.createElement('div');
     draw(holder, text.replace(/\r\n?/g, '\n'), windows, false);
     document.execCommand('insertHTML', false, holder.innerHTML);
+    showCaret(box.current!);
     changed();
   }
   useImperativeHandle(
