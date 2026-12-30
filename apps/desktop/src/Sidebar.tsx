@@ -2,7 +2,6 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
   Archive,
-  ArchiveRestore,
   ArrowLeft,
   BellOff,
   ChevronDown,
@@ -70,7 +69,6 @@ type Elsewhere = {
 export default function Sidebar({
   archiveView,
   changeView,
-  restore,
   localProjects = true,
   sessions,
   elsewhere,
@@ -100,7 +98,6 @@ export default function Sidebar({
 }: {
   archiveView: boolean;
   changeView: (archived: boolean, first?: string) => void;
-  restore: (session: Session) => void;
   localProjects?: boolean;
   sessions: Session[];
   // Sessions on the user's other computers: listed apart, by computer and under it by project, and not part of any
@@ -373,7 +370,6 @@ export default function Sidebar({
   }
 
   function renderSession(session: Session) {
-    const isPinned = prefs.pinnedSessions.includes(session.id);
     return (
       <Fragment key={session.id}>
         <div
@@ -431,35 +427,9 @@ export default function Sidebar({
             )}
             <small>{activity(t, session)}</small>
           </button>
-          {archiveView ? (
-            <IconButton
-              title={t('session:archive.restore')}
-              className="row-action"
-              disabled={!connected}
-              onClick={() => {
-                leave();
-                restore(session);
-              }}
-            >
-              <ArchiveRestore />
-            </IconButton>
-          ) : (
-            <IconButton
-              title={isPinned ? t('nav:unpin') : t('nav:pin')}
-              className="row-action"
-              onClick={() =>
-                setPrefs((value) => ({
-                  ...value,
-                  pinnedSessions: toggled(value.pinnedSessions, session.id),
-                }))
-              }
-            >
-              <Pin />
-            </IconButton>
-          )}
           <IconButton
             title={t('nav:sessionActions')}
-            className="row-action session-more"
+            className="session-more"
             onClick={(event) => {
               const box = event.currentTarget.getBoundingClientRect();
               leave();
@@ -876,7 +846,16 @@ export default function Sidebar({
       </nav>
       {footer}
       {card && (
-        <div className="session-card" role="tooltip" style={{ top: card.top, left: card.left }}>
+        <div
+          className="session-card"
+          role="tooltip"
+          style={{ left: card.left }}
+          // Level with its row, or higher where it would run out of the window.
+          ref={(element) => {
+            if (element)
+              element.style.top = `${Math.min(card.top, innerHeight - element.offsetHeight - 8)}px`;
+          }}
+        >
           <strong>{card.session.title}</strong>
           <span>
             <Folder />

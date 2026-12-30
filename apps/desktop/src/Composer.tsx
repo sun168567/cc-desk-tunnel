@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { DraftStore } from './drafts.ts';
-import type { CSSProperties, ReactNode } from 'react';
+import type { CSSProperties, ReactNode, RefObject } from 'react';
 import {
   AppWindow,
   ArrowUp,
@@ -71,6 +71,7 @@ function useBranch(path: string, running: boolean) {
 }
 
 export default function Composer({
+  input,
   session,
   projectName,
   chooseProject,
@@ -114,6 +115,8 @@ export default function Composer({
   runningBg,
   onOpenBg,
 }: {
+  // The box the message is written in, which other parts of the window put things in too.
+  input: RefObject<MessageInputHandle | null>;
   session: Session;
   // This computer, as the service knows it.
   here?: { id: string; name: string };
@@ -173,7 +176,6 @@ export default function Composer({
   syncInstructions?: () => void;
 }) {
   const t = useT();
-  const input = useRef<MessageInputHandle>(null);
   const draft = useSyncExternalStore(drafts.subscribe, () => drafts.get(session.id));
   const setDraft = (text: string) => drafts.set(session.id, text);
   const running = !!session.activeRun && session.activeRun.surface !== 'terminal';
@@ -228,6 +230,24 @@ export default function Composer({
     for (const child of bar.children) observer.observe(child);
     return () => observer.disconnect();
   }, [session, native, capabilities, nativeSession, !!resume, !!draft.trim()]);
+  // The message box takes no more than half of the height it shares with the conversation, whatever stands between
+  // them: this is that half, and the stylesheet fits whole lines into it. Their sum stays as the box grows.
+  const area = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const conversation =
+      area.current!.parentElement!.querySelector<HTMLElement>(':scope > .conversation');
+    const box = area.current!.querySelector<HTMLElement>('.message-input');
+    if (!conversation || !box) return;
+    const share = () =>
+      box.style.setProperty(
+        '--half',
+        `${Math.floor((conversation.offsetHeight + box.offsetHeight) / 2)}px`,
+      );
+    share();
+    const observer = new ResizeObserver(share);
+    observer.observe(conversation);
+    return () => observer.disconnect();
+  }, []);
   const branch = useBranch(session.projectPath, !!session.activeRun);
   const [dropping, setDropping] = useState(false);
   // The command menu: this window's own actions, then Claude Code's commands that fit what follows the slash. Enter
@@ -355,7 +375,7 @@ export default function Composer({
     if (shown.current === pasted) attach(found);
   }
   return (
-    <div className="composer-area">
+    <div className="composer-area" ref={area}>
       <TaskChecklist tasks={tasks} working={busy} />
       {menuShown && (
         <div

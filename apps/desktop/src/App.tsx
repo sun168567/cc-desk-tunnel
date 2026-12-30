@@ -102,9 +102,18 @@ import SideTabs from './SideTabs.tsx';
 import type { SideView } from './SideTabs.tsx';
 import { browserCall, browserCalls, browserState, onBrowserState, useBrowser } from './browser.ts';
 import type { BrowserPick } from './browser.ts';
-import { quote } from './attachments.ts';
-import { filePlaces, nativeLabels, serverFolders, sessionFolder, sftpPath } from './files.ts';
+import { quote, quotePassage } from './attachments.ts';
+import {
+  filePlaces,
+  nativeLabels,
+  nativePath,
+  serverFolders,
+  sessionFolder,
+  sftpPath,
+} from './files.ts';
+import type { MessageInputHandle } from './MessageInput.tsx';
 import type { FilePlace } from './files.ts';
+import type { FilePassage } from './fileViewer.ts';
 import type { ConnectionForm } from './LoginPage.tsx';
 import type { SignInReport } from './Launcher.tsx';
 import { exportSession } from './exportSession.ts';
@@ -815,6 +824,39 @@ export function App({
   const compactable = terminalRun
     ? connected && !busy && terminalRun.activity === 'idle'
     : canCompact && !controlsDisabled;
+  // What is selected in the window joins the message being written: lines of a file as the file and their numbers,
+  // where the caret is; a passage of the conversation or of a document quoted, with the caret after it.
+  const messageBox = useRef<MessageInputHandle>(null);
+  const showMessageBox = () => {
+    if (!sidePanelOpen) return;
+    // The panel covers the conversation as a page, and on a narrow window.
+    if (filesPage) flushSync(() => setFilesPage(false));
+    else if (filesOver) flushSync(toggleFiles);
+  };
+  const askPassage = (text: string, source?: string) => {
+    messageBox.current?.focus();
+    setDraft(selected!.id, (before) => quotePassage(before, text, source));
+  };
+  const askFile = (placeId: string, path: string, passage: FilePassage) => {
+    const at =
+      placeId === 'local' ? state.device?.id : placeId === 'server' ? serverDevice : placeId;
+    const device = state.devices.find((entry) => entry.id === at);
+    const where =
+      at === selected?.device?.id || (placeId === 'local' && !selected?.device)
+        ? ''
+        : placeId === 'server'
+          ? t('session:composer.fileOnServer')
+          : t('session:composer.fileOn', { name: device?.name ?? state.device?.name ?? '' });
+    showMessageBox();
+    const file = placeId === 'local' ? path : nativePath(path, platformOf(device));
+    if ('text' in passage) return askPassage(passage.text, quote(file) + where);
+    const { from, to } = passage;
+    messageBox.current?.insert(
+      [file],
+      where + t(from === to ? 'session:composer.line' : 'session:composer.lines', { from, to }),
+    );
+  };
+  const canAsk = !!selected && !isArchived && (!away || remote);
   // An element of a web page the user pointed at in the built-in browser: it joins the message being written,
   // named so that Claude finds it again, with a picture of it when one could be taken.
   const pickForClaude = async (pick: BrowserPick) => {
@@ -1945,9 +1987,7 @@ export function App({
               label: t('session:action.move'),
               icon: <FolderSymlink />,
               disabled: !idle || !!session.activeRun,
-              run: () => {
-                if (menu) setMenu({ ...menu, kind: 'move', sessionId: session.id });
-              },
+              items: moveMenu(session),
             },
             {
               label: t('session:memory.session.menu'),
@@ -2743,7 +2783,6 @@ export function App({
             : menu.kind === 'move'
               ? {
                   label: t('session:composer.project'),
-                  heading: t('session:project.moveHint'),
                   items: moved ? moveMenu(moved) : [],
                 }
               : menu.kind === 'bgSession'
@@ -2933,7 +2972,6 @@ export function App({
           <Sidebar
             archiveView={archiveView}
             changeView={changeView}
-            restore={archiveSession}
             sessions={sessions}
             elsewhere={elsewhere}
             devices={state.devices}
@@ -3059,6 +3097,7 @@ export function App({
                     })
               }
               suggest={(text) => setDraft(selected!.id, text)}
+              ask={canAsk ? (text) => askPassage(text) : undefined}
               moreExamples={() => showHelp()}
               edit={
                 controlsDisabled || away
@@ -3294,6 +3333,7 @@ export function App({
             )}
             {selected && !isArchived && (!away || remote) && (
               <Composer
+                input={messageBox}
                 here={
                   state.devices.find((device) => device.id === state.device?.id) ??
                   state.device ??
@@ -3428,6 +3468,8 @@ export function App({
                   layout={filesPage ? 'page' : filesShownWidth < 620 ? 'narrow' : 'wide'}
                   noticeKey={window.desktop?.boot.connection ?? ''}
                   project={selected && onThis(selected) ? selected.projectPath : null}
+                  working={!!selected && runWorking(selected.activeRun)}
+                  ask={canAsk ? askFile : undefined}
                   request={filesRequest}
                   aliasOf={nativeLabels(state.projects, state.sessions)}
                   sessionFolders={serverFolders(selectedForFiles ?? undefined, state.files)}
@@ -3509,7 +3551,6 @@ export function App({
           // One menu may give way to another in the same place, which is then laid out anew.
           key={menu.kind}
           label={openMenu.label}
-          heading={'heading' in openMenu ? openMenu.heading : undefined}
           x={menu.x}
           y={menu.y}
           above={menu.above}

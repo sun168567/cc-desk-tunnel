@@ -56,8 +56,10 @@
   --shadow:
     0 10px 32px light-dark(#1b253324, #00000080), 0 1px 3px light-dark(#1b253314, #0000004d);
   --bar: 40px;
+  /* Chinese in it takes the text's own font: Windows would fill in SimSun. */
   --font-mono:
-    Consolas, 'Cascadia Mono', 'Cascadia Code', 'SF Mono', Menlo, ui-monospace, monospace;
+    Consolas, 'Cascadia Mono', 'Cascadia Code', 'SF Mono', Menlo, ui-monospace, 'Microsoft YaHei',
+    monospace;
   font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
   font-size: 14px;
   color: var(--text);
@@ -922,9 +924,29 @@ dialog:has(.release-notes) {
 .device-state.online::before {
   background: var(--ok);
 }
-.elsewhere-device:hover .row-action,
-.elsewhere-device:focus-within .row-action {
+.elsewhere-device > .row-action {
   display: inline-flex;
+}
+/* Its button takes the place of the word, and leaves the dot and the name where they are. */
+@media (hover: hover) and (min-width: 701px) {
+  .elsewhere-device {
+    position: relative;
+  }
+  .elsewhere-device > .row-action {
+    position: absolute;
+    right: 5px;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .elsewhere-device:hover > .row-action,
+  .elsewhere-device:has(:focus-visible) > .row-action {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .elsewhere-device:hover > .device-state,
+  .elsewhere-device:has(:focus-visible) > .device-state {
+    color: transparent;
+  }
 }
 .device-quiet-mark {
   align-items: center;
@@ -940,11 +962,6 @@ dialog:has(.release-notes) {
 .device-quiet-mark:focus-visible {
   color: var(--text);
   background: var(--hover);
-}
-@media (hover: none) {
-  .elsewhere-device .row-action {
-    display: inline-flex;
-  }
 }
 .elsewhere-project {
   display: flex;
@@ -964,7 +981,7 @@ dialog:has(.release-notes) {
   opacity: 0;
 }
 .elsewhere-project:hover .row-action,
-.elsewhere-project:focus-within .row-action {
+.elsewhere-project:has(:focus-visible) .row-action {
   opacity: 1;
 }
 .list-heading > .project-toggle > svg,
@@ -1098,6 +1115,7 @@ dialog:has(.release-notes) {
   font-size: 12.5px;
 }
 .session-row {
+  position: relative;
   display: flex;
   align-items: center;
   border-radius: var(--radius-s);
@@ -1132,10 +1150,13 @@ dialog:has(.release-notes) {
   font-weight: 400;
   font-size: 13.5px;
 }
+/* As wide as the button that takes its place at least, less what the button reaches past it. */
 .session-select small {
   flex: none;
+  min-width: 18px;
   color: var(--faint);
   font-size: 11.5px;
+  text-align: right;
 }
 .session-muted {
   display: inline-flex;
@@ -1171,9 +1192,23 @@ dialog:has(.release-notes) {
   width: 15px;
   height: 15px;
 }
-.session-row:hover .row-action,
-.session-row:focus-within .row-action {
-  display: inline-flex;
+/* The button for a session's menu stands where the time is, so that the title and the marks stay as they are. */
+.session-more {
+  position: absolute;
+  right: 3px;
+  width: 24px;
+  height: 26px;
+  opacity: 0;
+  pointer-events: none;
+}
+.session-more svg {
+  width: 15px;
+  height: 15px;
+}
+.session-row:hover .session-more,
+.session-row:has(:focus-visible) .session-more {
+  opacity: 1;
+  pointer-events: auto;
 }
 /* A project's buttons keep their place, so the name does not jump when they appear. */
 .project-group > h2 .row-action {
@@ -1181,12 +1216,12 @@ dialog:has(.release-notes) {
   opacity: 0;
 }
 .project-group > h2:hover .row-action,
-.project-group > h2:focus-within .row-action {
+.project-group > h2:has(:focus-visible) .row-action {
   opacity: 1;
 }
 .session-row:hover .session-select small,
-.session-row:focus-within .session-select small {
-  display: none;
+.session-row:has(:focus-visible) .session-select small {
+  visibility: hidden;
 }
 .session-card {
   position: fixed;
@@ -1330,6 +1365,9 @@ dialog:has(.release-notes) {
   max-height: calc(100dvh - 16px);
   overflow-y: auto;
 }
+.menu-levels {
+  display: contents;
+}
 .menu hr {
   margin: 5px 6px;
   border: 0;
@@ -1357,6 +1395,7 @@ dialog:has(.release-notes) {
 }
 .menu button:hover:not(:disabled),
 .menu button:focus-visible,
+.menu button[aria-expanded='true'],
 .permission-menu button:hover,
 .permission-menu button:focus-visible {
   background: var(--hover);
@@ -1423,6 +1462,15 @@ dialog:has(.release-notes) {
   font: inherit;
   font-size: 12px;
   color: var(--faint);
+}
+/* The mark of an item that opens a menu of its own. */
+.menu button > .menu-more {
+  width: 14px;
+  height: 14px;
+  margin-right: -4px;
+}
+.menu button.menu-back {
+  color: var(--muted);
 }
 .menu button > .menu-check,
 .permission-menu button > .menu-check {
@@ -1600,7 +1648,7 @@ dialog:has(.release-notes) {
   border: 1px solid var(--line);
   border-radius: var(--radius-s);
   background: var(--surface);
-  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 13px;
   line-height: 1.55;
   resize: vertical;
@@ -1741,6 +1789,10 @@ kbd {
   overflow-y: auto;
   overflow-x: hidden;
   padding: 28px;
+}
+/* Focused by the program alone, for the keys that scroll it: a ring around the whole view tells nothing. */
+.conversation:focus-visible {
+  outline: none;
 }
 /* Kept to the bottom of the view while it is scrolled up, taking no room at the end of the conversation. */
 .to-end {
@@ -2006,6 +2058,39 @@ kbd {
 .code-actions > .copy-button {
   background: var(--surface-2);
 }
+/* In a text, icons at the end of the first line. A longer line ends before them, on the same ground, and scrolls clear
+   of them. */
+:is(.message-content, .file-markdown) .code-block > pre {
+  padding-right: 44px;
+}
+:is(.message-content, .file-markdown) .code-block > pre:has(+ .code-actions > :nth-child(2)) {
+  padding-right: 74px;
+}
+:is(.message-content, .file-markdown) .code-actions {
+  top: 12px;
+  right: 1px;
+  gap: 2px;
+  padding: 0 7px 0 4px;
+}
+.file-markdown .code-actions {
+  top: 10px;
+}
+:is(.message-content, .file-markdown) .code-block > pre + .code-actions {
+  background: var(--surface-2);
+}
+:is(.message-content, .file-markdown) .code-actions > .copy-button {
+  width: 28px;
+  height: 24px;
+  justify-content: center;
+  padding: 0;
+  border-radius: var(--radius-s);
+}
+:is(.message-content, .file-markdown) .code-actions > .copy-button:hover {
+  background: var(--hover);
+}
+:is(.message-content, .file-markdown) .code-actions span {
+  display: none;
+}
 /* A drawing takes the place of its source, on the same ground as the code would have. */
 .code-picture {
   display: block;
@@ -2033,6 +2118,34 @@ a.link-elsewhere {
   height: 14px;
 }
 /* Where a link leads, beside it; after a click, what came of it. */
+/* Beside what is selected, in the conversation and in the file viewer: puts it in the message being written. */
+.ask-selection button {
+  margin: 4px 0;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--raised);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.ask-selection button:hover {
+  background: var(--surface-2);
+}
+.ask-selection.floating {
+  position: fixed;
+  z-index: 20;
+}
+.ask-selection.floating.above {
+  transform: translateY(-100%);
+}
+.cm-tooltip.ask-selection {
+  border: 0;
+  background: none;
+}
 .link-card {
   position: fixed;
   z-index: 20;
@@ -2051,7 +2164,7 @@ a.link-elsewhere {
   transform: translateY(-100%);
 }
 .link-card-target {
-  font-family: Consolas, 'Cascadia Code', monospace;
+  font-family: var(--font-mono);
   font-size: 11.5px;
   color: var(--text-2);
   overflow-wrap: anywhere;
@@ -2076,7 +2189,7 @@ a.link-elsewhere {
   border: 1px solid var(--line);
   border-radius: var(--radius-s);
   background: var(--surface-2);
-  font-family: Consolas, 'Cascadia Code', monospace;
+  font-family: var(--font-mono);
   font-size: 12.5px;
   overflow-wrap: anywhere;
   max-height: 160px;
@@ -2133,9 +2246,6 @@ dialog:has(.picture-view) {
   overflow-x: auto;
   overflow-y: hidden;
   padding: 2px 0;
-}
-.message-content .code-block > pre {
-  padding-top: 38px;
 }
 .transcript {
   max-width: 820px;
@@ -2234,15 +2344,81 @@ dialog:has(.picture-view) {
 .message-content > :last-child {
   margin-bottom: 0;
 }
-.message-content h1,
-.message-content h2,
-.message-content h3 {
-  font-size: 17px;
-  margin-top: 16px;
+/* Markdown reads alike in a reply and in the file panel: sizes go by the text around, `--gap` is between blocks. */
+.message-content {
+  --gap: 14px;
+}
+.file-markdown {
+  --gap: 10px;
+}
+:is(.message-content, .file-markdown) :is(h1, h2, h3, h4, h5, h6) {
+  margin: 12px 0 6px;
+  font-size: 1em;
+  font-weight: 600;
+  line-height: 1.4;
+}
+:is(.message-content, .file-markdown) h1 {
+  margin: 20px 0 10px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: 1.48em;
+}
+:is(.message-content, .file-markdown) h2 {
+  margin: 18px 0 8px;
+  font-size: 1.22em;
+}
+:is(.message-content, .file-markdown) h3 {
+  margin: 15px 0 6px;
+  font-size: 1.08em;
+}
+:is(.message-content, .file-markdown) > :first-child {
+  margin-top: 0;
+}
+:is(.message-content, .file-markdown) blockquote {
+  margin: var(--gap) 0;
+  padding: 2px 0 2px 12px;
+  border-left: 3px solid var(--line-strong);
+  color: var(--muted);
+}
+:is(.message-content, .file-markdown) blockquote > :last-child {
+  margin-bottom: 0;
+}
+:is(.message-content, .file-markdown) hr {
+  margin: 16px 0;
+  border: 0;
+  border-top: 1px solid var(--line-soft);
+}
+:is(.message-content, .file-markdown) table {
+  display: block;
+  max-width: 100%;
+  margin: var(--gap) 0;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+:is(.message-content, .file-markdown) :is(th, td) {
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+}
+:is(.message-content, .file-markdown) th {
+  background: var(--surface-2);
+  font-weight: 600;
+  text-align: left;
 }
 .message-content ul,
 .message-content ol {
   padding-left: 22px;
+}
+/* A box of a task list stands where the bullet would, before its words; other inputs fill their row. */
+:is(.message-content, .file-markdown) .task-list-item {
+  list-style: none;
+}
+:is(.message-content, .file-markdown) .task-list-item input {
+  width: 13px;
+  height: 13px;
+  margin: 0 6px 0 -19px;
+  padding: 0;
+  vertical-align: -2px;
 }
 .message-content pre {
   background: var(--surface-2);
@@ -2268,18 +2444,6 @@ dialog:has(.picture-view) {
 }
 .message-content a:has(> code:only-child):hover {
   text-decoration: underline;
-}
-.message-content table {
-  display: block;
-  max-width: 100%;
-  overflow-x: auto;
-  border-collapse: collapse;
-  font-size: 12px;
-}
-.message-content th,
-.message-content td {
-  border: 1px solid var(--line);
-  padding: 6px 10px;
 }
 .schedule-form {
   display: flex;
@@ -2734,13 +2898,17 @@ details[open] > summary > .fold-chevron {
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--text-2);
-  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 11.5px;
+}
+.tool-subject.prose {
+  font-family: inherit;
+  font-size: inherit;
 }
 .tool-diff {
   display: flex;
   gap: 5px;
-  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 11px;
 }
 .tool-diff ins {
@@ -3280,17 +3448,24 @@ details[open] > summary > .fold-chevron {
   border-color: var(--accent);
   background: var(--accent-soft);
 }
+/* From two lines, the length of every other message, to twelve and a half, which hold nineteen in twenty; less where
+   that is more than half of what the box shares with the conversation (`--half`, set in Composer.tsx). The half line
+   shows that the text goes on. The border keeps the text and its scrollbar clear of the rounded corners. */
 .composer .message-input {
+  --around: 19px;
   display: block;
   width: 100%;
-  border: 0;
+  border: solid transparent;
+  border-width: 12px 0 0;
   resize: none;
   outline: none;
-  padding: 15px 18px 4px;
-  min-height: 56px;
-  max-height: min(46vh, 420px);
+  padding: 3px 18px 4px;
+  min-height: calc(2lh + var(--around));
+  max-height: calc(
+    min(12lh, round(down, var(--half, 40dvh) - var(--around) - 0.5lh, 1lh)) + 0.5lh + var(--around)
+  );
   overflow-y: auto;
-  line-height: 1.7;
+  line-height: 1.6;
   background: transparent;
   border-radius: var(--radius-l) var(--radius-l) 0 0;
   color: var(--text);
@@ -4670,7 +4845,7 @@ dialog:modal {
   border-radius: var(--radius-s);
   background: var(--surface-2);
   color: var(--ink);
-  font-family: monospace;
+  font-family: var(--font-mono);
   resize: none;
 }
 .delete-question {
@@ -4898,9 +5073,10 @@ dialog:modal {
     text-align: left;
     margin: 0 8px;
   }
-  .session-more,
-  .elsewhere-device .row-action {
-    display: inline-flex;
+  .session-more {
+    position: static;
+    opacity: 1;
+    pointer-events: auto;
   }
   .project-group > h2 .row-action,
   .elsewhere-project .row-action {
@@ -5458,7 +5634,7 @@ dialog:has(.web-settings-form) {
 }
 .web-settings-form textarea {
   resize: vertical;
-  font-family: monospace;
+  font-family: var(--font-mono);
   font-size: 12px;
 }
 .web-settings-form > .error-text {
@@ -5795,12 +5971,12 @@ dialog:has(.ccdt-dialog) {
 }
 .mcp-target {
   overflow-wrap: anywhere;
-  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 12px;
 }
 .mcp-claude-name {
   overflow-wrap: anywhere;
-  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 11.5px;
   color: var(--muted);
 }

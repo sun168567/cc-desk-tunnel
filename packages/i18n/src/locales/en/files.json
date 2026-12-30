@@ -80,6 +80,16 @@
     "next": "Next match (Enter)",
     "close": "Close find (Esc)"
   },
+  "diff": {
+    "show": "Show changes",
+    "whole": "Show the whole file",
+    "label": "Since the last commit",
+    "gone": "File deleted",
+    "previous": "Previous change",
+    "next": "Next change",
+    "unchanged": "$ unchanged lines",
+    "more": "$ more lines"
+  },
   "goto": {
     "open": "Go to line",
     "go": "Go"

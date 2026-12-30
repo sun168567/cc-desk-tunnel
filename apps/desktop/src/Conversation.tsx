@@ -50,6 +50,7 @@ import { conversation, isPlan, planOf } from './transcript.ts';
 import { usePrefs } from './prefs.ts';
 import { firstLine } from './transcriptView.ts';
 import type { Compact, Notice, TranscriptItem, Turn, Work } from './transcript.ts';
+import { AskSelection, selectedPassage } from './AskSelection.tsx';
 import { CopyButton, copyText } from './copy.tsx';
 import { messageTime } from './messageTime.ts';
 import TurnStats from './TurnStats.tsx';
@@ -304,7 +305,11 @@ const minutes = (ms: number) => {
 
 function ToolRow({ tool, active, live }: { tool: Tool; active: boolean; live: Live }) {
   const t = useT();
-  const { category, verb, subject, added, removed, running, failed } = describe(t, tool, active);
+  const { category, verb, subject, prose, added, removed, running, failed } = describe(
+    t,
+    tool,
+    active,
+  );
   const Icon = icons[category];
   const pictures = useMemo(() => (tool.output ? toolPictures(tool.output) : null), [tool.output]);
   const approval = live.canApprove(tool);
@@ -330,7 +335,7 @@ function ToolRow({ tool, active, live }: { tool: Tool; active: boolean; live: Li
         <span className="tool-heading">
           {running ? <LoaderCircle className="spinning" /> : <Icon />}
           <span className="tool-verb">{verb}</span>
-          <span className="tool-subject" title={subject}>
+          <span className={`tool-subject${prose ? ' prose' : ''}`} title={subject}>
             {subject}
           </span>
           {category === 'agent' && live.agentLink?.(tool)}
@@ -990,6 +995,7 @@ export default function Conversation({
   openInFiles,
   suggestions,
   suggest,
+  ask,
   moreExamples,
 }: {
   agents?: Agents;
@@ -1012,6 +1018,8 @@ export default function Conversation({
   // What an empty session offers to say first; one picked goes into the input box.
   suggestions?: string[];
   suggest?: (text: string) => void;
+  // Quotes a passage in the message being written; absent where there is none to quote it in.
+  ask?: (text: string) => void;
   moreExamples?: () => void;
   findRequest: number;
   // Ends one background task of the run, or the run with all of them.
@@ -1113,10 +1121,7 @@ export default function Conversation({
   const transcriptRoot = useRef<HTMLDivElement>(null);
   const lastFindRequest = useRef(findRequest);
   const searching = useSearching(findStore);
-  const openFind = () => {
-    leave();
-    setFindOpen(true);
-  };
+  const openFind = () => setFindOpen(true);
   useEffect(() => {
     setFindOpen(false);
     setLoadError('');
@@ -1418,7 +1423,10 @@ export default function Conversation({
           loadEarlier={loadMore}
           close={() => {
             setFindOpen(false);
-            scroll.current?.focus();
+            if (!scroll.current) return;
+            // The view stayed where the reader looked while output came in below.
+            if (fromEnd(scroll.current) >= 40) leave();
+            scroll.current.focus();
           }}
         />
       )}
@@ -1440,8 +1448,10 @@ export default function Conversation({
               () => setCopyStatus(t('common:copy.failed')),
             );
           };
+          const passage = ask && selectedPassage(transcriptRoot.current)?.text;
           const items: MenuItem[] = [
             { label: t('common:copy.copy'), disabled: !selection, run: () => copy(selection) },
+            ...(passage ? [{ label: t('session:composer.ask'), run: () => ask(passage) }] : []),
             ...(block
               ? [{ label: t('common:copy.code'), run: () => copy(block.textContent ?? '') }]
               : []),
@@ -1801,6 +1811,7 @@ export default function Conversation({
         <Menu label={t('session:textMenu')} {...contextMenu} onClose={() => setContextMenu(null)} />
       )}
       {linkCard && !contextMenu && <LinkCardView card={linkCard} />}
+      {ask && !contextMenu && <AskSelection root={transcriptRoot} ask={ask} />}
       {leaving && (
         <LeaveDialog
           url={leaving}

@@ -1,0 +1,222 @@
+import { test, expect } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
+import { PROTOCOL_VERSION } from '@cc-desk-tunnel/protocol';
+import type { Session } from '@cc-desk-tunnel/protocol';
+
+const other = { id: randomUUID(), name: '另一台电脑' };
+
+// A session of another connected computer, or of this one (`here`), whose menu leads to that computer's projects.
+async function open(page: Page, here = false) {
+  const now = new Date().toISOString();
+  const projects = ['甲', '乙', '丙'].map((name) => ({
+    device: other,
+    path: `D:\\工作\\${name}`,
+    root: randomUUID(),
+    createdAt: now,
+  }));
+  const session: Session = {
+    id: randomUUID(),
+    title: '菜单',
+    autoTitle: false,
+    projectPath: projects[0]!.path,
+    ...(here ? {} : { device: other }),
+    permissionMode: 'auto',
+    model: null,
+    effort: null,
+    createdAt: now,
+    updatedAt: now,
+    activeRun: null,
+  };
+  const sent: { type: string; projectPath?: string }[] = [];
+  await page.routeWebSocket('ws://127.0.0.1:18892/ws', (route) => {
+    const reply = (value: unknown) => route.send(JSON.stringify(value));
+    route.onMessage((raw) => {
+      const message = JSON.parse(String(raw));
+      sent.push(message);
+      if (message.type === 'device')
+        return reply({ type: 'devices', devices: [{ ...other, ready: true }] });
+      if (message.type === 'auth')
+        return reply({
+          type: 'ready',
+          protocolVersion: PROTOCOL_VERSION,
+          serverDeviceId: '00000000-0000-4000-8000-000000000001',
+          version: '0.0.1',
+          connectionId: randomUUID(),
+          adapter: 'claude-code',
+          projects,
+          sessions: [session],
+        });
+      if (message.type === 'session.subscribe')
+        reply({
+          type: 'session.snapshot',
+          requestId: message.requestId,
+          session,
+          mode: 'replace',
+          firstSequence: 0,
+          lastSequence: 0,
+          hasEarlier: false,
+          events: [],
+        });
+      reply({ type: 'response', requestId: message.requestId, ok: true });
+    });
+  });
+  await page.goto('/');
+  await page.getByLabel('服务地址', { exact: true }).fill('ws://127.0.0.1:18892/ws');
+  await page
+    .getByLabel('服务凭据', { exact: true })
+    .fill('test-only-menu-token-with-enough-length');
+  await page.getByRole('button', { name: '连接', exact: true }).click();
+  const expand = page.getByRole('button', { name: '展开会话列表', exact: true });
+  if (await expand.isVisible()) await expand.click();
+  if (!here) await page.getByRole('button', { name: '展开其他设备的会话', exact: true }).click();
+  await page.locator('.session-row').click({ button: 'right', position: { x: 60, y: 16 } });
+  return sent;
+}
+const item = (page: Page, name: string) => page.getByRole('menuitem', { name, exact: true });
+const submenu = (page: Page) => page.getByRole('menu', { name: '移到项目', exact: true });
+const middle = async (page: Page, name: string) => {
+  const box = (await item(page, name).boundingBox())!;
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+};
+
+test('a submenu opens beside its item under a resting pointer and stays on the way to it', async ({
+  page,
+}) => {
+  const sent = await open(page);
+  const { x, y } = await middle(page, '移到项目');
+  await page.mouse.move(x, y);
+  await expect(submenu(page)).toBeVisible();
+  await expect(item(page, '移到项目')).toHaveAttribute('aria-expanded', 'true');
+  // Straight to its last entry, over the items below.
+  const last = (await item(page, '其他文件夹…').boundingBox())!;
+  await page.mouse.move(last.x + 20, last.y + last.height / 2, { steps: 20 });
+  await expect(submenu(page)).toBeVisible();
+  // Back in the menu, another item closes it.
+  const pin = await middle(page, '置顶');
+  await page.mouse.move(pin.x, pin.y);
+  await expect(submenu(page)).toHaveCount(0);
+  // A press opens it at once and leaves it open.
+  await item(page, '移到项目').click();
+  await page.getByRole('menuitemradio', { name: '乙', exact: true }).click();
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect
+    .poll(() => sent.find((message) => message.type === 'session.move')?.projectPath)
+    .toBe('D:\\工作\\乙');
+});
+
+test('the keyboard goes into a submenu and back out one level at a time', async ({ page }) => {
+  await open(page);
+  await item(page, '移到项目').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('menuitemradio', { name: '甲', exact: true })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('menuitemradio', { name: '乙', exact: true })).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await expect(submenu(page)).toHaveCount(0);
+  await expect(item(page, '移到项目')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('menuitemradio', { name: '甲', exact: true })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(item(page, '移到项目')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+});
+
+test('a submenu opens on the other side and further up where there is no room', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 710, height: 460 });
+  await open(page);
+  // The menu at the right edge of the window.
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => {
+    const row = document.querySelector('.session-row')!;
+    row.dispatchEvent(
+      new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 700, clientY: 60 }),
+    );
+  });
+  const first = page.getByRole('menu').first();
+  await item(page, '移到项目').click();
+  const [menu, sub] = [(await first.boundingBox())!, (await submenu(page).boundingBox())!];
+  expect(sub.x).toBeGreaterThanOrEqual(8);
+  expect(sub.x + sub.width).toBeLessThanOrEqual(menu.x + 4);
+  expect(sub.y).toBeGreaterThanOrEqual(8);
+  expect(sub.y + sub.height).toBeLessThanOrEqual(452);
+});
+
+test('a menu by the message box stays with its button as a phone’s keyboard goes', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 544 });
+  await open(page, true);
+  await page.keyboard.press('Escape');
+  // Escape put the drawer away as well.
+  await page.getByRole('button', { name: '展开会话列表', exact: true }).click();
+  await page.locator('.session-select').click();
+  const chip = page.getByRole('button', { name: '会话所在的项目', exact: true });
+  await chip.click();
+  const menu = page.getByRole('menu');
+  const gap = async () => {
+    const box = (await menu.boundingBox())!;
+    return Math.round((await chip.boundingBox())!.y - box.y - box.height);
+  };
+  const before = await gap();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(gap).toBe(before);
+  await page.setViewportSize({ width: 600, height: 844 });
+  await expect(menu).toHaveCount(0);
+});
+
+test('pointing at a row of the sidebar moves nothing in it', async ({ page }) => {
+  await open(page);
+  await page.keyboard.press('Escape');
+  const places = () =>
+    page
+      .locator('.session-row strong, .elsewhere-device .project-toggle > span, .device-state')
+      .evaluateAll((all) => all.map((one) => [one.getBoundingClientRect().x, one.clientWidth]));
+  const row = page.locator('.session-row');
+  const more = row.getByRole('button', { name: '会话操作', exact: true });
+  await page.mouse.move(900, 300);
+  await expect(more).toHaveCSS('opacity', '0');
+  const before = await places();
+  await row.hover({ position: { x: 60, y: 16 } });
+  await expect(more).toHaveCSS('opacity', '1');
+  expect(await places()).toEqual(before);
+  await page.locator('.elsewhere-device').hover();
+  expect(await places()).toEqual(before);
+  // Clicked and left, the row shows its time again; reached with the keys, its button.
+  await row.click({ position: { x: 60, y: 16 } });
+  await page.mouse.move(900, 300);
+  await expect(more).toHaveCSS('opacity', '0');
+  await page.keyboard.press('Tab');
+  await expect(more).toBeFocused();
+  await expect(more).toHaveCSS('opacity', '1');
+});
+
+test('the card of a row at the bottom of the window stays inside it', async ({ page }) => {
+  await open(page);
+  await page.keyboard.press('Escape');
+  const row = page.locator('.session-row');
+  const { y } = (await row.boundingBox())!;
+  await page.setViewportSize({ width: 1280, height: Math.ceil(y) + 36 });
+  await page.mouse.move(900, 100);
+  await row.hover({ position: { x: 60, y: 16 } });
+  const box = (await page.locator('.session-card').boundingBox())!;
+  expect(box.y + box.height).toBeLessThanOrEqual(Math.ceil(y) + 28);
+});
+
+test('in a narrow window a submenu takes the place of the menu, with a way back', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page);
+  await item(page, '移到项目').click();
+  await expect(page.getByRole('menu')).toHaveCount(1);
+  await expect(page.getByRole('menuitemradio')).toHaveText([/^甲/, /^乙/, /^丙/]);
+  const box = (await submenu(page).boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(382);
+  await item(page, '返回 · 移到项目').click();
+  await expect(page.getByRole('menuitemradio')).toHaveCount(0);
+  await expect(item(page, '移到项目')).toBeFocused();
+});

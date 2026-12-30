@@ -5,6 +5,7 @@
     "system": "Use system setting"
   },
   "cancel": "Cancel",
+  "menuBack": "Back · {{name}}",
   "retry": "Retry",
   "device": {
     "browser": "Browser",

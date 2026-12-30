@@ -218,7 +218,12 @@ export type FileTab = {
   lineAt?: number;
   // For Markdown: true shows CodeMirror source instead of rendered prose.
   source?: boolean;
+  // For a file changed since the last commit: true shows the file itself instead of what changed in it.
+  whole?: boolean;
 };
+
+// What is selected in a file: lines of its text, or a passage of the document it is shown as.
+export type FilePassage = { from: number; to: number } | { text: string };
 
 export type TabsState = {
   tabs: FileTab[];
@@ -236,10 +241,11 @@ export function tabKey(style: FilePlace['style'], place: string, path: string) {
 export function openTab(
   state: TabsState,
   target: { style: FilePlace['style']; place: string; path: string },
-  options: { pin?: boolean; line?: number; endLine?: number; at?: number } = {},
+  // `compare` asks for what changed in the file, a line for the file itself.
+  options: { pin?: boolean; line?: number; endLine?: number; at?: number; compare?: boolean } = {},
 ): TabsState {
   const key = tabKey(target.style, target.place, target.path);
-  const { pin = false, line, endLine, at } = options;
+  const { pin = false, line, endLine, at, compare } = options;
   const existingIndex = state.tabs.findIndex((tab) => tab.key === key);
   if (existingIndex >= 0) {
     const existing = state.tabs[existingIndex]!;
@@ -250,7 +256,11 @@ export function openTab(
       pinned: existing.pinned || pin,
       line,
       endLine: line !== undefined ? endLine : undefined,
-      ...(line !== undefined ? { lineAt: at ?? (existing.lineAt ?? 0) + 1, source: true } : {}),
+      ...(line !== undefined
+        ? { lineAt: at ?? (existing.lineAt ?? 0) + 1, source: true, whole: true }
+        : compare
+          ? { whole: false }
+          : {}),
     };
     const tabs = state.tabs.map((tab, index) => (index === existingIndex ? updated : tab));
     return { tabs, active: key };
@@ -260,7 +270,7 @@ export function openTab(
     place: target.place,
     path: target.path,
     pinned: pin,
-    ...(line !== undefined ? { line, endLine, lineAt: at ?? 1, source: true } : {}),
+    ...(line !== undefined ? { line, endLine, lineAt: at ?? 1, source: true, whole: true } : {}),
   };
   if (!pin) {
     // VS Code's preview rule: a single-click open replaces the one unpinned tab in place rather than piling up tabs.
@@ -299,7 +309,7 @@ export function pinTab(state: TabsState, key: string): TabsState {
 export function updateTab(
   state: TabsState,
   key: string,
-  patch: Partial<Pick<FileTab, 'pinned' | 'line' | 'endLine' | 'lineAt' | 'source'>>,
+  patch: Partial<Pick<FileTab, 'pinned' | 'line' | 'endLine' | 'lineAt' | 'source' | 'whole'>>,
 ): TabsState {
   if (!state.tabs.some((tab) => tab.key === key)) return state;
   return {

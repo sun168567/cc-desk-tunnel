@@ -104,6 +104,14 @@ test('message dates, selection menu, code copy and conversation find work togeth
   await find.getByRole('textbox').fill('const value');
   const copy = page.getByRole('button', { name: '复制代码', exact: true }).first();
   await expect(copy).toBeVisible();
+  // At the end of the first line, with no row of its own.
+  const [button, code] = [
+    (await copy.boundingBox())!,
+    (await page.locator('.code-block > pre').first().boundingBox())!,
+  ];
+  expect(code.height).toBeLessThan(56);
+  expect(button.y).toBeGreaterThan(code.y);
+  expect(button.y + button.height).toBeLessThan(code.y + code.height);
   await copy.click();
   expect(await page.evaluate(() => (window as unknown as { copied: string }).copied)).toBe(
     'const value = "中文";\n',

@@ -296,7 +296,7 @@
           "**Removing a project** only takes it off the list. The folder, its sessions and the project’s memory stay; its sessions become plain sessions. Add the same folder again and they’re all back."
         ],
         "list3": [
-          "**Moving elsewhere**: click the project tag above the input box to move the session to another project or to another computer that is online. A session that has been used keeps the memory of the project it came from.",
+          "**Moving elsewhere**: click the project tag above the input box to move the session to another project or to another computer that is online; your next message tells Claude about the change. A session that has been used keeps the memory of the project it came from.",
           "**Edit and resend**: hover over a message of yours and click “Edit and resend” to fork a new session from just before it. The original session stays; changes already made to files are not undone.",
           "**Asking about earlier work**: Claude can look up the sessions and usage kept on the server, those of every project, as in “how did we fix that sign-in error last time?”. It can only read them, not change them; what browser sign-ins keep is out of its reach."
         ],
@@ -393,7 +393,7 @@
     "files": {
       "title": "The file panel",
       "lead": "Files on this computer, on the server and on every computer online: browse, view in tabs and copy between them in one panel.",
-      "words": "files browse upload download copy paste tabs syntax highlight find SFTP",
+      "words": "files browse upload download copy paste tabs syntax highlight find SFTP diff changes git",
       "blocks": {
         "steps1": [
           {
@@ -409,6 +409,10 @@
             "title": "Read, search and move files",
             "text": "Click to select, double-click to open, Ctrl and Shift to select more; on a wide panel the “Preview pane” shows what is selected. Code gets syntax highlighting, folding, in-file search ([[find]]) and “Open ▾” for your editors. Files copied with Ctrl+C paste into other programs, and files copied elsewhere paste into the panel with Ctrl+V. Dropped on a folder, entries behave as in Explorer: on one disk they move, to another disk they are copied, and Ctrl copies. Cutting with Ctrl+X and pasting moves files on the same disk. Between disks or computers, the panel copies files and keeps the originals."
           }
+        ],
+        "list4": [
+          "**See what Claude changed**: for a project on this computer that uses Git, “Changed files” are listed above the tree. Opening one shows the differences from the last commit, with long unchanged stretches folded; F7 goes to the next change, and a button in the header shows the whole file. It updates when Claude finishes.",
+          "**Hand Claude what you see**: select a passage in a file or a reply and press “Add to chat” beside it. The file and its lines, or the passage quoted, go in the message box for you to write on."
         ],
         "list1": [
           "Giving Claude a file needs no panel: drag it into the input box.",
@@ -437,7 +441,8 @@
       "news": {
         "list1": "Click a file path in a reply to open it in the file panel’s tabbed viewer",
         "list2": "Open a server session’s working folder and records in one click",
-        "list3": "Type a path in the file panel, and reach other drives on Windows"
+        "list3": "Type a path in the file panel, and reach other drives on Windows",
+        "list4": "Open a changed file in the file panel to see its differences from the last commit, and add a selected passage to the chat"
       }
     },
     "schedules": {
@@ -491,7 +496,7 @@
         ],
         "list2": [
           "**A session on that computer**: while it is online, hover over one of its projects and click +; the session runs on that computer.",
-          "**Moving a session there**: click the project tag above the input box; “Move to project…” lists them by computer. A running session can’t move to another computer."
+          "**Moving a session there**: click the project tag above the input box; it lists the projects by computer. A running session can’t move to another computer."
         ],
         "no-project": "That computer has no projects yet",
         "p1": "Here you can only start sessions in projects the other computer already has. Until it has one, there are two ways:",

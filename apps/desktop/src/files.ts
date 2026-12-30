@@ -161,6 +161,9 @@ export function pathFromTyped(place: Pick<FilePlace, 'style' | 'drives'>, typed:
 }
 
 // A Windows path as a Windows computer's OpenSSH names it over SFTP.
+// The same path as that computer writes it.
+export const nativePath = (path: string, platform: string) =>
+  platform === 'win32' && /^\/[A-Za-z]:/.test(path) ? path.slice(1).replaceAll('/', '\\') : path;
 export const sftpPath = (path: string, platform: string) =>
   platform === 'win32' ? '/' + path.replaceAll('\\', '/') : path;
 
