@@ -12,6 +12,7 @@ async function opened(
   permissionMode: PermissionMode,
   asked: Record<string, unknown>,
   command: string,
+  tool = { name: 'Bash', input: JSON.stringify({ command }, null, 2) },
 ) {
   const now = new Date().toISOString();
   const connectionId = randomUUID();
@@ -43,8 +44,7 @@ async function opened(
     event({
       type: 'tool.requested',
       toolId: 't1',
-      name: 'Bash',
-      input: JSON.stringify({ command }, null, 2),
+      ...tool,
       target: 'Linux',
     }),
     event({ type: 'approval.requested', approvalId, toolId: 't1', ...asked }),
@@ -187,6 +187,7 @@ test('a removal denied because nobody answered in time is named so on its line',
   await expect(page.locator('.tool-verb')).toHaveCount(0);
   await page.locator('.turn-process > summary').click();
   await expect(page.locator('.tool-verb')).toHaveText('超时已拒绝');
+  await expect(page.locator('.work')).toHaveCount(0);
   await expect(page.locator('.work')).toHaveCount(0);
 });
 
