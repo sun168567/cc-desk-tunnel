@@ -52,6 +52,7 @@
   },
   "back": "后退",
   "forward": "前进",
+  "resizeSidebar": "调整侧栏宽度",
   "collapseSidebar": "收起侧栏",
   "expandSidebar": "展开会话列表",
   "menu": "菜单",

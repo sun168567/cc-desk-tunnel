@@ -23,6 +23,7 @@ test('a window keeps the panel it had with the shared choices of earlier version
     }),
   });
   assert.deepEqual(layout.getLayout(), {
+    sidebarWidth: 284,
     filePanel: { open: true, width: 640 },
     elsewhereOpen: true,
     filePreview: true,
@@ -57,6 +58,7 @@ test('a window with a layout of its own reads that one; odd values fall back to 
     }),
   });
   assert.deepEqual(layout.getLayout(), {
+    sidebarWidth: 284,
     filePanel: { open: false, width: 420 },
     elsewhereOpen: false,
     filePreview: false,
@@ -66,8 +68,29 @@ test('a window with a layout of its own reads that one; odd values fall back to 
     width: 3000,
   });
   assert.deepEqual((await windowWith({})).layout.getLayout(), {
+    sidebarWidth: 284,
     filePanel: { open: false, width: 420 },
     elsewhereOpen: false,
     filePreview: false,
   });
+});
+
+test('sidebar widths are rounded and capped, and invalid preferences use the default', async () => {
+  const { layout } = await windowWith({});
+  const width = (sidebarWidth) => layout.readLayout({ sidebarWidth }).sidebarWidth;
+  for (const invalid of [undefined, null, '400', NaN, Infinity, -1, 219.9])
+    assert.equal(width(invalid), 284);
+  assert.equal(width(220), 220);
+  assert.equal(width(399.5), 400);
+  assert.equal(width(520), 520);
+  assert.equal(width(999), 520);
+});
+
+test('an existing proxy-layout without a sidebar width keeps its other choices', async () => {
+  const saved = { filePanel: { open: true, width: 612 }, elsewhereOpen: true, filePreview: true };
+  const { layout, items } = await windowWith({ 'proxy-layout': JSON.stringify(saved) });
+  assert.deepEqual(layout.getLayout(), { ...saved, sidebarWidth: 284 });
+  layout.setLayout((value) => ({ ...value, sidebarWidth: 400 }));
+  const reopened = await windowWith(Object.fromEntries(items));
+  assert.deepEqual(reopened.layout.getLayout(), { ...saved, sidebarWidth: 400 });
 });

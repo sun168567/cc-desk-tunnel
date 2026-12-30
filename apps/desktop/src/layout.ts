@@ -1,11 +1,16 @@
 import { useSyncExternalStore } from 'react';
 import { shared } from './shared.ts';
 
+export const SIDEBAR_DEFAULT = 284;
+export const SIDEBAR_MIN = 220;
+export const SIDEBAR_MAX = 520;
+
 // How this window is laid out. Each connection is a window with a profile of its own (see shared.ts), so its layout
 // is kept in that profile's storage: opening, closing or widening the panel of one connection leaves the others as
 // they were. The choices that are the user's and not a window's (the theme, the language, notifications…) are
 // shared by all the connections of the computer, in prefs.ts.
 export type Layout = {
+  sidebarWidth: number;
   // The panel beside the conversation (files, the browser, background services): whether it is open, and how wide
   // the user made it.
   filePanel: { open: boolean; width: number };
@@ -16,6 +21,7 @@ export type Layout = {
 
 const storageKey = 'proxy-layout';
 const defaults: Layout = {
+  sidebarWidth: SIDEBAR_DEFAULT,
   filePanel: { open: false, width: 420 },
   elsewhereOpen: false,
   filePreview: false,
@@ -25,6 +31,10 @@ export function readLayout(saved: any): Layout {
   if (!saved || typeof saved !== 'object') return defaults;
   const width = saved.filePanel?.width;
   return {
+    sidebarWidth:
+      Number.isFinite(saved.sidebarWidth) && saved.sidebarWidth >= SIDEBAR_MIN
+        ? Math.min(Math.round(saved.sidebarWidth), SIDEBAR_MAX)
+        : SIDEBAR_DEFAULT,
     filePanel: {
       open: saved.filePanel?.open === true,
       width:

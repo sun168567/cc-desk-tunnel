@@ -124,7 +124,7 @@ import { readTold, saveTold, sharedByRemote, toldKey } from './shared-memory.ts'
 import { sidesOf } from './instructionsSync.ts';
 import { isInside, isNewer, pathKey, projectName } from './paths.ts';
 import { getPrefs, setPrefs, setQuietDevice, toggled, usePrefs } from './prefs.ts';
-import { openPanel, setLayout, useLayout } from './layout.ts';
+import { openPanel, setLayout, SIDEBAR_MAX, SIDEBAR_MIN, useLayout } from './layout.ts';
 import { UPDATE_TICK_MS, lookDue } from './update-check.ts';
 import { actions, comboOf, keyFor, show as comboText } from './shortcuts.ts';
 import type { Action } from './shortcuts.ts';
@@ -449,7 +449,14 @@ export function App({
   const shownView: SideView = sideView === 'web' && !web ? 'files' : sideView;
   const webShown = hasFiles && shownView === 'web';
   const sidePanelOpen = sidePanelAvailable && (hasFiles ? layout.filePanel.open : webBgOpen);
-  const [filesPage, setFilesPage] = useState(false);
+  const [filesExpanded, setFilesPage] = useState(false);
+  const filesPage = sidePanelOpen && filesExpanded;
+  const [sidebarWidth, setSidebarWidth] = useState<number | null>(null);
+  const sidebarDragStopRef = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    if (!sideOpen || filesPage) sidebarDragStopRef.current?.();
+    return () => sidebarDragStopRef.current?.();
+  }, [sideOpen, filesPage]);
   const [filesWidth, setFilesWidth] = useState<number | null>(null);
   const [windowWidth, setWindowWidth] = useState(() => innerWidth);
   useEffect(() => {
@@ -459,9 +466,14 @@ export function App({
   }, []);
   // The conversation keeps room enough beside it; on a narrow window the panel lies over it instead.
   const filesOver = windowWidth <= 1000;
+  const sidebarMax = Math.max(
+    SIDEBAR_MIN,
+    Math.min(SIDEBAR_MAX, windowWidth - 52 - 380 - (sidePanelOpen && !filesOver ? 280 : 0)),
+  );
+  const sidebarShownWidth = Math.min(sidebarWidth ?? layout.sidebarWidth, sidebarMax);
   const filesMax = Math.max(
     280,
-    windowWidth - 52 - (sideOpen && !filesOver ? 284 : 0) - (filesOver ? 0 : 380),
+    windowWidth - 52 - (sideOpen && !filesOver ? sidebarShownWidth : 0) - (filesOver ? 0 : 380),
   );
   const filesShownWidth = Math.min(filesWidth ?? layout.filePanel.width, filesMax);
   const toggleFiles = () => {
@@ -646,6 +658,40 @@ export function App({
     // Found nowhere else: the panel says what is missing where the reply put it.
     showInFiles(placeId, path, line, endLine);
   };
+  function resizeSidebar(event: ReactPointerEvent<HTMLDivElement>) {
+    if (event.button !== 0) return;
+    sidebarDragStopRef.current?.();
+    event.preventDefault();
+    const startX = event.clientX;
+    const startWidth = sidebarShownWidth;
+    const handle = event.currentTarget;
+    handle.setPointerCapture(event.pointerId);
+    let width = startWidth;
+    const move = (moved: PointerEvent) => {
+      width = Math.round(
+        Math.max(SIDEBAR_MIN, Math.min(sidebarMax, startWidth + moved.clientX - startX)),
+      );
+      setSidebarWidth(width);
+    };
+    const stop = () => {
+      if (sidebarDragStopRef.current !== stop) return;
+      sidebarDragStopRef.current = null;
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', commit);
+      handle.removeEventListener('pointercancel', stop);
+      handle.removeEventListener('lostpointercapture', stop);
+      setSidebarWidth(null);
+    };
+    const commit = () => {
+      stop();
+      if (width !== startWidth) setLayout((current) => ({ ...current, sidebarWidth: width }));
+    };
+    sidebarDragStopRef.current = stop;
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', commit);
+    handle.addEventListener('pointercancel', stop);
+    handle.addEventListener('lostpointercapture', stop);
+  }
   function resizeFiles(event: ReactPointerEvent<HTMLDivElement>) {
     const startX = event.clientX;
     const startWidth = filesShownWidth;
@@ -2761,7 +2807,10 @@ export function App({
     <div
       className={`shell page-${place.page} ${sideOpen ? '' : 'side-closed'} ${selfSigned ? 'web-self-signed' : ''} ${sidePanelOpen ? (filesPage ? 'files-page' : filesOver ? 'files-over' : 'files-open') : ''}`}
       style={
-        sidePanelOpen ? ({ '--file-width': `${filesShownWidth}px` } as CSSProperties) : undefined
+        {
+          '--sidebar-width': `${sidebarShownWidth}px`,
+          '--file-width': sidePanelOpen ? `${filesShownWidth}px` : undefined,
+        } as CSSProperties
       }
       data-settings-index={place.settingsIndex || undefined}
       {...drawerSwipe}
@@ -2833,6 +2882,15 @@ export function App({
         aria-label={t('nav:collapseSidebar')}
         onClick={() => changeSide(false)}
       />
+      {sideOpen && !filesPage && (
+        <div
+          className="sidebar-resizer"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label={t('nav:resizeSidebar')}
+          onPointerDown={resizeSidebar}
+        />
+      )}
       {place.page === 'settings' ? (
         <SettingsPage
           client={client}
