@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { defaultKeymap } from '@codemirror/commands';
 import {
   bracketMatching,
   foldGutter,
   foldKeymap,
   HighlightStyle,
+  language as languageOf,
   StreamLanguage,
   syntaxHighlighting,
 } from '@codemirror/language';
@@ -44,6 +45,7 @@ import {
 } from '@codemirror/view';
 import type { DecorationSet, Panel, ViewUpdate } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
+import { comparisonSlot, recolorComparison, showComparison } from './diffView.ts';
 import { codeLanguageOf } from './fileViewer.ts';
 import type { CodeLanguage } from './fileViewer.ts';
 import { useT } from './i18n.ts';
@@ -792,6 +794,7 @@ function buildEditorState(
         }
       }),
       languageCompartment.of(languageExt),
+      comparisonSlot(),
       wrapCompartment.of(wordWrap ? EditorView.lineWrapping : []),
     ],
   });
@@ -800,7 +803,9 @@ function buildEditorState(
 export default function CodeViewer({
   cacheKey,
   path,
-  text,
+  text: given,
+  committed,
+  gone = false,
   marks = NO_MARKS,
   wordWrap,
   line,
@@ -816,6 +821,9 @@ export default function CodeViewer({
   cacheKey: string;
   path: string;
   text: string;
+  // The text the last commit has, to show what changed since; `gone` when the file is no longer there.
+  committed?: string;
+  gone?: boolean;
   marks?: readonly TextMark[];
   wordWrap: boolean;
   line?: number;
@@ -831,6 +839,8 @@ export default function CodeViewer({
   onClearTargetLine?: () => void;
 }) {
   const t = useT();
+  // As the editor holds it, so that a text is replaced only when it is another one.
+  const text = useMemo(() => given.replace(/\r\n?/g, '\n'), [given]);
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const tRef = useRef(t);
@@ -1073,6 +1083,12 @@ export default function CodeViewer({
     saveSnapshot(cacheKey, view);
   }, [cacheKey, saveSnapshot, setFollowing, text]);
 
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    showComparison(view, committed === undefined ? null : { committed, gone, t });
+  }, [cacheKey, text, committed, gone, t]);
+
   // Lays the marks over the text the effect above has just put in place, so they fit the document they are drawn on.
   useEffect(() => {
     const view = viewRef.current;
@@ -1105,7 +1121,9 @@ export default function CodeViewer({
     let active = true;
     void loadLanguage(language).then((extension) => {
       if (active && viewRef.current === view && bridgeRef.current.activeCacheKey === cacheKey) {
+        const first = !view.state.facet(languageOf);
         view.dispatch({ effects: languageCompartment.reconfigure(extension) });
+        if (first) recolorComparison(view);
       }
     });
     return () => {

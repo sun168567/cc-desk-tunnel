@@ -624,23 +624,64 @@ export function createFiles({ open, powershell = 'pwsh.exe' }) {
 // The changes git sees in a project of this computer, each a path from the project's folder with its status
 // letter (`M` changed, `A` added, `D` removed, `R` renamed, `?` new and untracked); null outside a
 // repository or without git. Untracked folders count as one entry, as `git status` shows them.
-export function gitChanges(directory) {
+export async function gitChanges(directory) {
+  const git = (...args) =>
+    new Promise((resolve) =>
+      execFile(
+        'git',
+        ['-C', String(directory), ...args],
+        { maxBuffer: 16 * 1024 * 1024, timeout: 15000, windowsHide: true },
+        (error, stdout) => resolve(error ? null : stdout),
+      ),
+    );
+  // Git names the paths from the repository's top folder, which a project inside it is not.
+  const [prefix, status] = await Promise.all([
+    git('rev-parse', '--show-prefix'),
+    git('status', '--porcelain=v1', '-z', '--no-renames', '--', '.'),
+  ]);
+  if (prefix === null || status === null) return null;
+  const above = prefix.replace(/\r?\n$/, '');
+  const changes = [];
+  for (const record of status.split('\0')) {
+    const file = record.slice(3);
+    // The project's folder itself, when all of it is untracked, has no name of its own.
+    if (!file.startsWith(above) || file.length === above.length) continue;
+    const letters = record.slice(0, 2);
+    const letter = letters === '??' ? '?' : (letters.trim()[0] ?? 'M');
+    changes.push({ path: file.slice(above.length), status: letter });
+  }
+  return changes.slice(0, 2000);
+}
+
+// A file of this computer as the last commit of its repository has it, and whether it is gone from the disk since;
+// null where there is no such version, or it is larger than the panel compares. Only what the repository holds here
+// is read: nothing is fetched, and no program the repository names is run.
+export async function gitCommitted(file) {
+  const target = String(file);
+  const found = await lstat(target).catch((error) => error);
+  const gone = found?.code === 'ENOENT' || found?.code === 'ENOTDIR';
+  // Of a link, git holds where it leads, not what is read through it.
+  if (!gone && !(found.isFile?.() ?? false)) return null;
+  // Git starts in a folder that exists, and the file's own may be gone with it.
+  let folder = path.dirname(target);
+  while (!(await stat(folder).catch(() => null))?.isDirectory()) {
+    const up = path.dirname(folder);
+    if (up === folder) return null;
+    folder = up;
+  }
+  const name = path.relative(folder, target).split(path.sep).join('/');
   return new Promise((resolve) =>
     execFile(
       'git',
-      ['-C', String(directory), 'status', '--porcelain=v1', '-z', '--no-renames'],
-      { maxBuffer: 16 * 1024 * 1024, timeout: 15000, windowsHide: true },
-      (error, stdout) => {
-        if (error) return resolve(null);
-        const changes = [];
-        for (const record of stdout.split('\0')) {
-          if (record.length < 4) continue;
-          const status = record.slice(0, 2);
-          const letter = status === '??' ? '?' : (status.trim()[0] ?? 'M');
-          changes.push({ path: record.slice(3), status: letter });
-        }
-        resolve(changes.slice(0, 2000));
+      ['-C', folder, 'cat-file', 'blob', `HEAD:./${name}`],
+      {
+        encoding: 'buffer',
+        maxBuffer: PREVIEW_LIMIT,
+        timeout: 5000,
+        windowsHide: true,
+        env: { ...process.env, GIT_NO_LAZY_FETCH: '1' },
       },
+      (error, bytes) => resolve(error ? null : { bytes, gone }),
     ),
   );
 }

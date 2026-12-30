@@ -144,6 +144,21 @@ test('preview tabs replace in place, insert new tabs to the right of active, and
   assert.equal(remoteTab?.endLine, 25);
 });
 
+test('a link to a line shows the file itself, and the list of changed files what changed in it', () => {
+  const target = { style: 'posix', place: 'local', path: '/work/a.ts' };
+  const whole = (state) => Boolean(state.tabs[0].whole);
+  let state = openTab(emptyTabs(), target);
+  assert.equal(whole(state), false);
+  state = openTab(state, target, { line: 3 });
+  assert.equal(whole(state), true);
+  // Opened again without asking for either, it stays as it was.
+  state = openTab(state, target, { pin: true });
+  assert.equal(whole(state), true);
+  state = openTab(state, target, { compare: true });
+  assert.equal(whole(state), false);
+  assert.equal(state.tabs.length, 1);
+});
+
 test('closing, renaming and deleting update open tabs and active selection cleanly', () => {
   let state = emptyTabs();
   for (const name of ['a.ts', 'b.ts', 'c.ts', 'd.ts']) {

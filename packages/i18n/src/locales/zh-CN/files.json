@@ -79,6 +79,16 @@
     "next": "下一个（Enter）",
     "close": "关闭查找（Esc）"
   },
+  "diff": {
+    "show": "看更改",
+    "whole": "看全文",
+    "label": "与上次提交比较",
+    "gone": "文件已删除",
+    "previous": "上一处更改",
+    "next": "下一处更改",
+    "unchanged": "$ 行未更改",
+    "more": "还有 $ 行"
+  },
   "goto": {
     "open": "跳到行",
     "go": "跳转"

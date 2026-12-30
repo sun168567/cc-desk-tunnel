@@ -7,7 +7,7 @@ import type { FileTab } from './fileViewer.ts';
 import { useT } from './i18n.ts';
 import { followLink } from './linkActions.ts';
 import { LinkPlace } from './links.ts';
-import { editorCacheKey, FULL_READ_LIMIT } from './useFileTabs.ts';
+import { comparing, editorCacheKey, FULL_READ_LIMIT, showsCode } from './useFileTabs.ts';
 import type { TabContent } from './useFileTabs.ts';
 
 const RichText = lazy(() => import('./RichText.tsx'));
@@ -46,8 +46,7 @@ export default function FileViewerBody({
 }) {
   const t = useT();
   const fileName = baseName(tabStyle, tab.path);
-  const showingCode =
-    content?.shown?.kind === 'text' || (content?.shown?.kind === 'markdown' && Boolean(tab.source));
+  const showingCode = showsCode(tab, content);
 
   const renderContent = () => {
     if (content?.error) {
@@ -120,7 +119,7 @@ export default function FileViewerBody({
         </div>
       );
     }
-    if (shown.kind === 'markdown' && !tab.source) {
+    if (shown.kind === 'markdown' && !showingCode) {
       const localContext =
         tab.place === 'local'
           ? { projectPath: parentOf(tabStyle, tab.path), here: true, browser: false }
@@ -148,6 +147,8 @@ export default function FileViewerBody({
           cacheKey={editorCacheKey(sessionKey, tab.key)}
           path={tab.path}
           text={shown.text}
+          committed={comparing(tab, content) ? content.committed : undefined}
+          gone={content.gone}
           wordWrap={wordWrap}
           line={tab.line}
           endLine={tab.endLine}

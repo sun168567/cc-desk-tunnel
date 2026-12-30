@@ -55,6 +55,7 @@ contextBridge.exposeInMainWorld('desktop', {
     transfer: (id, request) => invoke('panel:transfer', id, request),
     cancel: (id) => invoke('panel:cancel', id),
     changes: (directory) => invoke('panel:changes', directory),
+    committed: (file) => invoke('panel:committed', file),
     drag: (files) => ipcRenderer.send('panel:drag', files),
     toClipboard: (paths, options) => invoke('clipboard:files', paths, options),
     clipboardMatches: (receipt) => invoke('clipboard:matches', receipt),

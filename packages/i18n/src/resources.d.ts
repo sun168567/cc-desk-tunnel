@@ -1551,6 +1551,16 @@ export type Resources = {
       next: '下一个（Enter）';
       close: '关闭查找（Esc）';
     };
+    diff: {
+      show: '看更改';
+      whole: '看全文';
+      label: '与上次提交比较';
+      gone: '文件已删除';
+      previous: '上一处更改';
+      next: '下一处更改';
+      unchanged: '$ 行未更改';
+      more: '还有 $ 行';
+    };
     goto: {
       open: '跳到行';
       go: '跳转';
@@ -2039,7 +2049,7 @@ export type Resources = {
       files: {
         title: '文件面板';
         lead: '本机、服务端和每台在线电脑的文件，在一个面板里浏览、多标签查看、互相复制。';
-        words: '文件 浏览 上传 下载 复制 粘贴 标签页 代码高亮 查找 SFTP';
+        words: '文件 浏览 上传 下载 复制 粘贴 标签页 代码高亮 查找 SFTP 差异 对比 更改 diff git';
         blocks: {
           steps1: readonly [
             {
@@ -2055,6 +2065,9 @@ export type Resources = {
               title: '查看、查找与传输';
               text: '单击选中，双击打开，Ctrl、Shift 多选；面板宽时可打开“预览窗格”，选中即预览。支持语法高亮、代码折叠、文件内查找（[[find]]）和“打开 ▾”交给外部编辑器。Ctrl+C 复制的文件能粘到微信等其他程序，其他程序复制的文件在面板里 Ctrl+V 粘进来。拖到文件夹上和资源管理器一样：同一个盘内是移动，跨盘是复制，按住 Ctrl 复制；Ctrl+X 剪切后粘贴在同盘内移动。跨盘或跨电脑时只复制，保留原件。';
             },
+          ];
+          list4: readonly [
+            '**看 Claude 改了什么**：本机项目用 Git 时，“已更改的文件”列在文件树上方。点开就是与上次提交的差异，未更改的长段收起，F7 到下一处；表头的按钮切换全文。Claude 做完后自动更新。',
           ];
           list1: readonly [
             '给 Claude 文件不用经过面板：拖进输入框即可。',
@@ -2084,6 +2097,7 @@ export type Resources = {
           list1: '回复里的文件路径点一下，就在文件面板的多标签查看器里打开';
           list2: '一键打开服务端会话的工作目录和记录';
           list3: '文件面板可以输入路径前往，Windows 上能进其他盘';
+          list4: '在文件面板里点开改过的文件，直接看与上次提交的差异';
         };
       };
       schedules: {
@@ -6676,6 +6690,14 @@ export type Messages = {
   'files:find.previous': Record<string, never>;
   'files:find.next': Record<string, never>;
   'files:find.close': Record<string, never>;
+  'files:diff.show': Record<string, never>;
+  'files:diff.whole': Record<string, never>;
+  'files:diff.label': Record<string, never>;
+  'files:diff.gone': Record<string, never>;
+  'files:diff.previous': Record<string, never>;
+  'files:diff.next': Record<string, never>;
+  'files:diff.unchanged': Record<string, never>;
+  'files:diff.more': Record<string, never>;
   'files:goto.open': Record<string, never>;
   'files:goto.go': Record<string, never>;
   'files:place.label': Record<string, never>;
@@ -7005,6 +7027,7 @@ export type Messages = {
   'help:articles.files.blocks.steps1.1.text': Record<string, never>;
   'help:articles.files.blocks.steps1.2.title': Record<string, never>;
   'help:articles.files.blocks.steps1.2.text': Record<string, never>;
+  'help:articles.files.blocks.list4.0': Record<string, never>;
   'help:articles.files.blocks.list1.0': Record<string, never>;
   'help:articles.files.blocks.list1.1': Record<string, never>;
   'help:articles.files.blocks.list1.2': Record<string, never>;
@@ -7019,6 +7042,7 @@ export type Messages = {
   'help:articles.files.news.list1': Record<string, never>;
   'help:articles.files.news.list2': Record<string, never>;
   'help:articles.files.news.list3': Record<string, never>;
+  'help:articles.files.news.list4': Record<string, never>;
   'help:articles.schedules.title': Record<string, never>;
   'help:articles.schedules.lead': Record<string, never>;
   'help:articles.schedules.words': Record<string, never>;

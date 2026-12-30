@@ -98,6 +98,9 @@ declare global {
         cancel: (id: string) => Promise<void>;
         // What git sees changed in a project of this computer; null outside a repository or without git.
         changes: (directory: string) => Promise<{ path: string; status: string }[] | null>;
+        // A file of this computer as its repository's last commit has it, and whether it is gone since; null where
+        // there is none.
+        committed: (file: string) => Promise<{ bytes: Uint8Array; gone: boolean } | null>;
         // Starts dragging files of this computer out of the window.
         drag: (files: string[]) => void;
         onProgress: (
