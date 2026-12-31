@@ -301,6 +301,7 @@ test('pointing at a row of the sidebar moves nothing in it', async ({ page }) =>
   await row.click({ position: { x: 60, y: 16 } });
   await page.mouse.move(900, 300);
   await expect(more).toHaveCSS('opacity', '0');
+  await row.locator('.session-select').focus();
   await page.keyboard.press('Tab');
   await expect(more).toBeFocused();
   await expect(more).toHaveCSS('opacity', '1');

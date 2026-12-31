@@ -281,7 +281,7 @@ test('a generated setup token is transient and never restored by account status'
   assert.equal(client.state.setupToken, null);
 });
 
-test('the connected computers are what the service last said, and unknown while the connection is down', (t) => {
+test('the connected computers are what the service last said, while the connection is down as well', (t) => {
   const { client, socket } = fixture(t);
   const desk = { id: randomUUID(), name: '台式机', ready: true };
   const laptop = { id: randomUUID(), name: '笔记本', platform: 'darwin', ready: false };
@@ -291,7 +291,7 @@ test('the connected computers are what the service last said, and unknown while 
   assert.deepEqual(client.state.devices, [desk]);
   socket.close();
   assert.equal(client.state.status, 'reconnecting');
-  assert.deepEqual(client.state.devices, []);
+  assert.deepEqual(client.state.devices, [desk]);
 });
 
 test('login only receives the session directory; content is loaded when selected and cache is bounded', (t) => {

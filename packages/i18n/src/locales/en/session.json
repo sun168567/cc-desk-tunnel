@@ -372,6 +372,7 @@
     "surfaceSdk": "In this app, through the Agent SDK",
     "surfaceCli": "In a terminal, through the Claude Code CLI",
     "surfaceCliOn": "In a terminal on “{{holder}}”, through the Claude Code CLI",
+    "wait": "One moment",
     "toTerminal": "Send to the terminal",
     "terminalWaiting": "The terminal is waiting for a choice",
     "placeholder": "Ask anything…",

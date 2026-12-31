@@ -59,7 +59,8 @@ export function RunStatus({
   const t = useT();
   useTick(!tool, 5000);
   const quiet = (clock.now() - since) / 1000;
-  const silent = !tool && quiet >= 60;
+  // Cut off from the service, nothing is known of how quiet the run is.
+  const silent = connected && !tool && quiet >= 60;
   const running = t('session:run.running');
   const alone = told && !silent && !suffix;
   return (

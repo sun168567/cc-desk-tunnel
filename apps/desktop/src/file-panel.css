@@ -359,6 +359,9 @@
 .file-places button:hover:not(.active) {
   color: var(--text);
 }
+.file-places button:disabled {
+  opacity: 0.5;
+}
 .file-places button.active {
   background: var(--surface);
   color: var(--text);

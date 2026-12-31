@@ -218,6 +218,10 @@ test('a run tells what it is doing, background tasks tell they are alive, and th
   await expect(status.getByRole('img', { name: '运行中' })).toHaveClass(/breathing/);
   await expect(status).toHaveText('');
   await shot(page, '05-运行中-工具在执行');
+  // The button that stops comes and goes before the model, which stays where it is beside the one that sends.
+  const stop = (await page.getByRole('button', { name: '停止运行' }).boundingBox())!;
+  const model = (await page.getByRole('button', { name: '模型与推理强度' }).boundingBox())!;
+  expect(stop.x + stop.width).toBeLessThan(model.x);
   // A run from which nothing has come for minutes says so, and its dot rests.
   await open(silent);
   await expect(status).toHaveText('仍在运行 · 已 5 分钟没有新输出');
