@@ -91,6 +91,8 @@ export default function Composer({
   canCompact,
   scenario,
   setScenario,
+  defaultModel,
+  defaultEffort,
   capabilities,
   nativeSession,
   metrics,
@@ -149,6 +151,8 @@ export default function Composer({
   canCompact: boolean;
   scenario: Scenario;
   setScenario: (scenario: Scenario) => void;
+  defaultModel: string | null;
+  defaultEffort: Effort | null;
   capabilities: NativeCapabilities | null;
   nativeSession: NativeSession | null;
   metrics: NativeMetrics | null;
@@ -612,6 +616,8 @@ export default function Composer({
               key={session.id}
               model={session.model}
               effort={session.effort}
+              defaultModel={defaultModel}
+              defaultEffort={defaultEffort}
               capabilities={capabilities}
               nativeSession={nativeSession}
               metrics={metrics}

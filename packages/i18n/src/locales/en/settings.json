@@ -103,6 +103,15 @@
       "title": "File checkpoints",
       "detail": "Snapshots before edits for /rewind; useful only in ccdt"
     },
+    "model": {
+      "title": "Default model",
+      "detail": "Choose a model or enter its ID; empty lets the CLI decide, and CLAUDE_MODEL takes precedence",
+      "placeholder": "e.g. claude-opus-5-5"
+    },
+    "effortLevel": {
+      "title": "Default effort",
+      "detail": "Used when a session has no effort set"
+    },
     "alwaysThinkingEnabled": {
       "title": "Thinking",
       "detail": "Matters only for older models; newer ones always think"
@@ -297,7 +306,7 @@
     },
     "claude": {
       "name": "CLI settings",
-      "words": "auto compaction thinking fast mode memory checkpoints cache language model fallback attribution tool search version upgrade update custom latest"
+      "words": "auto compaction thinking fast mode memory checkpoints cache language model fallback attribution tool search version upgrade update custom latest effort"
     },
     "instructions": {
       "name": "Global instructions",

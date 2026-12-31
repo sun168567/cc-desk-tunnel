@@ -65,6 +65,14 @@ export function readNativeSettings(path = settingsPath()): NativeSettings {
   ) as NativeSettings;
 }
 
+export function safeReadNativeSettings() {
+  try {
+    return readNativeSettings();
+  } catch {
+    return undefined;
+  }
+}
+
 export function updateNativeSettings(values: Partial<NativeSettings>, path = settingsPath()) {
   const file = readSettingsFile(path);
   for (const [key, value] of Object.entries(values)) {

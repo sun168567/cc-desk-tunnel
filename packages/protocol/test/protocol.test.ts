@@ -315,10 +315,10 @@ test("an answer to Claude's plan carries a mode it may be carried out in, the pl
 });
 
 // A setting added within a protocol version is read as unset from a service that does not send it yet.
-test('settings from a service without the task list setting still parse, as unset', () => {
+test('settings missing from older services are unset and updates only touch supplied keys', () => {
   const values = Object.fromEntries(
     Object.keys(nativeSettingsSchema.shape)
-      .filter((key) => key !== 'todoTools')
+      .filter((key) => !['todoTools', 'model', 'effortLevel'].includes(key))
       .map((key) => [key, null]),
   );
   const message = serverMessageSchema.parse({
@@ -326,7 +326,12 @@ test('settings from a service without the task list setting still parse, as unse
     requestId: randomUUID(),
     values,
   });
-  assert.equal(message.type === 'settings.state' && message.values.todoTools, null);
+  assert.ok(message.type === 'settings.state');
+  assert.equal(message.values.todoTools, null);
+  assert.equal(message.values.model, null);
+  assert.equal(message.values.effortLevel, null);
+  const update = { type: 'settings.update', requestId: randomUUID(), values: { fastMode: true } };
+  assert.deepEqual(commandSchema.parse(update), update);
 });
 
 test('mcp.offer and devices[].mcps enforce name, transport, state, count, and strict wire boundaries', () => {

@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { PROTOCOL_VERSION } from '@cc-desk-tunnel/protocol';
@@ -19,6 +20,8 @@ const cliValues = (): NativeSettings => ({
   precomputeCompactionEnabled: null,
   autoDreamEnabled: null,
   subagentPromptCacheTtl: null,
+  model: null,
+  effortLevel: null,
   fallbackModel: null,
   askUserQuestionTimeout: null,
   bashOutputMaxChars: 45_000,
@@ -31,13 +34,53 @@ const cliValues = (): NativeSettings => ({
   blockWritesOutsideWorkingDirectories: null,
 });
 
-test('Claude Code settings load from the service and save each change at once', async ({
-  page,
-}) => {
+async function cliService(page: Page, selectSession: boolean) {
   const values = cliValues();
+  const now = new Date().toISOString();
+  const session = {
+    id: randomUUID(),
+    title: '模型设置',
+    projectPath: '/work',
+    autoTitle: false,
+    permissionMode: 'auto',
+    model: null,
+    effort: null,
+    createdAt: now,
+    updatedAt: now,
+    activeRun: null,
+  };
+  const models = [
+    ['default', 'Default'],
+    ['opus', 'Opus 5.6'],
+    ['sonnet', 'Sonnet 5.6'],
+    ['haiku', 'Haiku 4.5'],
+    ['opus', 'Opus 5.6'],
+    ['claude-opus-5-5', 'Opus 5.5'],
+  ].map(([value, displayName]) => ({
+    value,
+    displayName,
+    resolvedModel: value === 'opus' ? 'claude-opus-5-6' : undefined,
+    description: '',
+    supportedEffortLevels: [],
+    source: value === 'claude-opus-5-5' ? 'configured' : 'native',
+  }));
+  const statuses: string[] = [];
+  const capabilities = {
+    sessionId: session.id,
+    runId: randomUUID(),
+    sequence: 1,
+    createdAt: now,
+    payload: { type: 'native.capabilities', account: {}, commands: [], models },
+  };
   const updates: unknown[] = [];
+  let broadcast!: () => void;
   await page.routeWebSocket('ws://127.0.0.1:18889/ws', (route) => {
     const send = (value: unknown) => route.send(JSON.stringify(value));
+    broadcast = () =>
+      send({
+        type: 'settings.state',
+        values: { ...values, model: 'claude-opus-5-6', effortLevel: 'low' },
+      });
     route.onMessage((raw) => {
       const message = JSON.parse(String(raw));
       if (message.type === 'device') return;
@@ -50,9 +93,26 @@ test('Claude Code settings load from the service and save each change at once', 
           connectionId: randomUUID(),
           adapter: 'claude-code',
           projects: [],
-          sessions: [],
+          sessions: [session],
         });
         return;
+      }
+      if (message.type === 'session.subscribe')
+        send({
+          type: 'session.snapshot',
+          requestId: message.requestId,
+          session,
+          mode: 'replace',
+          firstSequence: 1,
+          lastSequence: 1,
+          hasEarlier: false,
+          events: [capabilities],
+        });
+      if (!selectSession && message.type === 'account.status')
+        send({ type: 'account.state', loggedIn: true, authMethod: 'oauth_token', login: null });
+      if (message.type === 'session.status') {
+        statuses.push(message.sessionId);
+        if (!selectSession) send({ type: 'session.event', event: capabilities });
       }
       if (message.type === 'settings.update') {
         updates.push(message.values);
@@ -69,8 +129,29 @@ test('Claude Code settings load from the service and save each change at once', 
     .getByLabel('服务凭据', { exact: true })
     .fill('test-only-settings-token-with-enough-length');
   await page.getByRole('button', { name: '连接', exact: true }).click();
+  if (selectSession)
+    await page.locator('.session-select').filter({ hasText: session.title }).click();
   await page.getByRole('button', { name: '设置与账号', exact: true }).click();
   await page.getByRole('menuitem', { name: '设置', exact: true }).click();
+  return { session, statuses, updates, broadcast };
+}
+
+test('CLI settings request models without selecting a session', async ({ page }) => {
+  const { session, statuses } = await cliService(page, false);
+  const sections = page.getByRole('navigation', { name: '设置分类' });
+  await expect(sections).toBeVisible();
+  expect(statuses).toEqual([]);
+  await sections.getByRole('button', { name: 'CLI 设置', exact: true }).click();
+  await expect.poll(() => statuses).toEqual([session.id]);
+  await page.getByRole('button', { name: '选择模型' }).click();
+  await expect(page.getByRole('option', { name: /Opus 5.6/ })).toBeVisible();
+});
+
+test('Claude Code settings load from the service and save each change at once', async ({
+  page,
+}) => {
+  const { updates, broadcast } = await cliService(page, true);
+  await page.getByLabel('搜索设置', { exact: true }).fill('推理强度');
   await page
     .getByRole('navigation', { name: '设置分类' })
     .getByRole('button', { name: 'CLI 设置', exact: true })
@@ -92,6 +173,77 @@ test('Claude Code settings load from the service and save each change at once', 
   await expect(page.locator('#help-fast')).toBeInViewport();
   await page.getByRole('button', { name: '后退', exact: true }).click();
   await expect(panel.getByLabel('快速模式', { exact: true })).toHaveValue('false');
+  const model = panel.getByLabel('默认模型', { exact: true });
+  const effort = panel.getByLabel('默认推理强度', { exact: true });
+  broadcast();
+  await expect(model).toHaveValue('claude-opus-5-6');
+  await expect(effort).toHaveValue('low');
+  const choose = panel.getByRole('button', { name: '选择模型' });
+  const menu = panel.getByRole('listbox', { name: '选择模型' });
+  await choose.click();
+  await expect(choose).toHaveAttribute('aria-expanded', 'true');
+  await expect(menu.getByRole('option')).toHaveCount(4);
+  await expect(menu.getByRole('option', { selected: true })).toContainText('Opus 5.6');
+  await menu.getByRole('option', { name: /Opus/ }).click();
+  await expect(model).toHaveValue('opus');
+  await model.fill('discarded');
+  await model.press('Tab');
+  await expect(choose).toBeFocused();
+  await choose.press('ArrowUp');
+  await expect(menu.getByRole('option').last()).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(menu.getByRole('option').first()).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(model).toHaveValue('opus');
+  await expect(choose).toHaveAttribute('aria-expanded', 'false');
+  await model.fill(' claude-opus-5-5 ');
+  await model.press('Tab');
+  await expect(choose).toBeFocused();
+  await expect(model).toHaveValue(' claude-opus-5-5 ');
+  await choose.press('Tab');
+  await expect(model).toHaveValue('claude-opus-5-5');
+  expect(await model.evaluate((el) => el.clientWidth)).toBeGreaterThan(150);
+  await choose.click();
+  await expect(menu.getByRole('option')).toHaveCount(4);
+  await expect(menu.getByRole('option')).toContainText([
+    '默认模型',
+    'Opus 5.6',
+    'Sonnet 5.6',
+    'Haiku 4.5',
+  ]);
+  await expect(menu).toBeInViewport({ ratio: 1 });
+  await menu.getByRole('option', { name: /Haiku/ }).click({ trial: true });
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await page.setViewportSize({ width: 375, height: 667 });
+  await choose.click();
+  await expect(menu).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await model.fill('unfinished');
+  await choose.click();
+  await menu.getByRole('option', { name: /Sonnet/ }).click();
+  await expect(menu).toBeHidden();
+  await expect(model).toHaveValue('sonnet');
+  await choose.click();
+  await expect(menu.getByRole('option', { selected: true })).toContainText('Sonnet 5.6');
+  await menu.getByRole('option', { name: '默认模型' }).click();
+  await expect(model).toHaveValue('');
+  await choose.click();
+  await expect(menu.getByRole('option', { selected: true })).toHaveText('默认模型');
+  await model.click();
+  await expect(menu).toBeHidden();
+  await model.fill(' claude-opus-5-5 ');
+  await model.press('Enter');
+  await expect(model).toHaveValue('claude-opus-5-5');
+  await effort.selectOption('xhigh');
+  await expect(effort).toHaveValue('xhigh');
+  await model.fill('');
+  await model.press('Enter');
+  await effort.selectOption('');
+  await expect(model).toHaveValue('');
+  await expect(effort).toHaveValue('');
   await panel.getByLabel('自动压缩窗口', { exact: true }).selectOption('1000000');
   await panel.getByLabel('额度用尽后自动继续', { exact: true }).selectOption('true');
   await panel.getByLabel('快速模式', { exact: true }).selectOption('');
@@ -109,6 +261,14 @@ test('Claude Code settings load from the service and save each change at once', 
   await expect
     .poll(() => updates)
     .toEqual([
+      { model: 'opus' },
+      { model: 'claude-opus-5-5' },
+      { model: 'sonnet' },
+      { model: null },
+      { model: 'claude-opus-5-5' },
+      { effortLevel: 'xhigh' },
+      { model: null },
+      { effortLevel: null },
       { autoCompactWindow: 1_000_000 },
       { autoContinueAtUsageLimit: true },
       { fastMode: null },

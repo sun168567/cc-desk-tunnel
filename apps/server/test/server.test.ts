@@ -1454,6 +1454,54 @@ test('a project moves to another folder of its computer with all its sessions, a
   );
 });
 
+test('native defaults arrive at sign-in and changes reach every window', async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'native-defaults-'));
+  const previous = process.env.CLAUDE_CONFIG_DIR;
+  process.env.CLAUDE_CONFIG_DIR = directory;
+  t.after(() => {
+    if (previous === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+    else process.env.CLAUDE_CONFIG_DIR = previous;
+    rmSync(directory, { recursive: true, force: true });
+  });
+  const path = join(directory, 'settings.json');
+  writeFileSync(path, JSON.stringify({ model: 'opus', effortLevel: 'high' }));
+  const server = createProxyServer({
+    token,
+    dataDir: join(directory, 'sessions'),
+    reverseProxy: true,
+    tunnel: { probe: async () => {} },
+    claude: { executable: 'claude' },
+  });
+  const url = await server.listen(0);
+  const client = new Client(url);
+  let other: Client | undefined;
+  t.after(async () => {
+    client.socket.terminate();
+    other?.socket.terminate();
+    await server.close();
+  });
+  const ready = await client.open();
+  assert.ok(ready.type === 'ready');
+  assert.equal(ready.settings?.model, 'opus');
+  assert.equal(ready.settings.effortLevel, 'high');
+  writeFileSync(path, '{ broken');
+  other = new Client(url);
+  const connected = await other.open();
+  assert.ok(connected.type === 'ready' && !connected.settings);
+  writeFileSync(path, JSON.stringify({ model: 'opus', effortLevel: 'high' }));
+  await client.request({ type: 'settings.get' });
+  await client.wait((message) => message.type === 'settings.state');
+  const changed = await client.request({ type: 'settings.update', values: { effortLevel: 'max' } });
+  assert.ok(changed.type === 'response' && changed.ok);
+  for (const window of [client, other]) {
+    const message = await window.wait((item) => item.type === 'settings.state');
+    assert.ok(message.type === 'settings.state');
+    assert.equal(message.requestId, changed.requestId);
+    assert.equal(message.values.model, 'opus');
+    assert.equal(message.values.effortLevel, 'max');
+  }
+});
+
 test('the idle compaction setting is read, changed for every window and kept with the sessions', async (t) => {
   const f = await fixture(t);
   const client = await f.connect();

@@ -20,6 +20,8 @@ const effortName = (t: T, effort: Effort) => t(`session:effort.${effort}`);
 export default function ComposerControls({
   model,
   effort,
+  defaultModel,
+  defaultEffort,
   capabilities,
   nativeSession,
   metrics,
@@ -34,6 +36,8 @@ export default function ComposerControls({
 }: {
   model: string | null;
   effort: Effort | null;
+  defaultModel: string | null;
+  defaultEffort: Effort | null;
   capabilities: NativeCapabilities | null;
   nativeSession: NativeSession | null;
   metrics: NativeMetrics | null;
@@ -76,13 +80,25 @@ export default function ComposerControls({
   const [preview, setPreview] = useState<Effort | null>(null);
   const dragging = useRef(false);
   const commitPending = useRef(false);
-  const chosen =
-    capabilities?.models.find((row) => row.value === (model ?? 'default')) ??
-    capabilities?.models.find((row) => row.resolvedModel === (model ?? nativeSession?.model));
-  const levels = chosen?.supportedEffortLevels ?? [];
-  const actual = nativeSession?.effort;
-  const shownEffort = preview ?? effort ?? actual;
-  const label = chosen ? modelName(chosen) : (model ?? t('session:model.default'));
+  const defaultRow = capabilities?.models.find((row) => row.value === 'default');
+  const effectiveModel = model ?? nativeSession?.model ?? defaultModel;
+  const chosen = effectiveModel
+    ? (capabilities?.models.find((row) => row.value === effectiveModel) ??
+      capabilities?.models.find(
+        (row) => row.value !== 'default' && row.resolvedModel === effectiveModel,
+      ) ??
+      capabilities?.models.find((row) => row.resolvedModel === effectiveModel))
+    : defaultRow;
+  const levels =
+    chosen && chosen.source === 'native'
+      ? chosen.supportedEffortLevels
+      : model === null
+        ? (defaultRow?.supportedEffortLevels ?? [])
+        : [];
+  const effectiveEffort = effort ?? nativeSession?.effort ?? defaultEffort;
+  const shownEffort = preview ?? effectiveEffort;
+  const shownIndex = shownEffort ? levels.indexOf(shownEffort) : -1;
+  const label = chosen ? modelName(chosen) : (effectiveModel ?? t('session:model.default'));
   async function saveEffort() {
     dragging.current = false;
     if (!commitPending.current || disabled) return;
@@ -101,7 +117,7 @@ export default function ComposerControls({
   }, [model]);
   // The model in use, by every name it goes by, for a weekly quota of its own.
   const using = [
-    model,
+    effectiveModel,
     chosen?.value,
     chosen?.displayName,
     chosen?.resolvedModel,
@@ -162,13 +178,7 @@ export default function ComposerControls({
           }}
         >
           <span>{label}</span>
-          <small>
-            {effort
-              ? effortName(t, effort)
-              : actual
-                ? effortName(t, actual)
-                : t('session:effort.default')}
-          </small>
+          <small>{shownEffort ? effortName(t, shownEffort) : t('session:effort.default')}</small>
           <ChevronDown />
         </button>
         {open && (
@@ -201,9 +211,7 @@ export default function ComposerControls({
                 <input
                   style={
                     {
-                      '--fill': shownEffort
-                        ? Math.max(0, levels.indexOf(shownEffort)) / Math.max(1, levels.length - 1)
-                        : 0,
+                      '--fill': shownIndex < 0 ? 0 : shownIndex / Math.max(1, levels.length - 1),
                     } as CSSProperties
                   }
                   aria-label={t('session:effort.label')}
@@ -214,12 +222,12 @@ export default function ComposerControls({
                   aria-valuetext={
                     shownEffort ? effortName(t, shownEffort) : t('session:effort.default')
                   }
-                  value={Math.max(0, levels.indexOf(shownEffort ?? 'high'))}
-                  data-unset={shownEffort ? undefined : ''}
+                  value={shownIndex < 0 ? Math.max(0, levels.indexOf('high')) : shownIndex}
+                  data-unset={shownIndex < 0 ? '' : undefined}
                   onPointerDown={(event) => {
                     dragging.current = true;
                     // Unset: the handle is hidden, so pressing where it would be picks that level; dragging or a press elsewhere overrides it.
-                    if (!shownEffort) {
+                    if (shownIndex < 0) {
                       setPreview(levels[Number(event.currentTarget.value)]);
                       commitPending.current = true;
                     }
