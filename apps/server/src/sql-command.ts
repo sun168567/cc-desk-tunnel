@@ -124,7 +124,10 @@ function given() {
     let text = '';
     const done = () => {
       clearTimeout(timer);
-      process.stdin.destroy();
+      // Destroyed, a file would be closed for good (Node 24.24), and the connection to the service could be given its
+      // descriptor, 0, which Node on macOS aborts at closing.
+      if (kind.isFile()) process.stdin.pause();
+      else process.stdin.destroy();
       resolve(text);
     };
     const timer = kind.isFile() || kind.isFIFO() ? undefined : setTimeout(done, 500);
