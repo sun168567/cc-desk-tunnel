@@ -53,6 +53,7 @@
   },
   "back": "Back",
   "forward": "Forward",
+  "resizeSidebar": "Resize sidebar",
   "collapseSidebar": "Collapse sidebar",
   "expandSidebar": "Show the session list",
   "menu": "Menu",

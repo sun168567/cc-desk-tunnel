@@ -531,7 +531,7 @@ button.chip.danger:hover:not(:disabled) {
 /* The window: a title bar across the top, then the rail of pages, the side column and the page itself. */
 .shell {
   display: grid;
-  grid-template-columns: 52px 284px minmax(0, 1fr);
+  grid-template-columns: 52px var(--sidebar-width, 284px) minmax(0, 1fr);
   grid-template-rows: var(--bar) minmax(0, 1fr);
   height: 100dvh;
   overflow: hidden;
@@ -542,6 +542,35 @@ button.chip.danger:hover:not(:disabled) {
 }
 .side-closed .sidebar {
   display: none;
+}
+@media (width > 700px) {
+  :where(.shell) > :is(.rail, .sidebar, .sidebar-resizer, .workspace) {
+    grid-row: 2;
+  }
+  :where(.shell) > .rail {
+    grid-column: 1;
+  }
+  :where(.shell) > :is(.sidebar, .sidebar-resizer) {
+    grid-column: 2;
+  }
+}
+.sidebar-resizer {
+  justify-self: end;
+  width: 8px;
+  margin-right: -4px;
+  z-index: 3;
+  cursor: col-resize;
+  touch-action: none;
+}
+.sidebar-resizer:hover,
+.sidebar-resizer:active {
+  background: linear-gradient(
+    90deg,
+    transparent 3px,
+    var(--accent) 3px,
+    var(--accent) 5px,
+    transparent 5px
+  );
 }
 .titlebar {
   grid-column: 1 / -1;
@@ -4999,6 +5028,9 @@ dialog:modal {
   html {
     overscroll-behavior-y: contain;
   }
+  .sidebar-resizer {
+    display: none;
+  }
   .shell,
   .shell.side-closed {
     --drawer-width: min(340px, calc(100vw - 48px));
@@ -5705,6 +5737,7 @@ button.chip.planning:hover:not(:disabled) {
 }
 .web-self-signed > .rail,
 .web-self-signed > .sidebar,
+.web-self-signed > .sidebar-resizer,
 .web-self-signed > .workspace,
 .web-self-signed > .file-column {
   grid-row: 3;

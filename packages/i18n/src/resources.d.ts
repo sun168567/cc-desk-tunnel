@@ -3513,6 +3513,7 @@ export type Resources = {
     };
     back: '后退';
     forward: '前进';
+    resizeSidebar: '调整侧栏宽度';
     collapseSidebar: '收起侧栏';
     expandSidebar: '展开会话列表';
     menu: '菜单';
@@ -7894,6 +7895,7 @@ export type Messages = {
   'nav:page.settings': Record<string, never>;
   'nav:back': Record<string, never>;
   'nav:forward': Record<string, never>;
+  'nav:resizeSidebar': Record<string, never>;
   'nav:collapseSidebar': Record<string, never>;
   'nav:expandSidebar': Record<string, never>;
   'nav:menu': Record<string, never>;

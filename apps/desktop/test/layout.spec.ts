@@ -22,6 +22,122 @@ const shot = (page: Page, name: string) =>
   page.screenshot({ path: resolve(screenshots, 'redesign', `${name}.png`) });
 const project = 'D:\\工作\\中文项目';
 
+test('the sidebar shares its width across pages and yields room to the workspace', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await login(page);
+  const handle = page.getByRole('separator', { name: '调整侧栏宽度' });
+  const sidebar = page.locator('.shell > .sidebar');
+  const workspace = page.locator('.shell > .workspace');
+  const checkWidth = async (width: number) => {
+    await expect(handle).toBeVisible();
+    await expect(sidebar).toHaveCSS('width', width + 'px');
+    const side = (await sidebar.boundingBox())!;
+    const main = (await workspace.boundingBox())!;
+    expect(main.x).toBe(side.x + side.width);
+    expect(main.y).toBe(side.y);
+    expect(main.width).toBeGreaterThanOrEqual(380);
+  };
+  const startDrag = async (delta: number) => {
+    const box = (await handle.boundingBox())!;
+    await page.mouse.move(box.x + 4, box.y + 60);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 4 + delta, box.y + 60, { steps: 4 });
+  };
+  const drag = async (delta: number) => {
+    await startDrag(delta);
+    await page.mouse.up();
+  };
+  await checkWidth(284);
+  await drag(116);
+  await checkWidth(400);
+  await page.reload();
+  await login(page);
+  await checkWidth(400);
+
+  await page.getByRole('button', { name: '后台任务', exact: true }).click();
+  const panel = page.locator('.shell.files-open > .file-column');
+  await expect(panel).toBeVisible();
+  const main = (await workspace.boundingBox())!;
+  expect((await panel.boundingBox())!.x).toBe(main.x + main.width);
+  await checkWidth(400);
+  await drag(200);
+  await checkWidth(520);
+  await page.setViewportSize({ width: 900, height: 900 });
+  await expect(page.locator('.files-over > .file-column')).toBeVisible();
+  await checkWidth(468);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await checkWidth(520);
+  await page.setViewportSize({ width: 700, height: 900 });
+  await expect(page.locator('.sidebar-resizer')).toBeHidden();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await checkWidth(520);
+  await startDrag(-80);
+  await checkWidth(440);
+  const toggle = page.locator('.titlebar .sidebar-toggle');
+  await toggle.dispatchEvent('click');
+  await expect(handle).toHaveCount(0);
+  await page.mouse.up();
+  await toggle.click();
+  await checkWidth(520);
+  await drag(-200);
+  await checkWidth(320);
+
+  await page.getByRole('button', { name: '视图', exact: true }).click();
+  await page.getByRole('menuitemradio', { name: '定时任务', exact: true }).click();
+  await expect(page.locator('.shell.page-schedules')).toBeVisible();
+  await checkWidth(320);
+  await page.locator('.rail').getByRole('button', { name: '帮助', exact: true }).click();
+  await expect(page.locator('.shell.page-help')).toBeVisible();
+  await checkWidth(320);
+  await page.getByRole('button', { name: '设置与账号', exact: true }).click();
+  await page.getByRole('menuitem', { name: '设置', exact: true }).click();
+  await expect(page.locator('.shell.page-settings')).toBeVisible();
+  await checkWidth(320);
+  await drag(80);
+  await checkWidth(400);
+});
+
+test('Electron: resizing the sidebar keeps the file panel beside the conversation', async () => {
+  const profile = resolve('.local/ui-test/profile-sidebar');
+  const env: Record<string, string> = {};
+  for (const [name, value] of Object.entries(process.env))
+    if (value !== undefined && name !== 'ELECTRON_RUN_AS_NODE') env[name] = value;
+  const application = await _electron.launch({
+    args: [
+      resolve('apps/desktop'),
+      '--smoke-test',
+      '--lang=zh-CN',
+      ...connectionArgs(profile, true),
+    ],
+    env,
+  });
+  try {
+    const page = await signInWindow(application);
+    const win = await application.browserWindow(page);
+    await win.evaluate((window) => window.setContentSize(1112, 800));
+    await page.getByRole('button', { name: /打开文件面板/ }).click();
+    const panel = page.locator('.shell.files-open > .file-column');
+    await expect(panel).toBeVisible();
+    const handle = page.locator('.sidebar-resizer');
+    await expect(handle).toBeVisible();
+    const box = (await handle.boundingBox())!;
+    await page.mouse.move(box.x + 4, box.y + 60);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 200, box.y + 60, { steps: 4 });
+    await page.mouse.up();
+    await expect(page.locator('.sidebar')).toHaveCSS('width', '400px');
+    await expect(panel).toHaveCSS('width', '280px');
+    const main = (await page.locator('.workspace').boundingBox())!;
+    expect(main.x).toBe(452);
+    expect(main.width).toBe(380);
+    expect((await panel.boundingBox())!.x).toBe(main.x + main.width);
+  } finally {
+    await application.close();
+  }
+});
+
 test('a menu longer than the window scrolls inside it', async ({ page }) => {
   await page.goto('/');
   await login(page);

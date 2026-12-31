@@ -1,7 +1,7 @@
 /* The file panel (FilePanel.tsx): a fourth column of the window beside the conversation, laid over the
    conversation on a narrow window, or the whole page beside the rail. */
 .shell.files-open {
-  grid-template-columns: 52px 284px minmax(0, 1fr) var(--file-width);
+  grid-template-columns: 52px var(--sidebar-width, 284px) minmax(0, 1fr) var(--file-width);
 }
 .shell.files-open.side-closed {
   grid-template-columns: 52px 0 minmax(0, 1fr) var(--file-width);
