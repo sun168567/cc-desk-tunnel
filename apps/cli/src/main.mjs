@@ -17,6 +17,8 @@ import { choices, entries, parse, readRemote, save, shown } from './settings.mjs
 import { discard, protect, revealLater } from './secret.mjs';
 import { bundled, components, desktop, releasePage, version } from './runtime.mjs';
 import { Draft } from './compose.mjs';
+import { pasteClipboardImage } from './clipboard.mjs';
+import { clearPastedImages } from './pasted.mjs';
 import { relay, standby } from './terminal.mjs';
 import { badge } from './identity.mjs';
 import { offeredFor, watchForwards } from '../../desktop/electron/forward-rules.mjs';
@@ -746,6 +748,23 @@ async function show(config, values, service, session, fresh) {
     const draft = values['no-compose'] || config.compose === false ? undefined : new Draft();
     // Open as the terminal is first shown, where asked for; after that its key opens and closes it.
     let open = values.compose || config.composeOpen === true;
+    const pastedDir = join(config.paths.cli, 'pasted');
+    let cleanedPasted = false;
+    const pasteImage = () => {
+      const current = service.sessions.get(session.id) ?? session;
+      const here = service.devices?.find((device) => device.id === service.deviceId);
+      const away = current.device && current.device.id !== service.deviceId;
+      const where = away ? t('cli:acp.fileOn', { name: here?.name ?? hostname() }) : '';
+      return pasteClipboardImage({
+        pastedDir,
+        where,
+        clear: (directory) => {
+          if (cleanedPasted) return;
+          cleanedPasted = true;
+          clearPastedImages(directory);
+        },
+      });
+    };
     for (;;) {
       let result;
       let unwatch;
@@ -773,6 +792,7 @@ async function show(config, values, service, session, fresh) {
               draft,
               key: config.compose || undefined,
               open: opening,
+              pasteImage,
             });
       } catch (error) {
         unwatch?.();

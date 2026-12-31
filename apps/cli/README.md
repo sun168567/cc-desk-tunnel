@@ -17,6 +17,6 @@ node apps/cli/bin/ccdt.mjs -r         # 从这个项目的会话里选一个
 
 `ccdt memory`（`memory.mjs`）查看和改动项目的记忆共用，与图形客户端的“记忆…”发同样的命令（`project.memory.link` / `unlink`、`session.memory`）；谁和谁共用由 `apps/desktop/src/shared-memory.ts` 从服务端的项目列表读出，两边共用。用法见 [docs/cli.md](../../docs/cli.md#项目的记忆)。
 
-`compose.mjs` 是终端里按 `Ctrl+]`（可改）打开的本地输入框，由 `terminal.mjs` 的转发在打开时接上；收起时转发只多一个判断：这一块输入是不是打开键。用法见 [docs/cli.md](../../docs/cli.md#本地输入框)。
+`compose.mjs` 是终端里按 `Ctrl+]`（可改）打开的本地输入框，由 `terminal.mjs` 的转发在打开时接上；收起时转发只多判断打开键与 `clipboard.mjs` 的剪贴板图片粘贴键（`Ctrl+V` / `Alt+V`），剪贴板图片与 `acp.mjs` 共用 `pasted.mjs` 落盘与 7 天清理。用法见 [docs/cli.md](../../docs/cli.md#本地输入框)。
 
 `acp-mcp.mjs` 为 ACP 会话在本机共享 MCP hub 登记编辑器提供的服务，通过控制连接只上报该会话的服务名与路由标识。`acp-commands.mjs` 把 Claude Code 的斜杠命令和 skills 整理成编辑器的命令菜单；隐藏名单与 `apps/desktop/src/commands.ts` 相同，只多留 `compact`。`acp-updates.mjs` 把提示和上下文压缩转成 ACP 的 `notice` 与 `compaction_update`。

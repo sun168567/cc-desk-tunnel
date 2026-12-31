@@ -1,3 +1,4 @@
+import { isPasteImageKey } from './clipboard.mjs';
 import { ComposeBox, HEIGHT } from './compose.mjs';
 import { titler } from './identity.mjs';
 
@@ -27,11 +28,13 @@ export async function relay(
   shown = {},
   input = process.stdin,
   output = process.stdout,
-  { name, draft, key, open } = {},
+  { name, draft, key, open, pasteImage } = {},
 ) {
   const title = name ? titler(name) : (text) => text;
   if (name && output.isTTY) output.write(`\x1b]0;${name}\x07`);
   let finish;
+  let closed = false;
+  let pasting = false;
   const done = new Promise((resolve) => (finish = resolve));
   const listen = (message) => {
     if (message.sessionId !== sessionId) return;
@@ -57,7 +60,22 @@ export async function relay(
     const text = String(data);
     if (box?.open) return box.key(text);
     if (box?.opener.is(text)) return box.show();
+    if (pasteImage && isPasteImageKey(text)) return void pasteToTerminal(text);
     pass(text);
+  };
+  const pasteToTerminal = async (fallback) => {
+    if (pasting) return;
+    pasting = true;
+    try {
+      const result = await pasteImage();
+      if (closed || !shown.terminalId || box?.open) return;
+      if (result?.text) pass(`\x1b[200~${result.text} \x1b[201~`);
+      else pass(fallback);
+    } catch {
+      if (!closed && shown.terminalId && !box?.open) pass(fallback);
+    } finally {
+      pasting = false;
+    }
   };
   const pass = (text) => {
     for (let offset = 0; offset < text.length; offset += 8192)
@@ -86,6 +104,7 @@ export async function relay(
       pass,
       resized: resize,
       key,
+      pasteImage,
     });
   const lost = () => finish({ how: 'lost' });
   service.on('message', listen);
@@ -106,6 +125,7 @@ export async function relay(
     });
     return await done;
   } finally {
+    closed = true;
     box?.stop();
     service.off('message', listen);
     service.off('end', lost);
