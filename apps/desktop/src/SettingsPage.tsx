@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import { platformOf } from '@cc-desk-tunnel/protocol';
-import type { Plugin } from '@cc-desk-tunnel/protocol';
+import type { NativeCapabilities, Plugin } from '@cc-desk-tunnel/protocol';
 import { languageChoices, languageNames } from '@cc-desk-tunnel/i18n';
 import {
   AppWindow,
@@ -1143,6 +1143,7 @@ function About({
 // Settings in one place, sorted by where they are kept: this computer, the service, or Claude Code's own files on the
 // cloud host.
 export default function SettingsPage({
+  capabilities,
   client,
   section,
   indexOnly = false,
@@ -1165,6 +1166,7 @@ export default function SettingsPage({
   syncInstructions,
   plugins = [],
 }: {
+  capabilities?: NativeCapabilities | null;
   // The selected session's project, whose instructions and skills can be synced with the service.
   syncInstructions?: { name: string; open: () => void };
   // The service's plugins, once there is a connection to one.
@@ -1301,7 +1303,7 @@ export default function SettingsPage({
             account
           ) : section === 'claude' ? (
             native ? (
-              <SettingsPanel client={client} />
+              <SettingsPanel client={client} capabilities={capabilities} />
             ) : (
               <Page title={sectionName(t, 'claude')} intro={t('settings:simulation.cli')} />
             )

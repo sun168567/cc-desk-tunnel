@@ -553,6 +553,20 @@ test('native input receipts update the existing user row without duplicating mes
   assert.equal(transcript(events.slice(0, 3), t)[0].delivery, 'queued');
 });
 
+test('snapshots fill missing capabilities but cannot restore them after sign-out', (t) => {
+  const { client, socket, sessions, snapshot } = fixture(t);
+  const payload = { type: 'native.capabilities', account: {}, models: [], commands: [] };
+  const replay = (session) => {
+    client.select(session.id);
+    snapshot(session, [{ ...event(session.id, 1), payload }]);
+  };
+  replay(sessions[0]);
+  assert.deepEqual(client.state.capabilities, payload);
+  socket.message({ type: 'account.state', loggedIn: false, authMethod: 'none', login: null });
+  replay(sessions[1]);
+  assert.equal(client.state.capabilities, null);
+});
+
 test('account telemetry can refresh without selecting or loading a conversation', (t) => {
   const { client, socket, sessions } = fixture(t);
   const capabilities = {

@@ -971,6 +971,10 @@ export class ProxyClient {
     );
     for (const event of events) bySequence.set(event.sequence, event);
     const combined = [...bySequence.values()].sort((a, b) => a.sequence - b.sequence);
+    const replay =
+      !this.state.capabilities && (!this.state.account || accountReady(this.state.account))
+        ? events.findLast((event) => event.payload.type === 'native.capabilities')?.payload
+        : undefined;
     const previous = history ??
       this.state.history[sessionId] ?? {
         firstSequence: combined[0]?.sequence ?? 0,
@@ -980,6 +984,7 @@ export class ProxyClient {
         loadingEarlier: false,
       };
     this.update({
+      ...(replay?.type === 'native.capabilities' ? { capabilities: replay } : {}),
       events: {
         ...this.state.events,
         [sessionId]: combined,

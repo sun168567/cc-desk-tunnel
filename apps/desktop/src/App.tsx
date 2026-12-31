@@ -242,6 +242,7 @@ export function App({
   const [quotaError, setQuotaError] = useState<string | null>(null);
   // The folder whose instructions and skills are being synced with the service.
   const [syncing, setSyncing] = useState<SyncPlace | null>(null);
+  const cliCapabilitiesPrimed = useRef<string | null>(null);
   const quotaPrimed = useRef<string | null>(null);
   const [findRequest, setFindRequest] = useState(0);
   const refreshed = useRef(new Set<string>());
@@ -323,6 +324,7 @@ export function App({
   // Places visited, for the title bar's way back and forward.
   const trail = useRef<{ places: Place[]; at: number }>({ places: [place], at: 0 });
   const [, setTrailAt] = useState(0);
+  const cliOpen = place.page === 'settings' && place.section === 'claude';
   const accountOpen = place.page === 'settings' && place.section === 'account';
   const prefs = usePrefs();
   const layout = useLayout();
@@ -1151,20 +1153,38 @@ export function App({
       void client.request({ type: 'quota.watch', active: prefs.quotaReads }).catch(() => {});
   }, [nativeMode, connected, prefs.quotaReads]);
   useEffect(() => {
+    if (!connected || signedOut || cliCapabilitiesPrimed.current !== quotaSession?.id)
+      cliCapabilitiesPrimed.current = null;
     if (
-      !accountOpen ||
-      inBrowser ||
+      (!accountOpen && !cliOpen) ||
+      (inBrowser && !cliOpen) ||
+      !quotaSession ||
+      cliCapabilitiesPrimed.current === quotaSession.id ||
       !nativeMode ||
       !connected ||
-      state.capabilities ||
+      capabilities ||
       !state.account ||
       signedOut ||
       refreshing ||
+      statusPending.current ||
       anyChat
     )
       return;
+    cliCapabilitiesPrimed.current = quotaSession.id;
     void refreshStatus();
-  }, [accountOpen, inBrowser, nativeMode, connected, state.capabilities, signedOut]);
+  }, [
+    accountOpen,
+    cliOpen,
+    quotaSession?.id,
+    refreshing,
+    inBrowser,
+    nativeMode,
+    connected,
+    capabilities,
+    !!state.account,
+    signedOut,
+    anyChat,
+  ]);
 
   async function act(action: () => Promise<void>) {
     setError(null);
@@ -2781,6 +2801,7 @@ export function App({
       />
       {place.page === 'settings' ? (
         <SettingsPage
+          capabilities={signedOut ? null : capabilities}
           client={client}
           browser={!!browser}
           disconnect={disconnect}
