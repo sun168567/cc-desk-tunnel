@@ -2819,6 +2819,7 @@ export function createProxyServer(options: ServerOptions) {
         });
         return command.sessionId;
       case 'session.pin':
+        if (command.pinned) requireUnarchived(session);
         broadcast({
           type: 'session.updated',
           session: store.pin(command.sessionId, command.pinned),

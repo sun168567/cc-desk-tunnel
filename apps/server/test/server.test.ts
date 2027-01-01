@@ -113,6 +113,9 @@ test('archive persists and broadcasts without changing activity, blocks runs and
   const f = await fixture(t, 500);
   const client = await f.connect();
   const sessionId = await f.create(client);
+  const pin = await client.request({ type: 'session.pin', sessionId, pinned: true });
+  assert.ok(pin.type === 'response' && pin.ok);
+  assert.equal(f.server.store.get(sessionId).session.pinned, true);
   const observer = await f.connect();
   const read = () => f.server.store.get(sessionId).session;
   const updatedAt = read().updatedAt;
@@ -130,9 +133,12 @@ test('archive persists and broadcasts without changing activity, blocks runs and
     assert.equal(event.session.updatedAt, updatedAt);
     assert.equal(!!event.session.archivedAt, archived);
     assert.equal(event.session.archivedAt, read().archivedAt);
+    assert.equal(event.session.pinned, false);
+    assert.equal(read().pinned, false);
     assert.equal('archivedAt' in read(), archived);
   }
   for (const command of [
+    { type: 'session.pin', pinned: true },
     { type: 'message.send', text: 'hello' },
     { type: 'session.compact' },
     { type: 'run.continue' },
