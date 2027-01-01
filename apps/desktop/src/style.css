@@ -783,6 +783,76 @@ dialog:has(.release-notes) {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.sidebar-brand:has(.archive-toggle) .brand {
+  font-size: 16px;
+  white-space: normal;
+  line-height: 1.5;
+}
+.archive-toggle[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+.archive-mode-bar,
+.archive-scope-pills,
+.search-archived-hint {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 10px 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.archive-mode-bar {
+  justify-content: space-between;
+  padding: 6px 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-s);
+  font-variant-numeric: tabular-nums;
+}
+.archive-mode-bar button,
+.archive-scope-pills button,
+.search-archived-hint {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  color: inherit;
+  padding: 4px;
+}
+.archive-mode-bar button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text);
+}
+.archive-mode-bar svg,
+.search-archived-hint svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+.archive-scope-pills button {
+  flex: auto;
+  min-height: 26px;
+}
+.archive-scope-pills button[aria-pressed='true'] {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--text);
+  font-weight: 500;
+}
+.search-archived-hint {
+  margin: 8px 4px;
+  width: calc(100% - 8px);
+  border: 1px dashed var(--line-strong);
+  padding: 9px;
+  color: var(--accent-strong);
+}
+.archive-mode-bar button:hover,
+.archive-scope-pills button:hover,
+.search-archived-hint:hover {
+  background: var(--hover);
+}
 .side-action {
   display: flex;
   align-items: center;
@@ -3552,6 +3622,31 @@ details[open] > summary > .fold-chevron {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.archived-gate {
+  max-width: 820px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  background: var(--surface-2);
+}
+.archived-gate > div {
+  flex: 1 1 210px;
+}
+.archived-gate strong {
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.archived-gate small,
+.archived-gate svg {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
 }
 .composer {
   position: relative;

@@ -38,6 +38,8 @@ import {
   deny,
   limitOf,
   logs,
+  archive,
+  unarchive,
   mute,
   printTask,
   status as statusOf,
@@ -638,7 +640,7 @@ function table(list) {
 }
 
 function listed(sessions) {
-  return newest(sessions)
+  return sessions
     .map(
       (session) =>
         `${session.id.slice(0, 8)}  ${when(session.updatedAt)}  ${session.title}${status(session)}\n          ${dim(`${session.projectPath}${session.device ? t('cli:sessions.device', { name: session.device.name }) : ''}`)}`,
@@ -865,23 +867,40 @@ function busy(service, session) {
   return !!run && run.surface !== 'terminal';
 }
 
+function matchingSessions(all, values) {
+  const here = process.cwd();
+  return newest(
+    all.filter(
+      (session) =>
+        !!session.archivedAt === !!values.archived &&
+        (values.all || sameDirectory(session.projectPath, here)),
+    ),
+  );
+}
+
 // One of the sessions of this directory, or of all with --all, chosen from the list: undefined when none is chosen,
 // null when there is none to choose.
 async function pickSession(service, values, options) {
   const here = process.cwd();
   const all = [...service.sessions.values()];
-  const sessions = newest(
-    values.all ? all : all.filter((session) => sameDirectory(session.projectPath, here)),
-  );
+  const sessions = matchingSessions(all, values);
   if (!sessions.length) {
-    say(t('cli:sessions.noneToPick'));
+    say(
+      t(
+        values.archived
+          ? 'cli:sessions.noneArchived'
+          : values.all
+            ? 'cli:sessions.none'
+            : 'cli:sessions.noneToPick',
+      ),
+    );
     return null;
   }
   const chosen = await pick(
     values.all ? t('cli:sessions.pick') : t('cli:sessions.pickHere', { here }),
     sessions.map(
       (other) =>
-        `${when(other.updatedAt).padEnd(12)} ${other.title}${status(other)}${values.all ? dim(`  ${other.projectPath}`) : ''}`,
+        `${values.archived ? `${other.id.slice(0, 8)}  ` : ''}${when(other.updatedAt).padEnd(12)} ${other.title}${status(other)}${values.all ? dim(`  ${other.projectPath}`) : ''}`,
     ),
     process.stdin,
     process.stderr,
@@ -935,6 +954,8 @@ const AGENT_COMMANDS = {
   approve,
   deny,
   answer,
+  archive,
+  unarchive,
   mute,
   unmute,
 };
@@ -1108,6 +1129,7 @@ export async function main(argv) {
       allowPositionals: true,
       options: {
         resume: { type: 'boolean', short: 'r' },
+        archived: { type: 'boolean' },
         print: { type: 'boolean', short: 'p' },
         continue: { type: 'boolean', short: 'c' },
         session: { type: 'string' },
@@ -1149,6 +1171,11 @@ export async function main(argv) {
   try {
     if (values.help) return (say(values.print ? agentHelp() : help()), 0);
     if (values.version) return (process.stdout.write(`ccdt ${version}\n`), 0);
+    if (
+      values.archived &&
+      (values.print || !(command === 'sessions' || (!command && values.resume)))
+    )
+      return (say(t('cli:sessions.archivedUsage')), 2);
     // With -p every word is the task, whatever command it happens to name.
     if (values.print) return await agentCommand(config, values, command, rest);
     if (command === 'help') return (say(rest[0] === 'agents' ? agentHelp() : help()), 0);
@@ -1334,15 +1361,17 @@ export async function main(argv) {
       config,
       values,
       !!values.json,
-      ['sessions', 'usage'].includes(command) ? false : undefined,
+      ['sessions', 'usage'].includes(command) || (!command && values.resume && values.archived)
+        ? false
+        : undefined,
     );
     const here = process.cwd();
     const all = [...service.sessions.values()];
-    const mine = all.filter((session) => sameDirectory(session.projectPath, here));
+    const sessions = matchingSessions(all, command === 'sessions' ? values : {});
     if (command === 'sessions' && values.json) {
       process.stdout.write(
         `${JSON.stringify(
-          newest(values.all ? all : mine).map((session) => ({
+          sessions.map((session) => ({
             session_id: session.id,
             title: session.title,
             project: session.projectPath,
@@ -1359,6 +1388,7 @@ export async function main(argv) {
             ...(session.muted ? { muted: true } : {}),
             ...(session.pinned ? { pinned: true } : {}),
             ...limitOf(session),
+            ...(session.archivedAt ? { archived_at: session.archivedAt } : {}),
             updated_at: session.updatedAt,
           })),
         )}\n`,
@@ -1367,13 +1397,14 @@ export async function main(argv) {
       return 0;
     }
     if (command === 'sessions') {
-      const sessions = values.all ? all : mine;
       say(
         sessions.length
           ? listed(sessions)
-          : values.all
-            ? t('cli:sessions.none')
-            : t('cli:sessions.noneHere'),
+          : values.archived
+            ? t('cli:sessions.noneArchived')
+            : values.all
+              ? t('cli:sessions.none')
+              : t('cli:sessions.noneHere'),
       );
       await service.close();
       return 0;
@@ -1406,7 +1437,12 @@ export async function main(argv) {
         await service.close();
         return session === null ? 1 : 0;
       }
-    } else if (command !== 'new' && mine.length) session = newest(mine)[0];
+      if (values.archived) {
+        say(t('cli:sessions.unarchiveHint', { id: session.id.slice(0, 8) }));
+        await service.close();
+        return 0;
+      }
+    } else if (command !== 'new' && sessions.length) session = sessions[0];
     else {
       const response = await service.request({
         type: 'session.create',

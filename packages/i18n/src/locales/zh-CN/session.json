@@ -1,4 +1,13 @@
 {
+  "archive": {
+    "save": "归档",
+    "restore": "取消归档",
+    "locked": "此会话已归档，暂不可发送消息",
+    "time": "归档于 {{at, datetime}}",
+    "continue": "取消归档并继续",
+    "target": "{{title}}（已归档）",
+    "notSent": "目标会话已归档，请先取消归档。"
+  },
   "agent": {
     "history": "查看历史子代理（{{count}}）",
     "hideHistory": "收起历史子代理",

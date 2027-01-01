@@ -30,7 +30,7 @@ import { PASTED_LIMIT, promptText, serveAcp } from '../src/acp.mjs';
 import { EXIT, Follow, findSession, follow } from '../src/agent.mjs';
 import { Service } from '../src/connection.mjs';
 import { clock } from '../src/i18n.mjs';
-import { commandFor, printing } from '../src/main.mjs';
+import { commandFor, main, printing } from '../src/main.mjs';
 import {
   answer,
   approve,
@@ -105,6 +105,91 @@ async function fixture(t, stepMs = 2, seed = () => {}) {
   return { connect, pastedDir, run, seeded, send, server };
 }
 
+test('archive and unarchive through ccdt, list only the selected scope and resume the latest available session', async (t) => {
+  const f = await fixture(t);
+  const directory = f.server.store.directory;
+  const environment = process.env;
+  process.env = { ...environment, CCDT_CONFIG_DIR: directory, CCDT_TOKEN: token };
+  delete process.env.CC_DESK_TUNNEL_SERVICE;
+  t.after(() => {
+    process.env = environment;
+  });
+  writeFileSync(
+    join(directory, 'config.json'),
+    JSON.stringify({ servers: [{ url: 'https://localhost' }], deviceId: randomUUID() }),
+  );
+  const out = [],
+    err = [],
+    opened = [];
+  // The in-process server logs connections to the same stdout as the CLI.
+  t.mock.method(console, 'log', () => {});
+  t.mock.method(process.stdout, 'write', (text) => {
+    out.push(text);
+    return true;
+  });
+  t.mock.method(process.stderr, 'write', (text) => {
+    err.push(text);
+    return true;
+  });
+  const connect = t.mock.method(Service, 'connect', async () => {
+    const service = await f.connect();
+    service.tunnel = true;
+    service.channel = async () => {};
+    const request = service.request.bind(service);
+    service.request = (command) => {
+      if (command.type === 'terminal.open') opened.push(command.sessionId);
+      return request(command);
+    };
+    return service;
+  });
+  const create = (title) =>
+    f.server.store.create(randomUUID(), title, process.cwd(), { id: randomUUID(), name: 'PC' }).id;
+  const first = create('first');
+  await new Promise((resolve) => setTimeout(resolve, 2));
+  const last = create('last');
+  async function json(...args) {
+    assert.equal(await main([...args, '--json']), 0, err.at(-1));
+    return JSON.parse(out.pop());
+  }
+  assert.deepEqual(await json('archive', last.slice(0, 8)), { session_id: last, archived: true });
+  assert.deepEqual(
+    (await json('sessions')).map((s) => s.session_id),
+    [first],
+  );
+  const archived = await json('sessions', '--archived');
+  assert.deepEqual(
+    archived.map((s) => s.session_id),
+    [last],
+  );
+  assert.equal(archived[0].archived_at, f.server.store.get(last).session.archivedAt);
+  assert.ok(!('archivedAt' in archived[0]));
+  const tty = new PassThrough();
+  tty.isTTY = true;
+  tty.write('\r');
+  const stdin = t.mock.getter(process, 'stdin', () => tty);
+  assert.equal(await main(['--resume', '--archived']), 0);
+  stdin.mock.restore();
+  assert.equal(connect.mock.calls.at(-1).arguments[0].tunnel, false);
+  assert.ok(err.some((line) => line.includes(last.slice(0, 8)) && line.includes('last')));
+  assert.ok(err.at(-1).includes(`ccdt unarchive ${last.slice(0, 8)}`));
+  assert.deepEqual(opened, []);
+  assert.equal(await main(['--archived']), 2);
+  // The simulator refuses terminals, after receiving the actual session choice.
+  assert.equal(await main([]), 1);
+  assert.deepEqual(opened, [first]);
+  assert.equal(await main(['open', last]), 1);
+  assert.match(err.at(-1), /ccdt unarchive/);
+  assert.equal(await main(['archive', first]), 0);
+  assert.deepEqual(await json('sessions'), []);
+  assert.equal(await main([]), 1);
+  assert.equal(opened.length, 3);
+  assert.ok(![first, last].includes(opened.at(-1)));
+  assert.deepEqual(await json('unarchive', last), { session_id: last, archived: false });
+  assert.equal(await main(['unarchive', first]), 0);
+  assert.deepEqual(await json('sessions', '--archived'), []);
+  assert.equal(await main(['--resume', '--archived']), 1);
+});
+
 // The token is read from the system's store while the connection is made: given as a promise, it signs in once it
 // comes; one that cannot be read ends the connection with why.
 test('a connection signs in with a token that comes later, and fails with one that cannot be read', async (t) => {
@@ -119,6 +204,21 @@ test('a connection signs in with a token that comes later, and fails with one th
   const unread = new Service();
   unread.bridge = { url, close: async () => {} };
   await assert.rejects(unread.open(Promise.reject(new Error('读不到')), randomUUID()), /读不到/);
+});
+
+test('ccdt -p -c skips the newest session when archived', async (t) => {
+  const f = await fixture(t);
+  const first = f.run();
+  assert.equal(await printTask(first.context, { 'output-format': 'json' }, 'first'), EXIT.done);
+  const last = f.run();
+  assert.equal(await printTask(last.context, { 'output-format': 'json' }, 'last'), EXIT.done);
+  f.server.store.archive(last.json().session_id, true);
+  const next = f.run();
+  assert.equal(
+    await printTask(next.context, { continue: true, 'output-format': 'json' }, 'again'),
+    EXIT.done,
+  );
+  assert.equal(next.json().session_id, first.json().session_id);
 });
 
 test('ccdt -p starts a session of this directory, waits for the turn and prints the reply', async (t) => {
@@ -792,9 +892,9 @@ test('ccdt acp: a loaded session replays the newest page of its history', async 
       (update) => update.sessionUpdate === 'tool_call' && update.title === 'AskUserQuestion',
     ),
   );
-  assert.equal(
+  assert.match(
     (await loader.request('session/load', { sessionId: 'nope', cwd: here })).error.message,
-    '没有会话 nope：ccdt sessions --all --json 列出全部会话。',
+    /nope.*ccdt sessions --all --json.*--archived/,
   );
   client.end();
   loader.end();
@@ -1756,6 +1856,7 @@ test('ccdt acp: this computer’s sessions are listed newest first, those of one
   const f = scripted([
     session('old', '2026-09-01T00:00:00.000Z', { device: undefined }),
     session('new', '2026-09-03T00:00:00.000Z'),
+    session('archived', '2026-09-05T00:00:00.000Z', { archivedAt: '2026-09-06T00:00:00.000Z' }),
     session('apart', '2026-09-02T00:00:00.000Z', { projectPath: other }),
     session('away', '2026-09-04T00:00:00.000Z', { device: { id: 'laptop', name: '笔记本' } }),
     session('odd', '2026-09-04T00:00:00.000Z', { projectPath: 'agent' }),

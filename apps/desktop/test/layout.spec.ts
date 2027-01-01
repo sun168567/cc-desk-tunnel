@@ -13,6 +13,7 @@ import {
   expandActivity,
   login,
   screenshots,
+  search,
   send,
   sessionAction,
   settled,
@@ -21,6 +22,155 @@ import {
 const shot = (page: Page, name: string) =>
   page.screenshot({ path: resolve(screenshots, 'redesign', `${name}.png`) });
 const project = 'D:\\工作\\中文项目';
+
+test('archiving unpins a session and opens the latest archive read-only', async ({ page }) => {
+  await page.goto('/');
+  await login(page);
+  const title = await createSession(page, '归档项目');
+  const toggle = page.getByRole('button', { name: '已归档会话', exact: true });
+  const addProject = page.getByRole('button', { name: '添加项目', exact: true });
+  const selected = page.locator('.session-row.selected strong');
+  const input = page.getByRole('textbox', { name: '消息', exact: true });
+  await page.getByRole('button', { name: `新建会话 · ${project}`, exact: true }).click();
+  await expect(selected).toHaveText('新会话');
+  await sessionAction(page, '置顶');
+  await expect(page.locator('.list-heading').first()).toHaveText('置顶');
+  await sessionAction(page, '归档');
+  await expect(selected).toHaveText(title);
+  await expect(page.locator('.list-heading').filter({ hasText: '置顶' })).toHaveCount(0);
+  await expect(toggle.locator('.notice-badge')).toHaveCount(0);
+  await sessionAction(page, '归档');
+  await expect(page.locator('.session-row').filter({ hasText: title })).toHaveCount(0);
+  await expect(toggle.locator('.notice-badge')).toHaveCount(0);
+  await toggle.click();
+  await expect(page.getByRole('button', { name: '未归档会话', exact: true })).toBeVisible();
+  await expect(page.locator('.archive-mode-bar')).toContainText('已归档 2 条');
+  await expect(addProject).toBeHidden();
+  await expect(page.locator('.archive-scope-pills button')).toHaveText([
+    '全部',
+    '这台电脑',
+    '其他电脑',
+  ]);
+  await expect(page.locator('.project-group h2')).toContainText('中文项目');
+  await expect(page.locator('.project-group .session-select strong')).toHaveText([title, '新会话']);
+  await expect(selected).toHaveText(title);
+  await page.locator('.archive-scope-pills').getByText('其他电脑').click();
+  await expect(page.locator('.session-row')).toHaveCount(0);
+  await page.locator('.archive-scope-pills').getByText('这台电脑').click();
+  await expect(selected).toHaveText(title);
+  await expect(input).toHaveCount(0);
+  await expect(page.locator('.archived-gate')).toContainText('此会话已归档，暂不可发送消息');
+  await expect(page.locator('.archived-gate small')).toHaveText(/归档于 .*\d+:\d+/);
+  await page.getByRole('button', { name: '取消归档并继续' }).click();
+  await expect(input).toBeEnabled();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await expect(addProject).toBeVisible();
+  await expect(selected).toHaveText(title);
+  await toggle.click();
+  await expect(page.locator('.archive-mode-bar')).toContainText('已归档 1 条');
+  await sessionAction(page, '取消归档');
+  await expect(toggle.locator('.notice-badge')).toHaveCount(0);
+  await expect(page.locator('.project-group .session-row.selected strong')).toHaveText('新会话');
+  await expect(page.locator('.list-heading').filter({ hasText: '置顶' })).toHaveCount(0);
+});
+
+test('leaving the archive restores the active session below the first row', async ({ page }) => {
+  await page.goto('/');
+  await login(page);
+  const title = await createSession(page, '返回原会话');
+  const add = page.getByRole('button', { name: `新建会话 · ${project}`, exact: true });
+  await add.click();
+  await expect(page.locator('.session-row.selected strong')).toHaveText('新会话');
+  await sessionAction(page, '归档');
+  await add.click();
+  const rows = page.locator('.project-group .session-select');
+  await expect(rows.nth(1)).toContainText(title);
+  await rows.nth(1).click();
+  await page.locator('.archive-toggle').click();
+  await expect(page.locator('.archived-gate')).toBeVisible();
+  await page.getByRole('button', { name: '未归档会话', exact: true }).click();
+  await expect(page.locator('.session-row.selected strong')).toHaveText(title);
+});
+
+test('search carries the query into archived sessions and back', async ({ page }) => {
+  await page.goto('/');
+  await login(page);
+  const title = await createSession(page, '跨归档搜索');
+  await sessionAction(page, '归档');
+  await page.getByRole('button', { name: `新建会话 · ${project}`, exact: true }).click();
+  await expect(page.locator('.titlebar h1')).toHaveText('新会话');
+  await search(page, title);
+  await page.getByRole('button', { name: '已归档中另有 1 条匹配 → 查看' }).click();
+  await expect(page.getByLabel('搜索会话')).toHaveValue(title);
+  await expect(page.locator('.session-row.selected strong')).toHaveText(title);
+  await page.getByRole('button', { name: '未归档会话', exact: true }).click();
+  await expect(page.locator('.search-archived-hint')).toBeVisible();
+  await expect(page.locator('.titlebar h1')).toHaveText('新会话');
+  await expect(page.locator('.archived-gate')).toHaveCount(0);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.getByRole('button', { name: '展开会话列表', exact: true }).click();
+  await expect(page.locator('.archive-toggle')).toBeInViewport();
+  expect(
+    await page
+      .locator('.sidebar-brand .brand')
+      .evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight),
+  ).toBe(true);
+  await page.locator('.search-archived-hint').click();
+  const archived = page.locator('.session-row.selected .session-select');
+  await expect(archived).toBeInViewport();
+  await page.locator('.archive-mode-bar button').click();
+  await expect(page.locator('.archive-toggle')).toBeInViewport();
+  await page.locator('.archive-toggle').click();
+  await expect(archived).toBeInViewport();
+  await expect(archived).toContainText(title);
+  await archived.click();
+  await expect(page.getByRole('button', { name: '展开会话列表', exact: true })).toBeVisible();
+  await expect(page.locator('.archived-gate')).toBeInViewport();
+  await page.getByRole('button', { name: '取消归档并继续' }).click();
+  await expect(page.getByRole('textbox', { name: '消息', exact: true })).toBeEnabled();
+});
+
+test('a scheduled task keeps its archived target but sends no commands when due', async ({
+  page,
+}) => {
+  const commands: string[] = [];
+  page.on('websocket', (socket) =>
+    socket.on('framesent', ({ payload }) => {
+      const type = JSON.parse(String(payload)).type;
+      if (type === 'session.configure' || type === 'message.send') commands.push(type);
+    }),
+  );
+  await page.clock.install();
+  await page.goto('/');
+  await login(page);
+  const title = await createSession(page, '归档定时任务');
+  const tasks = page.getByRole('button', { name: '定时任务', exact: true });
+  const create = page.getByRole('button', { name: '新建任务', exact: true }).first();
+  const target = page.getByLabel('目标会话');
+  await tasks.click();
+  await create.click();
+  await page.getByLabel('任务名称').fill(title);
+  await page.getByLabel('提示词').fill('检查项目状态');
+  await page.getByLabel('重复规则').selectOption('once');
+  await target.selectOption({ label: `${title} · 中文项目` });
+  await page.getByLabel('任务推理强度').selectOption('low');
+  await page.getByRole('button', { name: '保存任务', exact: true }).click();
+  const row = page.locator('.schedule-row');
+  await expect(row).toContainText('下次');
+  await page.getByRole('button', { name: '会话', exact: true }).click();
+  await sessionAction(page, '归档');
+  await expect(page.locator('.archive-toggle .notice-badge')).toHaveCount(0);
+  await tasks.click();
+  await expect(row).toContainText(`${title}（已归档）`);
+  await page.getByRole('button', { name: `编辑 ${title}`, exact: true }).click();
+  await expect(target.locator('option:checked')).toHaveText(`${title}（已归档）`);
+  await create.click();
+  await expect(target.locator('option').filter({ hasText: title })).toHaveCount(0);
+  await page.clock.fastForward('01:01:00');
+  await expect(row).toContainText('目标会话已归档，请先取消归档。');
+  expect(commands).toEqual([]);
+});
 
 test('a menu longer than the window scrolls inside it', async ({ page }) => {
   await page.goto('/');
@@ -660,6 +810,8 @@ test('approval modes are described where they are chosen, and models sit behind 
   const runId = randomUUID();
   const modes: string[] = [];
   let publishNewModel = false;
+  const archived = { ...session, id: randomUUID(), title: '归档会话', archivedAt: now };
+  const statuses: string[] = [];
   const background: Session = { ...session, id: randomUUID(), title: '后台会话' };
   let updateSession: (updated: Session) => void;
   await page.routeWebSocket('ws://127.0.0.1:18890/ws', (route) => {
@@ -677,7 +829,7 @@ test('approval modes are described where they are chosen, and models sit behind 
           connectionId: randomUUID(),
           adapter: 'claude-code',
           projects: [],
-          sessions: [session, background],
+          sessions: [session, background, archived],
         });
         return;
       }
@@ -685,14 +837,14 @@ test('approval modes are described where they are chosen, and models sit behind 
         reply({
           type: 'session.snapshot',
           requestId: message.requestId,
-          session,
+          session: [session, background, archived].find((s) => s.id === message.sessionId),
           mode: 'replace',
           firstSequence: 1,
           lastSequence: 1,
           hasEarlier: false,
           events: [
             {
-              sessionId: session.id,
+              sessionId: message.sessionId,
               runId,
               sequence: 1,
               createdAt: now,
@@ -716,6 +868,7 @@ test('approval modes are described where they are chosen, and models sit behind 
         session.permissionMode = message.permissionMode;
         reply({ type: 'session.updated', session });
       }
+      if (message.type === 'session.status') statuses.push(message.sessionId);
       if (message.type === 'session.status' && publishNewModel)
         reply({
           type: 'session.event',
@@ -812,6 +965,24 @@ test('approval modes are described where they are chosen, and models sit behind 
   await expect(trigger).toContainText('绕过权限');
   await expect(trigger).toHaveClass(/danger/);
   expect(modes).toEqual(['default', 'bypassPermissions']);
+
+  await page.locator('.archive-toggle').click();
+  await expect(page.locator('.archived-gate')).toBeVisible();
+  await page.locator('.session-row.selected .session-select').click({ button: 'right' });
+  await expect(page.getByRole('menuitem', { name: '置顶', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('menuitem', { name: '取消归档', exact: true })).toBeEnabled();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: '后退', exact: true }).click();
+  await expect(page.locator('.archive-toggle')).toHaveAttribute('aria-pressed', 'false');
+  await page.getByRole('button', { name: '前进', exact: true }).click();
+  await expect(page.locator('.archive-mode-bar')).toBeVisible();
+  expect(statuses).toContain(session.id);
+  expect(statuses).not.toContain(archived.id);
+
+  updateSession!({ ...session, archivedAt: now });
+  await expect(page.locator('.archive-mode-bar')).toContainText('已归档 2 条');
+  await page.getByRole('button', { name: '未归档会话', exact: true }).click();
+  await expect(page.locator('.session-row.selected strong')).toHaveText(background.title);
 });
 
 test('Electron: frameless window, the project branch, files by path and window settings', async () => {

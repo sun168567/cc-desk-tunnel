@@ -1,4 +1,14 @@
 {
+  "archive": {
+    "title": "已归档会话",
+    "back": "未归档会话",
+    "count_other": "已归档 {{count, number}} 条",
+    "all": "全部",
+    "here": "这台电脑",
+    "elsewhere": "其他电脑",
+    "empty": "暂无已归档会话",
+    "matches_other": "已归档中另有 {{count, number}} 条匹配 → 查看"
+  },
   "activity": {
     "background": "后台任务",
     "running": "运行中",

@@ -219,7 +219,7 @@ export async function printTask(context, values, prompt) {
   let session;
   if (values.session) session = findSession(all, values.session);
   else if (values.continue) {
-    session = context.newest(all.filter((other) => context.mine(other)))[0];
+    session = context.newest(all.filter((other) => !other.archivedAt && context.mine(other)))[0];
     if (!session) throw said(t('cli:task.noSession'));
   } else {
     const response = await service.request({
@@ -506,6 +506,17 @@ async function muting(context, values, ref, muted) {
 }
 export const mute = (context, values, ref) => muting(context, values, ref, true);
 export const unmute = (context, values, ref) => muting(context, values, ref, false);
+
+async function archiving(context, values, ref, archived) {
+  const { service, session } = await opened(context, ref);
+  await service.request({ type: 'session.archive', sessionId: session.id, archived });
+  await context.release(service);
+  if (values.json) context.out(JSON.stringify({ session_id: session.id, archived }));
+  else context.err(t(archived ? 'cli:task.archived' : 'cli:task.unarchived'));
+  return EXIT.done;
+}
+export const archive = (context, values, ref) => archiving(context, values, ref, true);
+export const unarchive = (context, values, ref) => archiving(context, values, ref, false);
 
 // What Claude waits on in the session now, read from its latest history. Unless only the answer is sent (`bg`),
 // the command goes on as Claude does, which on this computer needs its execution channel.

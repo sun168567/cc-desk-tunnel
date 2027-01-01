@@ -13,6 +13,9 @@ import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { wordsText } from '@cc-desk-tunnel/i18n';
 import {
+  Archive,
+  ArchiveRestore,
+  Lock,
   Bell,
   BellOff,
   Brain,
@@ -326,7 +329,9 @@ export function App({
   useEffect(() => {
     if (!inBrowser || state.status !== 'connected') return;
     const id = place.sessionId;
-    if (id && client.state.sessions.some((session) => session.id === id)) {
+    const target = client.state.sessions.find((session) => session.id === id);
+    if (id && target) {
+      setArchiveView(!!target.archivedAt);
       if (client.state.selectedId !== id) client.select(id);
     } else if (client.state.selectedId) client.update({ selectedId: null });
   }, [client, inBrowser, place.sessionId, state.status]);
@@ -374,6 +379,9 @@ export function App({
       void window.desktop?.setIdentity?.(state.identity).catch(() => {});
   }, [state.identity, state.status]);
   const selected = state.sessions.find((session) => session.id === state.selectedId);
+  const isArchived = !!selected?.archivedAt;
+  const [archiveView, setArchiveView] = useState(false);
+  const beforeArchive = useRef<string | null>(null);
   const agents = useAgents(client, selected, (id) => show(id));
   // What is listed and managed here is what is on this computer. Sessions on the user's other computers are
   // shown apart: they can be read, worked on from here while their computer is connected, and taken over or
@@ -800,7 +808,7 @@ export function App({
     (session) => session.activeRun && session.activeRun.surface !== 'terminal',
   );
   const controlsDisabled =
-    !connected || busy || refreshing || !!selected?.activeRun || !!history?.loading;
+    isArchived || !connected || busy || refreshing || !!selected?.activeRun || !!history?.loading;
   // A run is that of the computer its session is on, whichever window of whichever computer started it; any
   // of them answers and stops it while that computer can be reached.
   const ownsRun = !!selected?.activeRun && (!away || remote);
@@ -818,7 +826,7 @@ export function App({
           (!terminalRun && !!selected?.activeRun && !ownsRun)
         ? t('session:composer.wait')
         : null;
-  const inputDisabled = !!sendingOff;
+  const inputDisabled = isArchived || !!sendingOff;
   // A terminal at rest is compacted as it would be by typing /compact there; another session, when no run holds it.
   const compactable = terminalRun
     ? connected && !busy && terminalRun.activity === 'idle'
@@ -859,11 +867,12 @@ export function App({
       where + t(from === to ? 'session:composer.line' : 'session:composer.lines', { from, to }),
     );
   };
-  const canAsk = !!selected && (!away || remote);
+  const canAsk = !!selected && !isArchived && (!away || remote);
   // An element of a web page the user pointed at in the built-in browser: it joins the message being written,
   // named so that Claude finds it again, with a picture of it when one could be taken.
   const pickForClaude = async (pick: BrowserPick) => {
     if (!selected) return;
+    if (selected.archivedAt) return setError(t('session:archive.locked'));
     let picture = '';
     if (pick.picture && browserState()?.settings.pickPicture !== false)
       try {
@@ -905,7 +914,8 @@ export function App({
   const apiKeyUsed = state.account?.use === 'api-key';
   // The account's quota, as the service holds it; no session's figures carry it.
   const quota = signedOut || apiKeyUsed ? null : state.quota;
-  const quotaSession = selected ?? state.sessions[0];
+  const quotaSession =
+    (!isArchived ? selected : undefined) ?? state.sessions.find((s) => !s.archivedAt);
   const actionError = error instanceof RequestInterruptedError ? error.describe(connected) : error;
   // Why a connection is not back yet stands with the notice that it is gone.
   const currentError = actionError ?? (state.status === 'reconnecting' ? null : state.error);
@@ -1163,6 +1173,7 @@ export function App({
     if (
       !nativeMode ||
       !selected ||
+      isArchived ||
       !connected ||
       history?.loading ||
       selected.activeRun ||
@@ -1172,7 +1183,15 @@ export function App({
       return;
     refreshed.current.add(selected.id);
     void refreshStatus(selected.id);
-  }, [nativeMode, selected?.id, connected, history?.loading, selected?.activeRun, anyChat]);
+  }, [
+    nativeMode,
+    selected?.id,
+    isArchived,
+    connected,
+    history?.loading,
+    selected?.activeRun,
+    anyChat,
+  ]);
   useEffect(() => {
     if (nativeMode && connected) void client.request({ type: 'account.status' }).catch(() => {});
   }, [nativeMode, connected, accountOpen]);
@@ -1320,14 +1339,18 @@ export function App({
     })();
   }
   // Moves the window to a place and remembers it; going back or forward revisits without adding to the trail.
-  function visit(next: Place, record = true) {
+  function visit(next: Place, record = true, keepDrawer = false) {
+    if (next.page === 'chat' && next.sessionId) {
+      const target = client.state.sessions.find((s) => s.id === next.sessionId);
+      if (target) setArchiveView(!!target.archivedAt);
+    }
     if (inBrowser) {
-      webNavigation.visit(next);
+      webNavigation.visit(next, keepDrawer);
       return;
     }
     if (next.sessionId && next.sessionId !== client.state.selectedId) client.select(next.sessionId);
     changePlace(next);
-    closeSide();
+    if (!keepDrawer) closeSide();
     if (!record) return;
     const { places, at } = trail.current;
     const last = places[at];
@@ -1370,7 +1393,28 @@ export function App({
         return true;
     return false;
   };
-  const show = (sessionId: string) => visit({ ...place, page: 'chat', sessionId });
+  function show(sessionId: string) {
+    visit({ ...place, page: 'chat', sessionId });
+  }
+  function changeView(archive: boolean, first?: string) {
+    setArchiveView(archive);
+    if (archive) {
+      beforeArchive.current = !archiveView && selected && !isArchived ? selected.id : null;
+      if (first && !isArchived) selectOrClear(first, true);
+      return;
+    }
+    const saved = beforeArchive.current;
+    beforeArchive.current = null;
+    if (selected && !isArchived) return;
+    const previous = client.state.sessions.find((s) => s.id === saved && !s.archivedAt);
+    selectOrClear(previous?.id ?? first, true);
+  }
+  function selectOrClear(first?: string, keepDrawer = false) {
+    agents.close();
+    if (!first && !selected) return;
+    if (!first) client.update({ selectedId: null });
+    visit({ ...place, page: 'chat', sessionId: first ?? null }, true, keepDrawer);
+  }
   // The help, at an article or its front page; any "?" in the window comes here.
   const showHelp = (article?: string) => visit({ ...place, page: 'help', article });
   useEffect(() => {
@@ -1690,6 +1734,7 @@ export function App({
         const { sessionId } = task.target;
         session = sessions.find((item) => item.id === sessionId);
         if (!session) throw new Error(t('session:schedule.targetGone'));
+        if (session.archivedAt) throw new Error(t('session:archive.notSent'));
         const run = session.activeRun;
         if (run?.surface === 'terminal')
           return typeIntoTerminal(
@@ -1809,7 +1854,7 @@ export function App({
   // Continue the interrupted turn first, so the queue waits for that turn to finish. Continued before the quota
   // resets, the service pauses the queue that was to go on after it.
   function resume() {
-    if (!selected) return;
+    if (!selected || inputDisabled) return;
     const sessionId = selected.id;
     void act(async () => {
       if (stopped) await client.request({ type: 'run.continue', sessionId });
@@ -1878,7 +1923,7 @@ export function App({
           ...value,
           pinnedSessions: value.pinnedSessions.filter((item) => item !== sessionId),
         }));
-      if (session.pinned !== undefined) forget();
+      if (session.pinned !== undefined || session.archivedAt) forget();
       else
         void client
           .request({ type: 'session.pin', sessionId, pinned: true })
@@ -1900,6 +1945,23 @@ export function App({
         run: () => setQuietDevice(device.id, !quiet),
       },
     ];
+  }
+  function archiveSession(session: Session) {
+    const archived = !session.archivedAt;
+    void act(async () => {
+      await client.request({ type: 'session.archive', sessionId: session.id, archived });
+      if (archived && prefs.pinnedSessions.includes(session.id))
+        setPrefs((value) => ({
+          ...value,
+          pinnedSessions: value.pinnedSessions.filter((id) => id !== session.id),
+        }));
+      if (client.state.selectedId !== session.id) return;
+      if (!archived) {
+        beforeArchive.current = null;
+        setArchiveView(false);
+      } else if (!archiveView)
+        selectOrClear(client.state.sessions.find((s) => s.id !== session.id && !s.archivedAt)?.id);
+    });
   }
   // Groups of entries with a rule between them.
   const ruled = (...groups: MenuItem[][]): MenuItem[] =>
@@ -1995,13 +2057,22 @@ export function App({
               label: t('session:action.ccdt'),
               icon: <SquareTerminal />,
               // ccdt takes over a terminal of its own left on the session; a chat run has to end first.
-              disabled: !idle || (!!session.activeRun && session.activeRun.surface !== 'terminal'),
+              disabled:
+                !!session.archivedAt ||
+                !idle ||
+                (!!session.activeRun && session.activeRun.surface !== 'terminal'),
               run: () => {
                 void openInCcdt(session);
               },
             },
           ]
         : [];
+    const archive: MenuItem = {
+      label: t(session.archivedAt ? 'session:archive.restore' : 'session:archive.save'),
+      icon: session.archivedAt ? <ArchiveRestore /> : <Archive />,
+      disabled: !connected || (!session.archivedAt && !!session.activeRun),
+      run: () => archiveSession(session),
+    };
     const remove: MenuItem = {
       label: t('session:action.delete'),
       icon: <Trash2 />,
@@ -2014,10 +2085,10 @@ export function App({
       },
     };
     return ruled(
-      [pin, rename, mute],
+      [...(session.archivedAt ? [] : [pin]), rename, mute],
       [...moving, ...memory, ...syncItem(placeOf(session))],
       [...forking, ...ccdt, exported],
-      [remove],
+      [archive, remove],
     );
   }
   // A project of this computer or of another of the user's, connected or not. Only this computer's are pinned,
@@ -2549,6 +2620,7 @@ export function App({
         refreshSession,
       // As the mode menu, which a run going on keeps closed.
       cycleMode:
+        !isArchived &&
         !!selected &&
         !agents.active &&
         place.page === 'chat' &&
@@ -2650,7 +2722,7 @@ export function App({
     />
   );
   const queuePanel =
-    selected && queue && queue.items.length > 0 ? (
+    selected && !isArchived && queue && queue.items.length > 0 ? (
       <QueuePanel
         key={selected.id}
         queue={queue}
@@ -2917,15 +2989,13 @@ export function App({
               client={client}
               usageOnly={!!browser}
               quotaUnavailable={
-                inBrowser && !state.sessions.length ? t('nav:quota.afterSession') : undefined
+                inBrowser && !quotaSession ? t('nav:quota.afterSession') : undefined
               }
               account={nativeMode ? state.account : null}
               capabilities={signedOut ? null : capabilities}
               quota={quota}
               refreshing={refreshing}
-              disabled={
-                !state.sessions.length || !connected || refreshing || (inBrowser && signedOut)
-              }
+              disabled={!quotaSession || !connected || refreshing || (inBrowser && signedOut)}
               error={quotaError ?? (inBrowser ? null : currentError)}
               refresh={() => refreshQuota()}
             />
@@ -2959,6 +3029,8 @@ export function App({
       ) : (
         <>
           <Sidebar
+            archiveView={archiveView}
+            changeView={changeView}
             sessions={sessions}
             elsewhere={elsewhere}
             devices={state.devices}
@@ -3257,7 +3329,7 @@ export function App({
                 </p>
               </div>
             )}
-            {nativeMode && selected && !selected.activeRun && (!away || remote) && (
+            {nativeMode && selected && !isArchived && !selected.activeRun && (!away || remote) && (
               <IdleReminder
                 events={events}
                 settings={state.compaction}
@@ -3274,7 +3346,31 @@ export function App({
             {selected && away && !remote && queuePanel && (
               <div className="composer-area">{queuePanel}</div>
             )}
-            {selected && (!away || remote) && (
+            {selected && isArchived && (
+              <div className="composer-area">
+                <div className="archived-gate" role="status">
+                  <Lock />
+                  <div>
+                    <strong>{t('session:archive.locked')}</strong>
+                    <small>
+                      {t('session:archive.time', {
+                        at: new Date(selected.archivedAt!),
+                        formatParams: { at: { dateStyle: 'medium', timeStyle: 'short' } },
+                      })}
+                    </small>
+                  </div>
+                  <button
+                    type="button"
+                    className="button primary"
+                    disabled={!connected || busy}
+                    onClick={() => archiveSession(selected)}
+                  >
+                    {t('session:archive.continue')}
+                  </button>
+                </div>
+              </div>
+            )}
+            {selected && !isArchived && (!away || remote) && (
               <Composer
                 input={messageBox}
                 here={
@@ -3447,7 +3543,9 @@ export function App({
                   opening={webOpening}
                   opened={webOpened}
                   openSettings={() => open('settings', 'browser')}
-                  suggest={selected ? (text) => setDraft(selected.id, text) : undefined}
+                  suggest={
+                    selected && !isArchived ? (text) => setDraft(selected.id, text) : undefined
+                  }
                 />
               )}
               {hasFiles && shownView === 'new' && (

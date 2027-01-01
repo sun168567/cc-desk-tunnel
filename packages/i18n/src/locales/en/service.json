@@ -86,6 +86,8 @@
     "agentUnavailable": "This subagent transcript is unavailable.",
     "manageRunActive": "End the current run before managing the session.",
     "updateFailed": "The Claude Code session could not be updated; the record here is kept. Check the service’s storage and its permissions.",
+    "archived": "This session is archived. Unarchive it first or run ccdt unarchive <ID>.",
+    "archiveRunActive": "End the current run before archiving the session.",
     "forkRunActive": "End the current run before forking the session.",
     "forkFailed": "The fork failed; no new session was created. That point may not be in Claude Code’s record.",
     "moveRunActive": "End the current run before moving the session to another computer.",

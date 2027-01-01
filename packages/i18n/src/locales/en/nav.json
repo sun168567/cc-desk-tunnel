@@ -1,4 +1,16 @@
 {
+  "archive": {
+    "title": "Archived sessions",
+    "back": "Unarchived sessions",
+    "count_one": "{{count, number}} archived",
+    "count_other": "{{count, number}} archived",
+    "all": "All",
+    "here": "This computer",
+    "elsewhere": "Other computers",
+    "empty": "No archived sessions yet",
+    "matches_one": "{{count, number}} more match in archived sessions → View",
+    "matches_other": "{{count, number}} more matches in archived sessions → View"
+  },
   "activity": {
     "background": "Background tasks",
     "running": "Running",

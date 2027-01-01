@@ -1,6 +1,8 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import type { DragEvent, ReactNode } from 'react';
 import {
+  Archive,
+  ArrowLeft,
   BellOff,
   ChevronDown,
   ChevronRight,
@@ -93,6 +95,8 @@ type Elsewhere = {
 };
 
 export default function Sidebar({
+  archiveView,
+  changeView,
   localProjects = true,
   sessions,
   elsewhere,
@@ -120,6 +124,8 @@ export default function Sidebar({
   deviceMenu,
   footer,
 }: {
+  archiveView: boolean;
+  changeView: (archived: boolean, first?: string) => void;
   localProjects?: boolean;
   sessions: Session[];
   // Sessions on the user's other computers: listed apart, by computer and under it by project, and not part of any
@@ -162,6 +168,7 @@ export default function Sidebar({
   const t = useT();
   const prefs = usePrefs();
   const layout = useLayout();
+  const [archiveScope, setArchiveScope] = useState<'all' | 'here' | 'elsewhere'>('all');
   const [search, setSearch] = useState('');
   const [searching, setSearching] = useState(false);
   // The lists listed in full rather than their latest few, for this window only.
@@ -174,24 +181,37 @@ export default function Sidebar({
     (project ? `${session.title} ${project.path} ${project.name ?? ''}` : session.title)
       .toLowerCase()
       .includes(term);
-  const { pinned, plain, groups } = useMemo(() => {
+  const term = search.trim().toLowerCase();
+  const archived = [...sessions, ...elsewhere].filter((s) => s.archivedAt);
+  const archivedCount = archived.length;
+  const matches =
+    !archiveView && term ? archived.filter((s) => found(s, inProject(s), term)).length : 0;
+  function visible(items: Session[], archive: boolean) {
+    const result = items.filter(
+      (s) => !!s.archivedAt === archive && (!term || found(s, inProject(s), term)),
+    );
+    return archive
+      ? result.sort(
+          (a, b) =>
+            Date.parse(b.archivedAt ?? b.updatedAt) - Date.parse(a.archivedAt ?? a.updatedAt),
+        )
+      : result;
+  }
+  function local(items: Session[], remoteItems: Session[], archive: boolean) {
     const grouped = new Map<string, { project: Project; sessions: Session[] }>();
     const plain: Session[] = [];
     const pinned: Session[] = [];
-    const term = search.trim().toLowerCase();
     for (const project of projects)
       if (project.device.id === hereId)
         grouped.set(pathKey(project.path), { project, sessions: [] });
-    for (const session of sessions) {
+    for (const session of items) {
       const project = inProject(session);
-      if (!found(session, project, term)) continue;
-      if (session.pinned) pinned.push(session);
+      if (!archive && session.pinned) pinned.push(session);
       else if (project) grouped.get(pathKey(project.path))!.sessions.push(session);
       else plain.push(session);
     }
     // A pinned session stands on top wherever it is.
-    for (const session of elsewhere)
-      if (session.pinned && found(session, inProject(session), term)) pinned.push(session);
+    if (!archive) for (const session of remoteItems) if (session.pinned) pinned.push(session);
     pinned.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     const first = (key: string) => (prefs.pinnedProjects.includes(key) ? 0 : 1);
     return {
@@ -202,16 +222,15 @@ export default function Sidebar({
         .filter(
           ({ project, sessions: members }) =>
             members.length ||
-            !term ||
-            `${project.path} ${project.name ?? ''}`.toLowerCase().includes(term),
+            (!archive &&
+              (!term || `${project.path} ${project.name ?? ''}`.toLowerCase().includes(term))),
         )
         // Array.sort is stable: pinned projects come first, the rest keep their order.
         .sort((a, b) => first(a.key) - first(b.key)),
     };
-  }, [sessions, elsewhere, search, projects, hereId, prefs.pinnedProjects]);
+  }
 
-  const others = useMemo(() => {
-    const term = search.trim().toLowerCase();
+  function otherGroups(items: Session[], archive: boolean) {
     const groups = new Map<string, Elsewhere>();
     const entryOf = (device: { id: string; name: string; hostname?: string }) => {
       const entry: Elsewhere = groups.get(device.id) ?? {
@@ -227,16 +246,16 @@ export default function Sidebar({
     // The other computers' projects, sessions or not, whether those computers are connected or not.
     for (const project of projects)
       if (
+        !archive &&
         project.device.id !== hereId &&
         (!term || `${project.path} ${project.name ?? ''}`.toLowerCase().includes(term))
       )
         entryOf(project.device).projects.set(pathKey(project.path), { project, sessions: [] });
-    for (const session of elsewhere) {
+    for (const session of items) {
       const project = inProject(session);
-      if (!found(session, project, term)) continue;
       // A session from before computers were told apart, whose folder is not on this one.
       const entry = entryOf(session.device ?? { id: '', name: t('nav:unknownDevice') });
-      if (session.pinned) continue;
+      if (!archive && session.pinned) continue;
       if (!project) {
         entry.plain.push(session);
         continue;
@@ -247,16 +266,38 @@ export default function Sidebar({
       entry.projects.set(key, group);
     }
     return [...groups.entries()];
-  }, [elsewhere, devices, serverDeviceId, projects, search, hereId, t]);
-  const othersCount = others.reduce(
-    (count, [, device]) =>
-      count +
-      device.plain.length +
-      [...device.projects.values()].reduce((sum, project) => sum + project.sessions.length, 0),
-    0,
-  );
+  }
+  function tree(archive: boolean, scope: typeof archiveScope) {
+    const remote = archive && scope === 'here' ? [] : visible(elsewhere, archive);
+    const here = local(
+      archive && scope === 'elsewhere' ? [] : visible(sessions, archive),
+      remote,
+      archive,
+    );
+    return { ...here, remote, others: otherGroups(remote, archive) };
+  }
+  const { pinned, plain, groups, remote, others } = tree(archiveView, archiveScope);
+  const [foldedArchive, setFoldedArchive] = useState<string[]>([]);
+  const foldArchive = (key: string) => setFoldedArchive((keys) => toggled(keys, key));
+  function toggleArchive() {
+    setFoldedArchive([]);
+    setArchiveScope('all');
+    const next = tree(!archiveView, 'all');
+    const firstOther = next.others.flatMap(([, device]) => [
+      ...[...device.projects.values()].flatMap((group) => group.sessions),
+      ...device.plain,
+    ])[0];
+    const first =
+      next.pinned[0] ??
+      next.groups.find((group) => group.sessions.length)?.sessions[0] ??
+      next.plain[0] ??
+      firstOther;
+    changeView(!archiveView, first?.id);
+  }
+
   // A search shows what it found, folded or not.
-  const othersOpen = layout.elsewhereOpen || !!search.trim();
+  const othersOpen =
+    !!term || (archiveView ? !foldedArchive.includes('elsewhere') : layout.elsewhereOpen);
 
   // A project is dragged by its row to another place among its computer's projects, pinned or not as it is; a search
   // lists only part of them, so it cannot be.
@@ -275,7 +316,7 @@ export default function Sidebar({
   // A scroll can move a different project under a stationary pointer. Use the
   // same hit test for the line and for the drop, never the previous dragover.
   function projectAt(x: number, y: number) {
-    if (!dragged || from < 0 || !orderProjects || search.trim()) return;
+    if (archiveView || !dragged || from < 0 || !orderProjects || search.trim()) return;
     const row = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-project]');
     if (!row || !list.current?.contains(row) || row.dataset.device !== dragged.device) return;
     const key = row.dataset.project!;
@@ -315,7 +356,7 @@ export default function Sidebar({
     };
   };
   const dragSource = (device: string, key: string) => ({
-    draggable: !!orderProjects && !search.trim(),
+    draggable: !archiveView && !!orderProjects && !search.trim(),
     onDragStart: (event: DragEvent<HTMLElement>) => {
       event.dataTransfer.effectAllowed = 'move';
       event.dataTransfer.setData('application/x-cc-desk-project', key);
@@ -378,7 +419,12 @@ export default function Sidebar({
     );
   }
   const foldElsewhere = (key: string) => () =>
-    setPrefs((value) => ({ ...value, collapsedElsewhere: toggled(value.collapsedElsewhere, key) }));
+    archiveView
+      ? foldArchive(key)
+      : setPrefs((value) => ({
+          ...value,
+          collapsedElsewhere: toggled(value.collapsedElsewhere, key),
+        }));
 
   // A list shows its latest few sessions, and also the open one and those at work wherever they are, until it is
   // listed in full. A search lists all it found.
@@ -412,7 +458,7 @@ export default function Sidebar({
 
   function renderSession(session: Session) {
     // Among the pinned no heading names it.
-    const computer = session.pinned ? computerOf(session) : undefined;
+    const computer = !archiveView && session.pinned ? computerOf(session) : undefined;
     const sign = signOf(session);
     return (
       <Fragment key={session.id}>
@@ -509,6 +555,14 @@ export default function Sidebar({
           openMemory={openMemory}
         />
         <IconButton
+          title={t('nav:archive.title')}
+          className="archive-toggle"
+          aria-pressed={archiveView}
+          onClick={toggleArchive}
+        >
+          <Archive />
+        </IconButton>
+        <IconButton
           title={searching ? t('nav:closeSearch') : t('nav:search')}
           onClick={() => {
             setSearching((value) => !value);
@@ -536,15 +590,47 @@ export default function Sidebar({
           />
         </label>
       )}
-      <button
-        type="button"
-        className="side-action new-session"
-        disabled={!connected || busy || refreshing}
-        onClick={newSession}
-      >
-        <SquarePen />
-        {t('nav:newSession')}
-      </button>
+      {archiveView ? (
+        <>
+          <div className="archive-mode-bar">
+            <button type="button" onClick={toggleArchive}>
+              <ArrowLeft />
+              {t('nav:archive.back')}
+            </button>
+            <span>{t('nav:archive.count', { count: archivedCount })}</span>
+          </div>
+          {localProjects && (
+            <div className="archive-scope-pills">
+              {(['all', 'here', 'elsewhere'] as const).map((scope) => (
+                <button
+                  type="button"
+                  key={scope}
+                  aria-pressed={archiveScope === scope}
+                  onClick={() => setArchiveScope(scope)}
+                >
+                  {t(
+                    scope === 'all'
+                      ? 'nav:archive.all'
+                      : scope === 'here'
+                        ? 'nav:archive.here'
+                        : 'nav:archive.elsewhere',
+                  )}
+                </button>
+              ))}
+            </div>
+          )}
+        </>
+      ) : (
+        <button
+          type="button"
+          className="side-action new-session"
+          disabled={!connected || busy || refreshing}
+          onClick={newSession}
+        >
+          <SquarePen />
+          {t('nav:newSession')}
+        </button>
+      )}
       <nav
         ref={list}
         className="session-list"
@@ -572,25 +658,28 @@ export default function Sidebar({
       >
         {pinned.length > 0 && <div className="list-heading">{t('nav:pinned')}</div>}
         {pinned.map(renderSession)}
-        {localProjects && (
+        {localProjects && (!archiveView || groups.length > 0) && (
           <div className="list-heading">
             <span className="list-heading-name">
               {t('nav:projects')}
               <HelpLink article="sessions" title={t('nav:projectsHelp')} />
             </span>
-            <IconButton
-              title={t('nav:addProject')}
-              disabled={!connected || busy}
-              onClick={addProject}
-            >
-              <Plus />
-            </IconButton>
+            {!archiveView && (
+              <IconButton
+                title={t('nav:addProject')}
+                disabled={!connected || busy}
+                onClick={addProject}
+              >
+                <Plus />
+              </IconButton>
+            )}
           </div>
         )}
         {groups.map(({ key, project, sessions: members }) => {
           const { path } = project;
           // A search shows what it found, folded or not.
-          const collapsed = !search.trim() && prefs.collapsedProjects.includes(key);
+          const collapsed =
+            !term && (archiveView ? foldedArchive : prefs.collapsedProjects).includes(key);
           const name = projectName(project);
           return (
             <section {...dropTarget(project.device.id, key, 'project-group')} key={key}>
@@ -609,10 +698,12 @@ export default function Sidebar({
                   name,
                   members,
                   toggle: () =>
-                    setPrefs((value) => ({
-                      ...value,
-                      collapsedProjects: toggled(value.collapsedProjects, key),
-                    })),
+                    archiveView
+                      ? foldArchive(key)
+                      : setPrefs((value) => ({
+                          ...value,
+                          collapsedProjects: toggled(value.collapsedProjects, key),
+                        })),
                 })}
                 {prefs.pinnedProjects.includes(key) && <Pin className="pin-mark" />}
                 {projectMenu && (
@@ -643,24 +734,28 @@ export default function Sidebar({
             </section>
           );
         })}
-        {localProjects && groups.length === 0 && (
+        {!archiveView && localProjects && groups.length === 0 && (
           <p className="project-empty">
             {search ? t('nav:noMatchingProjects') : t('nav:noProjects')}
           </p>
         )}
-        {plain.length > 0 && <div className="list-heading">{t('nav:recent')}</div>}
+        {plain.length > 0 && (
+          <div className="list-heading">{t(archiveView ? 'nav:plainSessions' : 'nav:recent')}</div>
+        )}
         {plain.map(renderSession)}
         {others.length > 0 && (
           <section className="project-group">
             <h2 title={t('nav:elsewhereHint')}>
               {foldToggle({
                 open: othersOpen,
-                label: t('nav:elsewhereSessions'),
+                label: t(archiveView ? 'nav:archive.elsewhere' : 'nav:elsewhereSessions'),
                 icon: <Laptop />,
-                name: t('nav:elsewhere'),
-                members: elsewhere.filter((session) => !session.pinned),
+                name: t(archiveView ? 'nav:archive.elsewhere' : 'nav:elsewhere'),
+                members: archiveView ? remote : remote.filter((session) => !session.pinned),
                 toggle: () =>
-                  setLayout((value) => ({ ...value, elsewhereOpen: !value.elsewhereOpen })),
+                  archiveView
+                    ? foldArchive('elsewhere')
+                    : setLayout((value) => ({ ...value, elsewhereOpen: !value.elsewhereOpen })),
               })}
               <HelpLink article="devices" title={t('nav:elsewhereHelp')} className="row-help" />
             </h2>
@@ -668,7 +763,7 @@ export default function Sidebar({
               others.map(([id, device]) => {
                 // Each computer, and each folder on it, folds the same way a project does; a search opens them.
                 const open = (key: string) =>
-                  !!search.trim() || !prefs.collapsedElsewhere.includes(key);
+                  !!term || !(archiveView ? foldedArchive : prefs.collapsedElsewhere).includes(key);
                 const projects = [...device.projects.entries()];
                 const plainKey = `${id}\n`;
                 const quiet = !!id && prefs.notify.quietDevices.includes(id);
@@ -808,11 +903,21 @@ export default function Sidebar({
               })}
           </section>
         )}
-        {search &&
+        {matches > 0 && (
+          <button className="search-archived-hint" type="button" onClick={toggleArchive}>
+            <Archive />
+            {t('nav:archive.matches', { count: matches })}
+          </button>
+        )}
+        {(archiveView || (search && !matches)) &&
           groups.length === 0 &&
           plain.length === 0 &&
           pinned.length === 0 &&
-          othersCount === 0 && <p className="list-empty">{t('nav:noMatchingSessions')}</p>}
+          remote.length === 0 && (
+            <p className="list-empty">
+              {t(archiveView && !archivedCount ? 'nav:archive.empty' : 'nav:noMatchingSessions')}
+            </p>
+          )}
       </nav>
       {footer}
       {card && (
@@ -836,6 +941,14 @@ export default function Sidebar({
             {activity(t, card.session)} ·{' '}
             {new Date(card.session.updatedAt).toLocaleString(localeOf(t))}
           </small>
+          {card.session.archivedAt && (
+            <small>
+              {t('session:archive.time', {
+                at: new Date(card.session.archivedAt),
+                formatParams: { at: { dateStyle: 'medium', timeStyle: 'short' } },
+              })}
+            </small>
+          )}
         </div>
       )}
     </aside>

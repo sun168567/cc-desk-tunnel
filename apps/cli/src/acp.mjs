@@ -1101,7 +1101,8 @@ export async function serveAcp(context, { input = process.stdin, output = proces
       if (cursor != null) throw invalid(t('cli:acp.badCursor'));
       const made = await connected();
       const local = [...made.sessions.values()].filter(
-        ({ device, projectPath }) =>
+        ({ device, projectPath, archivedAt }) =>
+          !archivedAt &&
           (!device || device.id === made.deviceId) &&
           isAbsolute(projectPath) &&
           (cwd == null || sameDirectory(projectPath, cwd)),

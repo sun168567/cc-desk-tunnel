@@ -35,6 +35,8 @@ async function browserFixture(page: Page, authenticated = false, withHistory = f
         },
       ]
     : [];
+  if (withHistory)
+    sessions.unshift({ ...sessions[0], id: randomUUID(), title: '已归档记录', archivedAt: now });
   const values = {
     enabled: true,
     domain: '',
@@ -109,7 +111,7 @@ async function browserFixture(page: Page, authenticated = false, withHistory = f
             JSON.stringify({
               type: 'session.snapshot',
               requestId: command.requestId,
-              session: sessions[0],
+              session: sessions.find((session) => session.id === command.sessionId),
               mode: command.type === 'session.history' ? 'prepend' : 'replace',
               firstSequence: 2,
               lastSequence: 2,
@@ -119,7 +121,7 @@ async function browserFixture(page: Page, authenticated = false, withHistory = f
                   ? []
                   : [
                       {
-                        sessionId: sessions[0].id,
+                        sessionId: command.sessionId,
                         runId: randomUUID(),
                         sequence: 2,
                         createdAt: now,
@@ -863,6 +865,34 @@ test('reverse proxy copy uses the desktop clipboard bridge when browser clipboar
   ).toContain('proxy_ssl_verify on;');
   await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
   expect(errors).toEqual([]);
+});
+
+test('browser archive preview keeps the drawer open and follows history', async ({ page }) => {
+  const fixture = await browserFixture(page, true, true);
+  await page.locator('.archive-toggle').click();
+  await expect(page.locator('.archive-scope-pills')).toHaveCount(0);
+  await page.locator('.archive-mode-bar button').click();
+  await expect(page.locator('.archived-gate')).toHaveCount(0);
+  await page.setViewportSize({ width: 320, height: 720 });
+  const open = page.getByRole('button', { name: '展开会话列表', exact: true });
+  await open.click();
+  await page.locator('.archive-toggle').click();
+  const row = page.locator('.session-row.selected .session-select');
+  await expect(row).toBeInViewport();
+  await expect(row).toContainText('已归档记录');
+  await row.click();
+  await expect(open).toBeVisible();
+  await expect(page.locator('.archived-gate')).toBeInViewport();
+  await page.setViewportSize({ width: 1100, height: 720 });
+  await page.goBack();
+  await expect(page.locator('.archive-toggle')).toHaveAttribute('aria-pressed', 'false');
+  await page.goForward();
+  await expect(page.locator('.archive-mode-bar')).toBeVisible();
+  const archivedId = fixture.commands.find((c) => c.type === 'session.subscribe')?.sessionId;
+  expect(archivedId).toBeTruthy();
+  expect(fixture.commands).not.toContainEqual(
+    expect.objectContaining({ type: 'session.status', sessionId: archivedId }),
+  );
 });
 
 test('user input in the browser reports activity at most once a minute; pushed updates report none', async ({
