@@ -11,6 +11,7 @@ export type Action =
   | 'newSession'
   | 'settings'
   | 'find'
+  | 'refresh'
   | 'queueSend'
   | 'cycleMode'
   | 'toggleFiles'
@@ -26,6 +27,7 @@ export const actions: { id: Action; desktop?: boolean }[] = [
   { id: 'newSession' },
   { id: 'settings' },
   { id: 'find' },
+  { id: 'refresh', desktop: true },
   { id: 'queueSend' },
   { id: 'cycleMode' },
   { id: 'toggleFiles', desktop: true },
@@ -45,6 +47,7 @@ const defaults: Record<Action, string> = {
   newSession: `${command}+KeyN`,
   settings: `${command}+Comma`,
   find: `${command}+KeyF`,
+  refresh: isMac ? 'Win+KeyR' : 'F5',
   queueSend: 'Alt+Enter',
   cycleMode: 'Alt+Shift+KeyM',
   toggleFiles: isMac ? 'Shift+Win+KeyE' : 'Ctrl+Shift+KeyE',

@@ -222,9 +222,7 @@ test('browser retries an offline connection but returns to login after an expire
   await expect(page.locator('.shell')).toBeVisible();
   fixture.network(false);
   fixture.sockets.at(-1)!.close({ code: 1011, reason: 'network' });
-  await expect(
-    page.getByText('与服务端的连接断开了，正在重新连接。', { exact: false }),
-  ).toBeVisible();
+  await expect(page.getByText('连接断开，正在重连', { exact: false })).toBeVisible();
   await expect
     .poll(() => fixture.commands.filter((value) => value.type === 'web.auth').length)
     .toBe(1);

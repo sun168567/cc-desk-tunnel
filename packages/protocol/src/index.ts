@@ -646,6 +646,9 @@ export const sessionSchema = z.object({
   effort: effortSchema.nullable().default(null),
   // The user asked not to be told of the session: no window notifies of it, and no plugin hears of its runs.
   muted: z.boolean().optional(),
+  // Pinned on top of every client's list. False once it was unpinned, rather than absent: a computer that kept its
+  // pins itself, before the service did, hands over only those nobody decided on here.
+  pinned: z.boolean().optional(),
   archivedAt: timestamp.optional(),
   // How many messages wait in the session's queue, and whether it is paused: what a list of sessions shows of it.
   // The service works it out from the queue; the messages themselves come in `session.queue`.
@@ -1045,6 +1048,10 @@ export const commandSchema = z.discriminatedUnion('type', [
   // Mutes a session's notifications, or lets them be heard again, during a run as well.
   z
     .object({ type: z.literal('session.mute'), ...request, sessionId: id, muted: z.boolean() })
+    .strict(),
+  // Pins a session or unpins it, during a run as well; it does not count as an update of the session.
+  z
+    .object({ type: z.literal('session.pin'), ...request, sessionId: id, pinned: z.boolean() })
     .strict(),
   z
     .object({

@@ -36,10 +36,12 @@ export function span(t: T, seconds: number) {
 
 // Whether a run is alive. A tool that takes long tells its time in its own row above, and counts as word of
 // the run; a run with no tool at work from which nothing has come for a minute says so, in words that do not
-// call it stuck. The dot breathes while there is word of the run and rests when there is none.
+// call it stuck. The dot breathes while there is word of the run and rests when there is none; alone, it is the sign of
+// life at the end of a long output whose heading, which says what goes on, may be out of sight.
 // (The idea of telling a live run from a silent one: #47, kilisamemarisaaa.)
 export function RunStatus({
   tool,
+  told,
   since,
   clock,
   connected,
@@ -47,6 +49,8 @@ export function RunStatus({
 }: {
   // A tool is at work now.
   tool: boolean;
+  // What goes on is said above.
+  told: boolean;
   since: number;
   clock: Clock;
   connected: boolean;
@@ -55,11 +59,17 @@ export function RunStatus({
   const t = useT();
   useTick(!tool, 5000);
   const quiet = (clock.now() - since) / 1000;
-  const silent = !tool && quiet >= 60;
+  // Cut off from the service, nothing is known of how quiet the run is.
+  const silent = connected && !tool && quiet >= 60;
+  const running = t('session:run.running');
+  const alone = told && !silent && !suffix;
   return (
     <div className="run-indicator" role="status">
-      <span className={`running-dot${connected && !silent ? ' breathing' : ''}`} />
-      {silent ? t('session:run.quiet', { n: Math.floor(quiet / 60) }) : t('session:run.running')}
+      <span
+        className={`running-dot${connected && !silent ? ' breathing' : ''}`}
+        {...(alone ? { role: 'img', 'aria-label': running, title: running } : {})}
+      />
+      {silent ? t('session:run.quiet', { n: Math.floor(quiet / 60) }) : !alone && running}
       {suffix}
     </div>
   );

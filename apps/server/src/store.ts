@@ -1066,6 +1066,7 @@ export class SessionStore {
       autoTitle: false,
       // A copy is heard from until it is muted in its turn.
       muted: undefined,
+      pinned: undefined,
       archivedAt: undefined,
       // Claude Code forks a session beside it, in the directory it works in.
       nativeRoot: native
@@ -1632,8 +1633,10 @@ export class SessionStore {
     const { session } = this.get(sessionId);
     if (archived && session.activeRun)
       throw new DomainError('run_active', phrase('service:session.archiveRunActive'));
-    if (archived) session.archivedAt ??= new Date().toISOString();
-    else delete session.archivedAt;
+    if (archived) {
+      session.archivedAt ??= new Date().toISOString();
+      if (session.pinned) session.pinned = false;
+    } else delete session.archivedAt;
     this.save(session);
     return session;
   }
@@ -1641,6 +1644,12 @@ export class SessionStore {
     const { session } = this.get(sessionId);
     if (muted) session.muted = true;
     else delete session.muted;
+    this.save(session);
+    return session;
+  }
+  pin(sessionId: string, pinned: boolean) {
+    const { session } = this.get(sessionId);
+    session.pinned = pinned;
     this.save(session);
     return session;
   }

@@ -147,11 +147,17 @@ test('a session a terminal of ccdt holds says where and what the terminal does, 
   await expect(status).toContainText('终端等你确认');
   await expect(row).toContainText('终端等你确认');
   await expect(surface.locator('.running-dot')).toHaveCount(0);
-  // Waiting on a choice there, it takes nothing from here: a message would answer it.
-  await expect(input).toBeDisabled();
   await expect(input).toHaveAttribute('placeholder', '终端在等确认');
+  // Waiting on a choice there, it takes nothing from here, which would answer it: a message is written meanwhile.
+  await input.fill('等它问完再发');
+  await input.press('Enter');
+  await expect(input).toHaveValue('等它问完再发');
+  const button = page.getByRole('button', { name: '发送消息', exact: true });
+  await expect(button).toBeDisabled();
+  await expect(button).toHaveAttribute('title', '终端等你确认');
+  expect(typed).toHaveLength(1);
   send({ type: 'session.updated', session: held('idle') });
-  await expect(row).toContainText('终端打开中');
+  await expect(row.getByRole('img', { name: '终端打开中' })).toBeVisible();
   await expect(surface).toHaveText('CLI');
   await expect(surface.locator('.running-dot')).toHaveCount(0);
   await expect(status).toHaveCount(0);

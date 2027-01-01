@@ -146,11 +146,9 @@
     "confirmInstall": "Installing {{version}} quits every connection of this app; tasks running on the other connections may be interrupted. Quit ccdt in your terminals first, too. The client restarts once it’s installed. Continue?"
   },
   "reconnect": {
-    "body": "The connection to the server dropped and is being restored. Tasks on the server go on, and what happened meanwhile fills in once connected.",
-    "bodyWithReason": "The connection to the server dropped and is being restored. Tasks on the server go on, and what happened meanwhile fills in once connected. Reason: {{reason}}",
     "button": "Reconnect",
-    "waiting": "Connection lost, waiting for it to come back",
-    "leave": "Disconnect and return to sign-in"
+    "lost": "Connection lost, reconnecting",
+    "lostRun": "Connection lost, reconnecting. What you miss is filled in then"
   },
   "connectFailed": "Couldn’t connect.",
   "connecting": "Connecting…",

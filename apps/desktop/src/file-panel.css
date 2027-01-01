@@ -219,6 +219,18 @@
   border-radius: 14px 0 0 0;
   overflow: hidden;
 }
+/* Told their places: beside the panel, which lies in the same cells, the grid would put them in a row of their own. */
+@media (min-width: 701px) {
+  :where(.files-over) > :is(.rail, .sidebar, .workspace) {
+    grid-row: 2;
+  }
+  :where(.files-over) > .rail {
+    grid-column: 1;
+  }
+  :where(.files-over) > .sidebar {
+    grid-column: 2;
+  }
+}
 .shell.files-over .file-column {
   grid-column: 2 / 4;
   justify-self: end;
@@ -346,6 +358,9 @@
 }
 .file-places button:hover:not(.active) {
   color: var(--text);
+}
+.file-places button:disabled {
+  opacity: 0.5;
 }
 .file-places button.active {
   background: var(--surface);
@@ -1428,7 +1443,7 @@ button.file-viewer-crumb:hover {
   border: 1px solid var(--line);
   border-radius: var(--radius-s);
   background: var(--surface);
-  color: var(--accent);
+  color: var(--accent-strong);
   font: inherit;
   font-size: 11.5px;
   font-weight: 500;
@@ -2182,11 +2197,6 @@ button.file-viewer-crumb:hover {
     grid-template-columns: minmax(0, 1fr);
   }
   .shell.files-over .file-column,
-  /* The built-in browser takes the panel's place; the files keep their state behind it. */
-.file-column.web-open > .file-panel,
-  .file-column.new-open > .file-panel {
-    display: none;
-  }
   .shell.files-page .file-column {
     grid-column: 1;
     justify-self: stretch;

@@ -173,7 +173,7 @@ test('reconnect replays history without repeating a request or keeping stale app
   await page.evaluate(() =>
     (window as unknown as { testSockets: WebSocket[] }).testSockets.at(-1)!.close(),
   );
-  await expect(page.getByText('连接中断，等待恢复', { exact: true })).toBeVisible();
+  await expect(page.locator('.connection-status')).toContainText('重连中');
   await expect(page.getByText('已连接', { exact: true })).toBeVisible();
   await expect(page.getByText('连接断开，运行未重放。', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: '允许', exact: true })).not.toBeVisible();
@@ -533,7 +533,11 @@ test('a session on another computer is listed apart, read, and taken over with a
     other.locator('.project-toggle').nth(
       await row.evaluate((element, heading) => {
         let above = element.previousElementSibling!;
-        while (!above.classList.contains(heading)) above = above.previousElementSibling!;
+        // A computer stands above the group of the project the row is in.
+        while (!above.classList.contains(heading))
+          above =
+            above.previousElementSibling ??
+            above.closest('.elsewhere-group')!.previousElementSibling!;
         return [...document.querySelectorAll('.project-toggle')].indexOf(
           above.querySelector('.project-toggle')!,
         );
@@ -571,7 +575,7 @@ test('a session on another computer is listed apart, read, and taken over with a
     return other.locator('.elsewhere-project').nth(index);
   };
   await (await heading()).click({ button: 'right' });
-  await other.getByRole('menuitem', { name: '修改显示名称', exact: true }).click();
+  await other.getByRole('menuitem', { name: '重命名', exact: true }).click();
   await other.getByRole('dialog').getByLabel('显示名称').fill('远处改的名字');
   await other.getByRole('dialog').getByRole('button', { name: '保存', exact: true }).click();
   await expect(page.locator('.composer-context')).toContainText('远处改的名字');

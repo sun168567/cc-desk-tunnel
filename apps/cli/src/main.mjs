@@ -1386,6 +1386,7 @@ export async function main(argv) {
                     ? 'background'
                     : 'running',
             ...(session.muted ? { muted: true } : {}),
+            ...(session.pinned ? { pinned: true } : {}),
             ...limitOf(session),
             ...(session.archivedAt ? { archived_at: session.archivedAt } : {}),
             updated_at: session.updatedAt,

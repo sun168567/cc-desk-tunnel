@@ -22,7 +22,7 @@ const commands = [
   { name: 'workflow-launch-exec', description: 'Execute a workflow handoff', argumentHint: '' },
 ];
 
-async function open(page: Page) {
+async function open(page: Page, asked: { type: string; afterSequence?: number }[] = []) {
   const now = new Date().toISOString();
   const connectionId = randomUUID();
   const session: Session = {
@@ -42,6 +42,7 @@ async function open(page: Page) {
     const send = (value: unknown) => route.send(JSON.stringify(value));
     route.onMessage((raw) => {
       const message = JSON.parse(String(raw));
+      asked.push(message);
       if (message.type === 'device') return;
       if (message.type === 'auth') {
         send({
@@ -125,7 +126,7 @@ test('a slash lists this window’s actions, then the everyday commands, then th
   // Commands with a control of their own here, or that would change the CLI's session, are left to its terminal.
   expect(await names(page)).toEqual([
     '压缩上下文',
-    '刷新状态',
+    '刷新',
     '/review',
     '/security-review',
     '/context',
@@ -169,7 +170,7 @@ test('Enter sends the picked command; the arrow keys pick another', async ({ pag
   await box(page).fill('/');
   // Compacting needs a context to compact, which this session has none of yet: the first usable one is picked.
   await expect(menu(page).getByRole('option', { name: '压缩上下文' })).toBeDisabled();
-  await expect(menu(page).getByRole('option', { selected: true })).toContainText('刷新状态');
+  await expect(menu(page).getByRole('option', { selected: true })).toContainText('刷新');
   await box(page).press('ArrowDown');
   await expect(menu(page).getByRole('option', { selected: true })).toContainText('/review');
   await box(page).press('ArrowUp');
@@ -178,6 +179,40 @@ test('Enter sends the picked command; the arrow keys pick another', async ({ pag
   await expect(menu(page).getByRole('option', { selected: true })).toContainText('/my-skill');
   await box(page).press('Enter');
   await expect.poll(() => sent).toEqual(['/context', '/my-skill']);
+});
+
+test('what is typed goes in the box: once a session is opened, and with the focus elsewhere on the page', async ({
+  page,
+}) => {
+  await open(page);
+  await expect(box(page)).toBeFocused();
+  await page.keyboard.type('先');
+  await page.getByRole('button', { name: '视图' }).focus();
+  await page.keyboard.type('ab');
+  await expect(box(page)).toHaveValue('先ab');
+});
+
+test('refreshing reads the conversation again, then the status', async ({ page }) => {
+  const asked: { type: string; afterSequence?: number }[] = [];
+  const types = () =>
+    asked.map((one) => one.type).filter((type) => /^session\.(subscribe|status)$/.test(type));
+  await open(page, asked);
+  await expect.poll(types).toContain('session.status');
+  asked.length = 0;
+  await box(page).fill('/refresh');
+  await box(page).press('Enter');
+  await expect.poll(types).toEqual(['session.subscribe', 'session.status']);
+  // From its start, not from where the kept copy ends.
+  expect(asked.find((one) => one.type === 'session.subscribe')?.afterSequence).toBe(0);
+  await expect(box(page)).toHaveValue('');
+  // The view menu does the same, for whom does not know of the slash.
+  const reads = asked.length;
+  await page
+    .getByRole('navigation', { name: '菜单' })
+    .getByRole('button', { name: '视图' })
+    .click();
+  await page.getByRole('menuitem', { name: '刷新' }).click();
+  await expect.poll(() => asked.length).toBeGreaterThan(reads);
 });
 
 test('a click puts a command in the box, to be given its arguments', async ({ page }) => {
@@ -193,6 +228,12 @@ test('a click puts a command in the box, to be given its arguments', async ({ pa
 
 test.describe('on a touch screen', () => {
   test.use({ hasTouch: true, isMobile: true });
+
+  test('a session opened brings up no keyboard', async ({ page }) => {
+    await open(page);
+    await expect(page.locator('.transcript, .conversation').first()).toBeVisible();
+    await expect(box(page)).not.toBeFocused();
+  });
 
   test('Enter starts a new line, and still picks a command from the menu', async ({ page }) => {
     const sent = await open(page);

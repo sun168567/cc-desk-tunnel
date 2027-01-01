@@ -10,7 +10,7 @@ const areas = {
   app: { desktop: 'client schedules', server: 'server', ui: 'app', build: true },
   layout: { ui: 'layout menu mobile-tap session-bar', build: true },
   replies: {
-    desktop: 'transcript message-time',
+    desktop: 'transcript message-time tool-input',
     server: 'usage',
     ui: 'reply-footer turn-stats live-status',
   },
@@ -38,6 +38,7 @@ const areas = {
   },
   performance: { desktop: 'conversation-search', ui: 'conversation-find transcript-view-long' },
   approvals: {
+    desktop: 'tool-input',
     server: 'approval-countdown plan-mode* question',
     ui: 'approval-reason plan-mode remote-operation switch-render',
   },

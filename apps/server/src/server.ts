@@ -2818,6 +2818,12 @@ export function createProxyServer(options: ServerOptions) {
           session: store.mute(command.sessionId, command.muted),
         });
         return command.sessionId;
+      case 'session.pin':
+        broadcast({
+          type: 'session.updated',
+          session: store.pin(command.sessionId, command.pinned),
+        });
+        return command.sessionId;
       case 'session.archive':
         if (command.archived && terminals.has(session.id))
           throw new DomainError('native_busy', phrase('service:session.inCcdt'));

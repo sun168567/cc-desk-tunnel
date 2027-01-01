@@ -213,10 +213,15 @@ test('a run tells what it is doing, background tasks tell they are alive, and th
   // A tool at work is word of the run, however long it writes nothing; its own row tells its time.
   await open(building);
   const status = page.locator('.transcript > .run-indicator');
-  await expect(status).toHaveText('运行中');
+  // That row says what goes on; under it only the sign of life stands, with its word for whoever cannot see it.
   await expect(page.locator('.transcript')).toContainText('正在运行命令');
-  await expect(status.locator('.running-dot')).toHaveClass(/breathing/);
+  await expect(status.getByRole('img', { name: '运行中' })).toHaveClass(/breathing/);
+  await expect(status).toHaveText('');
   await shot(page, '05-运行中-工具在执行');
+  // The button that stops comes and goes before the model, which stays where it is beside the one that sends.
+  const stop = (await page.getByRole('button', { name: '停止运行' }).boundingBox())!;
+  const model = (await page.getByRole('button', { name: '模型与推理强度' }).boundingBox())!;
+  expect(stop.x + stop.width).toBeLessThan(model.x);
   // A run from which nothing has come for minutes says so, and its dot rests.
   await open(silent);
   await expect(status).toHaveText('仍在运行 · 已 5 分钟没有新输出');

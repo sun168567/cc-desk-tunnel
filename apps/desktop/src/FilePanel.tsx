@@ -2203,6 +2203,9 @@ export default function FilePanel({
     </section>
   ) : null;
 
+  // Every other computer, and the service itself, is reached through the connection.
+  const cutOff = (entry: FilePlace) =>
+    bg?.connected === false && entry.kind !== 'local' && entry.id !== place.id;
   const placesBar =
     places.length === 1 ? (
       <span className="file-place-only">
@@ -2217,6 +2220,7 @@ export default function FilePanel({
             role="tab"
             key={entry.id}
             aria-selected={entry.id === place.id}
+            disabled={cutOff(entry)}
             className={entry.id === place.id ? 'active' : ''}
             onClick={() => switchPlace(entry.id)}
           >
@@ -2234,7 +2238,7 @@ export default function FilePanel({
           onChange={(event) => switchPlace(event.target.value)}
         >
           {places.map((entry) => (
-            <option key={entry.id} value={entry.id}>
+            <option key={entry.id} value={entry.id} disabled={cutOff(entry)}>
               {entry.label}
             </option>
           ))}

@@ -110,7 +110,18 @@
     "endHint": "Ends just this one; the turn goes on and Claude carries on",
     "end": "End",
     "hasPictures": "Contains images",
+    "copyCommand": "Copy command",
+    "copyContent": "Copy content",
     "copyInput": "Copy tool input",
+    "more_one": "Show {{count}} more line",
+    "more_other": "Show {{count}} more lines",
+    "timeout": {
+      "minutes": "Timeout {{count}} min",
+      "seconds": "Timeout {{count}} s",
+      "milliseconds": "Timeout {{count}} ms"
+    },
+    "inBackground": "Runs in the background",
+    "replaceAll": "Replaces every match",
     "copyOutput": "Copy tool output",
     "thinking": "Thinking"
   },
@@ -132,8 +143,10 @@
     "thinking": "Thinking",
     "thought": "Thought",
     "did": "{{what, commas}}",
-    "didFailed_one": "{{what, commas}}, {{count}} failed",
-    "didFailed_other": "{{what, commas}}, {{count}} failed"
+    "failed_one": "{{count}} unsuccessful",
+    "failed_other": "{{count}} unsuccessful",
+    "total_one": "{{count}} step",
+    "total_other": "{{count}} steps"
   },
   "note": {
     "planMode": "Claude entered plan mode: it researches and writes a plan, and acts only once you approve",
@@ -359,8 +372,8 @@
     "message": "Message",
     "remove": "Remove",
     "compact": "Compact context",
-    "refresh": "Refresh status",
-    "refreshDetail": "Context and plan quota",
+    "refresh": "Refresh",
+    "refreshDetail": "Rereads the conversation, context and plan quota",
     "commands": "Session commands",
     "project": "The session’s project",
     "plain": "Plain session",
@@ -368,6 +381,7 @@
     "surfaceSdk": "In this app, through the Agent SDK",
     "surfaceCli": "In a terminal, through the Claude Code CLI",
     "surfaceCliOn": "In a terminal on “{{holder}}”, through the Claude Code CLI",
+    "wait": "One moment",
     "toTerminal": "Send to the terminal",
     "terminalWaiting": "The terminal is waiting for a choice",
     "placeholder": "Ask anything…",
@@ -378,7 +392,7 @@
     "send": "Send message",
     "contextUsed": "{{percent}}% used",
     "tooLong": "The message is over {{limit}} characters; shorten it to send",
-    "sync": "Sync project instructions and skills",
+    "sync": "Sync instructions and skills",
     "syncDetail": "So Claude Code on the server reads the project’s CLAUDE.md and skills",
     "bgRunning_one": "{{count}} background task running",
     "bgRunning_other": "{{count}} background tasks running"
@@ -401,9 +415,6 @@
     "add": "Add",
     "renameHint": "Changes only the name, not the folder <code>{{path}}</code>; leave it empty for the folder’s name.",
     "pathHere": "Project folder on this computer",
-    "rename": "Change display name",
-    "moveUp": "Move up",
-    "moveDown": "Move down",
     "changeFolder": "Change folder…",
     "openFolder": "Open folder",
     "remove": "Remove project",
@@ -574,12 +585,10 @@
     "rename": "Rename",
     "fork": "Fork",
     "export": "Export Markdown",
-    "resync": "Sync again",
     "move": "Move to project",
     "ccdt": "Open in ccdt",
-    "refresh": "Refresh status",
     "delete": "Delete",
-    "sync": "Sync project instructions and skills…"
+    "sync": "Sync instructions and skills…"
   },
   "closeError": "Dismiss error",
   "sync": {

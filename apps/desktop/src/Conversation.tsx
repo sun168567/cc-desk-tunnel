@@ -38,7 +38,7 @@ import { isWindowsPath } from '@cc-desk-tunnel/protocol';
 import type { PlanMode, Session, SessionEvent } from '@cc-desk-tunnel/protocol';
 import { localeOf, type T, useT } from './i18n.ts';
 import { fileName, pieces } from './attachments.ts';
-import { describe, duration, summarize } from './activity.ts';
+import { describe, duration, editCounts, isRunning, summarize } from './activity.ts';
 import type { Category } from './activity.ts';
 import type { HistoryState, TaskProgress } from './client.ts';
 import { RunStatus, TaskLine } from './RunStatus.tsx';
@@ -75,6 +75,9 @@ import {
 import type { FilesWhere, Link, Place } from './links.ts';
 import { followLink, linkMenu } from './linkActions.ts';
 import { pictureUrl, toolPictures } from './pictures.ts';
+import { useLineDiff } from './useLineDiff.ts';
+import ToolInput, { Clipped } from './ToolInput.tsx';
+import { inputFind, inputParts } from './toolInput.ts';
 import { Picture, PictureDialog } from './Picture.tsx';
 import { Rich } from './Rich.tsx';
 
@@ -86,6 +89,8 @@ type Text = Extract<TranscriptItem, { kind: 'user' | 'assistant' | 'thinking' }>
 export type PlanReply = { mode?: PlanMode; edited?: string; feedback?: string };
 // What the rows need from the session: the clock for running timers and how to answer an approval.
 type Live = {
+  // The folder of the session's project.
+  root?: string;
   readOnly?: boolean;
   agentLink?: (tool: Tool, preview?: boolean) => ReactNode;
   now: number;
@@ -123,16 +128,16 @@ const icons: Record<Category, typeof Wrench> = {
 };
 
 // What a find may look for in a call: its input, and its output as shown.
-const toolParts = (tool: Tool): FindParts => [
-  ['toolInput', tool.input],
+const toolParts = (tool: Tool, root?: string): FindParts => [
+  ...inputFind(inputParts(tool.name, tool.input), tool.input, root),
   ['toolOutput', tool.output || tool.liveOutput],
 ];
 // What a find may look for in the steps a fold holds.
-const stepParts = (steps: Turn['steps']): FindParts =>
+const stepParts = (steps: Turn['steps'], root?: string): FindParts =>
   steps.flatMap((step): FindParts => {
     if (step.kind === 'work')
       return step.items.flatMap((item) =>
-        item.kind === 'tool' ? toolParts(item) : [['thinking', item.text] as const],
+        item.kind === 'tool' ? toolParts(item, root) : [['thinking', item.text] as const],
       );
     if (step.kind === 'assistant' || step.kind === 'notice' || step.kind === 'note')
       return [['assistant', step.text]];
@@ -303,12 +308,31 @@ const minutes = (ms: number) => {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 };
 
+// What a call gave back; `children` stand before it.
+function ToolOutput({ text, children }: { text: string; children?: ReactNode }) {
+  const t = useT();
+  return (
+    <div className="tool-result">
+      <span className="tool-copy">
+        <CopyButton text={text} label={t('session:tool.copyOutput')} />
+      </span>
+      <Clipped find={[['toolOutput', text]]}>
+        <pre className="tool-output" data-search-content="toolOutput">
+          {children}
+          {text}
+        </pre>
+      </Clipped>
+    </div>
+  );
+}
+
 function ToolRow({ tool, active, live }: { tool: Tool; active: boolean; live: Live }) {
   const t = useT();
-  const { category, verb, subject, prose, added, removed, running, failed } = describe(
-    t,
-    tool,
-    active,
+  const { category, verb, subject, prose, running, failed } = describe(t, tool, active);
+  const compare = useLineDiff(category === 'edit');
+  const counts = useMemo(
+    () => (compare ? editCounts(tool, compare.lineCounts) : null),
+    [compare, tool.name, tool.input],
   );
   const Icon = icons[category];
   const pictures = useMemo(() => (tool.output ? toolPictures(tool.output) : null), [tool.output]);
@@ -330,22 +354,27 @@ function ToolRow({ tool, active, live }: { tool: Tool; active: boolean; live: Li
     <Fold
       className={`tool ${failed ? 'failed' : ''}`}
       forced={approval}
-      find={toolParts(tool)}
+      find={toolParts(tool, live.root)}
       summary={
         <span className="tool-heading">
           {running ? <LoaderCircle className="spinning" /> : <Icon />}
-          <span className="tool-verb">{verb}</span>
-          <span className={`tool-subject${prose ? ' prose' : ''}`} title={subject}>
+          {/* Asked here, the question is in the buttons and the group's heading: the line says what it is about. */}
+          {!approval && <span className="tool-verb">{verb}</span>}
+          <span
+            className={`tool-subject${prose ? ' prose' : ''}`}
+            title={subject}
+            data-search-content={prose ? 'toolInput' : undefined}
+          >
             {subject}
           </span>
           {category === 'agent' && live.agentLink?.(tool)}
           {pictures && (
             <ImageIcon className="tool-picture-mark" aria-label={t('session:tool.hasPictures')} />
           )}
-          {(added > 0 || removed > 0) && (
+          {counts && (
             <span className="tool-diff">
-              <ins>+{added}</ins>
-              <del>−{removed}</del>
+              <ins>+{counts.added}</ins>
+              {counts.removed !== undefined && <del>−{counts.removed}</del>}
             </span>
           )}
           <span className="tool-time">
@@ -360,10 +389,7 @@ function ToolRow({ tool, active, live }: { tool: Tool; active: boolean; live: Li
     >
       {() => (
         <div className="tool-detail">
-          <CopyButton text={tool.input} label={t('session:tool.copyInput')} />
-          <pre className="tool-input" data-search-content="toolInput">
-            {tool.input}
-          </pre>
+          <ToolInput name={tool.name} input={tool.input} root={live.root} deciding={approval} />
           {tool.liveOutput && !tool.output && (
             <pre className="tool-output" data-search-content="toolOutput">
               {tool.liveOutput}
@@ -371,14 +397,7 @@ function ToolRow({ tool, active, live }: { tool: Tool; active: boolean; live: Li
           )}
           {pictures ? (
             <>
-              {pictures.text && (
-                <>
-                  <CopyButton text={pictures.text} label={t('session:tool.copyOutput')} />
-                  <pre className="tool-output" data-search-content="toolOutput">
-                    {pictures.text}
-                  </pre>
-                </>
-              )}
+              {pictures.text && <ToolOutput text={pictures.text} />}
               <div className="tool-pictures">
                 {pictures.pictures.map((picture, index) => (
                   <Picture
@@ -391,18 +410,14 @@ function ToolRow({ tool, active, live }: { tool: Tool; active: boolean; live: Li
             </>
           ) : (
             tool.output && (
-              <>
-                <CopyButton text={tool.output} label={t('session:tool.copyOutput')} />
-                <pre className="tool-output" data-search-content="toolOutput">
-                  {/* The program's own words, not the command's: not found by a search of its output. */}
-                  {tool.exitCode !== null && tool.exitCode !== undefined && (
-                    <span data-search-ignore>
-                      {`${t('session:tool.exitCode', { code: tool.exitCode })}\n`}
-                    </span>
-                  )}
-                  {tool.output}
-                </pre>
-              </>
+              <ToolOutput text={tool.output}>
+                {/* The program's own words, not the command's: not found by a search of its output. */}
+                {tool.exitCode !== null && tool.exitCode !== undefined && (
+                  <span data-search-ignore>
+                    {`${t('session:tool.exitCode', { code: tool.exitCode })}\n`}
+                  </span>
+                )}
+              </ToolOutput>
             )
           )}
           {approval && (tool.safetyCheck || tool.approvalReason) && (
@@ -542,33 +557,50 @@ function AgentPreview({ links }: { links: ReactNode[] }) {
 function WorkGroup({
   work,
   active,
+  over,
   latest,
   live,
 }: {
   work: Work;
   active: boolean;
+  // The turn is over and folded: nothing joins the group any more.
+  over: boolean;
   latest: boolean;
   live: Live;
 }) {
   const t = useT();
-  const { label, waiting, running, started, ended } = summarize(t, work, active, latest);
+  const { label, trouble, waiting, running, started, ended } = summarize(t, work, active, latest);
   // The one call of the group waited on in the foreground can be acted on without opening it; several are acted on
   // in their own lines.
   const controlled = work.items.filter(
     (item): item is Tool => item.kind === 'tool' && !!live.taskControl(item),
   );
   const control = controlled.length === 1 ? live.taskControl(controlled[0]) : undefined;
+  // A group of one is the one. While the turn goes on it stays a group: the next step would fold away what is being read.
+  if (over && work.items.length === 1)
+    return (
+      <div className="work-flat">
+        <WorkItems work={work} active={active} live={live} />
+        {agentPreview([work], live)}
+      </div>
+    );
   return (
     <Fold
       className="work"
       preview={agentPreview([work], live)}
       forced={waiting}
-      find={stepParts([work])}
+      find={stepParts([work], live.root)}
       summary={(shown) => (
         <span className="work-heading">
           {running && <LoaderCircle className="spinning" />}
-          <span>{label}</span>
-          {!waiting && <small>{duration(t, started, ended && !running ? ended : live.now)}</small>}
+          <span role={waiting ? 'status' : undefined}>
+            {trouble && <b className="work-failed">{trouble}</b>}
+            {trouble && label && ' · '}
+            {label}
+          </span>
+          {!waiting && (ended || running) && (
+            <small>{duration(t, started, ended && !running ? ended : live.now)}</small>
+          )}
           {control && !shown && <TaskActions tool={controlled[0]} control={control} live={live} />}
         </span>
       )}
@@ -875,12 +907,18 @@ function TurnView({
   const notes = turn.steps.filter((step) => step.kind === 'assistant').length;
   // A turn of nothing but a compaction, as /compact makes, has nothing to fold away.
   const folds = turn.steps.some((step) => step.kind === 'work' || step.kind === 'assistant');
+  const folded = !turn.open && !expanded && folds;
+  // The folded line says that a turn was stopped; a notice of only that would say it again.
+  const notices =
+    folded && turn.outcome === 'cancelled'
+      ? turn.notices.filter((item) => item.text !== t('session:note.stopped'))
+      : turn.notices;
   // A turn that is over keeps its plans in view, folded to their heading, outside the steps folded away.
   const plans = turn.steps.filter((step): step is Tool => isPlan(step));
-  const steps = (withPlans = true) =>
+  const steps = (over = false) =>
     turn.steps.map((step, index) =>
       step.kind === 'tool' ? (
-        withPlans && <PlanStep key={step.id} tool={step} live={live} />
+        !over && <PlanStep key={step.id} tool={step} live={live} />
       ) : step.kind === 'compact' ? (
         <CompactMark key={step.id} item={step} active={active} now={live.now} />
       ) : step.kind === 'notice' || step.kind === 'note' ? (
@@ -895,6 +933,7 @@ function TurnView({
             key={step.id}
             work={step}
             active={active}
+            over={over}
             latest={index === turn.steps.length - 1}
             live={live}
           />
@@ -914,14 +953,14 @@ function TurnView({
           joined={turn.joined}
         />
       )}
-      {turn.open || expanded || !folds
+      {!folded
         ? steps()
         : turn.steps.length > 0 && (
             <>
               <Fold
                 className="turn-process"
                 preview={agentPreview(turn.steps, live)}
-                find={stepParts(turn.steps)}
+                find={stepParts(turn.steps, live.root)}
                 summary={
                   <span className={turn.outcome}>
                     {[
@@ -933,7 +972,7 @@ function TurnView({
                   </span>
                 }
               >
-                {() => steps(false)}
+                {() => steps(true)}
               </Fold>
               {plans.map((plan) => (
                 <PlanStep key={plan.id} tool={plan} live={live} folded />
@@ -958,7 +997,7 @@ function TurnView({
           </div>
         )
       )}
-      {turn.notices.map((item) => (
+      {notices.map((item) => (
         <NoticeLine key={item.id} item={item} />
       ))}
     </>
@@ -1060,11 +1099,22 @@ export default function Conversation({
   shownSession.current = session?.id;
   // A compaction under way counts its time in its own line, as a tool does.
   const steps = turns.at(-1)?.steps ?? [];
+  const calls = steps.flatMap((step) =>
+    step.kind === 'work' ? step.items : step.kind === 'tool' ? [step] : [],
+  );
   const toolAtWork =
     steps.some((step) => step.kind === 'compact' && !step.endedAt) ||
-    steps
-      .flatMap((step) => (step.kind === 'work' ? step.items : []))
-      .some((item) => item.kind === 'tool' && item.state === 'running');
+    calls.some((item) => item.kind === 'tool' && item.state === 'running');
+  const asked = calls.some((item) => item.kind === 'tool' && item.state === 'approval');
+  // The line above says what Claude is doing: a tool or a compaction at work, or a group of thoughts alone.
+  const expanded = usePrefs().view.mode === 'expanded' || readOnly;
+  const lastStep = steps.at(-1);
+  const told =
+    toolAtWork ||
+    calls.some((item) => item.kind === 'tool' && isRunning(item)) ||
+    (!expanded &&
+      lastStep?.kind === 'work' &&
+      lastStep.items.every((item) => item.kind !== 'tool'));
   // A task has been waited for since the run first listed it.
   const listedAt = (taskId: string) =>
     Date.parse(
@@ -1146,15 +1196,15 @@ export default function Conversation({
     if (!agents?.active && findRequest !== lastFindRequest.current) openFind();
     lastFindRequest.current = findRequest;
   }, [findRequest]);
-  // Running timers tick once a second, and only while something runs.
+  // Running timers tick once a second, and only while something runs and is heard of.
   const [now, setNow] = useState(Date.now);
   const running = !!session?.activeRun || !!(readOnly && turns.length && !turns.at(-1)?.endedAt);
   useEffect(() => {
-    if (!running) return;
+    if (!running || !connected) return;
     setNow(Date.now());
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, [running]);
+  }, [running, connected]);
   // Approvals answered from here, until the service has them; one it refused can be answered again. The
   // ref stops a second press before the page has drawn the first; the state greys the buttons out.
   const answering = useRef(new Set<string>());
@@ -1208,6 +1258,7 @@ export default function Conversation({
     );
   };
   const live: Live = {
+    root: session?.projectPath,
     readOnly,
     agentLink: (tool, preview) => agentLink(tool.id, true, undefined, preview),
     now,
@@ -1261,9 +1312,7 @@ export default function Conversation({
   // A parallel command left in the foreground would still block the next model request.
   // Target only the tasks shown for this turn, even if the request arrives after it ends.
   const waitedOn = pending.length
-    ? steps
-        .flatMap((step) => (step.kind === 'work' ? step.items : step.kind === 'tool' ? [step] : []))
-        .filter((item): item is Tool => item.kind === 'tool' && foreground(item))
+    ? calls.filter((item): item is Tool => item.kind === 'tool' && foreground(item))
     : [];
   const ready = waitedOn.filter((tool) => !taskSent.has(tool.id));
   const sendNow = waitedOn.length
@@ -1430,382 +1479,388 @@ export default function Conversation({
           }}
         />
       )}
-      <div
-        className={`conversation ${searching ? 'searching' : ''}`}
-        tabIndex={-1}
-        ref={scroll}
-        onContextMenu={(event) => {
-          const target = event.target as HTMLElement;
-          if (touched.current || target.closest('input, textarea, [contenteditable="true"]'))
-            return;
-          event.preventDefault();
-          const selection = window.getSelection()?.toString() ?? '';
-          const message = target.closest<HTMLElement>('[data-copy-text]');
-          const block = target.closest('pre');
-          const copy = (text: string) => {
-            void copyText(text).then(
-              () => setCopyStatus(t('common:copy.done')),
-              () => setCopyStatus(t('common:copy.failed')),
-            );
-          };
-          const passage = ask && selectedPassage(transcriptRoot.current)?.text;
-          const items: MenuItem[] = [
-            { label: t('common:copy.copy'), disabled: !selection, run: () => copy(selection) },
-            ...(passage ? [{ label: t('session:composer.ask'), run: () => ask(passage) }] : []),
-            ...(block
-              ? [{ label: t('common:copy.code'), run: () => copy(block.textContent ?? '') }]
-              : []),
-            ...(message
-              ? [
-                  {
-                    label: t('common:copy.message'),
-                    run: () => copy(message.dataset.copyText ?? ''),
-                  },
-                ]
-              : []),
-            {
-              label: t('common:copy.selectAll'),
-              run: () => {
-                if (!transcriptRoot.current) return;
-                const range = document.createRange();
-                range.selectNodeContents(transcriptRoot.current);
-                const selected = window.getSelection();
-                selected?.removeAllRanges();
-                selected?.addRange(range);
+      <div className="conversation-frame">
+        <div
+          className={`conversation ${searching ? 'searching' : ''}`}
+          tabIndex={-1}
+          ref={scroll}
+          onContextMenu={(event) => {
+            const target = event.target as HTMLElement;
+            if (touched.current || target.closest('input, textarea, [contenteditable="true"]'))
+              return;
+            event.preventDefault();
+            const selection = window.getSelection()?.toString() ?? '';
+            const message = target.closest<HTMLElement>('[data-copy-text]');
+            const block = target.closest('pre');
+            const copy = (text: string) => {
+              void copyText(text).then(
+                () => setCopyStatus(t('common:copy.done')),
+                () => setCopyStatus(t('common:copy.failed')),
+              );
+            };
+            const passage = ask && selectedPassage(transcriptRoot.current)?.text;
+            const items: MenuItem[] = [
+              { label: t('common:copy.copy'), disabled: !selection, run: () => copy(selection) },
+              ...(passage ? [{ label: t('session:composer.ask'), run: () => ask(passage) }] : []),
+              ...(block
+                ? [{ label: t('common:copy.code'), run: () => copy(block.textContent ?? '') }]
+                : []),
+              ...(message
+                ? [
+                    {
+                      label: t('common:copy.message'),
+                      run: () => copy(message.dataset.copyText ?? ''),
+                    },
+                  ]
+                : []),
+              {
+                label: t('common:copy.selectAll'),
+                run: () => {
+                  if (!transcriptRoot.current) return;
+                  const range = document.createRange();
+                  range.selectNodeContents(transcriptRoot.current);
+                  const selected = window.getSelection();
+                  selected?.removeAllRanges();
+                  selected?.addRange(range);
+                },
               },
-            },
-            { label: t('session:find.find'), separated: true, run: openFind },
-          ];
-          const { clientX: x, clientY: y } = event;
-          const element = target.closest<HTMLElement>('[data-link]');
-          const link = element?.dataset.link ? linkTarget(element.dataset.link, place) : null;
-          clearTimeout(resting.current);
-          setLinkCard(null);
-          if (!element || !link) {
-            setContextMenu({ x, y, items });
-            return;
-          }
-          // A link's own choices come first; what is done to the text follows.
-          void linkMenu(link, (note) => showLink(element, link, note), copy).then(
-            (menu) =>
-              setContextMenu({
-                x,
-                y,
-                heading: menu.heading,
-                items: [
-                  ...menu.items,
-                  ...(openInFiles && link.kind !== 'web'
-                    ? [
-                        {
-                          label: t('session:link.showInFiles'),
-                          icon: <PanelRight />,
-                          run: () =>
-                            openInFiles(
-                              link.path,
-                              filesWhere(link) ?? 'session',
-                              link.line,
-                              link.endLine,
-                            ),
-                        },
-                      ]
-                    : []),
-                  { ...items[0], separated: true },
-                  ...items.slice(1),
-                ],
-              }),
-            () => setContextMenu({ x, y, items }),
-          );
-        }}
-        onClick={(event) => {
-          // The window opens no page itself: a link is followed here, where the session's project is known.
-          const anchor = (event.target as HTMLElement).closest<HTMLElement>('a[href]');
-          if (!anchor || !transcriptRoot.current?.contains(anchor)) return;
-          event.preventDefault();
-          const link = anchor.dataset.link ? linkTarget(anchor.dataset.link, place) : null;
-          clearTimeout(resting.current);
-          const held = commandKey ? event.metaKey : event.ctrlKey;
-          const where = link && filesWhere(link);
-          if (link?.kind === 'web' && !held) {
+              { label: t('session:find.find'), separated: true, run: openFind },
+            ];
+            const { clientX: x, clientY: y } = event;
+            const element = target.closest<HTMLElement>('[data-link]');
+            const link = element?.dataset.link ? linkTarget(element.dataset.link, place) : null;
+            clearTimeout(resting.current);
             setLinkCard(null);
-            setLeaving(link.url);
-          } else if (
-            link &&
-            link.kind !== 'web' &&
-            where &&
-            openInFiles &&
-            !(held && link.kind === 'path')
-          ) {
-            // A file or folder is looked at in the file panel; the key held opens it in its own application.
-            setLinkCard(null);
-            openInFiles(link.path, where, link.line, link.endLine, {
-              x: event.clientX,
-              y: event.clientY,
-            });
-          } else if (link) void followLink(link, (note) => showLink(anchor, link, note));
-        }}
-        onPointerOver={(event) => {
-          const anchor = (event.target as HTMLElement).closest<HTMLElement>('a[data-link]');
-          if (!anchor || linkCard?.note) return;
-          clearTimeout(resting.current);
-          resting.current = setTimeout(() => {
-            const link = linkTarget(anchor.dataset.link!, place);
-            if (link) showLink(anchor, link);
-          }, 350);
-        }}
-        onPointerOut={(event) => {
-          const anchor = (event.target as HTMLElement).closest('a[data-link]');
-          if (!anchor || anchor.contains(event.relatedTarget as Node | null)) return;
-          clearTimeout(resting.current);
-          setLinkCard((card) => (card?.note ? card : null));
-        }}
-        onScroll={() => {
-          // Only when one is shown: scrolling must not draw the conversation again.
-          if (linkCard) setLinkCard(null);
-          if (!scroll.current) return;
-          const top = scroll.current.scrollTop;
-          const end = fromEnd(scroll.current) < 40;
-          // Coming down to the end follows again; only moving down does, so a slow wheel or a flick upwards is not
-          // pulled back while output comes in fast. Moving up away from it leaves, by touch as well: heights that
-          // settle or shrink keep the view at the end, where the reader never is after scrolling up.
-          if (end && top > lastTop.current) rejoin();
-          else if (!end && top < lastTop.current && (follow.current || !away)) leave();
-          // Reading on upwards past what is loaded brings the page before it; a failed load waits for the button.
-          if (top < lastTop.current && top < 240 && !loadError) void loadMore();
-          lastTop.current = top;
-        }}
-        onTouchStart={(event) => {
-          const touch = event.touches[0];
-          pullStart.current =
-            event.touches.length === 1 && history?.hasEarlier
-              ? { x: touch.clientX, y: touch.clientY }
-              : null;
-        }}
-        onTouchEnd={(event) => {
-          const start = pullStart.current;
-          pullStart.current = null;
-          if (!start || event.currentTarget.scrollTop > 0) return;
-          const touch = event.changedTouches[0];
-          const down = touch.clientY - start.y;
-          if (down > 40 && down > Math.abs(touch.clientX - start.x) * 1.5) {
-            leave();
-            void loadMore();
-          }
-        }}
-        onPointerDown={(event) => {
-          touched.current = event.pointerType === 'touch';
-          // Steps opened or closed are being read where they are: stop following without mounting
-          // the to-end button mid-tap, where it can intercept the upcoming click.
-          if ((event.target as HTMLElement).closest('summary')) follow.current = false;
-        }}
-        onKeyDown={(event) => {
-          if ((event.target as HTMLElement).closest('input, textarea, [contenteditable="true"]'))
-            return;
-          if (['ArrowUp', 'PageUp', 'Home'].includes(event.key)) leave();
-          else if (event.key === 'End') rejoin();
-        }}
-        onWheel={(event) => {
-          // Left at once, before the scroll it starts arrives: output in between would pull the view back.
-          if (
-            event.deltaY < 0 &&
-            scroll.current &&
-            scroll.current.scrollHeight > scroll.current.clientHeight
-          )
-            leave();
-          // A turn down that reaches the end follows again from it. The scroll it makes is told too late for that
-          // when output is coming in: by then the end has moved on.
-          if (event.deltaY > 0 && scroll.current && !follow.current) {
-            const box = scroll.current;
-            const by =
-              event.deltaMode === 1
-                ? event.deltaY * 40
-                : event.deltaMode === 2
-                  ? event.deltaY * box.clientHeight
-                  : event.deltaY;
-            if (fromEnd(box) <= by + 40) rejoin();
-          }
-          // A loaded page shorter than the window cannot scroll, so the wheel itself asks for more.
-          if (event.deltaY < 0 && scroll.current?.scrollTop === 0 && !loadError) void loadMore();
-        }}
-      >
-        {!session ? (
-          <div className="empty-state">
-            <MessageSquare />
-            <h2>{t('session:empty.title')}</h2>
-            <button
-              type="button"
-              className="button primary"
-              disabled={!connected}
-              onClick={newSession}
-            >
-              <Plus />
-              {t('session:empty.create')}
-            </button>
-          </div>
-        ) : (
-          <div className="transcript" ref={transcriptRoot}>
-            {loadError && (
-              <div className="history-status" role="alert">
-                {loadError}
-              </div>
-            )}
-            {history?.hasEarlier && (
+            if (!element || !link) {
+              setContextMenu({ x, y, items });
+              return;
+            }
+            // A link's own choices come first; what is done to the text follows.
+            void linkMenu(link, (note) => showLink(element, link, note), copy).then(
+              (menu) =>
+                setContextMenu({
+                  x,
+                  y,
+                  heading: menu.heading,
+                  items: [
+                    ...menu.items,
+                    ...(openInFiles && link.kind !== 'web'
+                      ? [
+                          {
+                            label: t('session:link.showInFiles'),
+                            icon: <PanelRight />,
+                            run: () =>
+                              openInFiles(
+                                link.path,
+                                filesWhere(link) ?? 'session',
+                                link.line,
+                                link.endLine,
+                              ),
+                          },
+                        ]
+                      : []),
+                    { ...items[0], separated: true },
+                    ...items.slice(1),
+                  ],
+                }),
+              () => setContextMenu({ x, y, items }),
+            );
+          }}
+          onClick={(event) => {
+            // The window opens no page itself: a link is followed here, where the session's project is known.
+            const anchor = (event.target as HTMLElement).closest<HTMLElement>('a[href]');
+            if (!anchor || !transcriptRoot.current?.contains(anchor)) return;
+            event.preventDefault();
+            const link = anchor.dataset.link ? linkTarget(anchor.dataset.link, place) : null;
+            clearTimeout(resting.current);
+            const held = commandKey ? event.metaKey : event.ctrlKey;
+            const where = link && filesWhere(link);
+            if (link?.kind === 'web' && !held) {
+              setLinkCard(null);
+              setLeaving(link.url);
+            } else if (
+              link &&
+              link.kind !== 'web' &&
+              where &&
+              openInFiles &&
+              !(held && link.kind === 'path')
+            ) {
+              // A file or folder is looked at in the file panel; the key held opens it in its own application.
+              setLinkCard(null);
+              openInFiles(link.path, where, link.line, link.endLine, {
+                x: event.clientX,
+                y: event.clientY,
+              });
+            } else if (link) void followLink(link, (note) => showLink(anchor, link, note));
+          }}
+          onPointerOver={(event) => {
+            const anchor = (event.target as HTMLElement).closest<HTMLElement>('a[data-link]');
+            if (!anchor || linkCard?.note) return;
+            clearTimeout(resting.current);
+            resting.current = setTimeout(() => {
+              const link = linkTarget(anchor.dataset.link!, place);
+              if (link) showLink(anchor, link);
+            }, 350);
+          }}
+          onPointerOut={(event) => {
+            const anchor = (event.target as HTMLElement).closest('a[data-link]');
+            if (!anchor || anchor.contains(event.relatedTarget as Node | null)) return;
+            clearTimeout(resting.current);
+            setLinkCard((card) => (card?.note ? card : null));
+          }}
+          onScroll={() => {
+            // Only when one is shown: scrolling must not draw the conversation again.
+            if (linkCard) setLinkCard(null);
+            if (!scroll.current) return;
+            const top = scroll.current.scrollTop;
+            const end = fromEnd(scroll.current) < 40;
+            // Coming down to the end follows again; only moving down does, so a slow wheel or a flick upwards is not
+            // pulled back while output comes in fast. Moving up away from it leaves, by touch as well: heights that
+            // settle or shrink keep the view at the end, where the reader never is after scrolling up.
+            if (end && top > lastTop.current) rejoin();
+            else if (!end && top < lastTop.current && (follow.current || !away)) leave();
+            // Reading on upwards past what is loaded brings the page before it; a failed load waits for the button.
+            if (top < lastTop.current && top < 240 && !loadError) void loadMore();
+            lastTop.current = top;
+          }}
+          onTouchStart={(event) => {
+            const touch = event.touches[0];
+            pullStart.current =
+              event.touches.length === 1 && history?.hasEarlier
+                ? { x: touch.clientX, y: touch.clientY }
+                : null;
+          }}
+          onTouchEnd={(event) => {
+            const start = pullStart.current;
+            pullStart.current = null;
+            if (!start || event.currentTarget.scrollTop > 0) return;
+            const touch = event.changedTouches[0];
+            const down = touch.clientY - start.y;
+            if (down > 40 && down > Math.abs(touch.clientX - start.x) * 1.5) {
+              leave();
+              void loadMore();
+            }
+          }}
+          onPointerDown={(event) => {
+            touched.current = event.pointerType === 'touch';
+            // Steps opened or closed are being read where they are: stop following without mounting
+            // the to-end button mid-tap, where it can intercept the upcoming click.
+            if ((event.target as HTMLElement).closest('summary')) follow.current = false;
+          }}
+          onKeyDown={(event) => {
+            if ((event.target as HTMLElement).closest('input, textarea, [contenteditable="true"]'))
+              return;
+            if (['ArrowUp', 'PageUp', 'Home'].includes(event.key)) leave();
+            else if (event.key === 'End') rejoin();
+          }}
+          onWheel={(event) => {
+            // Left at once, before the scroll it starts arrives: output in between would pull the view back.
+            if (
+              event.deltaY < 0 &&
+              scroll.current &&
+              scroll.current.scrollHeight > scroll.current.clientHeight
+            )
+              leave();
+            // A turn down that reaches the end follows again from it. The scroll it makes is told too late for that
+            // when output is coming in: by then the end has moved on.
+            if (event.deltaY > 0 && scroll.current && !follow.current) {
+              const box = scroll.current;
+              const by =
+                event.deltaMode === 1
+                  ? event.deltaY * 40
+                  : event.deltaMode === 2
+                    ? event.deltaY * box.clientHeight
+                    : event.deltaY;
+              if (fromEnd(box) <= by + 40) rejoin();
+            }
+            // A loaded page shorter than the window cannot scroll, so the wheel itself asks for more.
+            if (event.deltaY < 0 && scroll.current?.scrollTop === 0 && !loadError) void loadMore();
+          }}
+        >
+          {!session ? (
+            <div className="empty-state">
+              <MessageSquare />
+              <h2>{t('session:empty.title')}</h2>
               <button
                 type="button"
-                className={readOnly ? 'history-load agent-earlier' : 'history-load'}
-                disabled={!connected || history.loadingEarlier || history.loading}
-                onClick={() => void loadMore()}
+                className="button primary"
+                disabled={!connected}
+                onClick={newSession}
               >
-                <ArrowUpToLine />
-                {history.loadingEarlier
-                  ? t('session:history.loading')
-                  : t('session:history.loadEarlier')}
+                <Plus />
+                {t('session:empty.create')}
               </button>
-            )}
-            {history?.loading && (
-              <div className="history-status" role="status">
-                {t('session:history.syncing')}
-              </div>
-            )}
-            {turns.length === 0 && !history?.loading && !readOnly && (
-              <div className="empty-state">
-                <MessageSquare />
-                <h2>{session.title}</h2>
-                <span className="empty-project">{session.projectPath}</span>
-                {suggestions && suggest && suggestions.length > 0 && (
-                  <div className="empty-suggestions">
-                    <small>{t('session:empty.suggestions')}</small>
-                    {suggestions.map((text) => (
-                      <button
-                        type="button"
-                        className="empty-suggestion"
-                        key={text}
-                        onClick={() => suggest(text)}
-                      >
-                        <CornerDownRight />
-                        {text}
-                      </button>
-                    ))}
-                    {moreExamples && (
-                      <button type="button" className="text-link" onClick={moreExamples}>
-                        {t('session:empty.more')}
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
-            <LinkPlace.Provider value={place}>
-              {turns.map((turn, index) => (
-                <TurnView
-                  key={turn.id}
-                  turn={turn}
-                  native={native}
-                  live={live}
-                  latest={index === turns.length - 1}
-                />
-              ))}
-            </LinkPlace.Provider>
-            {pending.length > 0 && (
-              <PendingMessages messages={pending} now={sendNow} takeBack={takeBack} />
-            )}
-            {session.activeRun && background && (
-              <div className="background-tasks">
-                <div className="run-indicator" role="status">
-                  <span className={`running-dot${connected ? ' breathing' : ''}`} />
-                  {tasks.length
-                    ? t('session:background.count', { count: tasks.length })
-                    : t('session:background.title')}
-                  {!ownsRun && ` · ${t('session:run.offline')}`}
-                </div>
-                {/* The run is still on, so the controls that need it over are greyed out; this says why. */}
-                <p className="background-hint">
-                  {t(ownsRun ? 'session:background.lockedSend' : 'session:background.locked')}
-                </p>
-                <ul>
-                  {tasks.map((task) => (
-                    <li key={task.id}>
-                      <span>
-                        {agentLink(task.id, false, task.description || task.kind)}
-                        <TaskLine
-                          since={listedAt(task.id)}
-                          progress={progress?.[task.id]}
-                          clock={clock}
-                          connected={connected}
-                        />
-                      </span>
-                      <button
-                        type="button"
-                        className="button"
-                        disabled={!connected || !ownsRun || busy}
-                        onClick={() => stopTask(task.id)}
-                      >
-                        {t('session:background.end')}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-                {tasks.length !== 1 && (
-                  <button
-                    type="button"
-                    className="button"
-                    disabled={!connected || !ownsRun || busy}
-                    onClick={stop}
-                  >
-                    {t('session:background.endAll')}
-                  </button>
-                )}
-              </div>
-            )}
-            {terminalControl}
-            {/* A draft can hide the input's placeholder when the terminal needs a decision. */}
-            {!terminalControl &&
-              session.activeRun?.surface === 'terminal' &&
-              session.activeRun.activity === 'waiting' && (
-                <div className="run-indicator" role="status">
-                  {t('session:terminal.waiting')}
+            </div>
+          ) : (
+            <div className="transcript" ref={transcriptRoot}>
+              {loadError && (
+                <div className="history-status" role="alert">
+                  {loadError}
                 </div>
               )}
-            {session.activeRun &&
-              session.activeRun.surface !== 'terminal' &&
-              !background &&
-              (session.activeRun.status !== 'awaiting_approval' ? (
-                <RunStatus
-                  tool={toolAtWork}
-                  since={Math.max(
-                    clock.activityAt(session.id),
-                    Date.parse(events.at(-1)?.createdAt ?? '') || 0,
-                  )}
-                  clock={clock}
-                  connected={connected}
-                  suffix={ownsRun ? '' : ` · ${t('session:run.offline')}`}
-                />
-              ) : (
-                <div className="run-indicator" role="status">
-                  <span className="running-dot" />
-                  {t(
-                    session.activeRun.waiting === 'question'
-                      ? 'session:work.waitingAnswer'
-                      : 'session:work.waitingApproval',
-                  )}
-                  {!ownsRun && ` · ${t('session:run.offline')}`}
+              {history?.hasEarlier && (
+                <button
+                  type="button"
+                  className={readOnly ? 'history-load agent-earlier' : 'history-load'}
+                  disabled={!connected || history.loadingEarlier || history.loading}
+                  onClick={() => void loadMore()}
+                >
+                  <ArrowUpToLine />
+                  {history.loadingEarlier
+                    ? t('session:history.loading')
+                    : t('session:history.loadEarlier')}
+                </button>
+              )}
+              {history?.loading && (
+                <div className="history-status" role="status">
+                  {t('session:history.syncing')}
                 </div>
-              ))}
-          </div>
-        )}
-        {session && away && (
-          <div className="to-end">
-            <IconButton
-              title={t('session:toEnd')}
-              className="to-end-button"
-              onClick={() => {
-                rejoin();
-                toEnd();
-              }}
-            >
-              <ArrowDown />
-            </IconButton>
-          </div>
-        )}
+              )}
+              {turns.length === 0 && !history?.loading && !readOnly && (
+                <div className="empty-state">
+                  <MessageSquare />
+                  <h2>{session.title}</h2>
+                  <span className="empty-project">{session.projectPath}</span>
+                  {suggestions && suggest && suggestions.length > 0 && (
+                    <div className="empty-suggestions">
+                      <small>{t('session:empty.suggestions')}</small>
+                      {suggestions.map((text) => (
+                        <button
+                          type="button"
+                          className="empty-suggestion"
+                          key={text}
+                          onClick={() => suggest(text)}
+                        >
+                          <CornerDownRight />
+                          {text}
+                        </button>
+                      ))}
+                      {moreExamples && (
+                        <button type="button" className="text-link" onClick={moreExamples}>
+                          {t('session:empty.more')}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+              <LinkPlace.Provider value={place}>
+                {turns.map((turn, index) => (
+                  <TurnView
+                    key={turn.id}
+                    turn={turn}
+                    native={native}
+                    live={live}
+                    latest={index === turns.length - 1}
+                  />
+                ))}
+              </LinkPlace.Provider>
+              {pending.length > 0 && (
+                <PendingMessages messages={pending} now={sendNow} takeBack={takeBack} />
+              )}
+              {session.activeRun && background && (
+                <div className="background-tasks">
+                  <div className="run-indicator" role="status">
+                    <span className={`running-dot${connected ? ' breathing' : ''}`} />
+                    {tasks.length
+                      ? t('session:background.count', { count: tasks.length })
+                      : t('session:background.title')}
+                    {!ownsRun && ` · ${t('session:run.offline')}`}
+                  </div>
+                  {/* The run is still on, so the controls that need it over are greyed out; this says why. */}
+                  <p className="background-hint">
+                    {t(ownsRun ? 'session:background.lockedSend' : 'session:background.locked')}
+                  </p>
+                  <ul>
+                    {tasks.map((task) => (
+                      <li key={task.id}>
+                        <span>
+                          {agentLink(task.id, false, task.description || task.kind)}
+                          <TaskLine
+                            since={listedAt(task.id)}
+                            progress={progress?.[task.id]}
+                            clock={clock}
+                            connected={connected}
+                          />
+                        </span>
+                        <button
+                          type="button"
+                          className="button"
+                          disabled={!connected || !ownsRun || busy}
+                          onClick={() => stopTask(task.id)}
+                        >
+                          {t('session:background.end')}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                  {tasks.length !== 1 && (
+                    <button
+                      type="button"
+                      className="button"
+                      disabled={!connected || !ownsRun || busy}
+                      onClick={stop}
+                    >
+                      {t('session:background.endAll')}
+                    </button>
+                  )}
+                </div>
+              )}
+              {terminalControl}
+              {/* A draft can hide the input's placeholder when the terminal needs a decision. */}
+              {!terminalControl &&
+                session.activeRun?.surface === 'terminal' &&
+                session.activeRun.activity === 'waiting' && (
+                  <div className="run-indicator" role="status">
+                    {t('session:terminal.waiting')}
+                  </div>
+                )}
+              {session.activeRun &&
+                session.activeRun.surface !== 'terminal' &&
+                !background &&
+                (session.activeRun.status !== 'awaiting_approval' ? (
+                  <RunStatus
+                    tool={toolAtWork}
+                    told={told}
+                    since={Math.max(
+                      clock.activityAt(session.id),
+                      Date.parse(events.at(-1)?.createdAt ?? '') || 0,
+                    )}
+                    clock={clock}
+                    connected={connected}
+                    suffix={ownsRun ? '' : ` · ${t('session:run.offline')}`}
+                  />
+                ) : (
+                  // The card above, where it is asked here, says so itself.
+                  !(asked && ownsRun) && (
+                    <div className="run-indicator" role="status">
+                      <span className="running-dot" />
+                      {t(
+                        session.activeRun.waiting === 'question'
+                          ? 'session:work.waitingAnswer'
+                          : 'session:work.waitingApproval',
+                      )}
+                      {!ownsRun && ` · ${t('session:run.offline')}`}
+                    </div>
+                  )
+                ))}
+            </div>
+          )}
+          {session && away && (
+            <div className="to-end">
+              <IconButton
+                title={t('session:toEnd')}
+                className="to-end-button"
+                onClick={() => {
+                  rejoin();
+                  toEnd();
+                }}
+              >
+                <ArrowDown />
+              </IconButton>
+            </div>
+          )}
+        </div>
       </div>
       {contextMenu && (
         <Menu label={t('session:textMenu')} {...contextMenu} onClose={() => setContextMenu(null)} />

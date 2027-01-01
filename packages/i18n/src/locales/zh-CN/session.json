@@ -103,7 +103,17 @@
     "endHint": "只结束这一条，这一轮不停止，Claude 会接着处理",
     "end": "终止",
     "hasPictures": "含图片",
+    "copyCommand": "复制命令",
+    "copyContent": "复制内容",
     "copyInput": "复制工具输入",
+    "more_other": "展开其余 {{count}} 行",
+    "timeout": {
+      "minutes": "超时 {{count}} 分钟",
+      "seconds": "超时 {{count}} 秒",
+      "milliseconds": "超时 {{count}} 毫秒"
+    },
+    "inBackground": "在后台运行",
+    "replaceAll": "全部替换",
     "copyOutput": "复制工具输出",
     "thinking": "思考"
   },
@@ -125,7 +135,8 @@
     "thinking": "正在思考",
     "thought": "思考",
     "did": "{{what, commas}}",
-    "didFailed_other": "{{what, commas}}，{{count}} 项未成功"
+    "failed_other": "{{count}} 项未成功",
+    "total_other": "共 {{count}} 步"
   },
   "note": {
     "planMode": "Claude 进入了计划模式：先调研并写出计划，经你批准后才动手",
@@ -346,8 +357,8 @@
     "message": "消息",
     "remove": "移除",
     "compact": "压缩上下文",
-    "refresh": "刷新状态",
-    "refreshDetail": "上下文与订阅额度",
+    "refresh": "刷新",
+    "refreshDetail": "重读对话、上下文与额度",
     "commands": "会话命令",
     "project": "会话所在的项目",
     "plain": "普通会话",
@@ -355,6 +366,7 @@
     "surfaceSdk": "在应用里对话，经 Agent SDK",
     "surfaceCli": "在终端里，经 Claude Code CLI",
     "surfaceCliOn": "在电脑“{{holder}}”的终端里，经 Claude Code CLI",
+    "wait": "稍等，正在处理",
     "toTerminal": "发到终端",
     "terminalWaiting": "终端在等确认",
     "placeholder": "随心输入…",
@@ -365,7 +377,7 @@
     "send": "发送消息",
     "contextUsed": "已使用 {{percent}}%",
     "tooLong": "消息超过 {{limit}} 字，删减后再发送",
-    "sync": "同步项目说明与技能",
+    "sync": "同步说明与技能",
     "syncDetail": "让服务器上的 Claude Code 读到项目的 CLAUDE.md、skills",
     "bgRunning_other": "{{count}} 个后台任务运行中"
   },
@@ -387,9 +399,6 @@
     "add": "添加",
     "renameHint": "只改名字，不改动文件夹 <code>{{path}}</code>；留空恢复文件夹名。",
     "pathHere": "这台电脑上的项目目录",
-    "rename": "修改显示名称",
-    "moveUp": "上移",
-    "moveDown": "下移",
     "changeFolder": "更改文件夹…",
     "openFolder": "打开文件夹",
     "remove": "移除项目",
@@ -560,12 +569,10 @@
     "rename": "重命名",
     "fork": "分叉",
     "export": "导出 Markdown",
-    "resync": "重新同步",
     "move": "移到项目",
     "ccdt": "用 ccdt 打开",
-    "refresh": "刷新状态",
     "delete": "删除",
-    "sync": "同步项目说明与技能…"
+    "sync": "同步说明与技能…"
   },
   "closeError": "关闭错误提示",
   "sync": {
@@ -618,7 +625,7 @@
       "try": "新会话里试试"
     },
     "session": {
-      "menu": "使用其他项目的记忆…",
+      "menu": "用其他项目的记忆…",
       "title": "这个会话用哪份记忆",
       "label": "记忆",
       "own": "所在项目自己的记忆（默认）",

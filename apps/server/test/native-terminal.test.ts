@@ -513,6 +513,10 @@ test("a terminal's turn gives the session the title its CLI wrote, while the tit
   assert.equal(terminalTitle({ title: '我的标题', autoTitle: false }, info('别的标题')), undefined);
   assert.equal(terminalTitle(placeholder, info('   ')), undefined);
   assert.equal(terminalTitle(placeholder, undefined), undefined);
+  // Without one of its own the session keeps the name of its first prompt, whatever is asked later.
+  const asked = { summary: '再改一下', firstPrompt: '修好登录' };
+  assert.equal(nativeTitle(asked as never)?.title, '修好登录');
+  assert.equal(nativeTitle({ ...asked, customTitle: '登录' } as never)?.title, '登录');
   // Read as a chat run's is, within the protocol's bound.
   assert.equal(nativeTitle(info('题'.repeat(200)))?.title.length, 120);
 });

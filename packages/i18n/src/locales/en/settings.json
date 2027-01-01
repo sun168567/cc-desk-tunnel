@@ -582,6 +582,7 @@
       "newSession": "New session",
       "settings": "Open settings",
       "find": "Find in conversation",
+      "refresh": "Refresh the conversation",
       "queueSend": "Send the other way while Claude works",
       "cycleMode": "Switch approval mode",
       "toggleFiles": "Open or close the file panel",

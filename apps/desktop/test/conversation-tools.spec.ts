@@ -122,6 +122,31 @@ test('message dates, selection menu, code copy and conversation find work togeth
   await page.screenshot({ path: join(screenshots, 'conversation-find-narrow.png') });
 });
 
+test('the text stays in line with the message box, however long the conversation and narrow the window', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await login(page);
+  await createSession(page, '滚动条');
+  await send(page, '短');
+  await settled(page);
+  const edges = (selector: string) =>
+    page.locator(selector).evaluate((element) => {
+      const { left, right } = element.getBoundingClientRect();
+      return [Math.round(left), Math.round(right)];
+    });
+  const aligned = async () => {
+    for (const width of [1280, 1000]) {
+      await page.setViewportSize({ width, height: 700 });
+      expect(await edges('.transcript')).toEqual(await edges('.composer'));
+    }
+  };
+  await aligned();
+  await send(page, '长\n\n'.repeat(60));
+  await settled(page);
+  await aligned();
+});
+
 test('find opens folded tool details then restores folds, and never steals dialog shortcuts', async ({
   page,
 }) => {

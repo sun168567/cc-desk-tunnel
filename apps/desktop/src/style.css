@@ -694,6 +694,20 @@ dialog:has(.release-notes) {
 .running-dot {
   background: var(--accent);
 }
+/* It waits for the user: another colour and another shape than what is at work. */
+.waiting-sign {
+  display: inline-flex;
+  flex: none;
+  color: var(--warn-text);
+}
+.waiting-sign svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 2.2;
+}
+.session-select small.waiting {
+  color: var(--warn-text);
+}
 .rail {
   display: flex;
   flex-direction: column;
@@ -1012,15 +1026,17 @@ dialog:has(.release-notes) {
 .project-group > h2:hover {
   background: var(--hover);
 }
-.project-group {
+.project-group,
+.elsewhere-group {
   position: relative;
 }
 /* Keep the margins of the heading and last child inside the drop target.
    Otherwise the insertion line can land in a gap that won't accept a drop. */
-.project-group[data-project-index] {
+[data-project] {
   display: flow-root;
 }
-.project-group.dragging > h2 {
+.project-group.dragging > h2,
+.elsewhere-group.dragging > .elsewhere-project {
   opacity: 0.45;
 }
 /* A layer of its own, or Chrome's picture of it shows the row behind in the rounded corners. */
@@ -1031,8 +1047,8 @@ dialog:has(.release-notes) {
   transform: translate(0, 0);
 }
 /* Where a dragged project lands: a line between projects, with a dot at its start. */
-.project-group.drop-before::before,
-.project-group.drop-after::after {
+.drop-before::before,
+.drop-after::after {
   position: absolute;
   right: 4px;
   left: 4px;
@@ -1043,10 +1059,10 @@ dialog:has(.release-notes) {
   content: '';
   pointer-events: none;
 }
-.project-group.drop-before::before {
+.drop-before::before {
   top: -4px;
 }
-.project-group.drop-after::after {
+.drop-after::after {
   bottom: -4px;
 }
 .project-toggle {
@@ -1495,6 +1511,8 @@ dialog:has(.release-notes) {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  /* Pages with and without a scroll bar begin at the same place. */
+  scrollbar-gutter: stable both-edges;
 }
 .page-body {
   max-width: 820px;
@@ -1783,12 +1801,24 @@ kbd {
   content-visibility: auto;
   contain-intrinsic-size: auto 120px;
 }
+.conversation-frame {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  container-type: inline-size;
+}
+/* Room for the scroll bar on both sides, whether there is one or not: the text stays where it is as the conversation
+   grows, in line with the message box. How wide a bar is depends on the system and its scaling, so the text's width
+   comes from the frame around rather than from what the bar leaves. */
 .conversation {
+  --side: 28px;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 28px;
+  scrollbar-gutter: stable both-edges;
+  padding: 28px 0;
 }
 /* Focused by the program alone, for the keys that scroll it: a ring around the whole view tells nothing. */
 .conversation:focus-visible {
@@ -2248,7 +2278,9 @@ dialog:has(.picture-view) {
   padding: 2px 0;
 }
 .transcript {
-  max-width: 820px;
+  /* A question and a plan end where the details of a call do: those are 680 px wide, 38 px further in. */
+  --card-width: 718px;
+  width: min(820px, 100cqi - 2 * var(--side));
   margin: 0 auto;
   min-width: 0;
 }
@@ -2435,7 +2467,11 @@ dialog:has(.picture-view) {
   padding: 2px 4px;
   font-size: 12px;
 }
-/* A path written as code is a link: the code keeps its ground and takes the link's colour, underlined when pointed at. */
+/* A path written as code is a link: the code keeps its ground and takes the link's colour, stronger for that ground,
+   underlined when pointed at. */
+:is(.message-content, .file-markdown) a:not(.link-elsewhere):has(> code) {
+  color: var(--accent-strong);
+}
 .message-content a > code {
   color: inherit;
 }
@@ -2848,6 +2884,10 @@ details[open] > summary > .fold-chevron {
   font-size: 11px;
   white-space: nowrap;
 }
+.work-failed {
+  color: var(--fail);
+  font-weight: 500;
+}
 .work > .tool {
   margin-left: 19px;
 }
@@ -2921,7 +2961,8 @@ details[open] > summary > .fold-chevron {
 }
 .tool-detail {
   margin: 4px 0 8px 19px;
-  max-width: 640px;
+  /* A hundred columns of code, the longest lines most formatters leave, beside the diff's signs. */
+  max-width: 680px;
   border: 1px solid var(--line-soft);
   border-radius: var(--radius-s);
   overflow: hidden;
@@ -2933,7 +2974,173 @@ details[open] > summary > .fold-chevron {
   overflow: auto;
   font-size: 12px;
 }
-.tool-input,
+.tool > summary:has(.prose):is([open] > *) .tool-subject {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.tool-input {
+  position: relative;
+}
+/* The beginning of a long text; how tall it may be is worked out in ToolInput.tsx. */
+.clipped-text.clipped {
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 26px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 26px), transparent);
+}
+.clipped-more button {
+  display: block;
+  width: 100%;
+  padding: 5px 10px;
+  border: 0;
+  border-top: 1px solid var(--line-soft);
+  background: none;
+  color: var(--accent-strong);
+  font-size: 12px;
+  line-height: 18px;
+}
+.clipped-more button:hover {
+  background: var(--hover);
+}
+.tool-input pre,
+.tool-path {
+  margin: 0;
+  padding: 8px 10px;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.5;
+  tab-size: 4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.tool-path {
+  color: var(--text-2);
+  border-bottom: 1px solid var(--line-soft);
+}
+/* The first line runs clear of the button at the corner. */
+.tool-copy + .clipped-text::before {
+  content: '';
+  float: right;
+  width: 34px;
+  height: 20px;
+}
+.tool-copy {
+  position: absolute;
+  z-index: 1;
+  top: 4px;
+  right: 6px;
+}
+.tool-copy .copy-button {
+  width: 28px;
+  height: 24px;
+  justify-content: center;
+  padding: 0;
+  border-radius: var(--radius-s);
+}
+.tool-copy .copy-button:hover {
+  background: var(--hover);
+}
+.tool-copy .copy-button span {
+  display: none;
+}
+.tool-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 16px;
+  padding: 7px 10px;
+  border-top: 1px solid var(--line-soft);
+  color: var(--text-2);
+  font-size: 12px;
+}
+.tool-copy + .tool-fields {
+  padding-right: 40px;
+  border-top: 0;
+}
+.tool-fields + .clipped-text {
+  border-top: 1px solid var(--line-soft);
+}
+.tool-edit + .tool-edit {
+  border-top: 1px solid var(--line-soft);
+}
+.tool-field-name {
+  padding: 8px 10px 0;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+.tool-field {
+  display: grid;
+}
+.tool-field pre {
+  padding-top: 2px;
+}
+.tool-fields .tool-field {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.tool-fields :is(.tool-field-name, pre) {
+  padding: 0;
+}
+/* What plain text would hide, by its code: the characters themselves take no room, and a copy has them as they are,
+   each blank and line end of a run. */
+.hidden-sign {
+  display: inline-block;
+  baseline-source: first;
+  font-size: 0;
+  line-height: 0;
+  white-space: pre;
+  /* One that turns the direction of writing does so no further than here. */
+  unicode-bidi: isolate;
+}
+.hidden-sign::before {
+  content: attr(data-sign);
+  margin: 0 1px;
+  padding: 0 3px;
+  border-radius: 3px;
+  background: var(--warn-soft);
+  box-shadow: inset 0 0 0 1px var(--warn-line);
+  color: var(--warn-text);
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+.diff-line {
+  display: block;
+  margin: 0 -10px;
+  padding: 0 10px 0 24px;
+}
+.diff-line::before {
+  content: '';
+  float: left;
+  width: 14px;
+  margin-left: -14px;
+}
+.diff-line.added {
+  background: color-mix(in srgb, var(--added) 11%, transparent);
+}
+.diff-line.added::before {
+  content: '+';
+  color: var(--added);
+}
+.diff-line.removed {
+  background: color-mix(in srgb, var(--danger) 9%, transparent);
+}
+.diff-line.removed::before {
+  content: '−';
+  color: var(--danger);
+}
+.diff-line mark {
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--added) 24%, transparent);
+  color: inherit;
+}
+.diff-line.removed mark {
+  background: color-mix(in srgb, var(--danger) 22%, transparent);
+}
+.tool-result {
+  position: relative;
+}
 .tool-output {
   margin: 0;
   padding: 8px 10px;
@@ -2944,8 +3151,16 @@ details[open] > summary > .fold-chevron {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.tool-output {
+.tool-result {
   border-top: 1px solid var(--line-soft);
+}
+.tool-detail > .tool-output {
+  border-top: 1px solid var(--line-soft);
+}
+.clipped-text > .tool-output {
+  max-height: none;
+}
+.tool-output {
   color: var(--tool-text);
 }
 .approval-reason {
@@ -3073,6 +3288,7 @@ details[open] > summary > .fold-chevron {
   border-top-color: var(--accent);
 }
 .run-indicator {
+  min-height: 1lh;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -3486,10 +3702,6 @@ div.message-input[data-empty]::before {
   color: var(--faint);
   pointer-events: none;
 }
-div.message-input[aria-disabled] {
-  cursor: default;
-  color: var(--muted);
-}
 /* A file in a message: a small picture or a file's icon, and its name. */
 .path-chip {
   display: inline-flex;
@@ -3550,7 +3762,7 @@ a.path-chip:hover,
 .path-chip-remove:hover {
   color: var(--text);
 }
-div.message-input:not([aria-disabled]) .path-chip:hover .path-chip-remove {
+div.message-input .path-chip:hover .path-chip-remove {
   display: block;
 }
 .message-content .path-chip {
@@ -4756,6 +4968,28 @@ button.quota-period:hover {
   border-color: var(--warn-line);
   justify-content: flex-start;
 }
+.lost-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 820px;
+  height: 30px;
+  margin: 0 auto 8px;
+  padding: 0 10px;
+  color: var(--warn-text);
+  font-size: 12.5px;
+  animation: appear 0.15s;
+}
+.lost-notice span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lost-notice svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
 .elsewhere-bar {
   display: flex;
   align-items: center;
@@ -5089,7 +5323,8 @@ dialog:modal {
     display: none;
   }
   .conversation {
-    padding: 24px 16px;
+    --side: 16px;
+    padding: 24px 0;
   }
   .composer-area {
     padding: 6px 12px 14px;
@@ -5221,7 +5456,7 @@ dialog {
 }
 /* A question Claude asks: each one with its choices, and room for an answer of the user's own. */
 .question-card {
-  max-width: 640px;
+  max-width: var(--card-width);
   margin: 6px 0 10px;
   border: 1px solid var(--line);
   border-radius: 16px;
@@ -5304,7 +5539,7 @@ dialog {
 
 /* Claude's plan: a document in the turn, with the decision on it below. */
 .plan-card {
-  max-width: 760px;
+  max-width: var(--card-width);
   margin: 6px 0 12px;
   border: 1px solid var(--line);
   border-left: 3px solid var(--accent);
@@ -5392,7 +5627,7 @@ dialog {
   border: 0;
   border-radius: 10px;
   background: none;
-  color: var(--accent);
+  color: var(--accent-strong);
   font-size: 12.5px;
 }
 .plan-more:hover {
